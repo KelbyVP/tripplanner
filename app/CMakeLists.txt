@@ -30,6 +30,7 @@ endfunction()
 
 set(TP_CLIENT_ASSETS "${CMAKE_SOURCE_DIR}/client")
 tp_alias_resource("${TP_CLIENT_ASSETS}/fixtures/escape_day6.json" "fixtures/escape_day6.json")
+tp_alias_resource("${TP_CLIENT_ASSETS}/fixtures/escape_full_journey.json" "fixtures/escape_full_journey.json")
 tp_alias_resource("${TP_CLIENT_ASSETS}/fixtures/roadtrip_west.json" "fixtures/roadtrip_west.json")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/leaveby/walk_manifest.json" "assets/leaveby/walk_manifest.json")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/artwork/artwork_manifest.json" "assets/artwork/artwork_manifest.json")
@@ -236,6 +237,7 @@ qt_add_qml_module(TripPlannerCore
         qml/components/ReviewBanner.qml
     RESOURCES
         ${TP_CLIENT_ASSETS}/fixtures/escape_day6.json
+        ${TP_CLIENT_ASSETS}/fixtures/escape_full_journey.json
         ${TP_CLIENT_ASSETS}/fixtures/roadtrip_west.json
         ${TP_CLIENT_ASSETS}/assets/leaveby/walk_manifest.json
         ${TP_SYNC_PACK}

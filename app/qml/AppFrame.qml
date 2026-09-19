@@ -132,6 +132,13 @@ Item {
                 sourceComponent: cameraViewPage
             }
 
+            Loader {
+                anchors.fill: parent
+                z: 10
+                active: !Onboarding.isOnboarded
+                sourceComponent: onboardingOverlayPage
+            }
+
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 0
@@ -334,6 +341,11 @@ Item {
     Component {
         id: cameraViewPage
         CameraView {}
+    }
+
+    Component {
+        id: onboardingOverlayPage
+        OnboardingOverlay {}
     }
 
     // Brief 19 PR 6, K4. `Share this day with the trip` is live only while the

@@ -6,6 +6,9 @@
 
 #include <QStringList>
 
+#include "FixtureRepository.h"
+#include <QVariantMap>
+
 namespace {
 
 QString normalized(const QString &raw)
@@ -74,7 +77,37 @@ bool settingsHaveCredentials()
     return !deviceId.isEmpty() && !userId.isEmpty();
 }
 
+#include "IAssetTransport.h"
+
+class NullAssetTransport : public IAssetTransport
+{
+public:
+    QString get(const QUrl &, const QString &) override { return {}; }
+    QString post(const QUrl &, const QString &, const QByteArray &) override {
+        return {};
+    }
+    QString patch(const QUrl &, const QString &, const QByteArray &) override { return {}; }
+    AssetTransportSignals *transportSignals() const override {
+        return const_cast<AssetTransportSignals *>(&m_signals);
+    }
+private:
+    AssetTransportSignals m_signals;
+};
+
 } // namespace
+
+OnboardingViewModel *OnboardingViewModel::instance()
+{
+    static NullAssetTransport nullTransport;
+    static DeviceRegisterChannel registerChannel(nullTransport);
+    static OnboardingViewModel vm(registerChannel);
+    return &vm;
+}
+
+OnboardingViewModel *OnboardingViewModel::create(QQmlEngine *, QJSEngine *)
+{
+    return instance();
+}
 
 OnboardingViewModel::OnboardingViewModel(DeviceRegisterChannel &channel, QObject *parent)
     : QObject(parent)
@@ -89,6 +122,88 @@ OnboardingViewModel::OnboardingViewModel(DeviceRegisterChannel &channel, QObject
 bool OnboardingViewModel::isOnboarded() const
 {
     return m_isOnboarded;
+}
+
+QString OnboardingViewModel::currentTraveler() const
+{
+    QSettings settings;
+    return settings.value(QStringLiteral("display_name")).toString();
+}
+
+QVariantList OnboardingViewModel::availableTravelers() const
+{
+    return QVariantList{
+        QVariantMap{
+            {QStringLiteral("key"), QStringLiteral("kelby")},
+            {QStringLiteral("name"), QStringLiteral("Kelby")},
+            {QStringLiteral("device"), QStringLiteral("Google Pixel")}
+        },
+        QVariantMap{
+            {QStringLiteral("key"), QStringLiteral("jill")},
+            {QStringLiteral("name"), QStringLiteral("Jill")},
+            {QStringLiteral("device"), QStringLiteral("Google Pixel")}
+        },
+        QVariantMap{
+            {QStringLiteral("key"), QStringLiteral("clint")},
+            {QStringLiteral("name"), QStringLiteral("Clint")},
+            {QStringLiteral("device"), QStringLiteral("Samsung Galaxy")}
+        },
+        QVariantMap{
+            {QStringLiteral("key"), QStringLiteral("dawnell")},
+            {QStringLiteral("name"), QStringLiteral("Dawnell")},
+            {QStringLiteral("device"), QStringLiteral("Samsung Galaxy")}
+        }
+    };
+}
+
+void OnboardingViewModel::selectTraveler(const QString &travelerKey)
+{
+    const QString key = travelerKey.trimmed().toLower();
+    QString displayName;
+    QString deviceModel;
+    QString planTravelerId;
+
+    if (key == QLatin1String("kelby")) {
+        displayName = QStringLiteral("Kelby");
+        deviceModel = QStringLiteral("Google Pixel 10 Pro XL");
+        planTravelerId = QStringLiteral("trav_kelby");
+    } else if (key == QLatin1String("jill")) {
+        displayName = QStringLiteral("Jill");
+        deviceModel = QStringLiteral("Google Pixel");
+        planTravelerId = QStringLiteral("trav_jill");
+    } else if (key == QLatin1String("clint")) {
+        displayName = QStringLiteral("Clint");
+        deviceModel = QStringLiteral("Samsung Galaxy");
+        planTravelerId = QStringLiteral("trav_clint");
+    } else if (key == QLatin1String("dawnell")) {
+        displayName = QStringLiteral("Dawnell");
+        deviceModel = QStringLiteral("Samsung Galaxy");
+        planTravelerId = QStringLiteral("trav_dawnell");
+    } else {
+        displayName = travelerKey.trimmed();
+        deviceModel = QStringLiteral("Android Phone");
+        planTravelerId = QStringLiteral("trav_") + key;
+    }
+
+    const QString userId = QStringLiteral("usr_") + key;
+    const QString deviceId = QStringLiteral("dev_") + key + QStringLiteral("_phone");
+
+    QSettings settings;
+    settings.setValue(QStringLiteral("tp_user_id"), userId);
+    settings.setValue(QStringLiteral("tp_device_id"), deviceId);
+    settings.setValue(QStringLiteral("tp_traveler_key"), key);
+    settings.setValue(QStringLiteral("display_name"), displayName);
+    settings.setValue(QStringLiteral("tp_device_model"), deviceModel);
+    settings.sync();
+
+    FixtureRepository::instance()->setPackingTravelerId(planTravelerId);
+
+    m_errorMessage.clear();
+    emit errorMessageChanged();
+    m_isOnboarded = true;
+    emit isOnboardedChanged();
+    emit currentTravelerChanged();
+    emit registrationSucceeded();
 }
 
 bool OnboardingViewModel::inFlight() const

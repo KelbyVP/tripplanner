@@ -1,0 +1,1136 @@
+{
+  "label": "design fixture - not sync",
+  "shipShortName": "Escape",
+  "dayCount": 22,
+  "days": [
+    {
+      "dayNumber": 1,
+      "date": "2026-09-23",
+      "dayKind": "embark",
+      "portTitle": "New York, USA",
+      "postcardNote": "outbound flight to New York",
+      "occasions": [
+        {
+          "time": "6:30 AM",
+          "name": "Flight departure",
+          "note": "SNA / LAX / GEG",
+          "detail": "Morning departure flights to New York City. Check in early with travel documents."
+        },
+        {
+          "time": "3:30 PM",
+          "name": "Arrive in NYC",
+          "note": "JFK / EWR / LGA",
+          "detail": "Touch down in New York. Gather luggage and take transfer into Manhattan."
+        },
+        {
+          "time": "5:30 PM",
+          "name": "Hotel check-in",
+          "note": "Manhattan",
+          "detail": "Check in to hotel, unpack and settle in."
+        },
+        {
+          "time": "7:30 PM",
+          "name": "Welcome dinner",
+          "note": "Manhattan",
+          "detail": "Welcome dinner to kick off our transatlantic voyage journey."
+        }
+      ]
+    },
+    {
+      "dayNumber": 2,
+      "date": "2026-09-24",
+      "dayKind": "port",
+      "portTitle": "New York City, USA",
+      "postcardNote": "exploring Manhattan",
+      "occasions": [
+        {
+          "time": "8:30 AM",
+          "name": "Breakfast",
+          "note": "NYC Deli",
+          "detail": "Classic New York bagels and coffee."
+        },
+        {
+          "time": "10:30 AM",
+          "name": "Central Park walk",
+          "note": "Midtown",
+          "detail": "Stroll through Central Park and Midtown Manhattan. Comfortable walking shoes."
+        },
+        {
+          "time": "1:00 PM",
+          "name": "Lunch",
+          "note": "Midtown",
+          "detail": "Lunch stop in Midtown."
+        },
+        {
+          "time": "3:30 PM",
+          "name": "Times Square & Midtown",
+          "note": "Midtown",
+          "detail": "Explore Times Square, Rockefeller Center, and Fifth Avenue."
+        },
+        {
+          "time": "7:00 PM",
+          "name": "Dinner",
+          "note": "Midtown Manhattan",
+          "detail": "Group dinner in Manhattan."
+        }
+      ]
+    },
+    {
+      "dayNumber": 3,
+      "date": "2026-09-25",
+      "dayKind": "port",
+      "portTitle": "New York City, USA",
+      "postcardNote": "the day before embarkation",
+      "occasions": [
+        {
+          "time": "9:00 AM",
+          "name": "Breakfast",
+          "note": "Cafe",
+          "detail": "Morning coffee and breakfast."
+        },
+        {
+          "time": "11:00 AM",
+          "name": "High Line & Hudson Yards",
+          "note": "West Side",
+          "detail": "Walk the High Line elevated park to Hudson Yards."
+        },
+        {
+          "time": "1:30 PM",
+          "name": "Chelsea Market",
+          "note": "Chelsea",
+          "detail": "Lunch and food hall exploration at Chelsea Market."
+        },
+        {
+          "time": "4:30 PM",
+          "name": "Cruise prep & bag tags",
+          "note": "Hotel",
+          "detail": "Attach Norwegian Escape luggage tags and prepare embarkation documents."
+        },
+        {
+          "time": "7:00 PM",
+          "name": "Pre-cruise dinner",
+          "note": "Manhattan",
+          "detail": "Relaxing dinner before tomorrow's boarding."
+        }
+      ]
+    },
+    {
+      "dayNumber": 4,
+      "date": "2026-09-26",
+      "dayKind": "embark",
+      "portTitle": "New York, USA",
+      "postcardNote": "the afternoon we boarded",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Breakfast",
+          "note": "casual",
+          "detail": "Breakfast on the ship."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Ashore",
+          "note": "walking shoes",
+          "detail": "A day ashore."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship."
+        }
+      ]
+    },
+    {
+      "dayNumber": 5,
+      "date": "2026-09-27",
+      "dayKind": "sea",
+      "portTitle": "Atlantic",
+      "postcardNote": "a day at sea",
+      "occasions": [
+        {
+          "time": "10:00 AM",
+          "name": "Pool / open deck",
+          "note": "casual",
+          "detail": "A day on deck. Casual dress."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship. Smart casual."
+        }
+      ]
+    },
+    {
+      "dayNumber": 6,
+      "date": "2026-09-28",
+      "dayKind": "port",
+      "portTitle": "Halifax, Canada",
+      "postcardNote": "the morning we went ashore",
+      "occasions": [
+        {
+          "time": "7:30 AM",
+          "name": "Breakfast",
+          "note": "Garden Cafe, deck 15",
+          "detail": "Breakfast on the ship at the Garden Cafe. Ship casual. Ask for a window table if open."
+        },
+        {
+          "time": "9:15 AM",
+          "name": "Off the ship",
+          "note": "Gangway on deck 6",
+          "detail": "Meet at the gangway to head ashore. Wear walking shoes. Bring a light layer."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Old Town walk",
+          "note": "Market at the pier",
+          "detail": "Old Town walk and market. Bring a light layer and small bills for stalls."
+        },
+        {
+          "time": "3:40 PM",
+          "name": "Back aboard",
+          "note": "She sails at 4:30 sharp",
+          "eyebrow": "DON'T MISS THE BOAT",
+          "critical": true,
+          "detail": "Be back at the pier by 3:40 PM. All aboard is 4:30 PM."
+        },
+        {
+          "time": "6:45 PM",
+          "name": "Dinner",
+          "note": "Manhattan Room, deck 7",
+          "detail": "Dinner in the Manhattan Room. Smart casual. Bring a light layer for the AC."
+        }
+      ],
+      "artworkKey": "day4-halifax",
+      "gangwayOpen": "08:00",
+      "allAboardHhmm": "16:30",
+      "segmentTimeOffsetMin": -180,
+      "ashoreRange": "ashore 8:00 \u2013 4:30",
+      "leaveBy": "3:05",
+      "travelMeta": "17 min walk + buffer",
+      "locationTitle": "You're near the Citadel",
+      "locationMeta": "Suggested: walk to pier \u00b7 taxi if rain picks up",
+      "slackLine": "Plenty of time if you leave soon",
+      "slackMinutes": 80,
+      "allAboard": "4:30",
+      "shipTimeLabel": "ship time",
+      "clockLabel": "2:47",
+      "positionLabel": "GPS",
+      "groupTitle": "YOUR GROUP",
+      "journeyProgress": 0.62,
+      "groupRows": [
+        {
+          "dot": "ok",
+          "line": "Kelby \u00b7 near you"
+        },
+        {
+          "dot": "warn",
+          "line": "Clint & Dawnell \u00b7 25 min out"
+        }
+      ]
+    },
+    {
+      "dayNumber": 7,
+      "date": "2026-09-29",
+      "dayKind": "port",
+      "portTitle": "Sydney NS, Canada",
+      "postcardNote": "a day in Sydney",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Breakfast",
+          "note": "casual",
+          "detail": "Breakfast on the ship."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Ashore",
+          "note": "walking shoes",
+          "detail": "A day ashore."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship."
+        }
+      ]
+    },
+    {
+      "dayNumber": 8,
+      "date": "2026-09-30",
+      "dayKind": "sea",
+      "portTitle": "Atlantic crossing",
+      "postcardNote": "a day at sea",
+      "occasions": [
+        {
+          "time": "10:00 AM",
+          "name": "Pool / open deck",
+          "note": "casual",
+          "detail": "A day on deck. Casual dress."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship. Smart casual."
+        }
+      ]
+    },
+    {
+      "dayNumber": 9,
+      "date": "2026-10-01",
+      "dayKind": "sea",
+      "portTitle": "Atlantic crossing",
+      "postcardNote": "a day at sea",
+      "occasions": [
+        {
+          "time": "10:00 AM",
+          "name": "Pool / open deck",
+          "note": "casual",
+          "detail": "A day on deck. Casual dress."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship. Smart casual."
+        }
+      ]
+    },
+    {
+      "dayNumber": 10,
+      "date": "2026-10-02",
+      "dayKind": "sea",
+      "portTitle": "Atlantic crossing",
+      "postcardNote": "a day at sea",
+      "occasions": [
+        {
+          "time": "10:00 AM",
+          "name": "Pool / open deck",
+          "note": "casual",
+          "detail": "A day on deck. Casual dress."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship. Smart casual."
+        }
+      ]
+    },
+    {
+      "dayNumber": 11,
+      "date": "2026-10-03",
+      "dayKind": "sea",
+      "portTitle": "Atlantic crossing",
+      "postcardNote": "a day at sea",
+      "occasions": [
+        {
+          "time": "10:00 AM",
+          "name": "Pool / open deck",
+          "note": "casual",
+          "detail": "A day on deck. Casual dress."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship. Smart casual."
+        }
+      ]
+    },
+    {
+      "dayNumber": 12,
+      "date": "2026-10-04",
+      "dayKind": "port",
+      "portTitle": "Ponta Delgada, Portugal",
+      "postcardNote": "ashore in the Azores",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Breakfast",
+          "note": "casual",
+          "detail": "Breakfast on the ship."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Ashore",
+          "note": "walking shoes",
+          "detail": "A day ashore."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship."
+        }
+      ]
+    },
+    {
+      "dayNumber": 13,
+      "date": "2026-10-05",
+      "dayKind": "sea",
+      "portTitle": "Atlantic crossing",
+      "postcardNote": "a day at sea",
+      "occasions": [
+        {
+          "time": "10:00 AM",
+          "name": "Pool / open deck",
+          "note": "casual",
+          "detail": "A day on deck. Casual dress."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship. Smart casual."
+        }
+      ]
+    },
+    {
+      "dayNumber": 14,
+      "date": "2026-10-06",
+      "dayKind": "port",
+      "portTitle": "Madeira, Portugal",
+      "postcardNote": "ashore in Madeira",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Breakfast",
+          "note": "casual",
+          "detail": "Breakfast on the ship."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Ashore",
+          "note": "walking shoes",
+          "detail": "A day ashore."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship."
+        }
+      ]
+    },
+    {
+      "dayNumber": 15,
+      "date": "2026-10-07",
+      "dayKind": "port",
+      "portTitle": "Gibraltar, UK territory",
+      "postcardNote": "ashore in Gibraltar",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Breakfast",
+          "note": "casual",
+          "detail": "Breakfast on the ship."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Ashore",
+          "note": "walking shoes",
+          "detail": "A day ashore."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship."
+        }
+      ]
+    },
+    {
+      "dayNumber": 16,
+      "date": "2026-10-08",
+      "dayKind": "port",
+      "portTitle": "Motril, Spain",
+      "postcardNote": "ashore in Motril",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Breakfast",
+          "note": "casual",
+          "detail": "Breakfast on the ship."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Ashore",
+          "note": "walking shoes",
+          "detail": "A day ashore."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship."
+        }
+      ]
+    },
+    {
+      "dayNumber": 17,
+      "date": "2026-10-09",
+      "dayKind": "port",
+      "portTitle": "Melilla, Spain",
+      "postcardNote": "ashore in Melilla",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Breakfast",
+          "note": "casual",
+          "detail": "Breakfast on the ship."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Ashore",
+          "note": "walking shoes",
+          "detail": "A day ashore."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship."
+        }
+      ]
+    },
+    {
+      "dayNumber": 18,
+      "date": "2026-10-10",
+      "dayKind": "port",
+      "portTitle": "Ibiza, Spain",
+      "postcardNote": "ashore in Ibiza",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Breakfast",
+          "note": "casual",
+          "detail": "Breakfast on the ship."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Ashore",
+          "note": "walking shoes",
+          "detail": "A day ashore."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship."
+        }
+      ]
+    },
+    {
+      "dayNumber": 19,
+      "date": "2026-10-11",
+      "dayKind": "port",
+      "portTitle": "Palma de Mallorca, Spain",
+      "postcardNote": "ashore in Palma",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Breakfast",
+          "note": "casual",
+          "detail": "Breakfast on the ship."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Ashore",
+          "note": "walking shoes",
+          "detail": "A day ashore."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship."
+        }
+      ]
+    },
+    {
+      "dayNumber": 20,
+      "date": "2026-10-12",
+      "dayKind": "disembark",
+      "portTitle": "Barcelona, Spain",
+      "postcardNote": "the morning we left",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Breakfast",
+          "note": "casual",
+          "detail": "Breakfast on the ship."
+        },
+        {
+          "time": "10:00 AM",
+          "name": "Ashore",
+          "note": "walking shoes",
+          "detail": "A day ashore."
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Dinner onboard",
+          "note": "smart casual",
+          "detail": "Dinner on the ship."
+        }
+      ]
+    },
+    {
+      "dayNumber": 21,
+      "date": "2026-10-13",
+      "dayKind": "port",
+      "portTitle": "Barcelona, Spain",
+      "postcardNote": "exploring Barcelona",
+      "occasions": [
+        {
+          "time": "9:00 AM",
+          "name": "Breakfast",
+          "note": "Cafe con leche",
+          "detail": "Morning breakfast and pastries in Barcelona."
+        },
+        {
+          "time": "10:30 AM",
+          "name": "Sagrada Familia",
+          "note": "Eixample",
+          "detail": "Visit Antoni Gaudi's masterwork basilica. Bring camera."
+        },
+        {
+          "time": "1:30 PM",
+          "name": "Tapas lunch",
+          "note": "Gothic Quarter",
+          "detail": "Authentic Catalan tapas in the Gothic Quarter."
+        },
+        {
+          "time": "4:00 PM",
+          "name": "Las Ramblas & Port Vell",
+          "note": "Waterfront",
+          "detail": "Afternoon stroll down Las Ramblas to the waterfront."
+        },
+        {
+          "time": "7:30 PM",
+          "name": "Farewell dinner",
+          "note": "El Born",
+          "detail": "Celebratory farewell dinner in El Born."
+        }
+      ]
+    },
+    {
+      "dayNumber": 22,
+      "date": "2026-10-14",
+      "dayKind": "disembark",
+      "portTitle": "Travel Home",
+      "postcardNote": "flying home from Barcelona",
+      "occasions": [
+        {
+          "time": "7:30 AM",
+          "name": "Airport transfer",
+          "note": "BCN El Prat",
+          "detail": "Taxi to Barcelona-El Prat Airport. Allow plenty of time for international security."
+        },
+        {
+          "time": "10:45 AM",
+          "name": "Flight departure",
+          "note": "BCN to USA",
+          "detail": "Transatlantic flight home (Kelby & Jill to Orange County; Clint & Dawnell to Spokane)."
+        },
+        {
+          "time": "7:30 PM",
+          "name": "Home arrival",
+          "note": "Home",
+          "detail": "Arrive safely home with memories of a magnificent journey."
+        }
+      ]
+    }
+  ],
+  "packingPlans": [
+    {
+      "id": "plan_kelby",
+      "traveler": {
+        "id": "trav_kelby",
+        "user": {
+          "display_name": "Kelby"
+        }
+      },
+      "lines": [
+        {
+          "item_id": "k_blazer",
+          "name": "Navy blazer",
+          "category": "evening",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Smart casual dinner in Manhattan Room"
+        },
+        {
+          "item_id": "k_linen",
+          "name": "Linen button-down",
+          "category": "shirts",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Warm evenings and sea days"
+        },
+        {
+          "item_id": "k_polo",
+          "name": "Breathable polos (x4)",
+          "category": "shirts",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_shore"
+          ],
+          "reason": "Port walks and daytime on deck"
+        },
+        {
+          "item_id": "k_chinos",
+          "name": "Travel chinos (x2)",
+          "category": "pants",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Dinners and port excursions"
+        },
+        {
+          "item_id": "k_shorts",
+          "name": "Comfort shorts (x3)",
+          "category": "pants",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_deck"
+          ],
+          "reason": "Sea days and warm port afternoons"
+        },
+        {
+          "item_id": "k_sneakers",
+          "name": "Walking sneakers",
+          "category": "shoes",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_walk"
+          ],
+          "reason": "High mileage port walks in Halifax, Lisbon, Cadiz"
+        },
+        {
+          "item_id": "k_dress_shoes",
+          "name": "Dress shoes",
+          "category": "shoes",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Evening dining onboard"
+        },
+        {
+          "item_id": "k_swim",
+          "name": "Swim trunks (x2)",
+          "category": "swimwear",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_pool"
+          ],
+          "reason": "Pool deck and thermal suite"
+        },
+        {
+          "item_id": "k_fleece",
+          "name": "Light fleece jacket",
+          "category": "outerwear",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_deck"
+          ],
+          "reason": "Breezy Atlantic sea days and Halifax mornings"
+        },
+        {
+          "item_id": "k_pass",
+          "name": "Passport & Wallet",
+          "category": "documents",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_docs"
+          ],
+          "reason": "Schengen immigration and embarkation"
+        },
+        {
+          "item_id": "k_tech",
+          "name": "Tech kit & EU adapters",
+          "category": "accessories",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_tech"
+          ],
+          "reason": "Phone chargers, power bank, EU plug adapter"
+        }
+      ],
+      "leave_out": [
+        {
+          "name": "Heavy winter parka",
+          "reason": "Autumn Mediterranean weather is mild"
+        },
+        {
+          "name": "Tuxedo",
+          "reason": "Norwegian Freestyle has no mandatory formal nights"
+        }
+      ]
+    },
+    {
+      "id": "plan_jill",
+      "traveler": {
+        "id": "trav_jill",
+        "user": {
+          "display_name": "Jill"
+        }
+      },
+      "lines": [
+        {
+          "item_id": "j_evening_dress",
+          "name": "Black evening dress",
+          "category": "evening",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Specialty dining and evening shows"
+        },
+        {
+          "item_id": "j_sundress",
+          "name": "Day sundresses (x3)",
+          "category": "dresses",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_shore"
+          ],
+          "reason": "Sunny port strolls in Azores, Malaga, Palma"
+        },
+        {
+          "item_id": "j_tops",
+          "name": "Layering tops & blouses (x5)",
+          "category": "tops",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_daily"
+          ],
+          "reason": "Versatile daytime and evening wear"
+        },
+        {
+          "item_id": "j_pants",
+          "name": "Comfort travel pants (x2)",
+          "category": "pants",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_travel"
+          ],
+          "reason": "Flight days and port excursions"
+        },
+        {
+          "item_id": "j_sneakers",
+          "name": "Cushioned walking sneakers",
+          "category": "shoes",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_walk"
+          ],
+          "reason": "Cobblestone streets in Lisbon and Barcelona"
+        },
+        {
+          "item_id": "j_sandals",
+          "name": "Dress sandals & flats",
+          "category": "shoes",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Evening dining and relaxation"
+        },
+        {
+          "item_id": "j_cardigan",
+          "name": "Merino cardigan & wrap",
+          "category": "outerwear",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_ac"
+          ],
+          "reason": "Air-conditioned dining rooms and evening deck"
+        },
+        {
+          "item_id": "j_rain",
+          "name": "Packable rain jacket",
+          "category": "outerwear",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_rain"
+          ],
+          "reason": "Possible Atlantic or Halifax mist"
+        },
+        {
+          "item_id": "j_swim",
+          "name": "Swimsuit & coverup (x2)",
+          "category": "swimwear",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_pool"
+          ],
+          "reason": "Spice H2O and sea day relaxation"
+        },
+        {
+          "item_id": "j_pass",
+          "name": "Passport & Crossbody bag",
+          "category": "documents",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_docs"
+          ],
+          "reason": "Secure port exploration and flights"
+        }
+      ],
+      "leave_out": [
+        {
+          "name": "Heavy boots",
+          "reason": "Excess luggage weight and not needed for itinerary"
+        },
+        {
+          "name": "Formal ballgown",
+          "reason": "Escape smart-casual guidelines are relaxed"
+        }
+      ]
+    },
+    {
+      "id": "plan_clint",
+      "traveler": {
+        "id": "trav_clint",
+        "user": {
+          "display_name": "Clint"
+        }
+      },
+      "lines": [
+        {
+          "item_id": "c_polos",
+          "name": "Clint polo shirts (x5)",
+          "category": "shirts",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_shore"
+          ],
+          "reason": "Comfortable for all day ashore and ship activities"
+        },
+        {
+          "item_id": "c_button",
+          "name": "Collared button-down (x2)",
+          "category": "shirts",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Dinners in Manhattan Room and Cagney's"
+        },
+        {
+          "item_id": "c_chinos",
+          "name": "Stretch chinos (x2)",
+          "category": "pants",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Evening wear and cooler days"
+        },
+        {
+          "item_id": "c_shorts",
+          "name": "Cargo & khaki shorts (x3)",
+          "category": "pants",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_deck"
+          ],
+          "reason": "Sea days and Mediterranean ports"
+        },
+        {
+          "item_id": "c_shoes",
+          "name": "Supportive walking shoes",
+          "category": "shoes",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_walk"
+          ],
+          "reason": "Exploring Gibraltar Rock and Cartagena"
+        },
+        {
+          "item_id": "c_dress_shoes",
+          "name": "Loafers",
+          "category": "shoes",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Evening casual wear"
+        },
+        {
+          "item_id": "c_hoodie",
+          "name": "Zip-up hoodie & windbreaker",
+          "category": "outerwear",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_deck"
+          ],
+          "reason": "Deck strolls during North Atlantic crossing"
+        },
+        {
+          "item_id": "c_swim",
+          "name": "Swim trunks (x2)",
+          "category": "swimwear",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_pool"
+          ],
+          "reason": "Hot tubs and pool deck"
+        },
+        {
+          "item_id": "c_pass",
+          "name": "Passport & travel wallet",
+          "category": "documents",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_docs"
+          ],
+          "reason": "Embarkation and international ports"
+        },
+        {
+          "item_id": "c_charger",
+          "name": "Phone & watch chargers",
+          "category": "accessories",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_tech"
+          ],
+          "reason": "Daily device battery top-up"
+        }
+      ],
+      "leave_out": [
+        {
+          "name": "Heavy coat",
+          "reason": "Not necessary for Mediterranean autumn climate"
+        }
+      ]
+    },
+    {
+      "id": "plan_dawnell",
+      "traveler": {
+        "id": "trav_dawnell",
+        "user": {
+          "display_name": "Dawnell"
+        }
+      },
+      "lines": [
+        {
+          "item_id": "d_dresses",
+          "name": "Travel dresses (x3)",
+          "category": "dresses",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Comfortable dinner and show attire"
+        },
+        {
+          "item_id": "d_slacks",
+          "name": "Casual slacks & capris (x3)",
+          "category": "pants",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_shore"
+          ],
+          "reason": "Sightseeing walks and day trips"
+        },
+        {
+          "item_id": "d_tops",
+          "name": "Blouses & casual tops (x5)",
+          "category": "tops",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_daily"
+          ],
+          "reason": "Mix and match daytime outfits"
+        },
+        {
+          "item_id": "d_sneakers",
+          "name": "All-day walking shoes",
+          "category": "shoes",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_walk"
+          ],
+          "reason": "Essential for NYC, Gibraltar, and Barcelona streets"
+        },
+        {
+          "item_id": "d_flats",
+          "name": "Comfort flats",
+          "category": "shoes",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_dinner"
+          ],
+          "reason": "Ship dining and entertainment"
+        },
+        {
+          "item_id": "d_jacket",
+          "name": "Light jacket & scarf",
+          "category": "outerwear",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_deck"
+          ],
+          "reason": "Breezy sea days and air-conditioned ship lounges"
+        },
+        {
+          "item_id": "d_swim",
+          "name": "Swimsuit & coverup",
+          "category": "swimwear",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_pool"
+          ],
+          "reason": "Thermal suite and pool"
+        },
+        {
+          "item_id": "d_hat",
+          "name": "Sun hat & sunglasses",
+          "category": "accessories",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_sun"
+          ],
+          "reason": "Sun protection in Spain and Portugal"
+        },
+        {
+          "item_id": "d_pass",
+          "name": "Passport & Crossbody purse",
+          "category": "documents",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_docs"
+          ],
+          "reason": "Port security and border checks"
+        },
+        {
+          "item_id": "d_toiletries",
+          "name": "Travel toiletries & sunscreen",
+          "category": "accessories",
+          "decision": "include",
+          "covers_occasion_ids": [
+            "occ_care"
+          ],
+          "reason": "Personal care and sun safety"
+        }
+      ],
+      "leave_out": [
+        {
+          "name": "Heavy sweaters",
+          "reason": "Layering lighter pieces is more practical"
+        }
+      ]
+    }
+  ]
+}

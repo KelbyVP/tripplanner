@@ -3,8 +3,11 @@
 #include <QObject>
 #include <QString>
 #include <QTimer>
+#include <QVariantList>
 
 class DeviceRegisterChannel;
+class QQmlEngine;
+class QJSEngine;
 
 /// First-run state machine for the device onboarding overlay (Brief 24 PR 1).
 ///
@@ -21,21 +24,32 @@ class OnboardingViewModel : public QObject
     Q_PROPERTY(bool inFlight READ inFlight NOTIFY inFlightChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
     Q_PROPERTY(QString deviceLabel READ deviceLabel WRITE setDeviceLabel NOTIFY deviceLabelChanged)
+    Q_PROPERTY(QString currentTraveler READ currentTraveler NOTIFY currentTravelerChanged)
+    Q_PROPERTY(QVariantList availableTravelers READ availableTravelers CONSTANT)
 
 public:
     explicit OnboardingViewModel(DeviceRegisterChannel &channel, QObject *parent = nullptr);
+
+    static OnboardingViewModel *instance();
+    static OnboardingViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
     bool isOnboarded() const;
     bool inFlight() const;
     QString errorMessage() const;
     QString deviceLabel() const;
     void setDeviceLabel(const QString &label);
+    QString currentTraveler() const;
+    QVariantList availableTravelers() const;
 
     /// Normalizes the code (trim, spaces to hyphens, lowercase) and registers
     /// this device with the backend using a platform string strictly in
     /// {"android", "desktop", "other"}.
     Q_INVOKABLE void redeemCode(const QString &code);
     Q_INVOKABLE void retry();
+
+    /// Direct offline onboarding: pairs device with one of the four travelers
+    /// (kelby, jill, clint, dawnell) without requiring Tailscale or PocketBase.
+    Q_INVOKABLE void selectTraveler(const QString &travelerKey);
 
     /// Headless bootstrap. Prefers a non-empty cliCode, else reads --invite
     /// from the process arguments, else TP_INVITE_CODE. Returns true when a
@@ -53,6 +67,7 @@ signals:
     void inFlightChanged();
     void errorMessageChanged();
     void deviceLabelChanged();
+    void currentTravelerChanged();
     void registrationSucceeded();
 
 private:

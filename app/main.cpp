@@ -5,8 +5,10 @@
 #include "ArtworkSession.h"
 #include "DestinationCatalogue.h"
 #include "BlockedQmlNetwork.h"
+#include "FixtureTrip.h"
 #include "Fonts.h"
 #include "FrameViewModel.h"
+#include "OnboardingViewModel.h"
 #include "LeaveByViewModel.h"
 #include "PackViewModel.h"
 #include "memories/MemoriesViewModel.h"
@@ -238,6 +240,16 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     installBlockedQmlNetwork(&engine);
     engine.setInitialProperties({{QStringLiteral("initialPage"), initialPage}});
+
+    const QString fullJourney = QStringLiteral(":/qt/qml/TripPlanner/fixtures/escape_full_journey.json");
+    if (QFile::exists(fullJourney)) {
+        FixtureTrip::instance()->load(fullJourney);
+    }
+
+    qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", OnboardingViewModel::instance());
+    qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", OnboardingViewModel::instance());
+
+    OnboardingViewModel::instance()->processHeadlessBootstrap();
 
     const QUrl url(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml"));
     QObject::connect(

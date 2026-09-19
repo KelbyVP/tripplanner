@@ -71,6 +71,8 @@ void FixtureTrip::apply(const QJsonObject &object)
             m_header.dayCount = 1;
     }
 
+    m_packingPlans = object.value(QStringLiteral("packingPlans")).toArray();
+
     m_selected = indexOfLiveDate();
     project();
     emit tripChanged();
@@ -98,6 +100,16 @@ int FixtureTrip::indexOfLiveDate() const
             if (m_days.at(i).date == m_header.liveDate)
                 return i;
         }
+    }
+    const QDate today = QDate::currentDate();
+    for (int i = 0; i < m_days.size(); ++i) {
+        if (m_days.at(i).date == today)
+            return i;
+    }
+    if (!m_days.isEmpty()) {
+        if (today > m_days.last().date)
+            return m_days.size() - 1;
+        return 0;
     }
     return 0;
 }

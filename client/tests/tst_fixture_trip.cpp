@@ -96,6 +96,7 @@ private slots:
 
     void instanceLoadsTheBundledFixture();
     void fixtureAndTripDataHaveNoCountryOrPortNameKeys();
+    void loadsFullJourneyFixture();
 
 private:
     static QString writeTemp(const QString &name, const QByteArray &body);
@@ -1102,6 +1103,17 @@ void TstFixtureTrip::fixtureAndTripDataHaveNoCountryOrPortNameKeys()
     FixtureTrip fixture(nullptr);
     QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
     QVERIFY(!fixture.data().portTitle.isEmpty());
+}
+
+void TstFixtureTrip::loadsFullJourneyFixture()
+{
+    const QString fullJourneyPath = QDir(QStringLiteral(TP_CLIENT_ROOT)).filePath(QStringLiteral("fixtures/escape_full_journey.json"));
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(fullJourneyPath));
+    QCOMPARE(fixture.days().size(), 22);
+    QCOMPARE(fixture.days().first().date, QDate(2026, 9, 23));
+    QCOMPARE(fixture.days().last().date, QDate(2026, 10, 14));
+    QCOMPARE(fixture.packingPlans().size(), 4);
 }
 
 QTEST_MAIN(TstFixtureTrip)

@@ -127,17 +127,19 @@ bool FixtureRepository::isChecklistMember() const
 
 bool FixtureRepository::canEditChecklist() const
 {
-    return false;
+    return m_trip && !m_trip->packingPlans().isEmpty();
 }
 
 QJsonArray FixtureRepository::packingPlans() const
 {
+    if (m_trip && !m_trip->packingPlans().isEmpty())
+        return m_trip->packingPlans();
     return {};
 }
 
 QJsonObject FixtureRepository::packingItemStates() const
 {
-    return {};
+    return m_packingItemStates;
 }
 
 QString FixtureRepository::packState() const
@@ -147,6 +149,16 @@ QString FixtureRepository::packState() const
 
 QString FixtureRepository::packingTravelerId() const
 {
+    if (!m_packingTravelerId.isEmpty())
+        return m_packingTravelerId;
+    const QJsonArray plans = packingPlans();
+    if (!plans.isEmpty()) {
+        const QJsonValue traveler = plans.first().toObject().value(QStringLiteral("traveler"));
+        if (traveler.isString())
+            return traveler.toString();
+        if (traveler.isObject())
+            return traveler.toObject().value(QStringLiteral("id")).toString();
+    }
     return {};
 }
 
@@ -155,11 +167,24 @@ QString FixtureRepository::packingWriteMessage() const
     return {};
 }
 
-void FixtureRepository::setPackingTravelerId(const QString &) {}
+void FixtureRepository::setPackingTravelerId(const QString &travelerId)
+{
+    if (m_packingTravelerId == travelerId)
+        return;
+    m_packingTravelerId = travelerId;
+    emit m_notifier.changed();
+}
 
-void FixtureRepository::setPacked(const QString &, bool) {}
+void FixtureRepository::setPacked(const QString &itemId, bool packed)
+{
+    m_packingItemStates.insert(itemId, packed ? QStringLiteral("packed") : QStringLiteral("unpacked"));
+    emit m_notifier.changed();
+}
 
-void FixtureRepository::refreshPack() {}
+void FixtureRepository::refreshPack()
+{
+    emit m_notifier.changed();
+}
 
 QString FixtureRepository::enqueue(const FieldWrite &)
 {

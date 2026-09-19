@@ -8,6 +8,8 @@
 
 #include "TripData.h"
 
+#include <QJsonArray>
+
 class QJsonObject;
 
 /// The design fixture. A loader, not a presentation layer.
@@ -28,6 +30,7 @@ public:
     const QVector<TripData> &days() const { return m_days; }
     const QHash<QString, ArtworkEntry> &manifest() const { return m_manifest; }
     const QHash<QString, CaptionEntry> &captionsManifest() const { return m_captions; }
+    const QJsonArray &packingPlans() const { return m_packingPlans; }
 
     bool selectDate(QDate date);
     bool selectPrevDay();
@@ -61,4 +64,5 @@ private:
     int m_selected{0};
     QHash<QString, ArtworkEntry> m_manifest;
     QHash<QString, CaptionEntry> m_captions;
+    QJsonArray m_packingPlans;
 };

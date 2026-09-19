@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTest>
 
 namespace {
@@ -50,6 +51,8 @@ private slots:
     void testHeadlessBootstrap();
     void testInFlightGuardPreventsRetries();
     void testInviteFromArguments();
+    void testSelectTravelerDirect();
+    void testAvailableTravelers();
 };
 
 void TstOnboardingVm::initTestCase()
@@ -262,6 +265,65 @@ void TstOnboardingVm::testInviteFromArguments()
     // No --invite flag present
     QStringList args4 = { QStringLiteral("app.exe"), QStringLiteral("--fullscreen") };
     QVERIFY(OnboardingViewModel::inviteFromArguments(args4).isEmpty());
+}
+
+void TstOnboardingVm::testSelectTravelerDirect()
+{
+    FakeArtworkTransport fake;
+    DeviceRegisterChannel channel(fake);
+    OnboardingViewModel vm(channel);
+
+    QVERIFY(!vm.isOnboarded());
+
+    QSignalSpy successSpy(&vm, &OnboardingViewModel::registrationSucceeded);
+    QSignalSpy onboardedSpy(&vm, &OnboardingViewModel::isOnboardedChanged);
+
+    vm.selectTraveler(QStringLiteral("kelby"));
+
+    QVERIFY(vm.isOnboarded());
+    QCOMPARE(successSpy.count(), 1);
+    QCOMPARE(onboardedSpy.count(), 1);
+    QCOMPARE(vm.currentTraveler(), QStringLiteral("Kelby"));
+
+    QSettings settings;
+    QCOMPARE(settings.value(QStringLiteral("tp_user_id")).toString(), QStringLiteral("usr_kelby"));
+    QCOMPARE(settings.value(QStringLiteral("tp_device_id")).toString(), QStringLiteral("dev_kelby_phone"));
+    QCOMPARE(settings.value(QStringLiteral("tp_traveler_key")).toString(), QStringLiteral("kelby"));
+    QCOMPARE(settings.value(QStringLiteral("display_name")).toString(), QStringLiteral("Kelby"));
+
+    // Select Jill
+    vm.selectTraveler(QStringLiteral("jill"));
+    QCOMPARE(vm.currentTraveler(), QStringLiteral("Jill"));
+    QCOMPARE(settings.value(QStringLiteral("tp_user_id")).toString(), QStringLiteral("usr_jill"));
+
+    // Select Clint
+    vm.selectTraveler(QStringLiteral("clint"));
+    QCOMPARE(vm.currentTraveler(), QStringLiteral("Clint"));
+    QCOMPARE(settings.value(QStringLiteral("tp_user_id")).toString(), QStringLiteral("usr_clint"));
+
+    // Select Dawnell
+    vm.selectTraveler(QStringLiteral("dawnell"));
+    QCOMPARE(vm.currentTraveler(), QStringLiteral("Dawnell"));
+    QCOMPARE(settings.value(QStringLiteral("tp_user_id")).toString(), QStringLiteral("usr_dawnell"));
+}
+
+void TstOnboardingVm::testAvailableTravelers()
+{
+    FakeArtworkTransport fake;
+    DeviceRegisterChannel channel(fake);
+    OnboardingViewModel vm(channel);
+
+    const QVariantList list = vm.availableTravelers();
+    QCOMPARE(list.size(), 4);
+
+    QStringList keys;
+    for (const QVariant &item : list) {
+        keys.append(item.toMap().value(QStringLiteral("key")).toString());
+    }
+    QVERIFY(keys.contains(QStringLiteral("kelby")));
+    QVERIFY(keys.contains(QStringLiteral("jill")));
+    QVERIFY(keys.contains(QStringLiteral("clint")));
+    QVERIFY(keys.contains(QStringLiteral("dawnell")));
 }
 
 QTEST_MAIN(TstOnboardingVm)

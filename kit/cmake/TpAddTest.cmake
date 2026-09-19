@@ -98,6 +98,7 @@ function(tp_add_trip_qml_resources target)
         BASE "${_tp_client}"
         FILES
             "${_tp_client}/fixtures/escape_day6.json"
+            "${_tp_client}/fixtures/escape_full_journey.json"
             "${_tp_client}/fixtures/roadtrip_west.json"
             "${_tp_client}/assets/leaveby/walk_manifest.json"
             "${_tp_client}/assets/artwork/artwork_manifest.json"

@@ -8,6 +8,7 @@
 #include "FixtureRepository.h"
 #include "Fonts.h"
 #include "FrameViewModel.h"
+#include "OnboardingViewModel.h"
 
 #include <QtQuickTest>
 #include <QCoreApplication>
@@ -23,6 +24,12 @@ public slots:
         QCoreApplication::setOrganizationName(QStringLiteral("TripPlannerTest"));
         QCoreApplication::setApplicationName(QStringLiteral("QmlTest"));
         QSettings().clear();
+        QSettings settings;
+        settings.setValue(QStringLiteral("tp_device_id"), QStringLiteral("dev_test"));
+        settings.setValue(QStringLiteral("tp_user_id"), QStringLiteral("usr_test"));
+        settings.sync();
+        qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", OnboardingViewModel::instance());
+        qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", OnboardingViewModel::instance());
         loadBundledFonts();
         // The persistent frame names the trip the screens paint. This suite
         // builds no ArtworkSession, so it hands the frame the design fixture

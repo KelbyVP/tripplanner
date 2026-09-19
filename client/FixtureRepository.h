@@ -62,4 +62,6 @@ private:
     /// quietly did nothing is worse than one that says it did not, so the
     /// refusal is remembered rather than dropped.
     QString m_shareOutcome;
+    QString m_packingTravelerId;
+    QJsonObject m_packingItemStates;
 };
