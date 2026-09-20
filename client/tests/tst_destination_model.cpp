@@ -24,6 +24,7 @@ private slots:
     void indexOfIsTheBarPosition();
     void tabForDestinationIsEmptyForMoney();
     void projectionMatchesTheCatalogue();
+    void persistsAndRestoresLastDestination();
 };
 
 void TstDestinationModel::tabsProjectEveryColumnQmlReads()
@@ -147,6 +148,26 @@ void TstDestinationModel::projectionMatchesTheCatalogue()
         QCOMPARE(row.value(QStringLiteral("destination")).toString(),
                  source.destination);
     }
+}
+
+void TstDestinationModel::persistsAndRestoresLastDestination()
+{
+    QSettings settings(QStringLiteral("KelbyVP"), QStringLiteral("TripPlanner"));
+    const QString orig = settings.value(QStringLiteral("last_destination")).toString();
+
+    DestinationModel model(nullptr);
+    model.setLastDestination(QStringLiteral("ports"));
+    QCOMPARE(model.lastDestination(), QStringLiteral("ports"));
+    QCOMPARE(DestinationModel::lastDestination(), QStringLiteral("ports"));
+
+    // Empty does not overwrite
+    model.setLastDestination(QString());
+    QCOMPARE(model.lastDestination(), QStringLiteral("ports"));
+
+    if (orig.isEmpty())
+        settings.remove(QStringLiteral("last_destination"));
+    else
+        settings.setValue(QStringLiteral("last_destination"), orig);
 }
 
 QTEST_MAIN(TstDestinationModel)

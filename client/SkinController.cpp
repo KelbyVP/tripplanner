@@ -136,17 +136,4 @@ void SkinController::restore()
     m_tokens = SkinCatalogue::byId(settings.value(QLatin1String(kSkinIdKey)).toString());
 }
 
-void SkinController::setLastDestination(const QString &dest)
-{
-    if (dest.isEmpty())
-        return;
-    QSettings settings;
-    settings.setValue(QStringLiteral("last_destination"), dest);
-}
-
-QString SkinController::lastDestination() const
-{
-    QSettings settings;
-    return settings.value(QStringLiteral("last_destination"), QStringLiteral("today")).toString();
-}
 

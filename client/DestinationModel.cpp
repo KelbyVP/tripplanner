@@ -2,6 +2,8 @@
 
 #include "DestinationCatalogue.h"
 
+#include <QSettings>
+
 namespace {
 
 QVariantMap mapOf(const TabRow &row)
@@ -95,3 +97,18 @@ QString DestinationModel::tabForDestination(const QString &destinationId) const
 {
     return DestinationCatalogue::tabForDestination(destinationId);
 }
+
+void DestinationModel::setLastDestination(const QString &dest)
+{
+    if (dest.isEmpty())
+        return;
+    QSettings settings(QStringLiteral("KelbyVP"), QStringLiteral("TripPlanner"));
+    settings.setValue(QStringLiteral("last_destination"), dest);
+}
+
+QString DestinationModel::lastDestination()
+{
+    QSettings settings(QStringLiteral("KelbyVP"), QStringLiteral("TripPlanner"));
+    return settings.value(QStringLiteral("last_destination"), QStringLiteral("today")).toString();
+}
+

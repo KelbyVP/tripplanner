@@ -25,7 +25,7 @@ Item {
     property string destination: Destinations.tabUnder(frame.initialPage)
     onDestinationChanged: {
         if (destination !== "")
-            Skin.setLastDestination(destination)
+            Destinations.setLastDestination(destination)
     }
     property bool leaveByOpen: frame.initialPage === "leaveby"
     property bool captureOpen: frame.initialPage === "capture"

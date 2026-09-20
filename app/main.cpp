@@ -4,6 +4,7 @@
 
 #include "ArtworkSession.h"
 #include "DestinationCatalogue.h"
+#include "DestinationModel.h"
 #include "BlockedQmlNetwork.h"
 #include "FaceProbe.h"
 #include "FixtureTrip.h"
@@ -251,7 +252,7 @@ int main(int argc, char *argv[])
         return engine.rootObjects().isEmpty() ? 1 : 0;
     }
 
-    QString initialPage = SkinController::instance()->lastDestination();
+    QString initialPage = DestinationModel::lastDestination();
     const int pageIndex = args.indexOf(QStringLiteral("--page"));
     if (pageIndex >= 0 && pageIndex + 1 < args.size()) {
         initialPage = args.at(pageIndex + 1);

@@ -194,8 +194,6 @@ public:
 
     Q_INVOKABLE void setSkin(const QString &id);
     Q_INVOKABLE void cycle();
-    Q_INVOKABLE void setLastDestination(const QString &dest);
-    Q_INVOKABLE QString lastDestination() const;
 
 signals:
     void skinChanged();

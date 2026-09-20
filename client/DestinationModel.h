@@ -52,4 +52,8 @@ public:
     Q_INVOKABLE int indexOf(const QString &id) const;
     /// The tab that carries an app-spec destination, or "" when none does.
     Q_INVOKABLE QString tabForDestination(const QString &destinationId) const;
+
+    /// Persistence of last visited destination/tab across app launches.
+    Q_INVOKABLE static void setLastDestination(const QString &dest);
+    Q_INVOKABLE static QString lastDestination();
 };
