@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import TripPlanner.Skin
 
 Item {
     id: splash
@@ -7,7 +8,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "#0D1117"
+        color: Skin.kraft
 
         Column {
             anchors.centerIn: parent
@@ -26,7 +27,7 @@ Item {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Are We There Yet"
-                color: "#FFFFFF"
+                color: Skin.ink
                 font.family: "Inter"
                 font.pixelSize: Theme.sp(24)
                 font.bold: true

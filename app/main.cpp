@@ -41,6 +41,7 @@
 
 #include <QDateTime>
 #include <QStandardPaths>
+#include <QThreadPool>
 
 #ifdef Q_OS_ANDROID
 #include "capture/AndroidPhotoPicker.h"
@@ -193,8 +194,11 @@ int main(int argc, char *argv[])
     // A second OcecEyeBackend would load the same model twice and let the two
     // halves of the app disagree about the same frame.
     static OnnxScreenBackend screenBackend;
-    if (!screenBackend.ready())
-        qInfo("Screening unavailable: %s", qUtf8Printable(screenBackend.refuseReason()));
+    QThreadPool::globalInstance()->start([]() {
+        if (!screenBackend.ready()) {
+            qInfo("Screening unavailable: %s", qUtf8Printable(screenBackend.refuseReason()));
+        }
+    });
     static Tier0Screen tier0;
     tier0.setEyeState(&eye);
     static ScreeningService screening(screenBackend);
