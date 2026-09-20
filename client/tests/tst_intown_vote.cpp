@@ -1,0 +1,115 @@
+#include <QObject>
+#include <QTest>
+#include <QTemporaryDir>
+#include "InTownVoteService.h"
+#include "TasteProfile.h"
+#include "TasteProfileService.h"
+
+class tst_intown_vote : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void testRankCyclingK24();
+    void testUniqueRanksK24();
+    void testHardTagProjectionK41();
+    void testJsonRoundtrip();
+};
+
+void tst_intown_vote::testRankCyclingK24()
+{
+    InTownVoteService votes;
+    const QString opt = QStringLiteral("card_1");
+
+    // Unmarked initially
+    QCOMPARE(votes.getRankForOption(opt), 0);
+    QCOMPARE(votes.getMarkTypeForOption(opt), QStringLiteral("unmarked"));
+
+    // 1st cycle -> Rank 1
+    votes.cycleRank(opt);
+    QCOMPARE(votes.getRankForOption(opt), 1);
+    QCOMPARE(votes.getMarkTypeForOption(opt), QStringLiteral("up"));
+
+    // 2nd cycle -> Rank 2
+    votes.cycleRank(opt);
+    QCOMPARE(votes.getRankForOption(opt), 2);
+    QCOMPARE(votes.getMarkTypeForOption(opt), QStringLiteral("up"));
+
+    // 3rd cycle -> Rank 3
+    votes.cycleRank(opt);
+    QCOMPARE(votes.getRankForOption(opt), 3);
+    QCOMPARE(votes.getMarkTypeForOption(opt), QStringLiteral("up"));
+
+    // 4th cycle -> Unmarked
+    votes.cycleRank(opt);
+    QCOMPARE(votes.getRankForOption(opt), 0);
+    QCOMPARE(votes.getMarkTypeForOption(opt), QStringLiteral("unmarked"));
+}
+
+void tst_intown_vote::testUniqueRanksK24()
+{
+    InTownVoteService votes;
+    const QString optA = QStringLiteral("card_a");
+    const QString optB = QStringLiteral("card_b");
+
+    // Give optA Rank 1
+    votes.cycleRank(optA);
+    QCOMPARE(votes.getRankForOption(optA), 1);
+
+    // Give optB Rank 1 (optA must be demoted per K24)
+    votes.cycleRank(optB);
+    QCOMPARE(votes.getRankForOption(optB), 1);
+    QCOMPARE(votes.getRankForOption(optA), 0); // Demoted!
+}
+
+void tst_intown_vote::testHardTagProjectionK41()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    TasteProfileService tasteService(tempDir.path());
+
+    // Traveler with shellfish allergy
+    TasteProfile profile;
+    profile.travelerId = QStringLiteral("traveler_jill");
+    profile.hardFood = QStringList{QStringLiteral("shellfish")};
+    profile.hardActivity = QStringList{QStringLiteral("boat")};
+    tasteService.saveProfile(profile);
+
+    InTownVoteService votes;
+
+    QHash<QString, QStringList> candidateCards;
+    candidateCards[QStringLiteral("card_fort")] = QStringList{QStringLiteral("history"), QStringLiteral("walk")};
+    candidateCards[QStringLiteral("card_oysters")] = QStringList{QStringLiteral("lunch"), QStringLiteral("shellfish")};
+    candidateCards[QStringLiteral("card_harbour_cruise")] = QStringList{QStringLiteral("tour"), QStringLiteral("boat")};
+
+    // Run K41 projection
+    votes.projectHardConstraints(QStringLiteral("traveler_jill"), candidateCards, tasteService);
+
+    // Oyster and boat cards must be auto-marked "cant"
+    QCOMPARE(votes.getMarkTypeForOption(QStringLiteral("card_oysters")), QStringLiteral("cant"));
+    QCOMPARE(votes.getMarkTypeForOption(QStringLiteral("card_harbour_cruise")), QStringLiteral("cant"));
+
+    // Fort card remains unmarked
+    QCOMPARE(votes.getMarkTypeForOption(QStringLiteral("card_fort")), QStringLiteral("unmarked"));
+}
+
+void tst_intown_vote::testJsonRoundtrip()
+{
+    InTownVoteService votes;
+    votes.setMark(QStringLiteral("opt_1"), QStringLiteral("up"), 1);
+    votes.setMark(QStringLiteral("opt_2"), QStringLiteral("cant"), 0);
+    votes.setMark(QStringLiteral("opt_3"), QStringLiteral("skip"), 0);
+
+    QJsonObject json = votes.toJson();
+
+    InTownVoteService loaded;
+    loaded.fromJson(json);
+
+    QCOMPARE(loaded.getMarkTypeForOption(QStringLiteral("opt_1")), QStringLiteral("up"));
+    QCOMPARE(loaded.getRankForOption(QStringLiteral("opt_1")), 1);
+    QCOMPARE(loaded.getMarkTypeForOption(QStringLiteral("opt_2")), QStringLiteral("cant"));
+    QCOMPARE(loaded.getMarkTypeForOption(QStringLiteral("opt_3")), QStringLiteral("skip"));
+}
+
+QTEST_MAIN(tst_intown_vote)
+#include "tst_intown_vote.moc"

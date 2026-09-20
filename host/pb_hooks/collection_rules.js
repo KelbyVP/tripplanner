@@ -136,6 +136,12 @@ var TEMPLATE_OF = {
   ships: "T5",
   decks: "T5",
   cabins: "T5",
+  taste_profiles: "T4",
+  intown_interests: "T2",
+  intown_windows: "T1",
+  intown_options: "T1",
+  intown_votes: "T2",
+  intown_itineraries: "T1",
 }
 
 /**

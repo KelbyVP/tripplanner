@@ -47,3 +47,24 @@ void InTownViewModel::setIsEmpty(bool empty)
     m_isEmpty = empty;
     emit isEmptyChanged();
 }
+
+void InTownViewModel::applyLookLock(const QString &skin)
+{
+    m_isLookLocked = true;
+    m_currentSkin = skin.isEmpty() ? QStringLiteral("ocean") : skin;
+    setPlaceName(QStringLiteral("Halifax"));
+    setAshore(QStringLiteral("7 h 41 m"), QStringLiteral("ashore"));
+    setIsEmpty(false);
+    emit lookLockedChanged();
+    emit currentSkinChanged();
+}
+
+void InTownViewModel::clearLookLock()
+{
+    m_isLookLocked = false;
+    setPlaceName(QString());
+    setAshore(QString(), QString());
+    setIsEmpty(true);
+    emit lookLockedChanged();
+}
+

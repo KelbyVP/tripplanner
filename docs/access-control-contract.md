@@ -13,7 +13,7 @@ document, not the reverse. A collection that this document does not cover must n
 **Amendment, 2026-08-15.** This contract admits two templates and four collections. The
 templates are T6 (conflict) and T7 (own row, server create). The collections are `invites`,
 `published_media`, `backup_targets`, and `album_exclusions`. `devices` moves from T4 to T7,
-and `conflicts` moves from T1 to T6. Section 7.5 names the four routes that read or write with
+and `conflicts` moves from T1 to T6. Section 7.5 names the five routes that read or write with
 server privilege. Sections 4, 7.5, 9, and 11 carry the change.
 
 **The four collections and the two template moves landed with migration `020_phase1_schema.js`,
@@ -532,7 +532,7 @@ templates in §4 answer one question: how does this row reach a scope the caller
 caller who holds no token has no scope, so no template can answer it. The route answers it
 instead. Every such bypass is named here, and nowhere else.
 
-There are four, all registered in `host/pb_hooks/routes.pb.js`. That list and this section are
+There are five, all registered in `host/pb_hooks/routes.pb.js`. That list and this section are
 held to each other by `host/tests/schema/hook_entry_shape.test.js`, in both directions: a route
 this section does not name fails the gate, and so does a route this section names that nothing
 registers. The section said "every such bypass is named here" for two weeks while three of the
@@ -574,6 +574,12 @@ template gate answered a narrower one - `devices` is T7 and passes its own updat
 owner, so a route with no allow-list let a handset merge into a row that `POST /api/tp/register`
 is the only writer of. The envelope's `user_id` is a claim: the route overwrites it with the token's user before
 the merge decides anything, because `versions[].by` is what `participants` is derived from.
+
+**`POST /api/tp/intown/commit` commits an accepted window itinerary into occasions and activities.**
+A contributor can vote on options, but only a trip-scope editor may commit an itinerary to the trip
+diary (§7.5, K10, K38). The route authenticates the caller, checks that the traveler is an editor of
+the window's trip scope, verifies and records the receipt in `intown_itineraries`, and creates the
+`occasions` and `activities` rows with server privilege.
 
 **A redeemed invite never changes scope membership.** The invite carries `home_scope` and
 `granted_scopes` as a record of what the owner already granted. The route does not act on

@@ -14,6 +14,7 @@ private slots:
     void overlayRegisteredUnderPorts();
     void titleIsNormativeInTown();
     void initialAshoreStateIsEmpty();
+    void lookLockInjectsHalifaxAndFiveSkins();
 };
 
 void TstInTownChrome::emptyPlateShowsStandardHonestCopy()
@@ -45,7 +46,32 @@ void TstInTownChrome::initialAshoreStateIsEmpty()
     QVERIFY(vm.placeName().isEmpty());
     QVERIFY(vm.ashoreNumeral().isEmpty());
     QVERIFY(vm.ashoreUnit().isEmpty());
+    QVERIFY(!vm.isLookLocked());
+}
+
+void TstInTownChrome::lookLockInjectsHalifaxAndFiveSkins()
+{
+    InTownViewModel vm;
+    QCOMPARE(vm.availableSkins().size(), 5);
+    QVERIFY(vm.availableSkins().contains(QStringLiteral("ocean")));
+    QVERIFY(vm.availableSkins().contains(QStringLiteral("sand")));
+    QVERIFY(vm.availableSkins().contains(QStringLiteral("forest")));
+    QVERIFY(vm.availableSkins().contains(QStringLiteral("glacier")));
+    QVERIFY(vm.availableSkins().contains(QStringLiteral("slate")));
+
+    vm.applyLookLock(QStringLiteral("glacier"));
+    QVERIFY(vm.isLookLocked());
+    QVERIFY(!vm.isEmpty());
+    QCOMPARE(vm.placeName(), QStringLiteral("Halifax"));
+    QCOMPARE(vm.ashoreNumeral(), QStringLiteral("7 h 41 m"));
+    QCOMPARE(vm.ashoreUnit(), QStringLiteral("ashore"));
+    QCOMPARE(vm.currentSkin(), QStringLiteral("glacier"));
+
+    vm.clearLookLock();
+    QVERIFY(!vm.isLookLocked());
+    QVERIFY(vm.isEmpty());
 }
 
 QTEST_MAIN(TstInTownChrome)
 #include "tst_intown_chrome.moc"
+

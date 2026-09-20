@@ -669,7 +669,16 @@ function assertPackingItemStates(app, record) {
   if (errors.length) throw new BadRequestError(errors.join("; "))
 }
 
+/**
+ * Brief 20 K23: Rebuild InTown windows on days write.
+ */
+function rebuildInTownWindows(app, record) {
+  var intownLib = require("./intown_lib.js")
+  return intownLib.rebuildInTownWindows(app, record)
+}
+
 module.exports = {
+  rebuildInTownWindows: rebuildInTownWindows,
   assertPackingItemStates: assertPackingItemStates,
   assertConflictParticipants: assertConflictParticipants,
   assertSourceLicense: assertSourceLicense,

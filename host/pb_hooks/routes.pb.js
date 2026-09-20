@@ -29,3 +29,8 @@ routerAdd("POST", "/api/tp/sync/push", (e) => {
 routerAdd("GET", "/api/tp/reference", (e) => {
   return require(`${__hooks}/routes_lib.js`).getReference(e)
 })
+
+routerAdd("POST", "/api/tp/intown/commit", (e) => {
+  return require(`${__hooks}/intown_lib.js`).postCommit(e)
+})
+

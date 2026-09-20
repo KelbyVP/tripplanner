@@ -249,5 +249,9 @@ tp_add_cpp_test(tst_taste_profile tst_taste_profile.cpp
     LIBRARIES TripPlannerInTown TripPlannerKit
     INCLUDES ${TP_CLIENT_FAKES})
 
+tp_add_cpp_test(tst_intown_vote tst_intown_vote.cpp
+    LIBRARIES TripPlannerInTown TripPlannerKit
+    INCLUDES ${TP_CLIENT_FAKES})
+
 
 

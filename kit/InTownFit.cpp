@@ -150,3 +150,267 @@ QString inTownAshore(const PlaceWindow &w, std::optional<int> townWalkMin, int b
     const int hours = stayMin / 60;
     return QString::number(hours) + QStringLiteral(" h");
 }
+
+namespace {
+
+struct ScoredOption
+{
+    InTownOption option;
+    int score{0};
+    bool hasUp{false};
+};
+
+std::pair<bool, int> scoreForSubset(const QString &optionId,
+                                    const QStringList &subset,
+                                    const QVector<InTownVoteInfo> &votes)
+{
+    int total = 0;
+    for (const auto &travelerId : subset) {
+        for (const auto &v : votes) {
+            if (v.travelerId == travelerId) {
+                QString m = v.markTypes.value(optionId, QStringLiteral("unmarked"));
+                if (m == QStringLiteral("cant")) {
+                    return {false, -9999};
+                }
+                int r = v.ranks.value(optionId, 0);
+                if (r == 1) total += 5;
+                else if (r == 2) total += 3;
+                else if (r == 3) total += 1;
+                else if (m == QStringLiteral("skip")) total -= 2;
+                break;
+            }
+        }
+    }
+    return {true, total};
+}
+
+bool hasAnyUp(const QString &optionId,
+              const QStringList &subset,
+              const QVector<InTownVoteInfo> &votes)
+{
+    for (const auto &travelerId : subset) {
+        for (const auto &v : votes) {
+            if (v.travelerId == travelerId) {
+                int r = v.ranks.value(optionId, 0);
+                if (r >= 1 && r <= 3) return true;
+                if (v.markTypes.value(optionId) == QStringLiteral("up")) return true;
+                break;
+            }
+        }
+    }
+    return false;
+}
+
+InTownWindowPlan buildPlanForParties(const PlaceWindow &window,
+                                    const QVector<InTownOption> &options,
+                                    const QVector<InTownVoteInfo> &votes,
+                                    const QVector<QStringList> &parties,
+                                    double townLat,
+                                    double townLon)
+{
+    InTownWindowPlan plan;
+    plan.windowId = window.id;
+    plan.isSplit = (parties.size() > 1);
+
+    for (const auto &day : window.days) {
+        InTownDayPlan dp;
+        dp.date = day.date;
+        plan.days.append(dp);
+    }
+
+    QVector<InTownOption> diningOptions;
+    for (const auto &opt : options) {
+        if (opt.kind == QStringLiteral("dining")) {
+            diningOptions.append(opt);
+        }
+    }
+
+    for (const auto &party : parties) {
+        // 1. Score outings for this party
+        QVector<ScoredOption> scoredOutings;
+        for (const auto &opt : options) {
+            if (opt.kind != QStringLiteral("activity")) continue;
+            if (!hasAnyUp(opt.id, party, votes)) continue;
+
+            auto [legal, sc] = scoreForSubset(opt.id, party, votes);
+            if (legal) {
+                scoredOutings.append(ScoredOption{opt, sc, true});
+            }
+        }
+
+        std::sort(scoredOutings.begin(), scoredOutings.end(), [](const ScoredOption &a, const ScoredOption &b) {
+            if (a.score != b.score) return a.score > b.score;
+            return a.option.id < b.option.id;
+        });
+
+        // 2. Place outings across days for this party
+        QSet<QString> placedOptionIds;
+        for (const auto &so : scoredOutings) {
+            bool placed = false;
+            for (int dIdx = 0; dIdx < plan.days.size() && !placed; ++dIdx) {
+                auto &dp = plan.days[dIdx];
+                const auto &day = window.days[dIdx];
+
+                bool partyHasMorning = false;
+                bool partyHasAfternoon = false;
+                for (const auto &stop : dp.stops) {
+                    if (stop.party == party) {
+                        if (stop.slot == QStringLiteral("morning")) partyHasMorning = true;
+                        if (stop.slot == QStringLiteral("afternoon")) partyHasAfternoon = true;
+                    }
+                }
+
+                // Morning slot
+                if (!partyHasMorning) {
+                    InTownFitInput fit;
+                    fit.deadlineMin = day.hasDepartureDeadline ? day.allAboardMin : window.stayEndMin;
+                    fit.planningMarginMin = day.hasDepartureDeadline ? 20 : 30;
+                    fit.lastEndMin = 12 * 60;
+                    fit.fromLat = so.option.lat;
+                    fit.fromLon = so.option.lon;
+                    fit.originLat = townLat;
+                    fit.originLon = townLon;
+
+                    if (inTownFitsDeadline(fit).fits) {
+                        InTownPlannedStop stop;
+                        stop.optionId = so.option.id;
+                        stop.slot = QStringLiteral("morning");
+                        stop.startMin = 10 * 60;
+                        stop.endMin = 10 * 60 + so.option.durationMin;
+                        stop.party = party;
+                        dp.stops.append(stop);
+                        placedOptionIds.insert(so.option.id);
+                        plan.totalScore += so.score;
+                        placed = true;
+                        break;
+                    }
+                }
+
+                // Afternoon slot
+                if (!placed && !partyHasAfternoon) {
+                    InTownFitInput fit;
+                    fit.deadlineMin = day.hasDepartureDeadline ? day.allAboardMin : window.stayEndMin;
+                    fit.planningMarginMin = day.hasDepartureDeadline ? 20 : 30;
+                    fit.lastEndMin = 16 * 60;
+                    fit.fromLat = so.option.lat;
+                    fit.fromLon = so.option.lon;
+                    fit.originLat = townLat;
+                    fit.originLon = townLon;
+
+                    if (inTownFitsDeadline(fit).fits) {
+                        InTownPlannedStop stop;
+                        stop.optionId = so.option.id;
+                        stop.slot = QStringLiteral("afternoon");
+                        stop.startMin = 14 * 60;
+                        stop.endMin = 14 * 60 + so.option.durationMin;
+                        stop.party = party;
+                        dp.stops.append(stop);
+                        placedOptionIds.insert(so.option.id);
+                        plan.totalScore += so.score;
+                        placed = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 3. Place dining for this party
+        for (int dIdx = 0; dIdx < plan.days.size(); ++dIdx) {
+            auto &dp = plan.days[dIdx];
+
+            double lunchPriorLat = townLat;
+            double lunchPriorLon = townLon;
+            for (const auto &stop : dp.stops) {
+                if (stop.party == party && stop.slot == QStringLiteral("morning")) {
+                    for (const auto &opt : options) {
+                        if (opt.id == stop.optionId) {
+                            lunchPriorLat = opt.lat;
+                            lunchPriorLon = opt.lon;
+                            break;
+                        }
+                    }
+                    break;
+                }
+            }
+
+            int bestLunchScore = 0;
+            InTownOption bestLunch;
+            bool foundLunch = false;
+
+            for (const auto &dOpt : diningOptions) {
+                auto [legal, sc] = scoreForSubset(dOpt.id, party, votes);
+                if (!legal) continue;
+
+                int travelMin = inTownTravelMin(lunchPriorLat, lunchPriorLon, dOpt.lat, dOpt.lon);
+                bool mealEligible = (travelMin <= 12) || (travelMin <= 8);
+                if (!mealEligible) continue;
+
+                if (sc >= 0) {
+                    if (!foundLunch || sc > bestLunchScore || (sc == bestLunchScore && dOpt.id < bestLunch.id)) {
+                        bestLunchScore = sc;
+                        bestLunch = dOpt;
+                        foundLunch = true;
+                    }
+                }
+            }
+
+            if (foundLunch) {
+                InTownPlannedStop stop;
+                stop.optionId = bestLunch.id;
+                stop.slot = QStringLiteral("lunch");
+                stop.startMin = 12 * 60 + 30;
+                stop.endMin = stop.startMin + bestLunch.durationMin;
+                stop.party = party;
+                dp.stops.append(stop);
+                plan.totalScore += bestLunchScore;
+            }
+        }
+    }
+
+    return plan;
+}
+
+} // namespace
+
+InTownAssemblyResult assembleInTown(const PlaceWindow &window,
+                                   const QVector<InTownOption> &options,
+                                   const QVector<InTownVoteInfo> &votes,
+                                   const QStringList &allTravelers,
+                                   double townLat,
+                                   double townLon)
+{
+    InTownAssemblyResult res;
+
+    // Together plan: all travelers in one party
+    QVector<QStringList> togetherParties = {allTravelers};
+    res.togetherPlan = buildPlanForParties(window, options, votes, togetherParties, townLat, townLon);
+
+    // Split plan: two partitions (2-2 or 1-3)
+    QVector<QStringList> splitParties;
+    if (allTravelers.size() >= 2) {
+        int half = allTravelers.size() / 2;
+        QStringList p1;
+        QStringList p2;
+        for (int i = 0; i < allTravelers.size(); ++i) {
+            if (i < half) p1.append(allTravelers[i]);
+            else p2.append(allTravelers[i]);
+        }
+        splitParties = {p1, p2};
+    } else {
+        splitParties = {allTravelers};
+    }
+
+    res.splitPlan = buildPlanForParties(window, options, votes, splitParties, townLat, townLon);
+
+    // K17 step (4): compare window totals with split * 4 >= together * 5
+    if (res.splitPlan.totalScore == 0 && res.togetherPlan.totalScore == 0) {
+        res.preferSplit = false; // Together wins on 0-0 tie
+    } else if (res.splitPlan.totalScore * 4 >= res.togetherPlan.totalScore * 5) {
+        res.preferSplit = true;
+    } else {
+        res.preferSplit = false;
+    }
+
+    return res;
+}
+

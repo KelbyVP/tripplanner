@@ -240,6 +240,7 @@ qt_add_qml_module(TripPlannerScreening
 qt_add_library(TripPlannerInTown STATIC
     intown/InTownViewModel.cpp
     intown/TasteProfileService.cpp
+    intown/InTownVoteService.cpp
 )
 target_include_directories(TripPlannerInTown PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}

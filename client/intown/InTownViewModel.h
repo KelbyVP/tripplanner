@@ -21,6 +21,9 @@ class InTownViewModel : public QObject
     Q_PROPERTY(QString ashoreNumeral READ ashoreNumeral NOTIFY ashoreNumeralChanged)
     Q_PROPERTY(QString ashoreUnit READ ashoreUnit NOTIFY ashoreUnitChanged)
     Q_PROPERTY(bool isEmpty READ isEmpty NOTIFY isEmptyChanged)
+    Q_PROPERTY(bool isLookLocked READ isLookLocked NOTIFY lookLockedChanged)
+    Q_PROPERTY(QString currentSkin READ currentSkin NOTIFY currentSkinChanged)
+    Q_PROPERTY(QStringList availableSkins READ availableSkins CONSTANT)
 
 public:
     explicit InTownViewModel(QObject *parent = nullptr);
@@ -35,10 +38,18 @@ public:
     QString ashoreNumeral() const { return m_ashoreNumeral; }
     QString ashoreUnit() const { return m_ashoreUnit; }
     bool isEmpty() const { return m_isEmpty; }
+    bool isLookLocked() const { return m_isLookLocked; }
+    QString currentSkin() const { return m_currentSkin; }
+    QStringList availableSkins() const {
+        return {QStringLiteral("ocean"), QStringLiteral("sand"), QStringLiteral("forest"),
+                QStringLiteral("glacier"), QStringLiteral("slate")};
+    }
 
     void setPlaceName(const QString &name);
     void setAshore(const QString &numeral, const QString &unit);
     void setIsEmpty(bool empty);
+    void applyLookLock(const QString &skin = QStringLiteral("ocean"));
+    void clearLookLock();
 
 signals:
     void emptyLineChanged();
@@ -47,6 +58,8 @@ signals:
     void ashoreNumeralChanged();
     void ashoreUnitChanged();
     void isEmptyChanged();
+    void lookLockedChanged();
+    void currentSkinChanged();
 
 private:
     static InTownViewModel *s_instance;
@@ -54,4 +67,7 @@ private:
     QString m_ashoreNumeral;
     QString m_ashoreUnit;
     bool m_isEmpty{true};
+    bool m_isLookLocked{false};
+    QString m_currentSkin{QStringLiteral("ocean")};
 };
+

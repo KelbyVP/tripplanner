@@ -18,3 +18,5 @@ tp_add_cpp_test(tst_frame_chrome tst_frame_chrome.cpp
     LIBRARIES TripPlannerKit)
 tp_add_cpp_test(tst_intown_fit tst_intown_fit.cpp
     LIBRARIES TripPlannerKit)
+tp_add_cpp_test(tst_intown_assemble tst_intown_assemble.cpp
+    LIBRARIES TripPlannerKit)

@@ -81,3 +81,65 @@ bool inTownMealEligible(int walkMin, int taxiMin);
 // 1-day stay: stayEndMin - stayStartMin (default 12 h).
 // Multi-day stay: N days.
 QString inTownAshore(const PlaceWindow &w, std::optional<int> townWalkMin, int bufferMin = 15);
+
+// Brief 20 PR 7: Option and Assembly types
+struct InTownOption
+{
+    QString id;
+    QString title;
+    QString kind; // "activity" | "dining"
+    double lat{0.0};
+    double lon{0.0};
+    int durationMin{60};
+    QString activityLevel; // "high" | "moderate" | "low"
+    QStringList tags;
+    QString hoursOpen;
+    QString hoursClose;
+    QString reason;
+};
+
+struct InTownVoteInfo
+{
+    QString travelerId;
+    QHash<QString, QString> markTypes; // optionId -> "up" | "skip" | "cant" | "unmarked"
+    QHash<QString, int> ranks;          // optionId -> 1..3
+};
+
+struct InTownPlannedStop
+{
+    QString optionId;
+    QString slot; // "morning" | "lunch" | "afternoon" | "dinner"
+    int startMin{0};
+    int endMin{0};
+    QStringList party;
+};
+
+struct InTownDayPlan
+{
+    QDate date;
+    QVector<InTownPlannedStop> stops;
+};
+
+struct InTownWindowPlan
+{
+    QString windowId;
+    bool isSplit{false};
+    int totalScore{0};
+    QVector<InTownDayPlan> days;
+};
+
+struct InTownAssemblyResult
+{
+    InTownWindowPlan togetherPlan;
+    InTownWindowPlan splitPlan;
+    bool preferSplit{false};
+};
+
+// K17: Assembles together and split itineraries across the place window.
+InTownAssemblyResult assembleInTown(const PlaceWindow &window,
+                                   const QVector<InTownOption> &options,
+                                   const QVector<InTownVoteInfo> &votes,
+                                   const QStringList &allTravelers,
+                                   double townLat,
+                                   double townLon);
+

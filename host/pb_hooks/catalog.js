@@ -215,7 +215,8 @@ module.exports = {
     album_media: "assertAlbumMediaScope",
     // Brief 12 K19: field shape of the seven call-time columns. No parent
     // read, no pair requirement - one bound is a legal save.
-    days: "assertDayAshore",
+    // Brief 20 K23: rebuildInTownWindows follows assertDayAshore.
+    days: ["assertDayAshore", "rebuildInTownWindows"],
     occasions: "assertOccasionDayScope",
     activities: "assertActivityOccasionScope",
     // Brief 05 K4: outfits are not in PARENT_OF. Occasion must exist.

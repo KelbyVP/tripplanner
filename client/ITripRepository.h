@@ -174,6 +174,9 @@ public:
     virtual void setPacked(const QString &itemId, bool packed) = 0;
     virtual void refreshPack() = 0;
 
+    /// Brief 20 K47. InTown windows returned from host GET / last-good.
+    virtual QJsonArray inTownWindows() const { return {}; }
+
     /// Returns a writeId. A refusing stub returns empty and queues nothing.
     virtual QString enqueue(const FieldWrite &write) = 0;
     virtual QVector<WriteReceipt> pending() const = 0;
