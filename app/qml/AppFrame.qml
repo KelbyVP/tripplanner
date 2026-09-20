@@ -9,6 +9,7 @@ import TripPlanner.Pack
 import TripPlanner.Memories
 import TripPlanner.Screening
 import TripPlanner.Money
+import TripPlanner.InTown
 import TripPlanner.Skin
 import TripPlanner.Update
 
@@ -35,9 +36,23 @@ Item {
     // named and stays the developer route.
     property bool screeningOpen: frame.initialPage === "screening"
     property bool readinessOpen: frame.initialPage === "readiness"
+    // Brief 20 K1, K2. In Town overlay over Ports.
+    property bool inTownOpen: frame.initialPage === "intown"
     // The day being promoted, or "" for the whole set. It decides which of the
     // two screening calls the page makes, so it is set BEFORE the loader runs.
     property string screeningDay: ""
+
+    function openInTown() {
+        frame.destination = Destinations.tabUnder("intown")
+        frame.leaveByOpen = false
+        frame.captureOpen = false
+        frame.closeScreening()
+        frame.inTownOpen = true
+    }
+
+    function closeInTown() {
+        frame.inTownOpen = false
+    }
 
     // Brief 19 PR 6. The one way the gallery is opened from inside the app.
     // Memories asks; the shell decides where the page goes.
@@ -112,6 +127,7 @@ Item {
             frame.leaveByOpen = false
             frame.captureOpen = false
             frame.closeScreening()
+            frame.closeInTown()
         }
     }
 
@@ -239,6 +255,12 @@ Item {
                         active: frame.screeningOpen
                         sourceComponent: screeningPage
                     }
+
+                    Loader {
+                        anchors.fill: parent
+                        active: frame.inTownOpen
+                        sourceComponent: inTownPage
+                    }
                 }
 
                 JillBottomNav {
@@ -252,6 +274,7 @@ Item {
                         frame.leaveByOpen = false
                         frame.captureOpen = false
                         frame.closeScreening()
+                        frame.closeInTown()
                         // The numeral badge is otherwise a dead badge: tapping
                         // Memories with a pending scan must open import review.
                         if (tab === "memories" && Memories.pendingCount > 0)
@@ -356,6 +379,13 @@ Item {
             // The verdicts and the overrides go with the gallery (K10), and
             // closeScreening() is where that happens for every exit.
             onBackRequested: frame.closeScreening()
+        }
+    }
+
+    Component {
+        id: inTownPage
+        InTownScreen {
+            onBackRequested: frame.closeInTown()
         }
     }
 

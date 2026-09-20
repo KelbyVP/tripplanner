@@ -16,3 +16,5 @@ tp_add_cpp_test(tst_semantic_palette tst_semantic_palette.cpp
     LIBRARIES TripPlannerKit)
 tp_add_cpp_test(tst_frame_chrome tst_frame_chrome.cpp
     LIBRARIES TripPlannerKit)
+tp_add_cpp_test(tst_intown_fit tst_intown_fit.cpp
+    LIBRARIES TripPlannerKit)

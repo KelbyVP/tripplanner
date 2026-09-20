@@ -137,6 +137,13 @@ const QVector<OverlayRow> &DestinationCatalogue::overlays()
         readiness.overTab = QStringLiteral("pack");
         rows.push_back(readiness);
 
+        // Brief 20 K1, K2. In Town plans the places you spend money ashore
+        // (a port town or a multi-day city stay). It rests over Ports (Plan destination).
+        OverlayRow intown;
+        intown.id = QStringLiteral("intown");
+        intown.overTab = QStringLiteral("ports");
+        rows.push_back(intown);
+
         return rows;
     }();
     return rows;

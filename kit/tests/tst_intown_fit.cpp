@@ -1,0 +1,175 @@
+#include <QObject>
+#include <QTest>
+#include "InTownFit.h"
+
+class tst_intown_fit : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void testHalifaxH1();
+    void testHalifaxH2();
+    void testMotrilM();
+    void testSeaDayBreakW();
+    void testMealEligibility();
+    void testAshoreFormatting();
+};
+
+void tst_intown_fit::testHalifaxH1()
+{
+    // H1: Halifax one-day port-call window
+    // Arrival 08:00 (480), All aboard 16:30 (990)
+    // Town centre walk: 17 min. Buffer: 15 min. Planning margin: 20 min.
+    // back = lastEnd + 17 + 0 + 0 + 15 + 20 = lastEnd + 52 <= 990 -> lastEnd <= 938 (15:38)
+    InTownFitInput input;
+    input.deadlineMin = 16 * 60 + 30; // 990
+    input.bufferMin = 15;
+    input.planningMarginMin = 20;
+    input.overrideReturnTravelMin = 17;
+
+    // Test lastEnd = 15:38 (938) fits with 0 slack
+    input.lastEndMin = 15 * 60 + 38;
+    InTownFitResult res = inTownFitsDeadline(input);
+    QVERIFY(res.fits);
+    QCOMPARE(res.backMin, 990);
+    QCOMPARE(res.slackMin, 0);
+
+    // Test lastEnd = 15:39 (939) fails
+    input.lastEndMin = 15 * 60 + 39;
+    res = inTownFitsDeadline(input);
+    QVERIFY(!res.fits);
+    QCOMPARE(res.backMin, 991);
+    QCOMPARE(res.slackMin, -1);
+
+    // Halifax Ashore numeral: 990 - 480 - 2*17 - 15 = 461 min = 7 h 41 m
+    PlaceWindow w;
+    InTownDay day;
+    day.hasDepartureDeadline = true;
+    day.arrivalMin = 8 * 60; // 480
+    day.allAboardMin = 16 * 60 + 30; // 990
+    w.days.append(day);
+
+    QString ashoreStr = inTownAshore(w, 17, 15);
+    QCOMPARE(ashoreStr, QStringLiteral("7 h 41 m"));
+}
+
+void tst_intown_fit::testHalifaxH2()
+{
+    // H2: Halifax route walk 8 min -> back = lastEnd + 8 + 0 + 0 + 15 + 20 = lastEnd + 43 <= 990
+    // lastEnd <= 990 - 43 = 947 (15:47)
+    InTownFitInput input;
+    input.deadlineMin = 16 * 60 + 30; // 990
+    input.bufferMin = 15;
+    input.planningMarginMin = 20;
+    input.overrideReturnTravelMin = 8;
+
+    input.lastEndMin = 15 * 60 + 47;
+    InTownFitResult res = inTownFitsDeadline(input);
+    QVERIFY(res.fits);
+    QCOMPARE(res.backMin, 990);
+
+    input.lastEndMin = 15 * 60 + 48;
+    res = inTownFitsDeadline(input);
+    QVERIFY(!res.fits);
+}
+
+void tst_intown_fit::testMotrilM()
+{
+    // M: Motril berth -> centre walk is 59 min (route_km 4.38 km, walk 59 min, taxi 15 min).
+    // In port call with 17:00 deadline (1020) and afternoon stop ending at 16:30 (990):
+    // Walk (59 min) would give back = 990 + 59 + 15 + 20 = 1084 > 1020 (fails!).
+    InTownFitInput portInput;
+    portInput.deadlineMin = 17 * 60; // 1020
+    portInput.bufferMin = 15;
+    portInput.planningMarginMin = 20;
+    portInput.overrideReturnTravelMin = 59;
+    portInput.lastEndMin = 16 * 60 + 30;
+    QVERIFY(!inTownFitsDeadline(portInput).fits);
+
+    // On a stay day with 21:00 deadline (1260), planning margin 30:
+    // lastEnd = 16:30 (990) -> back = 990 + 59 + 15 + 30 = 1094 <= 1260 (fits!).
+    InTownFitInput stayInput;
+    stayInput.deadlineMin = 21 * 60;
+    stayInput.bufferMin = 15;
+    stayInput.planningMarginMin = 30;
+    stayInput.overrideReturnTravelMin = 59;
+    stayInput.lastEndMin = 16 * 60 + 30;
+    QVERIFY(inTownFitsDeadline(stayInput).fits);
+
+    // Stay day ashore numeral is 12 h
+    PlaceWindow stayWindow;
+    InTownDay stayDay;
+    stayDay.hasDepartureDeadline = false;
+    stayWindow.days.append(stayDay);
+    QCOMPARE(inTownAshore(stayWindow, std::nullopt, 15), QStringLiteral("12 h"));
+}
+
+void tst_intown_fit::testSeaDayBreakW()
+{
+    // W: 2 land days separated by 1 sea day produce 2 distinct windows (K23)
+    QVector<InTownDay> days;
+
+    InTownDay d1;
+    d1.id = QStringLiteral("d1");
+    d1.date = QDate(2026, 9, 21);
+    d1.placeName = QStringLiteral("Halifax");
+    d1.country = QStringLiteral("Canada");
+    d1.isMoving = false;
+    d1.spendsLocalCash = true;
+    days.append(d1);
+
+    InTownDay d2;
+    d2.id = QStringLiteral("d2");
+    d2.date = QDate(2026, 9, 22);
+    d2.placeName = QStringLiteral("At Sea");
+    d2.isMoving = true;
+    d2.spendsLocalCash = false;
+    days.append(d2);
+
+    InTownDay d3;
+    d3.id = QStringLiteral("d3");
+    d3.date = QDate(2026, 9, 23);
+    d3.placeName = QStringLiteral("Sydney NS");
+    d3.country = QStringLiteral("Canada");
+    d3.isMoving = false;
+    d3.spendsLocalCash = true;
+    days.append(d3);
+
+    QVector<PlaceWindow> windows = groupInTownWindows(days);
+    QCOMPARE(windows.size(), 2);
+    QCOMPARE(windows[0].placeName, QStringLiteral("Halifax"));
+    QCOMPARE(windows[0].days.size(), 1);
+    QCOMPARE(windows[1].placeName, QStringLiteral("Sydney NS"));
+    QCOMPARE(windows[1].days.size(), 1);
+}
+
+void tst_intown_fit::testMealEligibility()
+{
+    // K42: Eligible iff walk <= 12 min OR taxi <= 8 min (Finding 4 resolution)
+    QVERIFY(inTownMealEligible(11, 10)); // Walk <= 12 passes
+    QVERIFY(inTownMealEligible(12, 10)); // Walk == 12 passes
+    QVERIFY(inTownMealEligible(20, 8));  // Taxi <= 8 passes
+    QVERIFY(!inTownMealEligible(13, 9)); // 13 walk, 9 taxi fails!
+}
+
+void tst_intown_fit::testAshoreFormatting()
+{
+    // Multi-day stay window -> "3 days"
+    PlaceWindow w3;
+    w3.days.append(InTownDay{});
+    w3.days.append(InTownDay{});
+    w3.days.append(InTownDay{});
+    QCOMPARE(inTownAshore(w3, std::nullopt), QStringLiteral("3 days"));
+
+    // Missing townWalkMin on port-call day -> empty string (K43a)
+    PlaceWindow portW;
+    InTownDay pDay;
+    pDay.hasDepartureDeadline = true;
+    pDay.arrivalMin = 480;
+    pDay.allAboardMin = 990;
+    portW.days.append(pDay);
+    QCOMPARE(inTownAshore(portW, std::nullopt), QString());
+}
+
+QTEST_MAIN(tst_intown_fit)
+#include "tst_intown_fit.moc"

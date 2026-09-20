@@ -21,6 +21,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host "BUILD FAILED"; exit 1 }
 if ($Run -and $Target -ne "") {
     $exe = Join-Path $build ("tests\" + $Target + ".exe")
     if (-not (Test-Path $exe)) { $exe = Join-Path $build ("client\tests\" + $Target + ".exe") }
+    if (-not (Test-Path $exe)) { $exe = Join-Path $build ("kit\tests\" + $Target + ".exe") }
     if (-not (Test-Path $exe)) { $exe = Join-Path $build ($Target + ".exe") }
     $env:QT_QPA_PLATFORM = "offscreen"
     $env:QT_ASSUME_STDERR_HAS_CONSOLE = "1"

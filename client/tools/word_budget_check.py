@@ -111,6 +111,8 @@ CHROME = {
     # Brief 16 K14 / K24. Honest empty plate. Three words on the ViewModel, not
     # a QML literal, and they do not consume the 23-word chrome budget.
     "Ports.emptyLine",
+    # Brief 20 K25, K26. In Town empty plate copy ("No plan for this place yet.").
+    "InTown.emptyLine",
     "Pack.emptyLine",
     "Pack.takeLabel",
     "Pack.leaveLabel",

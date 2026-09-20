@@ -241,4 +241,13 @@ tp_add_cpp_test(tst_prepare_view_model tst_prepare_view_model.cpp
     LIBRARIES TripPlannerPack
     INCLUDES ${TP_CLIENT_FAKES})
 
+tp_add_cpp_test(tst_intown_chrome tst_intown_chrome.cpp
+    LIBRARIES TripPlannerInTown TripPlannerKit
+    INCLUDES ${TP_CLIENT_FAKES})
+
+tp_add_cpp_test(tst_taste_profile tst_taste_profile.cpp
+    LIBRARIES TripPlannerInTown TripPlannerKit
+    INCLUDES ${TP_CLIENT_FAKES})
+
+
 
