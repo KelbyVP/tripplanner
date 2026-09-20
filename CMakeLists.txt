@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TripPlanner VERSION 0.6.4 LANGUAGES C CXX)
+project(TripPlanner VERSION 0.6.5 LANGUAGES C CXX)
 
 # C++20 and Qt 6.11 match the sibling app in D:\Projects\Diet.
 set(CMAKE_CXX_STANDARD 20)
