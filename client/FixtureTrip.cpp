@@ -6,6 +6,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QMetaObject>
+#include <QThreadPool>
 #include <QtGlobal>
 
 namespace {
@@ -51,6 +53,51 @@ bool FixtureTrip::load(const QString &path)
         return false;
     apply(document.object());
     return true;
+}
+
+void FixtureTrip::loadAsync(const QString &path)
+{
+    QThreadPool::globalInstance()->start([this, path]() {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            return;
+        const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+        if (!document.isObject())
+            return;
+        const QJsonObject object = document.object();
+
+        ParsedTripPayload payload;
+        payload.header = parseTripHeader(object, TripHeader{});
+        QVector<TripData> parsed;
+        if (parseDays(object, &parsed)) {
+            payload.days = parsed;
+            payload.header.dayCount = payload.days.size();
+        } else if (!object.contains(QLatin1String("days"))) {
+            payload.days = {parseTripData(object, TripData{})};
+            if (!object.contains(QLatin1String("dayCount")))
+                payload.header.dayCount = 1;
+        }
+        payload.packingPlans = object.value(QStringLiteral("packingPlans")).toArray();
+        payload.valid = true;
+
+        QMetaObject::invokeMethod(this, [this, payload]() {
+            applyParsedPayload(payload);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void FixtureTrip::applyParsedPayload(const ParsedTripPayload &payload)
+{
+    if (!payload.valid)
+        return;
+    m_header = payload.header;
+    if (!payload.days.isEmpty()) {
+        m_days = payload.days;
+    }
+    m_packingPlans = payload.packingPlans;
+    m_selected = indexOfLiveDate();
+    project();
+    emit tripChanged();
 }
 
 void FixtureTrip::apply(const QJsonObject &object)

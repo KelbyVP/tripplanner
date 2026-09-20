@@ -60,6 +60,7 @@ public:
     /// and for a person reading it - "screen_prompts model_sha256 is not 64
     /// lower-case hex digits" is a fixable sentence; a silent false is not.
     QString refuseReason() const;
+    void logRefusalOnce() const;
 
     static QString modelFileNameStatic();
     static QString promptsFileNameStatic();

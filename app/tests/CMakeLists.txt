@@ -39,7 +39,8 @@ if(TP_HAS_ORT_RUNTIME AND TP_HAS_SCREEN_MODEL)
     tp_app_cpp_test(tst_screen_runtime TIMEOUT 240)
     target_sources(tst_screen_runtime PRIVATE
         "${CMAKE_SOURCE_DIR}/client/screening/OnnxScreenBackend.cpp"
-        "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp")
+        "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp"
+        "${CMAKE_SOURCE_DIR}/client/faces/OrtRuntime.cpp")
     target_include_directories(tst_screen_runtime PRIVATE "${TP_ORT_INCLUDE_DIR}")
     target_compile_definitions(tst_screen_runtime PRIVATE TP_HAS_ORT TP_HAS_SCREEN_MODEL)
     if(ANDROID)

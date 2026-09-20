@@ -10,6 +10,7 @@ ApplicationWindow {
 
     // main.cpp sets this through setInitialProperties.
     property string initialPage: "today"
+    property bool appReady: false
 
     // The desktop preview stands in for the phone the design targets, so the
     // window is tall enough to show the whole journal page without a scroll.
@@ -20,10 +21,28 @@ ApplicationWindow {
     color: Skin.kraft
     visibility: Platform.ownsWholeScreen ? Window.Maximized : Window.Windowed
 
-    // The shortcut set lives on AppFrame, built from the action table
-    // (TDD 01 6.4.5). This window owns no chord of its own.
-    AppFrame {
+    SplashFrame {
+        id: splash
         anchors.fill: parent
-        initialPage: root.initialPage
+        visible: !root.appReady
+    }
+
+    Loader {
+        id: appLoader
+        anchors.fill: parent
+        active: root.appReady
+        sourceComponent: AppFrame {
+            initialPage: root.initialPage
+        }
+    }
+
+    Timer {
+        id: readyTimer
+        interval: 20
+        running: true
+        repeat: false
+        onTriggered: {
+            root.appReady = true
+        }
     }
 }

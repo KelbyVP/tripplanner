@@ -12,6 +12,14 @@
 
 class QJsonObject;
 
+struct ParsedTripPayload {
+    TripHeader header;
+    QVector<TripData> days;
+    QJsonArray packingPlans;
+    bool valid{false};
+};
+Q_DECLARE_METATYPE(ParsedTripPayload)
+
 /// The design fixture. A loader, not a presentation layer.
 class FixtureTrip : public QObject
 {
@@ -25,6 +33,9 @@ public:
 
     /// Opens a filesystem path or a qrc path. One I/O path.
     bool load(const QString &path);
+
+    /// Asynchronously parses fixture off the GUI thread and emits tripChanged() when ready.
+    void loadAsync(const QString &path);
 
     const TripData &data() const { return m_data; }
     const QVector<TripData> &days() const { return m_days; }
@@ -49,6 +60,9 @@ public:
     /// A missing or unparseable file returns false and leaves captions empty.
     bool loadCaptionsManifest(const QString &path);
     CaptionEntry captionEntry(const QDate &date) const;
+
+public slots:
+    void applyParsedPayload(const ParsedTripPayload &payload);
 
 signals:
     void tripChanged();

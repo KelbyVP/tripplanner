@@ -172,7 +172,8 @@ tp_add_cpp_test(tst_screen_backend tst_screen_backend.cpp
     INCLUDES ${TP_CLIENT_FAKES})
 target_sources(tst_screen_backend PRIVATE
     "${CMAKE_SOURCE_DIR}/client/screening/OnnxScreenBackend.cpp"
-    "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp")
+    "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp"
+    "${CMAKE_SOURCE_DIR}/client/faces/OrtRuntime.cpp")
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp

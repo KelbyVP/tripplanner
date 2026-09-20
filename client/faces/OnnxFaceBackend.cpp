@@ -1,5 +1,5 @@
 #include "faces/OnnxFaceBackend.h"
-
+#include "faces/OrtRuntime.h"
 #include "faces/OrtSession.h"
 
 #include <QDir>
@@ -168,40 +168,7 @@ void fillNchw(const QImage &rgb, std::vector<float> *blob, bool bgr)
     }
 }
 
-struct Sessions {
-    Ort::Env env;
-    Ort::Session yunet;
-    Ort::Session sface;
-    Sessions(const QByteArray &yunetBytes, const QByteArray &sfaceBytes)
-        : env(ORT_LOGGING_LEVEL_WARNING, "tp-face")
-        , yunet(env, yunetBytes.constData(), static_cast<size_t>(yunetBytes.size()),
-                ortSessionOpts())
-        , sface(env, sfaceBytes.constData(), static_cast<size_t>(sfaceBytes.size()),
-                ortSessionOpts())
-    {
-    }
-};
 
-Sessions *sessionsFor(const QString &yunetPath, const QString &sfacePath)
-{
-    static Sessions *s = nullptr;
-    static bool tried = false;
-    if (tried)
-        return s;
-    tried = true;
-    if (!ortEnsure())
-        return nullptr;
-    const QByteArray yunetBytes = ortLoadModelBytes(yunetPath, kYunet);
-    const QByteArray sfaceBytes = ortLoadModelBytes(sfacePath, kSface);
-    if (yunetBytes.isEmpty() || sfaceBytes.isEmpty())
-        return nullptr;
-    try {
-        s = new Sessions(yunetBytes, sfaceBytes);
-    } catch (const Ort::Exception &) {
-        s = nullptr;
-    }
-    return s;
-}
 
 QImage decodeImage(const QByteArray &bytes)
 {
@@ -223,14 +190,14 @@ OnnxFaceBackend::OnnxFaceBackend(const QString &modelDir)
 QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
 {
 #ifdef TP_HAS_ORT
-    Sessions *s = sessionsFor(m_yunet, m_sface);
-    if (!s)
+    auto yunet = OrtRuntime::instance().sessionFor(m_yunet);
+    if (!yunet)
         return {};
     const QImage src = decodeImage(image);
     if (src.isNull() || src.width() < 8 || src.height() < 8)
         return {};
     try {
-        auto shape = s->yunet.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
+        auto shape = yunet->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
         int inH = 320;
         int inW = 320;
         if (shape.size() >= 4) {
@@ -246,7 +213,7 @@ QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
         std::vector<float> blob;
         fillNchw(boxed, &blob, true);
         Ort::AllocatorWithDefaultOptions allocator;
-        auto inName = s->yunet.GetInputNameAllocated(0, allocator);
+        auto inName = yunet->GetInputNameAllocated(0, allocator);
         const char *inNames[] = {inName.get()};
         const char *outNames[] = {
             "cls_8", "cls_16", "cls_32",
@@ -257,7 +224,7 @@ QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
         const int64_t yunetShape[4] = {1, 3, inH, inW};
         Ort::Value input = Ort::Value::CreateTensor<float>(
             mem, blob.data(), blob.size(), yunetShape, 4);
-        auto outs = s->yunet.Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 12);
+        auto outs = yunet->Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 12);
         if (outs.size() != 12)
             return {};
         const std::vector<OrtFace> raw = decodeYunet(outs, inW, inH);
@@ -284,8 +251,8 @@ QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
 QVector<float> OnnxFaceBackend::embed(const QByteArray &image, const DetectedFace &face)
 {
 #ifdef TP_HAS_ORT
-    Sessions *s = sessionsFor(m_yunet, m_sface);
-    if (!s)
+    auto sface = OrtRuntime::instance().sessionFor(m_sface);
+    if (!sface)
         return {};
     const QImage src = decodeImage(image);
     if (src.isNull())
@@ -303,15 +270,15 @@ QVector<float> OnnxFaceBackend::embed(const QByteArray &image, const DetectedFac
         std::vector<float> blob;
         fillNchw(crop, &blob, false);
         Ort::AllocatorWithDefaultOptions allocator;
-        auto inName = s->sface.GetInputNameAllocated(0, allocator);
-        auto outName = s->sface.GetOutputNameAllocated(0, allocator);
+        auto inName = sface->GetInputNameAllocated(0, allocator);
+        auto outName = sface->GetOutputNameAllocated(0, allocator);
         const char *inNames[] = {inName.get()};
         const char *outNames[] = {outName.get()};
         Ort::MemoryInfo mem = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
         const int64_t sfaceShape[4] = {1, 3, 112, 112};
         Ort::Value input = Ort::Value::CreateTensor<float>(
             mem, blob.data(), blob.size(), sfaceShape, 4);
-        auto outs = s->sface.Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 1);
+        auto outs = sface->Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 1);
         if (outs.empty())
             return {};
         const int n = static_cast<int>(tensorCount(outs[0]));

@@ -4,6 +4,8 @@
 #include <QDirIterator>
 #include <QFile>
 
+#include <mutex>
+
 #ifdef TP_HAS_ORT
 #ifdef Q_OS_ANDROID
 #include <dlfcn.h>
@@ -32,26 +34,25 @@ bool ortEnsure()
 #ifdef TP_HAS_ORT
 #ifdef Q_OS_ANDROID
     static bool ready = false;
-    static bool tried = false;
-    if (tried)
-        return ready;
-    tried = true;
-    void *lib = dlopen("libonnxruntime.so", RTLD_NOW);
-    if (!lib)
-        return false;
-    using GetApiBaseFn = const OrtApiBase *(*)();
-    auto getApiBase = reinterpret_cast<GetApiBaseFn>(dlsym(lib, "OrtGetApiBase"));
-    if (!getApiBase)
-        return false;
-    const OrtApiBase *base = getApiBase();
-    if (!base || !base->GetApi)
-        return false;
-    const OrtApi *api = base->GetApi(ORT_API_VERSION);
-    if (!api)
-        return false;
-    Ort::InitApi(api);
-    ready = true;
-    return true;
+    static std::once_flag flag;
+    std::call_once(flag, []() {
+        void *lib = dlopen("libonnxruntime.so", RTLD_NOW);
+        if (!lib)
+            return;
+        using GetApiBaseFn = const OrtApiBase *(*)();
+        auto getApiBase = reinterpret_cast<GetApiBaseFn>(dlsym(lib, "OrtGetApiBase"));
+        if (!getApiBase)
+            return;
+        const OrtApiBase *base = getApiBase();
+        if (!base || !base->GetApi)
+            return;
+        const OrtApi *api = base->GetApi(ORT_API_VERSION);
+        if (!api)
+            return;
+        Ort::InitApi(api);
+        ready = true;
+    });
+    return ready;
 #else
     return true;
 #endif

@@ -226,6 +226,7 @@ qt_add_qml_module(TripPlannerCore
         TripPlanner.Skin
     QML_FILES
         qml/main.qml
+        qml/SplashFrame.qml
         qml/AppFrame.qml
         qml/StubScreen.qml
         qml/components/JillBottomNav.qml
@@ -251,6 +252,7 @@ qt_add_qml_module(TripPlannerCore
         ${TP_CLIENT_ASSETS}/assets/placeholders/plate_disembark.webp
         ${TP_CLIENT_ASSETS}/assets/placeholders/plate_drive.webp
         ${TP_CLIENT_ASSETS}/assets/placeholders/plate_rest.webp
+        assets/icons/app/app-icon-master.png
         assets/icons/capture_mic.png
         assets/icons/capture_camera.png
         assets/icons/capture_video.png
@@ -280,6 +282,7 @@ target_sources(TripPlannerApp PRIVATE
     "${CMAKE_SOURCE_DIR}/client/capture/QtScreenMedia.cpp"
     "${CMAKE_SOURCE_DIR}/client/faces/OnnxFaceBackend.cpp"
     "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp"
+    "${CMAKE_SOURCE_DIR}/client/faces/OrtRuntime.cpp"
     "${CMAKE_SOURCE_DIR}/client/capture/OcecEyeBackend.cpp"
     "${CMAKE_SOURCE_DIR}/client/screening/OnnxScreenBackend.cpp")
 if(TP_HAS_SCREEN_MODEL)

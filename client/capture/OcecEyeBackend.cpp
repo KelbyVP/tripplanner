@@ -1,5 +1,6 @@
 #include "capture/OcecEyeBackend.h"
 
+#include "faces/OrtRuntime.h"
 #include "faces/OrtSession.h"
 
 #include <QDir>
@@ -18,36 +19,6 @@ namespace {
 const char kOcec[] = "ocec.onnx";
 
 #ifdef TP_HAS_ORT
-
-struct Session {
-    Ort::Env env;
-    Ort::Session ocec;
-    Session(const QByteArray &bytes)
-        : env(ORT_LOGGING_LEVEL_WARNING, "tp-ocec")
-        , ocec(env, bytes.constData(), static_cast<size_t>(bytes.size()), ortSessionOpts())
-    {
-    }
-};
-
-Session *sessionFor(const QString &path)
-{
-    static Session *s = nullptr;
-    static bool tried = false;
-    if (tried)
-        return s;
-    tried = true;
-    if (!ortEnsure())
-        return nullptr;
-    const QByteArray bytes = ortLoadModelBytes(path, kOcec);
-    if (bytes.isEmpty())
-        return nullptr;
-    try {
-        s = new Session(bytes);
-    } catch (const Ort::Exception &) {
-        s = nullptr;
-    }
-    return s;
-}
 
 QImage decodeCrop(const QByteArray &bytes)
 {
@@ -78,14 +49,14 @@ QString OcecEyeBackend::modelFileNameStatic()
 bool OcecEyeBackend::isClosed(const QByteArray &crop) const
 {
 #ifdef TP_HAS_ORT
-    Session *s = sessionFor(m_path);
-    if (!s)
+    auto ocec = OrtRuntime::instance().sessionFor(m_path);
+    if (!ocec)
         return false;
     const QImage src = decodeCrop(crop);
     if (src.isNull())
         return false;
     try {
-        auto info = s->ocec.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo();
+        auto info = ocec->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo();
         auto shape = info.GetShape();
         int inH = 24;
         int inW = 24;
@@ -118,15 +89,15 @@ bool OcecEyeBackend::isClosed(const QByteArray &crop) const
             }
         }
         Ort::AllocatorWithDefaultOptions allocator;
-        auto inName = s->ocec.GetInputNameAllocated(0, allocator);
-        auto outName = s->ocec.GetOutputNameAllocated(0, allocator);
+        auto inName = ocec->GetInputNameAllocated(0, allocator);
+        auto outName = ocec->GetOutputNameAllocated(0, allocator);
         const char *inNames[] = {inName.get()};
         const char *outNames[] = {outName.get()};
         Ort::MemoryInfo mem = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
         const int64_t inShape[4] = {1, inC, inH, inW};
         Ort::Value input = Ort::Value::CreateTensor<float>(
             mem, blob.data(), blob.size(), inShape, 4);
-        auto outs = s->ocec.Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 1);
+        auto outs = ocec->Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 1);
         if (outs.empty())
             return false;
         // The model's one output tensor is named prob_open, so a high value means the eye

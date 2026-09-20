@@ -5,8 +5,11 @@
 #include "ArtworkSession.h"
 #include "DestinationCatalogue.h"
 #include "BlockedQmlNetwork.h"
+#include "FaceProbe.h"
 #include "FixtureTrip.h"
 #include "Fonts.h"
+#include "StartupClock.h"
+#include "faces/OrtRuntime.h"
 #include "FrameViewModel.h"
 #include "OnboardingViewModel.h"
 #include "LeaveByViewModel.h"
@@ -82,26 +85,48 @@ QString nativeWinFolderPick()
 
 } // namespace
 
-#ifdef Q_OS_ANDROID
-void tpRunFaceProbe();
-#endif
-
 int main(int argc, char *argv[])
 {
+    StartupClock::instance().start();
+    StartupClock::instance().mark(QStringLiteral("main_start"));
+
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("TripPlanner"));
     app.setApplicationName(QStringLiteral("Are We There Yet"));
     app.setApplicationVersion(QStringLiteral("0.6.6"));
 
+    qRegisterMetaType<ParsedTripPayload>("ParsedTripPayload");
+
 #ifdef Q_OS_ANDROID
-    tpRunFaceProbe();
+    auto *probeWorker = new FaceProbeWorker(&app);
+    QObject::connect(probeWorker, &FaceProbeWorker::probeFinished, &app, [](bool ok, const QString &reason) {
+        if (!ok) {
+            qWarning("[FaceProbe] Hardware gate verification failed: %s", qUtf8Printable(reason));
+        } else {
+            qInfo("[FaceProbe] Hardware gate passed.");
+        }
+    }, Qt::QueuedConnection);
+    probeWorker->start();
+#else
+    FaceProbeWorker *probeWorker = nullptr;
 #endif
 
+    auto joinProbe = [&probeWorker]() {
+#ifdef Q_OS_ANDROID
+        if (probeWorker && probeWorker->isRunning()) {
+            probeWorker->requestInterruption();
+            probeWorker->wait(3000);
+        }
+#endif
+    };
+
     QStringList failedFonts;
-    if (!loadBundledFonts(&failedFonts)) {
+    if (!loadSplashFont(&failedFonts)) {
         for (const QString &path : failedFonts)
-            qWarning("Font load failed: %s", qUtf8Printable(path));
+            qWarning("Splash font load failed: %s", qUtf8Printable(path));
     }
+    loadRemainingFontsAsync();
+    StartupClock::instance().mark(QStringLiteral("splash_font"));
 
     QtMediaSource productionMedia;
     CaptureController::instance()->setProductionMedia(&productionMedia);
@@ -167,14 +192,6 @@ int main(int argc, char *argv[])
     // A second OcecEyeBackend would load the same model twice and let the two
     // halves of the app disagree about the same frame.
     static OnnxScreenBackend screenBackend;
-    // Say why, once, at startup. A false ready() is the shipped state on a
-    // clean clone and there is nothing wrong with it - but it is also what a
-    // missing download, a stale model beside a fresh table and a table that
-    // will not parse all look like, and those three are indistinguishable to
-    // anyone who only sees a share control that stays unavailable.
-    // refuseReason() is the sentence that tells them apart.
-    if (!screenBackend.ready())
-        qInfo("Screening unavailable: %s", qUtf8Printable(screenBackend.refuseReason()));
     static Tier0Screen tier0;
     tier0.setEyeState(&eye);
     static ScreeningService screening(screenBackend);
@@ -209,6 +226,17 @@ int main(int argc, char *argv[])
     FrameViewModel::setCreateAttach(&ArtworkSession::attachTo);
     ScreeningViewModel::setCreateAttach(&ArtworkSession::attachTo);
 
+    qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", OnboardingViewModel::instance());
+    qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", OnboardingViewModel::instance());
+    qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Travel", 1, 0, "Travel", &TravelItemViewModel::create);
+    qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner", 1, 0, "Travel", &TravelItemViewModel::create);
+    qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Skin", 1, 0, "Travel", &TravelItemViewModel::create);
+    qmlRegisterSingletonType<UpdateViewModel>("TripPlanner.Update", 1, 0, "Update", &UpdateViewModel::create);
+    qmlRegisterSingletonType<UpdateViewModel>("TripPlanner", 1, 0, "Update", &UpdateViewModel::create);
+    qmlRegisterSingletonType<UpdateViewModel>("TripPlanner.Skin", 1, 0, "Update", &UpdateViewModel::create);
+
+    OnboardingViewModel::instance()->processHeadlessBootstrap();
+
     const QStringList args = app.arguments();
 
     // Gate-only: load the QML module (the ABI-sensitive import) and exit.
@@ -217,6 +245,7 @@ int main(int argc, char *argv[])
         installBlockedQmlNetwork(&engine);
         engine.setInitialProperties({{QStringLiteral("initialPage"), QStringLiteral("today")}});
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml")));
+        joinProbe();
         return engine.rootObjects().isEmpty() ? 1 : 0;
     }
 
@@ -230,13 +259,18 @@ int main(int argc, char *argv[])
     // tab, so `--page screeening` opened Today and looked like a working build.
     if (!DestinationCatalogue::hasPage(initialPage)) {
         qWarning("%s", qPrintable(DestinationCatalogue::unknownPageMessage(initialPage)));
+        joinProbe();
         return 2;
     }
 
     SkinController::setLookLock(args.contains(QStringLiteral("--look-lock")));
-    if (SkinController::lookLock() && !journalFamiliesPresent()) {
-        qWarning("Look-lock requires Source Serif 4, Inter, and Dancing Script");
-        return 1;
+    if (SkinController::lookLock()) {
+        loadBundledFonts();
+        if (!journalFamiliesPresent()) {
+            qWarning("Look-lock requires Source Serif 4, Inter, and Dancing Script");
+            joinProbe();
+            return 1;
+        }
     }
 
     QQmlApplicationEngine engine;
@@ -245,26 +279,22 @@ int main(int argc, char *argv[])
 
     const QString fullJourney = QStringLiteral(":/qt/qml/TripPlanner/fixtures/escape_full_journey.json");
     if (QFile::exists(fullJourney)) {
-        FixtureTrip::instance()->load(fullJourney);
+        FixtureTrip::instance()->loadAsync(fullJourney);
     }
-
-    qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", OnboardingViewModel::instance());
-    qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", OnboardingViewModel::instance());
-    qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Travel", 1, 0, "Travel", &TravelItemViewModel::create);
-    qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner", 1, 0, "Travel", &TravelItemViewModel::create);
-    qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Skin", 1, 0, "Travel", &TravelItemViewModel::create);
-    qmlRegisterSingletonType<UpdateViewModel>("TripPlanner.Update", 1, 0, "Update", &UpdateViewModel::create);
-    qmlRegisterSingletonType<UpdateViewModel>("TripPlanner", 1, 0, "Update", &UpdateViewModel::create);
-    qmlRegisterSingletonType<UpdateViewModel>("TripPlanner.Skin", 1, 0, "Update", &UpdateViewModel::create);
-
-    OnboardingViewModel::instance()->processHeadlessBootstrap();
 
     const QUrl url(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml"));
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed,
-        &app, []() { QCoreApplication::exit(-1); },
+        &app, [&joinProbe]() {
+            joinProbe();
+            QCoreApplication::exit(-1);
+        },
         Qt::QueuedConnection);
     engine.load(url);
+    StartupClock::instance().mark(QStringLiteral("engine_loaded"));
+    StartupClock::instance().markFirstFrame();
 
-    return app.exec();
+    const int rc = app.exec();
+    joinProbe();
+    return rc;
 }

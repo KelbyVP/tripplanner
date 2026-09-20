@@ -1,4 +1,8 @@
 // Device-only arm64 probe. Windows ctest must not link this file.
+#include "FaceProbe.h"
+#include "faces/OrtRuntime.h"
+#include "faces/OrtSession.h"
+
 #include <dlfcn.h>
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -12,6 +16,7 @@
 #include <vector>
 
 #include <QByteArray>
+#include <QDebug>
 #include <QDirIterator>
 #include <QFile>
 #include <QImage>
@@ -20,17 +25,7 @@
 #define ORT_API_MANUAL_INIT
 #include <onnxruntime_cxx_api.h>
 
-void tpRunFaceProbe();
-
 namespace {
-
-void failClosed(const char *msg)
-{
-#ifdef __ANDROID__
-    __android_log_print(ANDROID_LOG_ERROR, "TP_FACE_PROBE", "FAIL %s", msg);
-#endif
-    qFatal("TP_FACE_PROBE FAIL %s", msg);
-}
 
 void probeLog(const char *line)
 {
@@ -38,6 +33,14 @@ void probeLog(const char *line)
     __android_log_print(ANDROID_LOG_INFO, "TP_FACE_PROBE", "%s", line);
 #endif
     qInfo("%s", line);
+}
+
+void probeWarn(const char *line)
+{
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_WARN, "TP_FACE_PROBE", "%s", line);
+#endif
+    qWarning("%s", line);
 }
 
 QByteArray loadAsset(const char *suffix)
@@ -48,11 +51,9 @@ QByteArray loadAsset(const char *suffix)
         if (!path.endsWith(QLatin1String(suffix)))
             continue;
         QFile f(path);
-        if (!f.open(QIODevice::ReadOnly))
-            failClosed("asset unreadable");
-        return f.readAll();
+        if (f.open(QIODevice::ReadOnly))
+            return f.readAll();
     }
-    failClosed("asset missing");
     return {};
 }
 
@@ -79,6 +80,27 @@ float iouOf(const FaceBox &a, const FaceBox &b)
     return inter / uni;
 }
 
+std::vector<FaceBox> nms(std::vector<FaceBox> &boxes, float iouThresh)
+{
+    std::sort(boxes.begin(), boxes.end(), [](const FaceBox &a, const FaceBox &b) {
+        return a.score > b.score;
+    });
+    std::vector<FaceBox> keep;
+    std::vector<bool> suppressed(boxes.size(), false);
+    for (size_t i = 0; i < boxes.size(); ++i) {
+        if (suppressed[i])
+            continue;
+        keep.push_back(boxes[i]);
+        for (size_t j = i + 1; j < boxes.size(); ++j) {
+            if (suppressed[j])
+                continue;
+            if (iouOf(boxes[i], boxes[j]) > iouThresh)
+                suppressed[j] = true;
+        }
+    }
+    return keep;
+}
+
 const float *tensorData(const Ort::Value &v)
 {
     return v.GetTensorData<float>();
@@ -89,278 +111,295 @@ size_t tensorCount(const Ort::Value &v)
     return static_cast<size_t>(v.GetTensorTypeAndShapeInfo().GetElementCount());
 }
 
-// cls/obj: one score per spatial cell. bbox: 4 values. kps: 10 values.
-// Packed last-dim [N,K] and channel-first [K,H,W] both occur.
-float packedAt(const float *data, size_t count, int idx, int ch, int channels)
+float tensorAt(const Ort::Value &v, size_t idx)
 {
-    const size_t n = static_cast<size_t>(idx);
-    const size_t c = static_cast<size_t>(ch);
-    const size_t k = static_cast<size_t>(channels);
-    const size_t packed = n * k + c;
-    if (packed < count)
-        return data[packed];
-    // Channel-first fallback: [C, N]
-    const size_t chw = c * (count / k) + n;
-    if (chw < count)
-        return data[chw];
-    return 0.f;
+    const float *p = tensorData(v);
+    if (!p || idx >= tensorCount(v))
+        return 0.f;
+    return p[idx];
 }
 
-std::vector<FaceBox> decodeYunet(const std::vector<Ort::Value> &outs, int padW, int padH)
+float sigmoid(float x)
 {
-    // outs: cls_8, cls_16, cls_32, obj_8, obj_16, obj_32,
-    //       bbox_8, bbox_16, bbox_32, kps_8, kps_16, kps_32
+    return 1.f / (1.f + std::exp(-x));
+}
+
+std::vector<FaceBox> decodeYunet(const std::vector<Ort::Value> &outs, int inW, int inH)
+{
     const int strides[3] = {8, 16, 32};
-    std::vector<FaceBox> faces;
-    for (int i = 0; i < 3; ++i) {
-        const int stride = strides[i];
-        const int cols = padW / stride;
-        const int rows = padH / stride;
-        if (cols < 1 || rows < 1)
+    std::vector<FaceBox> candidates;
+    for (int s = 0; s < 3; ++s) {
+        const int stride = strides[s];
+        const int featH = inH / stride;
+        const int featW = inW / stride;
+        const size_t total = static_cast<size_t>(featH * featW);
+        const Ort::Value &clsVal = outs[static_cast<size_t>(s)];
+        const Ort::Value &objVal = outs[static_cast<size_t>(3 + s)];
+        const Ort::Value &boxVal = outs[static_cast<size_t>(6 + s)];
+        if (tensorCount(clsVal) < total || tensorCount(objVal) < total ||
+            tensorCount(boxVal) < total * 4)
             continue;
-        const float *cls = tensorData(outs[static_cast<size_t>(i)]);
-        const float *obj = tensorData(outs[static_cast<size_t>(i + 3)]);
-        const float *bbox = tensorData(outs[static_cast<size_t>(i + 6)]);
-        const size_t clsN = tensorCount(outs[static_cast<size_t>(i)]);
-        const size_t objN = tensorCount(outs[static_cast<size_t>(i + 3)]);
-        const size_t bboxN = tensorCount(outs[static_cast<size_t>(i + 6)]);
-        for (int r = 0; r < rows; ++r) {
-            for (int c = 0; c < cols; ++c) {
-                const int idx = r * cols + c;
-                if (static_cast<size_t>(idx) >= clsN || static_cast<size_t>(idx) >= objN)
-                    continue;
-                float clsScore = cls[idx];
-                float objScore = obj[idx];
-                clsScore = std::min(1.f, std::max(0.f, clsScore));
-                objScore = std::min(1.f, std::max(0.f, objScore));
-                const float score = std::sqrt(clsScore * objScore);
+        for (int y = 0; y < featH; ++y) {
+            for (int x = 0; x < featW; ++x) {
+                const size_t idx = static_cast<size_t>(y * featW + x);
+                const float cls = sigmoid(tensorAt(clsVal, idx));
+                const float obj = sigmoid(tensorAt(objVal, idx));
+                const float score = std::sqrt(cls * obj);
                 if (score < 0.6f)
                     continue;
-                const float cx = (static_cast<float>(c) + packedAt(bbox, bboxN, idx, 0, 4))
-                    * static_cast<float>(stride);
-                const float cy = (static_cast<float>(r) + packedAt(bbox, bboxN, idx, 1, 4))
-                    * static_cast<float>(stride);
-                const float bw = std::exp(packedAt(bbox, bboxN, idx, 2, 4))
-                    * static_cast<float>(stride);
-                const float bh = std::exp(packedAt(bbox, bboxN, idx, 3, 4))
-                    * static_cast<float>(stride);
-                FaceBox box;
-                box.x = cx - bw * 0.5f;
-                box.y = cy - bh * 0.5f;
-                box.w = bw;
-                box.h = bh;
-                box.score = score;
-                faces.push_back(box);
+                const float cx = (float(x) + 0.5f) * float(stride);
+                const float cy = (float(y) + 0.5f) * float(stride);
+                const float dx = tensorAt(boxVal, idx * 4 + 0) * float(stride);
+                const float dy = tensorAt(boxVal, idx * 4 + 1) * float(stride);
+                const float dw = std::exp(tensorAt(boxVal, idx * 4 + 2)) * float(stride);
+                const float dh = std::exp(tensorAt(boxVal, idx * 4 + 3)) * float(stride);
+                FaceBox b;
+                b.x = cx + dx - dw * 0.5f;
+                b.y = cy + dy - dh * 0.5f;
+                b.w = dw;
+                b.h = dh;
+                b.score = score;
+                candidates.push_back(b);
             }
         }
     }
-    std::sort(faces.begin(), faces.end(),
-              [](const FaceBox &a, const FaceBox &b) { return a.score > b.score; });
-    std::vector<FaceBox> kept;
-    std::vector<char> dead(faces.size(), 0);
-    for (size_t i = 0; i < faces.size(); ++i) {
-        if (dead[i])
-            continue;
-        kept.push_back(faces[i]);
-        for (size_t j = i + 1; j < faces.size(); ++j) {
-            if (!dead[j] && iouOf(faces[i], faces[j]) > 0.3f)
-                dead[j] = 1;
-        }
-    }
-    return kept;
+    return nms(candidates, 0.3f);
 }
 
-QImage letterbox(const QImage &src, int dstW, int dstH, float *scale, int *padX, int *padY)
+QImage letterbox(const QImage &src, int targetW, int targetH, float *scale, int *padX, int *padY)
 {
-    const float sx = static_cast<float>(dstW) / static_cast<float>(src.width());
-    const float sy = static_cast<float>(dstH) / static_cast<float>(src.height());
-    *scale = std::min(sx, sy);
-    const int nw = std::max(1, static_cast<int>(std::lround(src.width() * *scale)));
-    const int nh = std::max(1, static_cast<int>(std::lround(src.height() * *scale)));
-    *padX = (dstW - nw) / 2;
-    *padY = (dstH - nh) / 2;
-    QImage canvas(dstW, dstH, QImage::Format_RGB888);
-    canvas.fill(0);
-    const QImage scaled = src.scaled(nw, nh, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
-                              .convertToFormat(QImage::Format_RGB888);
-    for (int y = 0; y < nh; ++y) {
-        const uchar *in = scaled.constScanLine(y);
-        uchar *out = canvas.scanLine(*padY + y) + (*padX * 3);
-        std::memcpy(out, in, static_cast<size_t>(nw * 3));
+    const float r = std::min(float(targetW) / float(src.width()),
+                             float(targetH) / float(src.height()));
+    const int newW = std::clamp(int(std::round(float(src.width()) * r)), 1, targetW);
+    const int newH = std::clamp(int(std::round(float(src.height()) * r)), 1, targetH);
+    *scale = r;
+    *padX = (targetW - newW) / 2;
+    *padY = (targetH - newH) / 2;
+    QImage out(targetW, targetH, QImage::Format_RGB888);
+    out.fill(Qt::black);
+    const QImage scaled = src.scaled(newW, newH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    for (int y = 0; y < newH; ++y) {
+        const uchar *inLine = scaled.constScanLine(y);
+        uchar *outLine = out.scanLine(*padY + y) + (*padX * 3);
+        std::memcpy(outLine, inLine, static_cast<size_t>(newW * 3));
     }
-    return canvas;
+    return out;
 }
 
-void fillNchwBgr(const QImage &rgb, std::vector<float> *blob)
+void fillNchwBgr(const QImage &img, std::vector<float> *blob)
 {
-    const int w = rgb.width();
-    const int h = rgb.height();
+    const int w = img.width();
+    const int h = img.height();
     const int hw = w * h;
     blob->assign(static_cast<size_t>(3 * hw), 0.f);
     for (int y = 0; y < h; ++y) {
-        const uchar *line = rgb.constScanLine(y);
+        const uchar *line = img.constScanLine(y);
         for (int x = 0; x < w; ++x) {
-            const int i = y * w + x;
-            (*blob)[static_cast<size_t>(0 * hw + i)] = line[x * 3 + 2];
-            (*blob)[static_cast<size_t>(1 * hw + i)] = line[x * 3 + 1];
-            (*blob)[static_cast<size_t>(2 * hw + i)] = line[x * 3 + 0];
+            const size_t i = static_cast<size_t>(y * w + x);
+            const uchar r = line[x * 3 + 0];
+            const uchar g = line[x * 3 + 1];
+            const uchar b = line[x * 3 + 2];
+            (*blob)[0 * hw + i] = float(b);
+            (*blob)[1 * hw + i] = float(g);
+            (*blob)[2 * hw + i] = float(r);
         }
     }
 }
 
-void fillNchwRgb(const QImage &rgb, std::vector<float> *blob)
+void fillNchwRgb(const QImage &img, std::vector<float> *blob)
 {
-    const int w = rgb.width();
-    const int h = rgb.height();
+    const int w = img.width();
+    const int h = img.height();
     const int hw = w * h;
     blob->assign(static_cast<size_t>(3 * hw), 0.f);
     for (int y = 0; y < h; ++y) {
-        const uchar *line = rgb.constScanLine(y);
+        const uchar *line = img.constScanLine(y);
         for (int x = 0; x < w; ++x) {
-            const int i = y * w + x;
-            (*blob)[static_cast<size_t>(0 * hw + i)] = line[x * 3 + 0];
-            (*blob)[static_cast<size_t>(1 * hw + i)] = line[x * 3 + 1];
-            (*blob)[static_cast<size_t>(2 * hw + i)] = line[x * 3 + 2];
+            const size_t i = static_cast<size_t>(y * w + x);
+            (*blob)[0 * hw + i] = float(line[x * 3 + 0]);
+            (*blob)[1 * hw + i] = float(line[x * 3 + 1]);
+            (*blob)[2 * hw + i] = float(line[x * 3 + 2]);
         }
     }
 }
 
 } // namespace
 
-void tpRunFaceProbe()
+FaceProbeWorker::FaceProbeWorker(QObject *parent)
+    : QThread(parent)
 {
-    probeLog("TP_FACE_PROBE qt loaded");
+}
 
-    void *lib = dlopen("libonnxruntime.so", RTLD_NOW);
-    if (!lib)
-        failClosed("dlopen libonnxruntime.so");
-    using GetApiBaseFn = const OrtApiBase *(*)();
-    auto getApiBase = reinterpret_cast<GetApiBaseFn>(dlsym(lib, "OrtGetApiBase"));
-    if (!getApiBase)
-        failClosed("OrtGetApiBase");
-    const OrtApiBase *base = getApiBase();
-    if (!base || !base->GetApi || !base->GetVersionString)
-        failClosed("OrtApiBase");
-    const OrtApi *api = base->GetApi(ORT_API_VERSION);
-    if (!api)
-        failClosed("OrtApi");
-    Ort::InitApi(api);
+FaceProbeWorker::~FaceProbeWorker()
+{
+    requestInterruption();
+    wait(3000);
+}
 
-    const char *ver = base->GetVersionString();
-    if (!ver || !ver[0])
-        failClosed("onnxruntime version empty");
-    {
-        char line[160];
-        std::snprintf(line, sizeof(line), "TP_FACE_PROBE onnxruntime %s", ver);
-        probeLog(line);
+void FaceProbeWorker::run()
+{
+    probeLog("TP_FACE_PROBE worker started");
+    if (isInterruptionRequested()) return;
+
+    if (!ortEnsure()) {
+        probeWarn("TP_FACE_PROBE FAIL libonnxruntime dlopen or api lookup failed");
+        emit probeFinished(false, QStringLiteral("libonnxruntime init failed"));
+        return;
     }
 
-    const QByteArray yunetBytes = loadAsset("yunet.onnx");
-    const QByteArray sfaceBytes = loadAsset("sface.onnx");
-    const QByteArray ocecBytes = loadAsset("ocec.onnx");
+    if (isInterruptionRequested()) return;
+
+    // Step 1: Prime YuNet session into OrtRuntime
+    auto yunet = OrtRuntime::instance().sessionFor(QStringLiteral("yunet.onnx"));
+    if (!yunet || isInterruptionRequested()) {
+        probeWarn("TP_FACE_PROBE FAIL YuNet load failed or interrupted");
+        emit probeFinished(false, QStringLiteral("YuNet load failed"));
+        return;
+    }
+
+    if (isInterruptionRequested()) return;
+
+    // Step 2: Prime SFace session into OrtRuntime
+    auto sface = OrtRuntime::instance().sessionFor(QStringLiteral("sface.onnx"));
+    if (!sface || isInterruptionRequested()) {
+        probeWarn("TP_FACE_PROBE FAIL SFace load failed or interrupted");
+        emit probeFinished(false, QStringLiteral("SFace load failed"));
+        return;
+    }
+
+    if (isInterruptionRequested()) return;
+
+    // Step 3: Prime OCEC session into OrtRuntime
+    auto ocec = OrtRuntime::instance().sessionFor(QStringLiteral("ocec.onnx"));
+    if (!ocec || isInterruptionRequested()) {
+        probeWarn("TP_FACE_PROBE FAIL OCEC load failed or interrupted");
+        emit probeFinished(false, QStringLiteral("OCEC load failed"));
+        return;
+    }
+
+    if (isInterruptionRequested()) return;
+
+    // Step 4: Run inference smoke test on probe_face.jpg
     const QByteArray jpg = loadAsset("probe_face.jpg");
-
-    try {
-    Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "tp-face-probe");
-    Ort::SessionOptions opts;
-    opts.SetIntraOpNumThreads(1);
-    opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_BASIC);
-
-    Ort::Session yunet(env, yunetBytes.constData(), static_cast<size_t>(yunetBytes.size()), opts);
-    Ort::Session sface(env, sfaceBytes.constData(), static_cast<size_t>(sfaceBytes.size()), opts);
-    Ort::Session ocec(env, ocecBytes.constData(), static_cast<size_t>(ocecBytes.size()), opts);
-    (void)ocec; // OCEC: create the session only. Do not run inference.
+    if (jpg.isEmpty()) {
+        probeWarn("TP_FACE_PROBE FAIL probe_face.jpg missing");
+        emit probeFinished(false, QStringLiteral("probe_face.jpg missing"));
+        return;
+    }
 
     QImage src = QImage::fromData(jpg, "JPG");
-    if (src.isNull())
-        failClosed("probe_face.jpg decode");
+    if (src.isNull() || src.width() < 8 || src.height() < 8) {
+        probeWarn("TP_FACE_PROBE FAIL probe_face.jpg decode failed");
+        emit probeFinished(false, QStringLiteral("probe_face.jpg decode failed"));
+        return;
+    }
     src = src.convertToFormat(QImage::Format_RGB888);
-    if (src.width() < 8 || src.height() < 8)
-        failClosed("probe_face.jpg too small");
 
-    auto yunetIn = yunet.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
-    int inH = 320;
-    int inW = 320;
-    if (yunetIn.size() >= 4) {
-        if (yunetIn[2] > 0)
-            inH = static_cast<int>(yunetIn[2]);
-        if (yunetIn[3] > 0)
-            inW = static_cast<int>(yunetIn[3]);
+    try {
+        auto yunetIn = yunet->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
+        int inH = 320;
+        int inW = 320;
+        if (yunetIn.size() >= 4) {
+            if (yunetIn[2] > 0) inH = static_cast<int>(yunetIn[2]);
+            if (yunetIn[3] > 0) inW = static_cast<int>(yunetIn[3]);
+        }
+
+        float scale = 1.f;
+        int padX = 0;
+        int padY = 0;
+        const QImage boxed = letterbox(src, inW, inH, &scale, &padX, &padY);
+        std::vector<float> yunetBlob;
+        fillNchwBgr(boxed, &yunetBlob);
+
+        Ort::AllocatorWithDefaultOptions allocator;
+        auto yunetInName = yunet->GetInputNameAllocated(0, allocator);
+        const char *yunetInNames[] = {yunetInName.get()};
+        const char *yunetOutNames[] = {
+            "cls_8", "cls_16", "cls_32",
+            "obj_8", "obj_16", "obj_32",
+            "bbox_8", "bbox_16", "bbox_32",
+            "kps_8", "kps_16", "kps_32"};
+
+        Ort::MemoryInfo mem = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+        const int64_t yunetShape[4] = {1, 3, inH, inW};
+        Ort::Value yunetInput = Ort::Value::CreateTensor<float>(
+            mem, yunetBlob.data(), yunetBlob.size(), yunetShape, 4);
+
+        if (isInterruptionRequested()) return;
+
+        auto yunetOuts = yunet->Run(Ort::RunOptions{nullptr}, yunetInNames, &yunetInput, 1,
+                                    yunetOutNames, 12);
+        if (yunetOuts.size() != 12) {
+            probeWarn("TP_FACE_PROBE FAIL yunet output count");
+            emit probeFinished(false, QStringLiteral("YuNet output count invalid"));
+            return;
+        }
+
+        const std::vector<FaceBox> faces = decodeYunet(yunetOuts, inW, inH);
+        if (faces.empty()) {
+            probeWarn("TP_FACE_PROBE FAIL YuNet found no face");
+            emit probeFinished(false, QStringLiteral("YuNet found no face"));
+            return;
+        }
+
+        if (isInterruptionRequested()) return;
+
+        const FaceBox &best = faces.front();
+        const float x0 = (best.x - static_cast<float>(padX)) / scale;
+        const float y0 = (best.y - static_cast<float>(padY)) / scale;
+        const float x1 = (best.x + best.w - static_cast<float>(padX)) / scale;
+        const float y1 = (best.y + best.h - static_cast<float>(padY)) / scale;
+        int cropX = std::max(0, static_cast<int>(std::floor(x0)));
+        int cropY = std::max(0, static_cast<int>(std::floor(y0)));
+        int cropX2 = std::min(src.width(), static_cast<int>(std::ceil(x1)));
+        int cropY2 = std::min(src.height(), static_cast<int>(std::ceil(y1)));
+        if (cropX2 - cropX < 4 || cropY2 - cropY < 4) {
+            probeWarn("TP_FACE_PROBE FAIL YuNet face crop empty");
+            emit probeFinished(false, QStringLiteral("YuNet face crop empty"));
+            return;
+        }
+
+        const QImage face = src.copy(cropX, cropY, cropX2 - cropX, cropY2 - cropY)
+                                .scaled(112, 112, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                                .convertToFormat(QImage::Format_RGB888);
+
+        std::vector<float> sfaceBlob;
+        fillNchwRgb(face, &sfaceBlob);
+        auto sfaceInName = sface->GetInputNameAllocated(0, allocator);
+        auto sfaceOutName = sface->GetOutputNameAllocated(0, allocator);
+        const char *sfaceInNames[] = {sfaceInName.get()};
+        const char *sfaceOutNames[] = {sfaceOutName.get()};
+        const int64_t sfaceShape[4] = {1, 3, 112, 112};
+        Ort::Value sfaceInput = Ort::Value::CreateTensor<float>(
+            mem, sfaceBlob.data(), sfaceBlob.size(), sfaceShape, 4);
+
+        if (isInterruptionRequested()) return;
+
+        auto sfaceOuts = sface->Run(Ort::RunOptions{nullptr}, sfaceInNames, &sfaceInput, 1,
+                                   sfaceOutNames, 1);
+        if (sfaceOuts.empty()) {
+            probeWarn("TP_FACE_PROBE FAIL SFace produced no output");
+            emit probeFinished(false, QStringLiteral("SFace produced no output"));
+            return;
+        }
+
+        const auto sfaceCount = static_cast<int>(tensorCount(sfaceOuts[0]));
+        if (sfaceCount != 128) {
+            probeWarn("TP_FACE_PROBE FAIL SFace dim is not 128");
+            emit probeFinished(false, QStringLiteral("SFace dim is not 128"));
+            return;
+        }
+
+        probeLog("TP_FACE_PROBE PASS Hardware gate verified successfully");
+        emit probeFinished(true, QString());
+    } catch (const std::exception &ex) {
+        probeWarn(ex.what());
+        emit probeFinished(false, QString::fromUtf8(ex.what()));
     }
+}
 
-    float scale = 1.f;
-    int padX = 0;
-    int padY = 0;
-    const QImage boxed = letterbox(src, inW, inH, &scale, &padX, &padY);
-    std::vector<float> yunetBlob;
-    fillNchwBgr(boxed, &yunetBlob);
-
-    Ort::AllocatorWithDefaultOptions allocator;
-    auto yunetInName = yunet.GetInputNameAllocated(0, allocator);
-    const char *yunetInNames[] = {yunetInName.get()};
-    const char *yunetOutNames[] = {
-        "cls_8", "cls_16", "cls_32",
-        "obj_8", "obj_16", "obj_32",
-        "bbox_8", "bbox_16", "bbox_32",
-        "kps_8", "kps_16", "kps_32"};
-
-    Ort::MemoryInfo mem = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-    const int64_t yunetShape[4] = {1, 3, inH, inW};
-    Ort::Value yunetInput = Ort::Value::CreateTensor<float>(
-        mem, yunetBlob.data(), yunetBlob.size(), yunetShape, 4);
-
-    auto yunetOuts = yunet.Run(Ort::RunOptions{nullptr}, yunetInNames, &yunetInput, 1,
-                               yunetOutNames, 12);
-    if (yunetOuts.size() != 12)
-        failClosed("yunet output count");
-
-    const std::vector<FaceBox> faces = decodeYunet(yunetOuts, inW, inH);
-    {
-        char line[80];
-        std::snprintf(line, sizeof(line), "TP_FACE_PROBE yunet faces %d",
-                      static_cast<int>(faces.size()));
-        probeLog(line);
-    }
-    if (faces.empty())
-        failClosed("YuNet found no face");
-
-    const FaceBox &best = faces.front();
-    const float x0 = (best.x - static_cast<float>(padX)) / scale;
-    const float y0 = (best.y - static_cast<float>(padY)) / scale;
-    const float x1 = (best.x + best.w - static_cast<float>(padX)) / scale;
-    const float y1 = (best.y + best.h - static_cast<float>(padY)) / scale;
-    int cropX = std::max(0, static_cast<int>(std::floor(x0)));
-    int cropY = std::max(0, static_cast<int>(std::floor(y0)));
-    int cropX2 = std::min(src.width(), static_cast<int>(std::ceil(x1)));
-    int cropY2 = std::min(src.height(), static_cast<int>(std::ceil(y1)));
-    if (cropX2 - cropX < 4 || cropY2 - cropY < 4)
-        failClosed("YuNet face crop empty");
-    const QImage face = src.copy(cropX, cropY, cropX2 - cropX, cropY2 - cropY)
-                            .scaled(112, 112, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
-                            .convertToFormat(QImage::Format_RGB888);
-
-    std::vector<float> sfaceBlob;
-    fillNchwRgb(face, &sfaceBlob);
-    auto sfaceInName = sface.GetInputNameAllocated(0, allocator);
-    auto sfaceOutName = sface.GetOutputNameAllocated(0, allocator);
-    const char *sfaceInNames[] = {sfaceInName.get()};
-    const char *sfaceOutNames[] = {sfaceOutName.get()};
-    const int64_t sfaceShape[4] = {1, 3, 112, 112};
-    Ort::Value sfaceInput = Ort::Value::CreateTensor<float>(
-        mem, sfaceBlob.data(), sfaceBlob.size(), sfaceShape, 4);
-    auto sfaceOuts = sface.Run(Ort::RunOptions{nullptr}, sfaceInNames, &sfaceInput, 1,
-                               sfaceOutNames, 1);
-    if (sfaceOuts.empty())
-        failClosed("SFace produced no output");
-    const auto sfaceCount = static_cast<int>(tensorCount(sfaceOuts[0]));
-    {
-        char line[80];
-        std::snprintf(line, sizeof(line), "TP_FACE_PROBE sface dim %d", sfaceCount);
-        probeLog(line);
-    }
-    if (sfaceCount != 128)
-        failClosed("SFace dim is not 128");
-    } catch (const Ort::Exception &ex) {
-        failClosed(ex.what());
-    }
+void tpRunFaceProbeAsync(QObject *parent)
+{
+    auto *worker = new FaceProbeWorker(parent);
+    worker->start();
 }
