@@ -45,7 +45,7 @@ Rectangle {
                 spacing: 6
 
                 Text {
-                    text: "TripPlanner"
+                    text: "Are We There Yet"
                     font.family: Theme.sourceSerif
                     font.pixelSize: 32
                     font.weight: Font.Bold

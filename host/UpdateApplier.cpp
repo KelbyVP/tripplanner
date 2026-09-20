@@ -92,7 +92,7 @@ bool UpdateApplier::applyPackage(const QString &packagePath, QString *errorOut)
         settingsIntent.callObjectMethod("addFlags", "(I)Landroid/content/Intent;", jint(0x10000000));
         context.callMethod<void>("startActivity", "(Landroid/content/Intent;)V", settingsIntent.object());
         if (errorOut)
-            *errorOut = QStringLiteral("Please allow installing apps from TripPlanner, then tap Update again.");
+            *errorOut = QStringLiteral("Please allow installing apps from Are We There Yet, then tap Update again.");
         return false;
     }
 

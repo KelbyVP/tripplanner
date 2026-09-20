@@ -311,7 +311,7 @@ QString TravelItemViewModel::shareText(const QString &id) const
     const QJsonObject data = item.data();
     QString text;
     if (item.itemType == QLatin1String("flight")) {
-        text = QStringLiteral("TripPlanner Flight Info (%1):\n"
+        text = QStringLiteral("Are We There Yet Flight Info (%1):\n"
                               "%2 %3\n"
                               "Date: %4\n"
                               "Departure: %5 %6\n"
@@ -329,7 +329,7 @@ QString TravelItemViewModel::shareText(const QString &id) const
         QString conf = data.value(QStringLiteral("confirmation")).toString();
         if (!conf.isEmpty()) text += QStringLiteral("Confirmation: %1\n").arg(conf);
     } else {
-        text = QStringLiteral("TripPlanner Hotel Info (%1):\n"
+        text = QStringLiteral("Are We There Yet Hotel Info (%1):\n"
                               "%2\n"
                               "Check-in: %3\n"
                               "Check-out: %4\n"

@@ -90,8 +90,8 @@ int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("TripPlanner"));
-    app.setApplicationName(QStringLiteral("TripPlanner"));
-    app.setApplicationVersion(QStringLiteral("0.6.0-brief06"));
+    app.setApplicationName(QStringLiteral("Are We There Yet"));
+    app.setApplicationVersion(QStringLiteral("0.6.6"));
 
 #ifdef Q_OS_ANDROID
     tpRunFaceProbe();

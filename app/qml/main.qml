@@ -16,7 +16,7 @@ ApplicationWindow {
     width: 480
     height: 900
     visible: true
-    title: "TripPlanner"
+    title: "Are We There Yet"
     color: Skin.kraft
     visibility: Platform.ownsWholeScreen ? Window.Maximized : Window.Windowed
 
