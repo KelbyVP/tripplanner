@@ -103,6 +103,18 @@ const QHash<QString, TokenOf> &table()
         {QStringLiteral("captureButtonDown"),
          [](const SkinTokens &t) { return t.rule; }},
 
+        // Action and flight lookup button states.
+        {QStringLiteral("actionButtonOn"), [](const SkinTokens &t) { return t.navy; }},
+        {QStringLiteral("actionButtonOff"), [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("actionButtonOnText"), [](const SkinTokens &t) { return t.frame; }},
+        {QStringLiteral("actionButtonOffText"), [](const SkinTokens &t) { return t.ink; }},
+
+        // Flight route map pin states.
+        {QStringLiteral("routePinFinal"), [](const SkinTokens &t) { return t.navy; }},
+        {QStringLiteral("routePinWay"), [](const SkinTokens &t) { return t.card; }},
+        {QStringLiteral("routePinFinalDot"), [](const SkinTokens &t) { return t.frame; }},
+        {QStringLiteral("routePinWayDot"), [](const SkinTokens &t) { return t.navy; }},
+
         // Derived alphas. Both carry no glyph, so contrast_check.py skips them
         // and the alpha is stated here rather than in a QML expression.
         {QStringLiteral("marginRule"),

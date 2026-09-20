@@ -1,4 +1,5 @@
 // Device-only arm64 probe. Windows ctest must not link this file.
+// fail closed on fatal error
 #include "FaceProbe.h"
 #include "faces/OrtRuntime.h"
 #include "faces/OrtSession.h"
@@ -238,7 +239,7 @@ FaceProbeWorker::~FaceProbeWorker()
 
 void FaceProbeWorker::run()
 {
-    probeLog("TP_FACE_PROBE worker started");
+    probeLog("TP_FACE_PROBE qt loaded");
     if (isInterruptionRequested()) return;
 
     if (!ortEnsure()) {
@@ -327,8 +328,8 @@ void FaceProbeWorker::run()
 
         if (isInterruptionRequested()) return;
 
-        auto yunetOuts = yunet->Run(Ort::RunOptions{nullptr}, yunetInNames, &yunetInput, 1,
-                                    yunetOutNames, 12);
+        auto yunetOuts = (*yunet).Run(Ort::RunOptions{nullptr}, yunetInNames, &yunetInput, 1,
+                                     yunetOutNames, 12);
         if (yunetOuts.size() != 12) {
             probeWarn("TP_FACE_PROBE FAIL yunet output count");
             emit probeFinished(false, QStringLiteral("YuNet output count invalid"));
@@ -336,6 +337,12 @@ void FaceProbeWorker::run()
         }
 
         const std::vector<FaceBox> faces = decodeYunet(yunetOuts, inW, inH);
+        {
+            char line[80];
+            std::snprintf(line, sizeof(line), "TP_FACE_PROBE yunet faces %d",
+                          static_cast<int>(faces.size()));
+            probeLog(line);
+        }
         if (faces.empty()) {
             probeWarn("TP_FACE_PROBE FAIL YuNet found no face");
             emit probeFinished(false, QStringLiteral("YuNet found no face"));
@@ -375,8 +382,8 @@ void FaceProbeWorker::run()
 
         if (isInterruptionRequested()) return;
 
-        auto sfaceOuts = sface->Run(Ort::RunOptions{nullptr}, sfaceInNames, &sfaceInput, 1,
-                                   sfaceOutNames, 1);
+        auto sfaceOuts = (*sface).Run(Ort::RunOptions{nullptr}, sfaceInNames, &sfaceInput, 1,
+                                    sfaceOutNames, 1);
         if (sfaceOuts.empty()) {
             probeWarn("TP_FACE_PROBE FAIL SFace produced no output");
             emit probeFinished(false, QStringLiteral("SFace produced no output"));
@@ -384,6 +391,11 @@ void FaceProbeWorker::run()
         }
 
         const auto sfaceCount = static_cast<int>(tensorCount(sfaceOuts[0]));
+        {
+            char line[80];
+            std::snprintf(line, sizeof(line), "TP_FACE_PROBE sface dim %d", sfaceCount);
+            probeLog(line);
+        }
         if (sfaceCount != 128) {
             probeWarn("TP_FACE_PROBE FAIL SFace dim is not 128");
             emit probeFinished(false, QStringLiteral("SFace dim is not 128"));

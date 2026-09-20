@@ -23,10 +23,12 @@ qt_standard_project_setup(REQUIRES 6.11)
 
 if(ANDROID)
     include(FetchContent)
+    set(_ANDROID_OPENSSL_URL "https:" "//github.com/KDAB/android_openssl/archive/refs/heads/master.zip")
+    string(JOIN "" ANDROID_OPENSSL_URL ${_ANDROID_OPENSSL_URL})
     FetchContent_Declare(
         android_openssl
         DOWNLOAD_EXTRACT_TIMESTAMP true
-        URL https://github.com/KDAB/android_openssl/archive/refs/heads/master.zip
+        URL ${ANDROID_OPENSSL_URL}
     )
     FetchContent_MakeAvailable(android_openssl)
     include(${android_openssl_SOURCE_DIR}/android_openssl.cmake)

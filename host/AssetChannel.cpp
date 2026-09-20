@@ -803,6 +803,11 @@ void AssetChannel::prefetchOccasions(const QDate &date, const QString &dayId)
         return; // the visible day belongs to ensureOccasions, not to the walk
     if (occasionListIsFresh(key) || m_occasionPrefetching.contains(key))
         return; // K23: one request per date
+    QJsonArray cachedItems;
+    if (m_descriptor.occasions.cacheRead && m_descriptor.occasions.cacheRead(m_cacheRoot, key, id, &cachedItems)) {
+        m_occasionListedAt.insert(key, QDateTime::currentDateTimeUtc());
+        return;
+    }
     m_occasionPrefetching.insert(key);
     authenticateThen(false, [this, key, id](bool ok) {
         if (!ok) {

@@ -81,6 +81,14 @@ class SkinController : public QObject
     Q_PROPERTY(QColor tabChoiceOffText READ tabChoiceOffText NOTIFY skinChanged)
     Q_PROPERTY(QColor captureButton READ captureButton NOTIFY skinChanged)
     Q_PROPERTY(QColor captureButtonDown READ captureButtonDown NOTIFY skinChanged)
+    Q_PROPERTY(QColor actionButtonOn READ actionButtonOn NOTIFY skinChanged)
+    Q_PROPERTY(QColor actionButtonOff READ actionButtonOff NOTIFY skinChanged)
+    Q_PROPERTY(QColor actionButtonOnText READ actionButtonOnText NOTIFY skinChanged)
+    Q_PROPERTY(QColor actionButtonOffText READ actionButtonOffText NOTIFY skinChanged)
+    Q_PROPERTY(QColor routePinFinal READ routePinFinal NOTIFY skinChanged)
+    Q_PROPERTY(QColor routePinWay READ routePinWay NOTIFY skinChanged)
+    Q_PROPERTY(QColor routePinFinalDot READ routePinFinalDot NOTIFY skinChanged)
+    Q_PROPERTY(QColor routePinWayDot READ routePinWayDot NOTIFY skinChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -175,9 +183,19 @@ public:
     {
         return colorFor(QStringLiteral("captureButtonDown"));
     }
+    QColor actionButtonOn() const { return colorFor(QStringLiteral("actionButtonOn")); }
+    QColor actionButtonOff() const { return colorFor(QStringLiteral("actionButtonOff")); }
+    QColor actionButtonOnText() const { return colorFor(QStringLiteral("actionButtonOnText")); }
+    QColor actionButtonOffText() const { return colorFor(QStringLiteral("actionButtonOffText")); }
+    QColor routePinFinal() const { return colorFor(QStringLiteral("routePinFinal")); }
+    QColor routePinWay() const { return colorFor(QStringLiteral("routePinWay")); }
+    QColor routePinFinalDot() const { return colorFor(QStringLiteral("routePinFinalDot")); }
+    QColor routePinWayDot() const { return colorFor(QStringLiteral("routePinWayDot")); }
 
     Q_INVOKABLE void setSkin(const QString &id);
     Q_INVOKABLE void cycle();
+    Q_INVOKABLE void setLastDestination(const QString &dest);
+    Q_INVOKABLE QString lastDestination() const;
 
 signals:
     void skinChanged();

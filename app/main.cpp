@@ -192,6 +192,8 @@ int main(int argc, char *argv[])
     // A second OcecEyeBackend would load the same model twice and let the two
     // halves of the app disagree about the same frame.
     static OnnxScreenBackend screenBackend;
+    if (!screenBackend.ready())
+        qInfo("Screening unavailable: %s", qUtf8Printable(screenBackend.refuseReason()));
     static Tier0Screen tier0;
     tier0.setEyeState(&eye);
     static ScreeningService screening(screenBackend);
@@ -249,18 +251,17 @@ int main(int argc, char *argv[])
         return engine.rootObjects().isEmpty() ? 1 : 0;
     }
 
-    QString initialPage = QStringLiteral("today");
+    QString initialPage = SkinController::instance()->lastDestination();
     const int pageIndex = args.indexOf(QStringLiteral("--page"));
-    if (pageIndex >= 0 && pageIndex + 1 < args.size())
+    if (pageIndex >= 0 && pageIndex + 1 < args.size()) {
         initialPage = args.at(pageIndex + 1);
-
-    // The one place a page id arrives from outside, so the one place it is
-    // checked. An id the catalogue does not know used to resolve to the first
-    // tab, so `--page screeening` opened Today and looked like a working build.
-    if (!DestinationCatalogue::hasPage(initialPage)) {
-        qWarning("%s", qPrintable(DestinationCatalogue::unknownPageMessage(initialPage)));
-        joinProbe();
-        return 2;
+        if (!DestinationCatalogue::hasPage(initialPage)) {
+            qWarning("%s", qPrintable(DestinationCatalogue::unknownPageMessage(initialPage)));
+            joinProbe();
+            return 2;
+        }
+    } else if (!DestinationCatalogue::hasPage(initialPage)) {
+        initialPage = QStringLiteral("today");
     }
 
     SkinController::setLookLock(args.contains(QStringLiteral("--look-lock")));

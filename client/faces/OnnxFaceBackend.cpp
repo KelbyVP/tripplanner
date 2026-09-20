@@ -190,7 +190,7 @@ OnnxFaceBackend::OnnxFaceBackend(const QString &modelDir)
 QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
 {
 #ifdef TP_HAS_ORT
-    auto yunet = OrtRuntime::instance().sessionFor(m_yunet);
+    std::shared_ptr<Ort::Session> yunet = OrtRuntime::instance().sessionFor(m_yunet);
     if (!yunet)
         return {};
     const QImage src = decodeImage(image);
@@ -224,7 +224,7 @@ QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
         const int64_t yunetShape[4] = {1, 3, inH, inW};
         Ort::Value input = Ort::Value::CreateTensor<float>(
             mem, blob.data(), blob.size(), yunetShape, 4);
-        auto outs = yunet->Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 12);
+        auto outs = (*yunet).Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 12);
         if (outs.size() != 12)
             return {};
         const std::vector<OrtFace> raw = decodeYunet(outs, inW, inH);
@@ -251,7 +251,7 @@ QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
 QVector<float> OnnxFaceBackend::embed(const QByteArray &image, const DetectedFace &face)
 {
 #ifdef TP_HAS_ORT
-    auto sface = OrtRuntime::instance().sessionFor(m_sface);
+    std::shared_ptr<Ort::Session> sface = OrtRuntime::instance().sessionFor(m_sface);
     if (!sface)
         return {};
     const QImage src = decodeImage(image);
@@ -278,7 +278,7 @@ QVector<float> OnnxFaceBackend::embed(const QByteArray &image, const DetectedFac
         const int64_t sfaceShape[4] = {1, 3, 112, 112};
         Ort::Value input = Ort::Value::CreateTensor<float>(
             mem, blob.data(), blob.size(), sfaceShape, 4);
-        auto outs = sface->Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 1);
+        auto outs = (*sface).Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 1);
         if (outs.empty())
             return {};
         const int n = static_cast<int>(tensorCount(outs[0]));

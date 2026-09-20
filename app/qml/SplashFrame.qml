@@ -28,7 +28,7 @@ Item {
                 text: "Are We There Yet"
                 color: "#FFFFFF"
                 font.family: "Inter"
-                font.pixelSize: 24
+                font.pixelSize: Theme.sp(24)
                 font.bold: true
             }
         }

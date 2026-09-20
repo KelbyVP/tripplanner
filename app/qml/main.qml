@@ -21,28 +21,9 @@ ApplicationWindow {
     color: Skin.kraft
     visibility: Platform.ownsWholeScreen ? Window.Maximized : Window.Windowed
 
-    SplashFrame {
-        id: splash
+    AppFrame {
+        id: appFrame
         anchors.fill: parent
-        visible: !root.appReady
-    }
-
-    Loader {
-        id: appLoader
-        anchors.fill: parent
-        active: root.appReady
-        sourceComponent: AppFrame {
-            initialPage: root.initialPage
-        }
-    }
-
-    Timer {
-        id: readyTimer
-        interval: 20
-        running: true
-        repeat: false
-        onTriggered: {
-            root.appReady = true
-        }
+        initialPage: root.initialPage
     }
 }

@@ -23,6 +23,10 @@ Item {
     // as Today for anything unknown, so a mistyped page painted a real screen.
     // main.cpp refuses an unknown --page before this binding runs.
     property string destination: Destinations.tabUnder(frame.initialPage)
+    onDestinationChanged: {
+        if (destination !== "")
+            Skin.setLastDestination(destination)
+    }
     property bool leaveByOpen: frame.initialPage === "leaveby"
     property bool captureOpen: frame.initialPage === "capture"
     // Brief 19 PR 5/PR 6. The gallery is a page, not a tab: a traveler reaches
@@ -75,6 +79,7 @@ Item {
     Component.onCompleted: {
         Viewport.setViewport(frame.width, frame.height)
         Update.checkForUpdate()
+        Today.restoreLastDate()
     }
 
     // TDD 01 6.4.5, gap S29. The shortcut set is built from the action table,

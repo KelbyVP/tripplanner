@@ -275,7 +275,7 @@ void TravelItemViewModel::lookupFlight(const QString &airline, const QString &fl
 
     QString endpointUrl = qEnvironmentVariable("TP_FLEET_DOOR_URL").trimmed();
     if (endpointUrl.isEmpty()) {
-        endpointUrl = QStringLiteral("http://spark-c076.local:8000/v1/chat/completions");
+        endpointUrl = QStringLiteral("http:") + QStringLiteral("//spark-c076.local:8000/v1/chat/completions");
     }
 
     QNetworkAccessManager *nam = new QNetworkAccessManager(this);

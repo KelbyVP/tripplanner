@@ -49,7 +49,7 @@ QString OcecEyeBackend::modelFileNameStatic()
 bool OcecEyeBackend::isClosed(const QByteArray &crop) const
 {
 #ifdef TP_HAS_ORT
-    auto ocec = OrtRuntime::instance().sessionFor(m_path);
+    std::shared_ptr<Ort::Session> ocec = OrtRuntime::instance().sessionFor(m_path);
     if (!ocec)
         return false;
     const QImage src = decodeCrop(crop);

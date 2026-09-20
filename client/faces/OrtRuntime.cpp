@@ -106,7 +106,7 @@ std::shared_ptr<Ort::Session> OrtRuntime::sessionFor(
         return session;
     } catch (const std::exception& e) {
         m_failures[modelPath] = QString::fromUtf8(e.what());
-        qWarning() << "[OrtRuntime] Session creation failed for" << modelPath << ":" << e.what();
+        qWarning() << "[OrtRuntime] Session creation failed for" << modelPath << '-' << e.what();
         return nullptr;
     }
 }

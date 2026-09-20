@@ -167,8 +167,6 @@ void appendCollection(QVector<LibraryItem> *out, const QJniObject &resolver,
         item.relativePath = cursorString(cursor, QStringLiteral("relative_path"));
         if (item.relativePath.isEmpty())
             item.relativePath = item.filename;
-        if (!video)
-            item.thumbnail = thumbnailFromUri(resolver, itemUri);
         out->append(item);
     }
     cursor.callMethod<void>("close", "()V");
@@ -258,6 +256,28 @@ QByteArray AndroidLibraryScanner::loadBytes(const QString &key) const
     return file.readAll();
 }
 
+QByteArray AndroidLibraryScanner::loadThumbnail(const QString &key) const
+{
+    if (key.isEmpty())
+        return {};
+    QJniObject activity = QtAndroidPrivate::activity();
+    if (!activity.isValid())
+        return {};
+    QJniObject resolver = activity.callObjectMethod(
+        "getContentResolver", "()Landroid/content/ContentResolver;");
+    if (!resolver.isValid())
+        return {};
+    QJniObject uriString = QJniObject::fromString(key);
+    QJniObject uri = QJniObject::callStaticObjectMethod(
+        "android/net/Uri",
+        "parse",
+        "(Ljava/lang/String;)Landroid/net/Uri;",
+        uriString.object());
+    if (!uri.isValid())
+        return {};
+    return thumbnailFromUri(resolver, uri);
+}
+
 #else
 
 LibraryAccess AndroidLibraryScanner::access() const
@@ -291,6 +311,12 @@ QVector<LibraryItem> AndroidLibraryScanner::enumerate() const
 }
 
 QByteArray AndroidLibraryScanner::loadBytes(const QString &key) const
+{
+    Q_UNUSED(key);
+    return {};
+}
+
+QByteArray AndroidLibraryScanner::loadThumbnail(const QString &key) const
 {
     Q_UNUSED(key);
     return {};

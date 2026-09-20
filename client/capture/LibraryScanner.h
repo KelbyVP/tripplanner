@@ -75,6 +75,8 @@ public:
     virtual QVector<LibraryItem> enumerate() const = 0;
     /// Full file bytes for one key. Enumerate may leave bytes empty (K38).
     virtual QByteArray loadBytes(const QString &key) const;
+    /// Thumbnail bytes for one key. Enumerate may leave thumbnails empty for fast metadata-only scanning.
+    virtual QByteArray loadThumbnail(const QString &key) const { Q_UNUSED(key); return {}; }
 };
 
 enum class ScanOutcome { Scanned, FallbackPicker };

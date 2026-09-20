@@ -13,4 +13,5 @@ public:
     int apiLevel() const override;
     QVector<LibraryItem> enumerate() const override;
     QByteArray loadBytes(const QString &key) const override;
+    QByteArray loadThumbnail(const QString &key) const override;
 };

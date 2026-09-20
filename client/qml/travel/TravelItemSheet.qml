@@ -287,7 +287,7 @@ Popup {
                     Layout.fillWidth: true
                     height: 36
                     radius: 6
-                    color: Travel.isLookingUpFlight ? Skin.tabChoiceOff : Skin.navy
+                    color: Travel.isLookingUpFlight ? Skin.actionButtonOff : Skin.actionButtonOn
 
                     RowLayout {
                         anchors.centerIn: parent
@@ -298,7 +298,7 @@ Popup {
                         }
                         Text {
                             text: Travel.isLookingUpFlight ? "Looking up on Fleet AI..." : "Look Up Flight (Fleet AI)"
-                            color: Travel.isLookingUpFlight ? Skin.tabChoiceOffText : Skin.frame
+                            color: Travel.isLookingUpFlight ? Skin.actionButtonOffText : Skin.actionButtonOnText
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(12)
                             font.weight: Font.DemiBold

@@ -261,6 +261,9 @@ ScanGateResult LibraryScan::open()
         LibraryItem copy = item;
         if (!item.bytes.isEmpty())
             copy.bytesSize = item.bytes.size();
+        if (copy.thumbnail.isEmpty() && !copy.isVideo && m_scanner) {
+            copy.thumbnail = m_scanner->loadThumbnail(copy.key);
+        }
         kept.append(copy);
         ScanOffer offer;
         offer.key = item.key;

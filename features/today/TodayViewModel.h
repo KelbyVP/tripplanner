@@ -136,6 +136,7 @@ public:
     Q_INVOKABLE void selectNextDay();
     Q_INVOKABLE void selectLiveDay();
     Q_INVOKABLE void selectDate(const QDate &date);
+    Q_INVOKABLE void restoreLastDate();
     bool canGoPrev() const;
     bool canGoNext() const;
     bool isLiveDay() const;

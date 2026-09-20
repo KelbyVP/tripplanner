@@ -47,7 +47,7 @@ Rectangle {
                 Text {
                     text: "Are We There Yet"
                     font.family: Theme.sourceSerif
-                    font.pixelSize: 32
+                    font.pixelSize: Theme.sp(32)
                     font.weight: Font.Bold
                     color: Skin.frameInk
                     horizontalAlignment: Text.AlignHCenter
@@ -57,7 +57,7 @@ Rectangle {
                 Text {
                     text: "Norwegian Escape & Journey"
                     font.family: Theme.inter
-                    font.pixelSize: 15
+                    font.pixelSize: Theme.sp(15)
                     color: Skin.frameStatusInk
                     horizontalAlignment: Text.AlignHCenter
                     Layout.fillWidth: true
@@ -79,7 +79,7 @@ Rectangle {
                 Text {
                     text: "Who is using this phone?"
                     font.family: Theme.sourceSerif
-                    font.pixelSize: 22
+                    font.pixelSize: Theme.sp(22)
                     font.weight: Font.DemiBold
                     color: Skin.frameInk
                     horizontalAlignment: Text.AlignHCenter
@@ -89,7 +89,7 @@ Rectangle {
                 Text {
                     text: "Tap your name to load your personalized itinerary and wardrobe"
                     font.family: Theme.inter
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.sp(13)
                     color: Skin.frameStatusInk
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
@@ -129,7 +129,7 @@ Rectangle {
                             Text {
                                 text: card.modelData.name
                                 font.family: Theme.sourceSerif
-                                font.pixelSize: 20
+                                font.pixelSize: Theme.sp(20)
                                 font.weight: Font.Bold
                                 color: Skin.frameInk
                                 horizontalAlignment: Text.AlignHCenter
@@ -139,7 +139,7 @@ Rectangle {
                             Text {
                                 text: card.modelData.device
                                 font.family: Theme.inter
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.sp(12)
                                 color: Skin.frameStatusInk
                                 horizontalAlignment: Text.AlignHCenter
                                 Layout.fillWidth: true
@@ -167,7 +167,7 @@ Rectangle {
             Text {
                 text: root.showCodeInput ? "▲ Hide invite code" : "▼ Have a 4-word invite code?"
                 font.family: Theme.inter
-                font.pixelSize: 13
+                font.pixelSize: Theme.sp(13)
                 font.weight: Font.Medium
                 color: Skin.penBlue
                 horizontalAlignment: Text.AlignHCenter
@@ -198,7 +198,7 @@ Rectangle {
                         anchors.fill: parent
                         anchors.margins: 10
                         font.family: Theme.inter
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.sp(14)
                         color: Skin.frameInk
                         verticalAlignment: TextInput.AlignVCenter
                         selectByMouse: true
@@ -208,7 +208,7 @@ Rectangle {
                             verticalAlignment: Text.AlignVCenter
                             text: "word1-word2-word3-word4"
                             font.family: Theme.inter
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.sp(14)
                             color: Skin.frameStatusInk
                             opacity: 0.5
                             visible: !codeInput.text && !codeInput.activeFocus
@@ -222,7 +222,7 @@ Rectangle {
                     text: Onboarding.inFlight ? "Connecting..." : "Redeem Invite Code"
                     enabled: !Onboarding.inFlight && codeInput.text.trim().length > 0
                     font.family: Theme.inter
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.sp(14)
                     font.weight: Font.SemiBold
                     onClicked: {
                         Onboarding.redeemCode(codeInput.text)
@@ -232,7 +232,7 @@ Rectangle {
                 Text {
                     text: Onboarding.errorMessage
                     font.family: Theme.inter
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                     color: Skin.penRed
                     visible: text.length > 0
                     wrapMode: Text.WordWrap

@@ -211,7 +211,7 @@ Rectangle {
                     width: 16
                     height: 16
                     radius: 8
-                    color: pinItem.index === routeMap.stopCount - 1 ? Skin.navy : Skin.card
+                    color: pinItem.index === routeMap.stopCount - 1 ? Skin.routePinFinal : Skin.routePinWay
                     border.color: Skin.navy
                     border.width: 1.5
 
@@ -221,7 +221,7 @@ Rectangle {
                         width: 6
                         height: 6
                         radius: 3
-                        color: pinItem.index === routeMap.stopCount - 1 ? Skin.frame : Skin.navy
+                        color: pinItem.index === routeMap.stopCount - 1 ? Skin.routePinFinalDot : Skin.routePinWayDot
                     }
                 }
 
