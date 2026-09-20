@@ -678,4 +678,16 @@ TestCase {
         compare(LeaveBy.leaveBy, "3:58")
         compare(LeaveBy.fixtureBanner, "design fixture - not sync")
     }
+
+    function test_main_qml_shows_today_screen() {
+        var comp = Qt.createComponent("qrc:/qt/qml/TripPlanner/qml/main.qml")
+        compare(comp.status, Component.Ready)
+        var win = comp.createObject(suite, { initialPage: "today" })
+        verify(win)
+        tryCompare(win, "appReady", true, 5000)
+        waitForRendering(win.contentItem)
+        verify(findNamed(win, "journalLine"))
+        compare(findNamed(win, "memoriesScreen"), null)
+        win.destroy()
+    }
 }

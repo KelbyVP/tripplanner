@@ -16,21 +16,10 @@ ApplicationWindow {
     color: Skin.kraft
     visibility: Platform.ownsWholeScreen ? Window.Maximized : Window.Windowed
 
-    SplashFrame {
-        id: splashFrame
+    AppFrame {
+        id: appFrame
         anchors.fill: parent
-        visible: !root.appReady
-        z: 10
-    }
-
-    Loader {
-        id: appFrameLoader
-        anchors.fill: parent
-        asynchronous: true
-        source: "AppFrame.qml"
-        onLoaded: {
-            item.initialPage = root.initialPage
-            root.appReady = true
-        }
+        initialPage: root.initialPage
+        Component.onCompleted: root.appReady = true
     }
 }
