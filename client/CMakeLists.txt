@@ -171,6 +171,7 @@ qt_add_qml_module(TripPlannerClient
         qml/onboarding/OnboardingOverlay.qml
         qml/update/UpdateDialog.qml
         qml/travel/TravelItemSheet.qml
+        qml/travel/FlightRouteMap.qml
 )
 
 qt_add_qml_module(TripPlannerPorts

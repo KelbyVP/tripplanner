@@ -22,6 +22,8 @@ private slots:
     void testSaveAndFindHotelWithConfirmation();
     void testRevisionAndFilterReactivity();
     void testShareTextFormatting();
+    void testSaveAndLoadFlightWithLegs();
+    void testFlightLookup();
 };
 
 void TstTravelItemStore::testLocalSaveAndLoad()
@@ -243,6 +245,94 @@ void TstTravelItemStore::testShareTextFormatting()
     QVERIFY(text.contains(QStringLiteral("JFK")));
     QVERIFY(text.contains(QStringLiteral("Seat: 23A")));
     QVERIFY(text.contains(QStringLiteral("CONF999")));
+}
+
+void TstTravelItemStore::testSaveAndLoadFlightWithLegs()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+
+    QVariantList legs;
+    QVariantMap leg1;
+    leg1[QStringLiteral("legIndex")] = 1;
+    leg1[QStringLiteral("airline")] = QStringLiteral("Delta");
+    leg1[QStringLiteral("flightNumber")] = QStringLiteral("1422");
+    leg1[QStringLiteral("departureAirport")] = QStringLiteral("SNA");
+    leg1[QStringLiteral("departureCity")] = QStringLiteral("Santa Ana");
+    leg1[QStringLiteral("departureTime")] = QStringLiteral("06:30 AM");
+    leg1[QStringLiteral("arrivalAirport")] = QStringLiteral("MSP");
+    leg1[QStringLiteral("arrivalCity")] = QStringLiteral("Minneapolis");
+    leg1[QStringLiteral("arrivalTime")] = QStringLiteral("12:05 PM");
+    leg1[QStringLiteral("seat")] = QStringLiteral("14A");
+    legs.append(leg1);
+
+    QVariantMap leg2;
+    leg2[QStringLiteral("legIndex")] = 2;
+    leg2[QStringLiteral("airline")] = QStringLiteral("Delta");
+    leg2[QStringLiteral("flightNumber")] = QStringLiteral("884");
+    leg2[QStringLiteral("departureAirport")] = QStringLiteral("MSP");
+    leg2[QStringLiteral("departureCity")] = QStringLiteral("Minneapolis");
+    leg2[QStringLiteral("departureTime")] = QStringLiteral("01:25 PM");
+    leg2[QStringLiteral("arrivalAirport")] = QStringLiteral("JFK");
+    leg2[QStringLiteral("arrivalCity")] = QStringLiteral("New York");
+    leg2[QStringLiteral("arrivalTime")] = QStringLiteral("05:15 PM");
+    leg2[QStringLiteral("seat")] = QStringLiteral("18C");
+    legs.append(leg2);
+
+    vm.saveFlightWithLegs(QStringLiteral("multi_leg_flight"),
+                          QStringLiteral("2026-09-23"),
+                          QStringLiteral("kelby"),
+                          QStringLiteral("Delta"),
+                          QStringLiteral("1422"),
+                          QStringLiteral("CONF777"),
+                          QStringLiteral("14A"),
+                          QStringLiteral("Connecting flight"),
+                          legs);
+
+    QVariantMap item = vm.itemById(QStringLiteral("multi_leg_flight"));
+    QCOMPARE(item.value(QStringLiteral("id")).toString(), QStringLiteral("multi_leg_flight"));
+    QCOMPARE(item.value(QStringLiteral("airline")).toString(), QStringLiteral("Delta"));
+    QCOMPARE(item.value(QStringLiteral("departureAirport")).toString(), QStringLiteral("SNA"));
+    QCOMPARE(item.value(QStringLiteral("arrivalAirport")).toString(), QStringLiteral("JFK"));
+
+    QString title = item.value(QStringLiteral("title")).toString();
+    QVERIFY(title.contains(QStringLiteral("1 stop")));
+    QVERIFY(title.contains(QStringLiteral("SNA -> JFK")));
+
+    QString details = item.value(QStringLiteral("details")).toString();
+    QVERIFY(details.contains(QStringLiteral("SNA 06:30 AM -> MSP 12:05 PM")));
+    QVERIFY(details.contains(QStringLiteral("MSP 01:25 PM -> JFK 05:15 PM")));
+
+    QVariantList retrievedLegs = item.value(QStringLiteral("legs")).toList();
+    QCOMPARE(retrievedLegs.size(), 2);
+    QCOMPARE(retrievedLegs[0].toMap().value(QStringLiteral("departureAirport")).toString(), QStringLiteral("SNA"));
+    QCOMPARE(retrievedLegs[0].toMap().value(QStringLiteral("arrivalAirport")).toString(), QStringLiteral("MSP"));
+    QCOMPARE(retrievedLegs[1].toMap().value(QStringLiteral("departureAirport")).toString(), QStringLiteral("MSP"));
+    QCOMPARE(retrievedLegs[1].toMap().value(QStringLiteral("arrivalAirport")).toString(), QStringLiteral("JFK"));
+}
+
+void TstTravelItemStore::testFlightLookup()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+
+    QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
+    vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
+
+    // Wait up to 5 seconds for lookup to complete (either via server or fallback)
+    QVERIFY(spy.wait(5000));
+    QCOMPARE(spy.count(), 1);
+
+    QList<QVariant> arguments = spy.takeFirst();
+    bool success = arguments.at(0).toBool();
+    QVERIFY(success);
+
+    QVariantMap result = arguments.at(1).toMap();
+    QVERIFY(!result.isEmpty());
+    QVariantList legs = result.value(QStringLiteral("legs")).toList();
+    QVERIFY(legs.size() >= 1);
+    QVERIFY(!legs[0].toMap().value(QStringLiteral("departureAirport")).toString().isEmpty());
+    QVERIFY(!legs[0].toMap().value(QStringLiteral("arrivalAirport")).toString().isEmpty());
 }
 
 QTEST_MAIN(TstTravelItemStore)

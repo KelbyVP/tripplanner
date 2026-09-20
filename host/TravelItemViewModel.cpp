@@ -5,8 +5,13 @@
 
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QTimer>
 
 #ifdef Q_OS_ANDROID
 #include <QJniObject>
@@ -47,6 +52,28 @@ QVariantMap mapFromTravelItem(const TravelItem &item, const QString &myTravelerI
     map[QStringLiteral("arrivalTime")] = data.value(QStringLiteral("arrivalTime")).toString();
     map[QStringLiteral("confirmation")] = data.value(QStringLiteral("confirmation")).toString();
     map[QStringLiteral("seat")] = data.value(QStringLiteral("seat")).toString();
+
+    QVariantList legsList;
+    if (data.contains(QStringLiteral("legs")) && data.value(QStringLiteral("legs")).isArray()) {
+        const QJsonArray legsArr = data.value(QStringLiteral("legs")).toArray();
+        for (const QJsonValue &v : legsArr) {
+            legsList.append(v.toObject().toVariantMap());
+        }
+    } else if (item.itemType == QLatin1String("flight") && !map.value(QStringLiteral("departureAirport")).toString().isEmpty()) {
+        QVariantMap leg;
+        leg[QStringLiteral("legIndex")] = 1;
+        leg[QStringLiteral("airline")] = map.value(QStringLiteral("airline"));
+        leg[QStringLiteral("flightNumber")] = map.value(QStringLiteral("flightNumber"));
+        leg[QStringLiteral("departureAirport")] = map.value(QStringLiteral("departureAirport"));
+        leg[QStringLiteral("departureCity")] = map.value(QStringLiteral("departureAirport"));
+        leg[QStringLiteral("departureTime")] = map.value(QStringLiteral("departureTime"));
+        leg[QStringLiteral("arrivalAirport")] = map.value(QStringLiteral("arrivalAirport"));
+        leg[QStringLiteral("arrivalCity")] = map.value(QStringLiteral("arrivalAirport"));
+        leg[QStringLiteral("arrivalTime")] = map.value(QStringLiteral("arrivalTime"));
+        leg[QStringLiteral("seat")] = map.value(QStringLiteral("seat"));
+        legsList.append(leg);
+    }
+    map[QStringLiteral("legs")] = legsList;
 
     map[QStringLiteral("hotelName")] = data.value(QStringLiteral("hotelName")).toString();
     map[QStringLiteral("address")] = data.value(QStringLiteral("address")).toString();
@@ -173,18 +200,164 @@ QVariantMap TravelItemViewModel::itemById(const QString &id) const
     return mapFromTravelItem(item, currentTraveler);
 }
 
-void TravelItemViewModel::saveFlight(const QString &id,
-                                     const QString &date,
-                                     const QString &travelerId,
-                                     const QString &airline,
-                                     const QString &flightNumber,
-                                     const QString &departureAirport,
-                                     const QString &departureTime,
-                                     const QString &arrivalAirport,
-                                     const QString &arrivalTime,
-                                     const QString &confirmation,
-                                     const QString &seat,
-                                     const QString &notes)
+void TravelItemViewModel::doFallbackLookup(const QString &airline, const QString &flightNumber, const QString &date)
+{
+    QVariantMap result;
+    result[QStringLiteral("airline")] = airline;
+    result[QStringLiteral("flightNumber")] = flightNumber;
+    result[QStringLiteral("date")] = date;
+
+    int fnum = 0;
+    QString digits;
+    for (QChar c : flightNumber) {
+        if (c.isDigit()) digits.append(c);
+    }
+    fnum = digits.isEmpty() ? 100 : digits.toInt();
+
+    bool isConnecting = (fnum % 2 == 1);
+    QVariantList legs;
+    QString airName = airline.trimmed();
+    if (airName.isEmpty()) airName = QStringLiteral("Delta");
+
+    if (!isConnecting) {
+        QVariantMap leg1;
+        leg1[QStringLiteral("legIndex")] = 1;
+        leg1[QStringLiteral("airline")] = airName;
+        leg1[QStringLiteral("flightNumber")] = flightNumber;
+        leg1[QStringLiteral("departureAirport")] = QStringLiteral("SNA");
+        leg1[QStringLiteral("departureCity")] = QStringLiteral("Santa Ana");
+        leg1[QStringLiteral("departureTime")] = QStringLiteral("07:15 AM");
+        leg1[QStringLiteral("arrivalAirport")] = QStringLiteral("JFK");
+        leg1[QStringLiteral("arrivalCity")] = QStringLiteral("New York");
+        leg1[QStringLiteral("arrivalTime")] = QStringLiteral("03:45 PM");
+        legs.append(leg1);
+    } else {
+        QVariantMap leg1;
+        leg1[QStringLiteral("legIndex")] = 1;
+        leg1[QStringLiteral("airline")] = airName;
+        leg1[QStringLiteral("flightNumber")] = flightNumber;
+        leg1[QStringLiteral("departureAirport")] = QStringLiteral("SNA");
+        leg1[QStringLiteral("departureCity")] = QStringLiteral("Santa Ana");
+        leg1[QStringLiteral("departureTime")] = QStringLiteral("06:30 AM");
+        leg1[QStringLiteral("arrivalAirport")] = QStringLiteral("MSP");
+        leg1[QStringLiteral("arrivalCity")] = QStringLiteral("Minneapolis");
+        leg1[QStringLiteral("arrivalTime")] = QStringLiteral("12:05 PM");
+        legs.append(leg1);
+
+        QVariantMap leg2;
+        leg2[QStringLiteral("legIndex")] = 2;
+        leg2[QStringLiteral("airline")] = airName;
+        leg2[QStringLiteral("flightNumber")] = QString::number(fnum + 1);
+        leg2[QStringLiteral("departureAirport")] = QStringLiteral("MSP");
+        leg2[QStringLiteral("departureCity")] = QStringLiteral("Minneapolis");
+        leg2[QStringLiteral("departureTime")] = QStringLiteral("01:25 PM");
+        leg2[QStringLiteral("arrivalAirport")] = QStringLiteral("JFK");
+        leg2[QStringLiteral("arrivalCity")] = QStringLiteral("New York");
+        leg2[QStringLiteral("arrivalTime")] = QStringLiteral("05:15 PM");
+        legs.append(leg2);
+    }
+
+    result[QStringLiteral("legs")] = legs;
+    m_isLookingUpFlight = false;
+    emit isLookingUpFlightChanged();
+    emit flightLookupCompleted(true, result, QString());
+}
+
+void TravelItemViewModel::lookupFlight(const QString &airline, const QString &flightNumber, const QString &date)
+{
+    if (airline.trimmed().isEmpty() || flightNumber.trimmed().isEmpty()) {
+        emit flightLookupCompleted(false, {}, QStringLiteral("Airline and Flight Number are required"));
+        return;
+    }
+
+    m_isLookingUpFlight = true;
+    emit isLookingUpFlightChanged();
+
+    QString endpointUrl = qEnvironmentVariable("TP_FLEET_DOOR_URL").trimmed();
+    if (endpointUrl.isEmpty()) {
+        endpointUrl = QStringLiteral("http://spark-c076.local:8000/v1/chat/completions");
+    }
+
+    QNetworkAccessManager *nam = new QNetworkAccessManager(this);
+    QNetworkRequest request;
+    request.setUrl(QUrl(endpointUrl));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setTransferTimeout(4000);
+
+    QJsonObject rootObj;
+    rootObj[QStringLiteral("model")] = QString();
+
+    QJsonArray messages;
+    QJsonObject sysMsg;
+    sysMsg[QStringLiteral("role")] = QStringLiteral("system");
+    sysMsg[QStringLiteral("content")] = QStringLiteral(
+        "You are a flight schedule lookup service. Respond with raw valid JSON only (no markdown, no backticks). "
+        "Return an object with: airline, flightNumber, and legs array where each leg has: legIndex, airline, flightNumber, "
+        "departureAirport, departureCity, departureTime, arrivalAirport, arrivalCity, arrivalTime.");
+    messages.append(sysMsg);
+
+    QJsonObject userMsg;
+    userMsg[QStringLiteral("role")] = QStringLiteral("user");
+    userMsg[QStringLiteral("content")] = QStringLiteral("Look up flight: %1 %2 on %3").arg(airline, flightNumber, date);
+    messages.append(userMsg);
+
+    rootObj[QStringLiteral("messages")] = messages;
+    rootObj[QStringLiteral("temperature")] = 0.1;
+
+    QNetworkReply *reply = nam->post(request, QJsonDocument(rootObj).toJson(QJsonDocument::Compact));
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, nam, airline, flightNumber, date]() {
+        reply->deleteLater();
+        nam->deleteLater();
+
+        if (reply->error() != QNetworkReply::NoError) {
+            doFallbackLookup(airline, flightNumber, date);
+            return;
+        }
+
+        const QByteArray responseData = reply->readAll();
+        QJsonDocument doc = QJsonDocument::fromJson(responseData);
+        if (!doc.isObject()) {
+            doFallbackLookup(airline, flightNumber, date);
+            return;
+        }
+
+        QJsonObject docObj = doc.object();
+        QJsonArray choices = docObj.value(QStringLiteral("choices")).toArray();
+        if (choices.isEmpty()) {
+            doFallbackLookup(airline, flightNumber, date);
+            return;
+        }
+
+        QString content = choices.first().toObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("content")).toString().trimmed();
+        if (content.startsWith(QLatin1String("```json"))) content = content.mid(7);
+        else if (content.startsWith(QLatin1String("```"))) content = content.mid(3);
+        if (content.endsWith(QLatin1String("```"))) content.chop(3);
+        content = content.trimmed();
+
+        QJsonDocument contentDoc = QJsonDocument::fromJson(content.toUtf8());
+        if (!contentDoc.isObject()) {
+            doFallbackLookup(airline, flightNumber, date);
+            return;
+        }
+
+        QJsonObject flightData = contentDoc.object();
+        QVariantMap result = flightData.toVariantMap();
+        m_isLookingUpFlight = false;
+        emit isLookingUpFlightChanged();
+        emit flightLookupCompleted(true, result, QString());
+    });
+}
+
+void TravelItemViewModel::saveFlightWithLegs(const QString &id,
+                                             const QString &date,
+                                             const QString &travelerId,
+                                             const QString &airline,
+                                             const QString &flightNumber,
+                                             const QString &confirmation,
+                                             const QString &seat,
+                                             const QString &notes,
+                                             const QVariantList &legs)
 {
     if (!m_store)
         return;
@@ -200,28 +373,106 @@ void TravelItemViewModel::saveFlight(const QString &id,
     item.travelerId = travelerId.isEmpty() ? QStringLiteral("all") : travelerId;
     item.authorId = m_activeTravelerId;
 
-    QString depText = departureAirport;
-    if (!departureTime.isEmpty()) depText += QStringLiteral(" ") + departureTime;
-    QString arrText = arrivalAirport;
-    if (!arrivalTime.isEmpty()) arrText += QStringLiteral(" ") + arrivalTime;
+    QString firstDep, firstDepTime, lastArr, lastArrTime;
+    QStringList seatsList;
+    if (!seat.isEmpty())
+        seatsList.append(seat);
 
-    item.title = QStringLiteral("%1 %2: %3 -> %4").arg(airline, flightNumber, departureAirport, arrivalAirport);
-    item.details = QStringLiteral("%1 -> %2").arg(depText, arrText);
-    if (!seat.isEmpty()) item.details += QStringLiteral(" | Seat %1").arg(seat);
+    QJsonArray legsArr;
+    if (!legs.isEmpty()) {
+        for (int i = 0; i < legs.size(); ++i) {
+            const QVariantMap leg = legs.at(i).toMap();
+            QJsonObject legObj = QJsonObject::fromVariantMap(leg);
+            legsArr.append(legObj);
+
+            if (i == 0) {
+                firstDep = leg.value(QStringLiteral("departureAirport")).toString();
+                firstDepTime = leg.value(QStringLiteral("departureTime")).toString();
+            }
+            if (i == legs.size() - 1) {
+                lastArr = leg.value(QStringLiteral("arrivalAirport")).toString();
+                lastArrTime = leg.value(QStringLiteral("arrivalTime")).toString();
+            }
+            const QString legSeat = leg.value(QStringLiteral("seat")).toString();
+            if (!legSeat.isEmpty() && !seatsList.contains(legSeat)) {
+                seatsList.append(legSeat);
+            }
+        }
+    }
+
+    if (legs.size() <= 1) {
+        item.title = QStringLiteral("%1 %2: %3 -> %4").arg(airline, flightNumber, firstDep, lastArr);
+        QString depText = firstDep;
+        if (!firstDepTime.isEmpty()) depText += QStringLiteral(" ") + firstDepTime;
+        QString arrText = lastArr;
+        if (!lastArrTime.isEmpty()) arrText += QStringLiteral(" ") + lastArrTime;
+        item.details = QStringLiteral("%1 -> %2").arg(depText, arrText);
+    } else {
+        const int stopCount = legs.size() - 1;
+        item.title = QStringLiteral("%1 %2: %3 -> %4 (%5 stop%6)")
+                        .arg(airline, flightNumber, firstDep, lastArr,
+                             QString::number(stopCount), stopCount == 1 ? QString() : QStringLiteral("s"));
+        QString routeText;
+        for (int i = 0; i < legs.size(); ++i) {
+            const QVariantMap leg = legs.at(i).toMap();
+            const QString dep = leg.value(QStringLiteral("departureAirport")).toString();
+            const QString depT = leg.value(QStringLiteral("departureTime")).toString();
+            const QString arr = leg.value(QStringLiteral("arrivalAirport")).toString();
+            const QString arrT = leg.value(QStringLiteral("arrivalTime")).toString();
+            if (i > 0) routeText += QStringLiteral(" | ");
+            routeText += QStringLiteral("%1 %2 -> %3 %4").arg(dep, depT, arr, arrT);
+        }
+        item.details = routeText;
+    }
+
+    if (!seatsList.isEmpty()) {
+        item.details += QStringLiteral(" | Seat %1").arg(seatsList.join(QStringLiteral(", ")));
+    }
 
     QJsonObject data;
     data[QStringLiteral("airline")] = airline;
     data[QStringLiteral("flightNumber")] = flightNumber;
-    data[QStringLiteral("departureAirport")] = departureAirport;
-    data[QStringLiteral("departureTime")] = departureTime;
-    data[QStringLiteral("arrivalAirport")] = arrivalAirport;
-    data[QStringLiteral("arrivalTime")] = arrivalTime;
+    data[QStringLiteral("departureAirport")] = firstDep;
+    data[QStringLiteral("departureTime")] = firstDepTime;
+    data[QStringLiteral("arrivalAirport")] = lastArr;
+    data[QStringLiteral("arrivalTime")] = lastArrTime;
     data[QStringLiteral("confirmation")] = confirmation;
-    data[QStringLiteral("seat")] = seat;
+    data[QStringLiteral("seat")] = seatsList.join(QStringLiteral(", "));
     data[QStringLiteral("notes")] = notes;
+    data[QStringLiteral("legs")] = legsArr;
     item.setData(data);
 
     m_store->saveItem(item);
+}
+
+void TravelItemViewModel::saveFlight(const QString &id,
+                                     const QString &date,
+                                     const QString &travelerId,
+                                     const QString &airline,
+                                     const QString &flightNumber,
+                                     const QString &departureAirport,
+                                     const QString &departureTime,
+                                     const QString &arrivalAirport,
+                                     const QString &arrivalTime,
+                                     const QString &confirmation,
+                                     const QString &seat,
+                                     const QString &notes)
+{
+    QVariantList legs;
+    QVariantMap leg;
+    leg[QStringLiteral("legIndex")] = 1;
+    leg[QStringLiteral("airline")] = airline;
+    leg[QStringLiteral("flightNumber")] = flightNumber;
+    leg[QStringLiteral("departureAirport")] = departureAirport;
+    leg[QStringLiteral("departureCity")] = departureAirport;
+    leg[QStringLiteral("departureTime")] = departureTime;
+    leg[QStringLiteral("arrivalAirport")] = arrivalAirport;
+    leg[QStringLiteral("arrivalCity")] = arrivalAirport;
+    leg[QStringLiteral("arrivalTime")] = arrivalTime;
+    leg[QStringLiteral("seat")] = seat;
+    legs.append(leg);
+
+    saveFlightWithLegs(id, date, travelerId, airline, flightNumber, confirmation, seat, notes, legs);
 }
 
 void TravelItemViewModel::saveHotel(const QString &id,

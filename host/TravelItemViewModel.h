@@ -20,6 +20,7 @@ class TravelItemViewModel : public QObject
     Q_PROPERTY(QStringList availableTravelers READ availableTravelers CONSTANT)
     Q_PROPERTY(int revision READ revision NOTIFY itemsUpdated)
     Q_PROPERTY(QString lastSyncError READ lastSyncError NOTIFY lastSyncErrorChanged)
+    Q_PROPERTY(bool isLookingUpFlight READ isLookingUpFlight NOTIFY isLookingUpFlightChanged)
 
 public:
     explicit TravelItemViewModel(QObject *parent = nullptr);
@@ -35,12 +36,15 @@ public:
     void setActiveTravelerId(const QString &travelerId);
 
     bool isSyncing() const;
+    bool isLookingUpFlight() const { return m_isLookingUpFlight; }
     QString lastSyncError() const;
     QStringList availableTravelers() const;
     int revision() const { return m_revision; }
 
     Q_INVOKABLE QVariantList itemsForDate(const QString &date) const;
     Q_INVOKABLE QVariantMap itemById(const QString &id) const;
+
+    Q_INVOKABLE void lookupFlight(const QString &airline, const QString &flightNumber, const QString &date = QString());
 
     Q_INVOKABLE void saveFlight(const QString &id,
                                 const QString &date,
@@ -54,6 +58,16 @@ public:
                                 const QString &confirmation,
                                 const QString &seat,
                                 const QString &notes);
+
+    Q_INVOKABLE void saveFlightWithLegs(const QString &id,
+                                        const QString &date,
+                                        const QString &travelerId,
+                                        const QString &airline,
+                                        const QString &flightNumber,
+                                        const QString &confirmation,
+                                        const QString &seat,
+                                        const QString &notes,
+                                        const QVariantList &legs);
 
     Q_INVOKABLE void saveHotel(const QString &id,
                                const QString &checkInDate,
@@ -75,12 +89,17 @@ signals:
     void activeFilterChanged();
     void activeTravelerIdChanged();
     void isSyncingChanged();
+    void isLookingUpFlightChanged();
     void itemsUpdated();
     void lastSyncErrorChanged();
+    void flightLookupCompleted(bool success, const QVariantMap &result, const QString &error);
 
 private:
+    void doFallbackLookup(const QString &airline, const QString &flightNumber, const QString &date);
+
     QString m_activeFilter{QStringLiteral("mine")}; // "mine" or "all"
     QString m_activeTravelerId;
     int m_revision{0};
+    bool m_isLookingUpFlight{false};
     TravelItemStore *m_store{nullptr};
 };

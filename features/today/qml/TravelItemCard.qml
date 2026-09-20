@@ -134,6 +134,15 @@ Rectangle {
             wrapMode: Text.WordWrap
         }
 
+        // Cute cartoon route map
+        FlightRouteMap {
+            visible: card.itemData.itemType === "flight" && card.itemData.legs && card.itemData.legs.length > 0
+            legs: card.itemData.legs ? card.itemData.legs : []
+            Layout.fillWidth: true
+            Layout.topMargin: 2
+            Layout.bottomMargin: 2
+        }
+
         // Notes if present
         Text {
             visible: card.itemData.notes && card.itemData.notes.length > 0

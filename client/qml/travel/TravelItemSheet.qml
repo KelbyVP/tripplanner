@@ -20,6 +20,31 @@ Popup {
     property string itemType: "flight" // "flight" or "hotel"
     property string selectedTraveler: "all"
     property bool isCloning: false
+    property var flightLegs: []
+    property bool showManualFlightDetails: false
+
+    Connections {
+        target: Travel
+        function onFlightLookupCompleted(success, result, error) {
+            if (success && result) {
+                if (result.airline && (!airlineInput.text || airlineInput.text.length === 0)) {
+                    airlineInput.text = result.airline;
+                }
+                if (result.flightNumber && (!flightNoInput.text || flightNoInput.text.length === 0)) {
+                    flightNoInput.text = result.flightNumber;
+                }
+                if (result.legs && result.legs.length > 0) {
+                    sheet.flightLegs = result.legs;
+                    var first = result.legs[0];
+                    var last = result.legs[result.legs.length - 1];
+                    depAirportInput.text = first.departureAirport ? first.departureAirport : "";
+                    depTimeInput.text = first.departureTime ? first.departureTime : "";
+                    arrAirportInput.text = last.arrivalAirport ? last.arrivalAirport : "";
+                    arrTimeInput.text = last.arrivalTime ? last.arrivalTime : "";
+                }
+            }
+        }
+    }
 
     function openForNew(date, type) {
         sheet.isCloning = false
@@ -27,6 +52,8 @@ Popup {
         sheet.itemDate = date
         sheet.itemType = type ? type : "flight"
         sheet.selectedTraveler = Travel.activeTravelerId ? Travel.activeTravelerId : "all"
+        sheet.flightLegs = []
+        sheet.showManualFlightDetails = false
 
         airlineInput.text = ""
         flightNoInput.text = ""
@@ -55,6 +82,8 @@ Popup {
         sheet.itemDate = item.date
         sheet.itemType = item.itemType
         sheet.selectedTraveler = item.travelerId
+        sheet.flightLegs = item.legs ? item.legs : []
+        sheet.showManualFlightDetails = (sheet.flightLegs.length === 0)
 
         airlineInput.text = item.airline ? item.airline : ""
         flightNoInput.text = item.flightNumber ? item.flightNumber : ""
@@ -240,50 +269,230 @@ Popup {
                     Layout.fillWidth: true
                     spacing: 8
                     TextField {
-                        id: depAirportInput
-                        Layout.preferredWidth: 90
-                        placeholderText: "Dep Airport"
-                        font.pixelSize: Theme.sp(13)
-                    }
-                    TextField {
-                        id: depTimeInput
+                        id: confInput
                         Layout.fillWidth: true
-                        placeholderText: "Dep Time (e.g. 7:15 AM)"
+                        placeholderText: "Confirmation #"
                         font.pixelSize: Theme.sp(13)
                     }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    TextField {
-                        id: arrAirportInput
-                        Layout.preferredWidth: 90
-                        placeholderText: "Arr Airport"
-                        font.pixelSize: Theme.sp(13)
-                    }
-                    TextField {
-                        id: arrTimeInput
-                        Layout.fillWidth: true
-                        placeholderText: "Arr Time (e.g. 3:45 PM)"
-                        font.pixelSize: Theme.sp(13)
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
                     TextField {
                         id: seatInput
                         Layout.preferredWidth: 110
                         placeholderText: "Seat (e.g. 23A)"
                         font.pixelSize: Theme.sp(13)
                     }
-                    TextField {
-                        id: confInput
+                }
+
+                // AI Look Up Button
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 36
+                    radius: 6
+                    color: Travel.isLookingUpFlight ? Skin.tabChoiceOff : Skin.navy
+
+                    RowLayout {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Text {
+                            text: "✨"
+                            font.pixelSize: Theme.sp(13)
+                        }
+                        Text {
+                            text: Travel.isLookingUpFlight ? "Looking up on Fleet AI..." : "Look Up Flight (Fleet AI)"
+                            color: Travel.isLookingUpFlight ? Skin.tabChoiceOffText : Skin.frame
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(12)
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !Travel.isLookingUpFlight
+                        onClicked: Travel.lookupFlight(airlineInput.text, flightNoInput.text, sheet.itemDate)
+                    }
+                }
+
+                // Cute cartoon route map preview
+                FlightRouteMap {
+                    visible: sheet.flightLegs && sheet.flightLegs.length > 0
+                    legs: sheet.flightLegs
+                    Layout.fillWidth: true
+                }
+
+                // Connecting Legs List
+                ColumnLayout {
+                    visible: sheet.flightLegs && sheet.flightLegs.length > 0
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    RowLayout {
                         Layout.fillWidth: true
-                        placeholderText: "Confirmation #"
-                        font.pixelSize: Theme.sp(13)
+                        Text {
+                            text: "Flight Legs (" + sheet.flightLegs.length + ")"
+                            color: Skin.navy
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(12)
+                            font.weight: Font.DemiBold
+                        }
+                        Item { Layout.fillWidth: true }
+                        Rectangle {
+                            height: 22
+                            width: addLegText.implicitWidth + 12
+                            radius: 3
+                            color: Skin.kraft
+                            border.color: Skin.rule
+                            border.width: 1
+
+                            Text {
+                                id: addLegText
+                                anchors.centerIn: parent
+                                text: "+ Add Connection"
+                                color: Skin.navy
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(10)
+                                font.weight: Font.Medium
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    var current = sheet.flightLegs.slice();
+                                    var nextIdx = current.length + 1;
+                                    var lastArr = current.length > 0 ? current[current.length - 1].arrivalAirport : "";
+                                    var lastArrCity = current.length > 0 ? current[current.length - 1].arrivalCity : "";
+                                    current.push({
+                                        legIndex: nextIdx,
+                                        airline: airlineInput.text,
+                                        flightNumber: flightNoInput.text,
+                                        departureAirport: lastArr,
+                                        departureCity: lastArrCity,
+                                        departureTime: "",
+                                        arrivalAirport: "",
+                                        arrivalCity: "",
+                                        arrivalTime: "",
+                                        seat: seatInput.text
+                                    });
+                                    sheet.flightLegs = current;
+                                }
+                            }
+                        }
+                    }
+
+                    Repeater {
+                        model: sheet.flightLegs
+                        delegate: Rectangle {
+                            id: legCard
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            implicitHeight: legCol.implicitHeight + 12
+                            radius: 6
+                            color: Skin.card
+                            border.color: Skin.rule
+                            border.width: 1
+
+                            ColumnLayout {
+                                id: legCol
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 4
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        text: "Leg " + (legCard.index + 1) + ": " + (legCard.modelData.departureAirport || "DEP") + " ➔ " + (legCard.modelData.arrivalAirport || "ARR")
+                                        color: Skin.ink
+                                        font.family: Skin.fontSans
+                                        font.pixelSize: Theme.sp(11)
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    Text {
+                                        visible: sheet.flightLegs.length > 1
+                                        text: "✕"
+                                        color: Skin.penRed
+                                        font.pixelSize: Theme.sp(11)
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            onClicked: {
+                                                var arr = sheet.flightLegs.slice();
+                                                arr.splice(legCard.index, 1);
+                                                sheet.flightLegs = arr;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: (legCard.modelData.departureCity ? legCard.modelData.departureCity + " (" + legCard.modelData.departureAirport + ")" : legCard.modelData.departureAirport)
+                                          + (legCard.modelData.departureTime ? " at " + legCard.modelData.departureTime : "")
+                                          + "  ➔  "
+                                          + (legCard.modelData.arrivalCity ? legCard.modelData.arrivalCity + " (" + legCard.modelData.arrivalAirport + ")" : legCard.modelData.arrivalAirport)
+                                          + (legCard.modelData.arrivalTime ? " at " + legCard.modelData.arrivalTime : "")
+                                    color: Skin.muted
+                                    font.family: Skin.fontSans
+                                    font.pixelSize: Theme.sp(10)
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Collapsible manual entry toggle
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Text {
+                        text: sheet.showManualFlightDetails ? "▼ Hide Manual Details" : "▶ Show Manual Airport/Time Details"
+                        color: Skin.muted
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: sheet.showManualFlightDetails = !sheet.showManualFlightDetails
+                    }
+                }
+
+                ColumnLayout {
+                    visible: sheet.showManualFlightDetails
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        TextField {
+                            id: depAirportInput
+                            Layout.preferredWidth: 90
+                            placeholderText: "Dep Airport"
+                            font.pixelSize: Theme.sp(13)
+                        }
+                        TextField {
+                            id: depTimeInput
+                            Layout.fillWidth: true
+                            placeholderText: "Dep Time (e.g. 7:15 AM)"
+                            font.pixelSize: Theme.sp(13)
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        TextField {
+                            id: arrAirportInput
+                            Layout.preferredWidth: 90
+                            placeholderText: "Arr Airport"
+                            font.pixelSize: Theme.sp(13)
+                        }
+                        TextField {
+                            id: arrTimeInput
+                            Layout.fillWidth: true
+                            placeholderText: "Arr Time (e.g. 3:45 PM)"
+                            font.pixelSize: Theme.sp(13)
+                        }
                     }
                 }
             }
@@ -406,19 +615,31 @@ Popup {
                         anchors.fill: parent
                         onClicked: {
                             if (sheet.itemType === "flight") {
-                                Travel.saveFlight(
+                                var finalLegs = sheet.flightLegs;
+                                if (!finalLegs || finalLegs.length === 0) {
+                                    finalLegs = [{
+                                        legIndex: 1,
+                                        airline: airlineInput.text,
+                                        flightNumber: flightNoInput.text,
+                                        departureAirport: depAirportInput.text,
+                                        departureCity: depAirportInput.text,
+                                        departureTime: depTimeInput.text,
+                                        arrivalAirport: arrAirportInput.text,
+                                        arrivalCity: arrAirportInput.text,
+                                        arrivalTime: arrTimeInput.text,
+                                        seat: seatInput.text
+                                    }];
+                                }
+                                Travel.saveFlightWithLegs(
                                     sheet.editingId,
                                     sheet.itemDate,
                                     sheet.selectedTraveler,
                                     airlineInput.text,
                                     flightNoInput.text,
-                                    depAirportInput.text,
-                                    depTimeInput.text,
-                                    arrAirportInput.text,
-                                    arrTimeInput.text,
                                     confInput.text,
                                     seatInput.text,
-                                    notesInput.text
+                                    notesInput.text,
+                                    finalLegs
                                 )
                             } else {
                                 Travel.saveHotel(
