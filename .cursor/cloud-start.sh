@@ -38,8 +38,20 @@ command -v ncat >/dev/null 2>&1 || {
 }
 
 if [ -n "${FLEET_COP_SSH_KEY_B64:-}" ]; then
-  printenv FLEET_COP_SSH_KEY_B64 | base64 -d > /tmp/fleet-cop-ssh
+  printenv FLEET_COP_SSH_KEY_B64 | tr -d ' \r\n' | base64 -d > /tmp/fleet-cop-ssh
   chmod 600 /tmp/fleet-cop-ssh
+  mkdir -p "$HOME/.ssh"
+  chmod 700 "$HOME/.ssh"
+  cat > "$HOME/.ssh/config" << 'EOF'
+Host dad2023 100.124.92.80
+  HostName 100.124.92.80
+  User kelby
+  IdentityFile /tmp/fleet-cop-ssh
+  IdentitiesOnly yes
+  ProxyCommand ncat --proxy 127.0.0.1:1055 --proxy-type socks5 %h %p
+  StrictHostKeyChecking accept-new
+EOF
+  chmod 600 "$HOME/.ssh/config"
 fi
 
 export HTTP_PROXY=http://127.0.0.1:1054
