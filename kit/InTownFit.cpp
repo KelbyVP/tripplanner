@@ -76,10 +76,10 @@ QVector<PlaceWindow> groupInTownWindows(const QVector<InTownDay> &days)
     return windows;
 }
 
-int inTownTravelMin(double fromLat, double fromLon, double toLat, double toLon)
+std::pair<int, int> inTownWalkAndTaxiMin(double fromLat, double fromLon, double toLat, double toLon)
 {
     if (std::abs(fromLat - toLat) < 1e-6 && std::abs(fromLon - toLon) < 1e-6) {
-        return 0;
+        return {0, 0};
     }
 
     const double greatCircleKm = haversineKm(fromLat, fromLon, toLat, toLon);
@@ -89,6 +89,12 @@ int inTownTravelMin(double fromLat, double fromLon, double toLat, double toLon)
     const int walkMin = static_cast<int>(std::ceil(routeKm / WALK_SPEED_KMH * 60.0));
     const int taxiMin = static_cast<int>(std::ceil(routeKm / TAXI_SPEED_KMH * 60.0)) + TAXI_OVERHEAD_MIN;
 
+    return {walkMin, taxiMin};
+}
+
+int inTownTravelMin(double fromLat, double fromLon, double toLat, double toLon)
+{
+    const auto [walkMin, taxiMin] = inTownWalkAndTaxiMin(fromLat, fromLon, toLat, toLon);
     // Mode switch: walk if walk minutes <= 15, else taxi
     return (walkMin <= 15) ? walkMin : taxiMin;
 }
@@ -357,10 +363,8 @@ InTownWindowPlan buildPlanForParties(const PlaceWindow &window,
                 auto [legal, sc] = scoreForSubset(dOpt.id, party, votes);
                 if (!legal) continue;
 
-                // K42: derive walk and taxi minutes from distance
-                double km = haversineKm(lunchPriorLat, lunchPriorLon, dOpt.lat, dOpt.lon);
-                int walkMin = static_cast<int>(std::round((km / 5.0) * 60.0));
-                int taxiMin = static_cast<int>(std::round(3.0 + (km / 30.0) * 60.0));
+                // K42: derive walk and taxi minutes using canonical kit travel physics
+                auto [walkMin, taxiMin] = inTownWalkAndTaxiMin(lunchPriorLat, lunchPriorLon, dOpt.lat, dOpt.lon);
                 if (!inTownMealEligible(walkMin, taxiMin)) continue;
 
                 if (sc >= 0) {
@@ -415,15 +419,9 @@ InTownAssemblyResult assembleInTown(const PlaceWindow &window,
     bool canSplit = false;
 
     if (allTravelers.size() == 4) {
-        // 2-2 partition
-        bool allOk = true;
-        for (const auto &t : allTravelers) {
-            if (!travelerAllowsSplit(t)) { allOk = false; break; }
-        }
-        if (allOk) {
-            splitParties = {{allTravelers[0], allTravelers[1]}, {allTravelers[2], allTravelers[3]}};
-            canSplit = true;
-        }
+        // 2-2 partition does not contain singletons (K17: "2-2 (or 1-3 iff every singleton has split_ok)")
+        splitParties = {{allTravelers[0], allTravelers[1]}, {allTravelers[2], allTravelers[3]}};
+        canSplit = true;
     } else if (allTravelers.size() == 3) {
         // 1-3 partition: requires every singleton to have split_ok == true (K17)
         if (travelerAllowsSplit(allTravelers[0])) {

@@ -86,6 +86,20 @@ function rebuildInTownWindows(app, dayRecord) {
       })
     }
 
+    var author = ""
+    if (dayRecord) {
+      try {
+        author = String(dayRecord.get("created_by") || "")
+      } catch (e) {}
+    }
+    if (!author) {
+      try {
+        var scopeRec = app.findRecordById("scopes", scopeId)
+        var owners = scopeRec.get("owners") || []
+        if (owners.length > 0) author = String(owners[0])
+      } catch (e) {}
+    }
+
     var groups = groupWindows(dayList)
     var windowsCol = app.findCollectionByNameOrId("intown_windows")
 
@@ -110,6 +124,9 @@ function rebuildInTownWindows(app, dayRecord) {
 
       var winRecord = existing || new Record(windowsCol)
       winRecord.set("scope", scopeId)
+      if (!existing && author) {
+        winRecord.set("created_by", author)
+      }
       winRecord.set("place_name", grp.place_name)
       winRecord.set("country", grp.country)
       winRecord.set("first_date", grp.first_date)
@@ -125,6 +142,9 @@ function rebuildInTownWindows(app, dayRecord) {
           var po = packOpts[o]
           var optRecord = new Record(optionsCol)
           optRecord.set("scope", scopeId)
+          if (author) {
+            optRecord.set("created_by", author)
+          }
           optRecord.set("window", winRecord.id)
           optRecord.set("option_id", po.option_id)
           optRecord.set("title", po.title)
@@ -219,6 +239,7 @@ function postCommit(e) {
   var receipt = new Record(itinCol)
   var nowIso = new Date().toISOString()
   receipt.set("scope", scopeId)
+  receipt.set("created_by", auth.id)
   receipt.set("window", windowId)
   receipt.set("accepted_at", nowIso)
   receipt.set("committed_by", auth.id)
@@ -256,6 +277,7 @@ function postCommit(e) {
 
       var occasion = new Record(occCol)
       occasion.set("scope", scopeId)
+      occasion.set("created_by", auth.id)
       occasion.set("date", dateStr)
       occasion.set("title", optTitle)
       occasion.set("status", "planned")
@@ -263,6 +285,7 @@ function postCommit(e) {
 
       var activity = new Record(actCol)
       activity.set("scope", scopeId)
+      activity.set("created_by", auth.id)
       activity.set("occasion", occasion.id)
       activity.set("title", optTitle)
       activity.set("party", stop.party || [])

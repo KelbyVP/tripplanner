@@ -10,6 +10,7 @@ import { repoRoot } from "../support/repo-root.js"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const intownLib = require(join(root, "host/pb_hooks/intown_lib.js"))
+const scopeLib = require(join(root, "host/pb_hooks/scope_lib.js"))
 
 function makeRecord(collection, values) {
   const data = { ...values }
@@ -50,6 +51,11 @@ function makeApp(seed) {
       if (!record.id) {
         record.id = "rec_" + nextId++
         record.data.id = record.id
+        // Enforce the model hook kernel: assertCreateAuthor!
+        const scopeId = record.get("scope")
+        if (scopeId && record.collectionName !== "scopes") {
+          scopeLib.assertCreateAuthor(this, record.collectionName, record, scopeId)
+        }
         const name = record.collectionName
         if (!rows.has(name)) rows.set(name, [])
         rows.get(name).push(record)
@@ -200,6 +206,7 @@ describe("POST /api/tp/intown/commit execution", () => {
     const receipts = app.list("intown_itineraries")
     assert.equal(receipts.length, 1)
     assert.equal(receipts[0].get("scope"), "trip1")
+    assert.equal(receipts[0].get("created_by"), "bob")
     assert.equal(receipts[0].get("committed_by"), "bob")
     assert.equal(receipts[0].get("is_split"), false)
     assert.equal(receipts[0].get("status"), "accepted")
@@ -211,11 +218,13 @@ describe("POST /api/tp/intown/commit execution", () => {
     // Check occasions and activities created
     const occasions = app.list("occasions")
     assert.equal(occasions.length, 1)
+    assert.equal(occasions[0].get("created_by"), "bob")
     assert.equal(occasions[0].get("title"), "Halifax Citadel")
     assert.equal(occasions[0].get("status"), "planned")
 
     const activities = app.list("activities")
     assert.equal(activities.length, 1)
+    assert.equal(activities[0].get("created_by"), "bob")
     assert.equal(activities[0].get("occasion"), occasions[0].id)
     assert.deepEqual(activities[0].get("party"), ["alice", "bob"])
     assert.equal(activities[0].get("status"), "planned")
@@ -235,5 +244,37 @@ describe("POST /api/tp/intown/commit execution", () => {
     assert.equal(res.status, 200)
     assert.equal(res.payload.ok, true)
     assert.equal(res.payload.stops_committed, 0)
+    assert.equal(app.list("intown_itineraries")[0].get("created_by"), "alice")
+  })
+})
+
+describe("Brief 20 / PR 8 migration schema conformance", () => {
+  it("022_intown.js declares all schema fields that postCommit sets on intown_itineraries", () => {
+    const fs = require("fs")
+    const migrationText = fs.readFileSync(join(root, "host/pb_migrations/022_intown.js"), "utf8")
+    const expectedFields = [
+      "accepted_at",
+      "committed_by",
+      "is_split",
+      "total_score",
+      "proposal",
+      "receipt",
+      "status",
+    ]
+    for (const f of expectedFields) {
+      assert.ok(
+        migrationText.includes(`name: "${f}"`),
+        `022_intown.js must declare field '${f}'`
+      )
+    }
+  })
+
+  it("022_intown.js declares activity_level on intown_options", () => {
+    const fs = require("fs")
+    const migrationText = fs.readFileSync(join(root, "host/pb_migrations/022_intown.js"), "utf8")
+    assert.ok(
+      migrationText.includes(`name: "activity_level"`),
+      "022_intown.js must declare activity_level on intown_options"
+    )
   })
 })

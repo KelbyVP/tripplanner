@@ -68,6 +68,7 @@ QVector<PlaceWindow> groupInTownWindows(const QVector<InTownDay> &days);
 // Great-circle travel minutes with route_factor 1.3, walk pace 4.5 km/h, taxi 25 km/h + 4 min overhead.
 // Switches to taxi when walk minutes > 15. Result is ceil().
 int inTownTravelMin(double fromLat, double fromLon, double toLat, double toLon);
+std::pair<int, int> inTownWalkAndTaxiMin(double fromLat, double fromLon, double toLat, double toLon);
 
 // K19: back = lastEnd + returnTravel + (tender ? tenderBackMin : 0) + gangwayQueueMin + bufferMin + planningMargin.
 // Fits iff back <= deadlineMin.

@@ -461,6 +461,19 @@ void tst_intown_assemble::testSplitOkSingletonGating()
     votes[0].splitOk = true;
     InTownAssemblyResult resOk = assembleInTown(window, options, votes, travelers, townLat, townLon);
     QCOMPARE(resOk.splitPlan.isSplit, true);
+
+    // 4-traveler 2-2 partition has NO singletons (K17: "2-2 (or 1-3 iff every singleton has split_ok)")
+    // A traveler in a pair having splitOk = false does NOT block the 2-2 split
+    QStringList travelers4 = {QStringLiteral("alice"), QStringLiteral("bob"), QStringLiteral("charlie"), QStringLiteral("david")};
+    InTownVoteInfo vDavid;
+    vDavid.travelerId = QStringLiteral("david");
+    vDavid.markTypes[o2.id] = QStringLiteral("up");
+    vDavid.ranks[o2.id] = 1;
+
+    vAlice.splitOk = false; // Alice is paired with Bob in 2-2, not a singleton
+    QVector<InTownVoteInfo> votes4 = {vAlice, vBob, vCharlie, vDavid};
+    InTownAssemblyResult res4 = assembleInTown(window, options, votes4, travelers4, townLat, townLon);
+    QCOMPARE(res4.splitPlan.isSplit, true);
 }
 
 void tst_intown_assemble::testRatioStrictGreaterThanTie()
