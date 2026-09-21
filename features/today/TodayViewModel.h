@@ -71,6 +71,14 @@ class TodayViewModel : public QObject
     Q_PROPERTY(QString artworkState READ artworkState NOTIFY artworkStateChanged)
     Q_PROPERTY(QString ashoreRange READ ashoreRange NOTIFY journalChanged)
     Q_PROPERTY(bool hasAshoreRange READ hasAshoreRange NOTIFY journalChanged)
+    /// Brief 23 K4. True on a land day, so the ashore emergency chip can bind
+    /// visibility to it. Sea days are false.
+    Q_PROPERTY(bool isLandDay READ isLandDay NOTIFY journalChanged)
+    /// The visible day's port name, for a sheet opened pre-targeted to today's
+    /// port call (Brief 23 K4). Not a land-day test by itself - a sea day
+    /// usually carries no port name, but the crossing label is a name too;
+    /// pair it with isLandDay before opening anything.
+    Q_PROPERTY(QString portName READ portName NOTIFY journalChanged)
     Q_PROPERTY(QAbstractItemModel *occasions READ occasions NOTIFY occasionsChanged)
     Q_PROPERTY(int selectedOccasion READ selectedOccasion WRITE setSelectedOccasion
                    NOTIFY selectedOccasionChanged)
@@ -132,6 +140,8 @@ public:
     QString heroSource() const;
     QString ashoreRange() const;
     bool hasAshoreRange() const;
+    bool isLandDay() const;
+    QString portName() const;
 
     QAbstractItemModel *occasions() const;
     int selectedOccasion() const { return m_selectedOccasion; }
