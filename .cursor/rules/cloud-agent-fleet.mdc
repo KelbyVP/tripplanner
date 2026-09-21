@@ -1,0 +1,22 @@
+---
+description: Cloud Agents file house work at the Door. The git clone is not live app data.
+alwaysApply: true
+---
+
+# Cloud Agent, Door, live data
+
+Read `.cursor/house.json` for Door `project` and `result_dir`.
+
+If this session is a Cursor Cloud Agent (Linux VM, not hostname Dad2023):
+
+1. `.cursor/cloud-start.sh` should already have run. If SOCKS `127.0.0.1:1055` is down, run `bash .cursor/cloud-start.sh` once. Do not print secrets.
+2. Call the Door with `ALL_PROXY=socks5h://127.0.0.1:1055`. Base `$FLEET_DOOR` or `http://100.124.92.80:7701`.
+3. `GET /v1/health` then `POST /v1/jobs` with `Idempotency-Key`. Do not SSH a Spark. Do not `spark assign`.
+
+When the operator names a problem (data, bugs, features, reviews):
+
+- File a Door job. Copy their words into `prompt`. Set `project` from `house.json`. Set `result` to `result_dir` plus a short markdown name. `kind` is `coding` unless they asked for review or research. `difficulty` is `moderate` unless they said otherwise. `filer` is `Cursor cloud`.
+- Do not edit live PocketBase, photos, or device databases from the Cloud VM clone. Production data is on house machines. The Spark job uses the house path.
+- Do not ask the operator how to reach Tailscale, the Door, or which JSON fields to send.
+
+If Door health fails, stop. The cop is Dad2023.

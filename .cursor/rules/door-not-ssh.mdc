@@ -1,0 +1,10 @@
+---
+description: File Spark work at the Door. Do not SSH a Spark to place a job.
+alwaysApply: true
+---
+
+# Door, not Spark SSH
+
+File `POST /v1/jobs` at the Door. On Dad2023: `http://127.0.0.1:7701`. From a Cloud Agent or laptop: `$FLEET_DOOR` or `http://100.124.92.80:7701` through Tailscale.
+
+Do not `ssh spark` / `spark-b` / `spark-c076` to start OpenCode. Do not `spark assign`. If the Door is down, that is `fleet.exe` on Dad2023, not a Spark login.
