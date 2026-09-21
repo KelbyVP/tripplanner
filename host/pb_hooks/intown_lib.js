@@ -95,12 +95,13 @@ function rebuildInTownWindows(app, dayRecord) {
       try {
         existing = app.findFirstRecordByFilter(
           "intown_windows",
-          "scope = {:scope} && place_name = {:place} && country = {:country} && first_date = {:first}",
+          "scope = {:scope} && place_name = {:place} && country = {:country} && first_date = {:first} && last_date = {:last}",
           {
             scope: scopeId,
             place: grp.place_name,
             country: grp.country,
             first: grp.first_date,
+            last: grp.last_date,
           }
         )
       } catch (e) {
@@ -134,6 +135,7 @@ function rebuildInTownWindows(app, dayRecord) {
           optRecord.set("tags", po.tags)
           optRecord.set("hours_open", po.hours_open)
           optRecord.set("hours_close", po.hours_close)
+          optRecord.set("activity_level", po.activity_level || "moderate")
           optRecord.set("reason", po.reason)
           app.save(optRecord)
         }
@@ -207,18 +209,33 @@ function postCommit(e) {
     throw new ForbiddenError("only trip editors may commit itineraries (K10, K38)")
   }
 
+  var stopsCount = 0
+  for (var d = 0; d < days.length; d++) {
+    stopsCount += (days[d].stops || []).length
+  }
+
   // Create itinerary receipt row
   var itinCol = e.app.findCollectionByNameOrId("intown_itineraries")
   var receipt = new Record(itinCol)
+  var nowIso = new Date().toISOString()
   receipt.set("scope", scopeId)
   receipt.set("window", windowId)
+  receipt.set("accepted_at", nowIso)
   receipt.set("committed_by", auth.id)
   receipt.set("is_split", !!body.split)
   receipt.set("total_score", Number(body.total_score) || 0)
   receipt.set("proposal", body)
+  receipt.set("receipt", {
+    itinerary_id: receipt.id,
+    window: windowId,
+    committed_by: auth.id,
+    accepted_at: nowIso,
+    stops_committed: stopsCount,
+  })
+  receipt.set("status", "accepted")
   e.app.save(receipt)
 
-  var stopsCount = 0
+  var committedCount = 0
   var occCol = e.app.findCollectionByNameOrId("occasions")
   var actCol = e.app.findCollectionByNameOrId("activities")
 
@@ -252,14 +269,14 @@ function postCommit(e) {
       activity.set("status", "planned")
       e.app.save(activity)
 
-      stopsCount++
+      committedCount++
     }
   }
 
   return e.json(200, {
     ok: true,
     itinerary_id: receipt.id,
-    stops_committed: stopsCount,
+    stops_committed: committedCount,
   })
 }
 

@@ -62,6 +62,7 @@ migrate((app) => {
     { type: "json", name: "tags", required: false },
     { type: "text", name: "hours_open", required: false, max: 32 },
     { type: "text", name: "hours_close", required: false, max: 32 },
+    { type: "text", name: "activity_level", required: false, max: 32 },
     { type: "text", name: "reason", required: false, max: 500 },
   ])
 
@@ -78,6 +79,11 @@ migrate((app) => {
   // 6. intown_itineraries (T1 trip scope)
   define(app, users, scopes, "intown_itineraries", "T1", [
     rel("window", windowsId, { required: true }),
+    { type: "text", name: "accepted_at", required: false, max: 64 },
+    { type: "text", name: "committed_by", required: false, max: 64 },
+    { type: "bool", name: "is_split", required: false },
+    { type: "number", name: "total_score", required: false },
+    { type: "json", name: "proposal", required: false },
     { type: "json", name: "receipt", required: false },
     { type: "text", name: "status", required: false, max: 32 },
   ])

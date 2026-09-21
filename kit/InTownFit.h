@@ -101,6 +101,7 @@ struct InTownOption
 struct InTownVoteInfo
 {
     QString travelerId;
+    bool splitOk{true};
     QHash<QString, QString> markTypes; // optionId -> "up" | "skip" | "cant" | "unmarked"
     QHash<QString, int> ranks;          // optionId -> 1..3
 };

@@ -11,6 +11,10 @@ private slots:
     void testCantMealVeto();
     void testDegenerateCases();
     void testSplitRatio();
+    void testK46EnergySpread();
+    void testSplitOkSingletonGating();
+    void testRatioStrictGreaterThanTie();
+    void testMealEligibilityDistance();
 };
 
 void tst_intown_assemble::testS3WindowAssembly()
@@ -335,5 +339,233 @@ void tst_intown_assemble::testSplitRatio()
     QVERIFY(res.preferSplit);
 }
 
+void tst_intown_assemble::testK46EnergySpread()
+{
+    // Window with 2 days
+    PlaceWindow window;
+    window.id = QStringLiteral("win_k46");
+    window.stayStartMin = 9 * 60;
+    window.stayEndMin = 18 * 60;
+
+    InTownDay d1;
+    d1.date = QDate(2026, 8, 12);
+    d1.hasDepartureDeadline = false;
+    InTownDay d2;
+    d2.date = QDate(2026, 8, 13);
+    d2.hasDepartureDeadline = false;
+    window.days = {d1, d2};
+
+    double townLat = 44.6488;
+    double townLon = -63.5752;
+
+    InTownOption o1;
+    o1.id = QStringLiteral("act_run");
+    o1.kind = QStringLiteral("activity");
+    o1.activityLevel = QStringLiteral("high");
+    o1.lat = townLat;
+    o1.lon = townLon;
+    o1.durationMin = 60;
+
+    InTownOption o2;
+    o2.id = QStringLiteral("act_hike");
+    o2.kind = QStringLiteral("activity");
+    o2.activityLevel = QStringLiteral("high");
+    o2.lat = townLat;
+    o2.lon = townLon;
+    o2.durationMin = 60;
+
+    QVector<InTownOption> options = {o1, o2};
+    QStringList travelers = {QStringLiteral("alice")};
+
+    InTownVoteInfo vAlice;
+    vAlice.travelerId = QStringLiteral("alice");
+    vAlice.markTypes[o1.id] = QStringLiteral("up");
+    vAlice.ranks[o1.id] = 1;
+    vAlice.markTypes[o2.id] = QStringLiteral("up");
+    vAlice.ranks[o2.id] = 2;
+
+    // 2-day window: K46 spreads high energy outings to distinct days (Pass 1)
+    InTownAssemblyResult res = assembleInTown(window, options, {vAlice}, travelers, townLat, townLon);
+    QCOMPARE(res.togetherPlan.days.size(), 2);
+    QCOMPARE(res.togetherPlan.days[0].stops.size(), 1);
+    QCOMPARE(res.togetherPlan.days[0].stops[0].slot, QStringLiteral("morning"));
+    QCOMPARE(res.togetherPlan.days[0].stops[0].optionId, QStringLiteral("act_run"));
+
+    QCOMPARE(res.togetherPlan.days[1].stops.size(), 1);
+    QCOMPARE(res.togetherPlan.days[1].stops[0].slot, QStringLiteral("morning"));
+    QCOMPARE(res.togetherPlan.days[1].stops[0].optionId, QStringLiteral("act_hike"));
+
+    // 1-day window: Pass 2 fallback allows second high energy outing when no other day is available
+    PlaceWindow window1Day = window;
+    window1Day.days = {d1};
+    InTownAssemblyResult res1Day = assembleInTown(window1Day, options, {vAlice}, travelers, townLat, townLon);
+    QCOMPARE(res1Day.togetherPlan.days.size(), 1);
+    QCOMPARE(res1Day.togetherPlan.days[0].stops.size(), 2);
+    QCOMPARE(res1Day.togetherPlan.days[0].stops[0].slot, QStringLiteral("morning"));
+    QCOMPARE(res1Day.togetherPlan.days[0].stops[1].slot, QStringLiteral("afternoon"));
+}
+
+void tst_intown_assemble::testSplitOkSingletonGating()
+{
+    PlaceWindow window;
+    window.id = QStringLiteral("win_split_ok");
+    window.stayStartMin = 9 * 60;
+    window.stayEndMin = 18 * 60;
+    InTownDay d1;
+    d1.date = QDate(2026, 8, 12);
+    d1.hasDepartureDeadline = false;
+    window.days = {d1};
+
+    double townLat = 44.6488;
+    double townLon = -63.5752;
+
+    InTownOption o1;
+    o1.id = QStringLiteral("act_museum");
+    o1.kind = QStringLiteral("activity");
+    o1.lat = townLat;
+    o1.lon = townLon;
+    o1.durationMin = 60;
+
+    InTownOption o2;
+    o2.id = QStringLiteral("act_walk");
+    o2.kind = QStringLiteral("activity");
+    o2.lat = townLat;
+    o2.lon = townLon;
+    o2.durationMin = 60;
+
+    QVector<InTownOption> options = {o1, o2};
+    QStringList travelers = {QStringLiteral("alice"), QStringLiteral("bob"), QStringLiteral("charlie")};
+
+    InTownVoteInfo vAlice, vBob, vCharlie;
+    vAlice.travelerId = QStringLiteral("alice");
+    vAlice.markTypes[o1.id] = QStringLiteral("up");
+    vAlice.ranks[o1.id] = 1;
+    vAlice.splitOk = false; // Alice vetos being singleton
+
+    vBob.travelerId = QStringLiteral("bob");
+    vBob.markTypes[o2.id] = QStringLiteral("up");
+    vBob.ranks[o2.id] = 1;
+
+    vCharlie.travelerId = QStringLiteral("charlie");
+    vCharlie.markTypes[o2.id] = QStringLiteral("up");
+    vCharlie.ranks[o2.id] = 1;
+
+    QVector<InTownVoteInfo> votes = {vAlice, vBob, vCharlie};
+    InTownAssemblyResult res = assembleInTown(window, options, votes, travelers, townLat, townLon);
+
+    // Because Alice has splitOk = false, singleton partition is blocked
+    QCOMPARE(res.preferSplit, false);
+    QCOMPARE(res.splitPlan.isSplit, false);
+
+    // If Alice permits split, split can happen
+    votes[0].splitOk = true;
+    InTownAssemblyResult resOk = assembleInTown(window, options, votes, travelers, townLat, townLon);
+    QCOMPARE(resOk.splitPlan.isSplit, true);
+}
+
+void tst_intown_assemble::testRatioStrictGreaterThanTie()
+{
+    PlaceWindow window;
+    window.id = QStringLiteral("win_ratio");
+    window.stayStartMin = 9 * 60;
+    window.stayEndMin = 18 * 60;
+    InTownDay d1;
+    d1.date = QDate(2026, 8, 12);
+    d1.hasDepartureDeadline = false;
+    window.days = {d1};
+
+    double townLat = 44.6488;
+    double townLon = -63.5752;
+
+    // Construct an exact ratio tie: split * 4 == together * 5
+    // Split score = 10, Together score = 8 -> 10 * 4 = 40, 8 * 5 = 40
+    // Strict > requires preferSplit == false (ties prefer together)
+    InTownOption o1;
+    o1.id = QStringLiteral("act_o1");
+    o1.kind = QStringLiteral("activity");
+    o1.lat = townLat;
+    o1.lon = townLon;
+    o1.durationMin = 60;
+
+    QStringList travelers = {QStringLiteral("alice"), QStringLiteral("bob"), QStringLiteral("charlie"), QStringLiteral("david")};
+
+    // In together: Party is {alice, bob, charlie, david}.
+    // Alice (+5) + Bob (+5) + Charlie (-2) + David (0) = 8.
+    // In split: Party 1 is {alice, bob}, Party 2 is {charlie, david}.
+    // Party 1 scores o1: Alice (+5) + Bob (+5) = 10.
+    // Party 2 has no up for o1: 0.
+    // Split score = 10 + 0 = 10.
+    // 10 * 4 = 40 == 8 * 5 = 40 -> tie -> preferSplit must be false!
+    InTownVoteInfo vA, vB, vC, vD;
+    vA.travelerId = QStringLiteral("alice");
+    vA.markTypes[o1.id] = QStringLiteral("up");
+    vA.ranks[o1.id] = 1; // +5
+
+    vB.travelerId = QStringLiteral("bob");
+    vB.markTypes[o1.id] = QStringLiteral("up");
+    vB.ranks[o1.id] = 1; // +5
+
+    vC.travelerId = QStringLiteral("charlie");
+    vC.markTypes[o1.id] = QStringLiteral("skip"); // -2
+
+    vD.travelerId = QStringLiteral("david");
+    vD.markTypes[o1.id] = QStringLiteral("unmarked"); // 0
+
+    QVector<InTownVoteInfo> votes = {vA, vB, vC, vD};
+    InTownAssemblyResult res = assembleInTown(window, {o1}, votes, travelers, townLat, townLon);
+
+    QCOMPARE(res.togetherPlan.totalScore, 8);
+    QCOMPARE(res.splitPlan.totalScore, 10);
+    QCOMPARE(res.preferSplit, false);
+}
+
+void tst_intown_assemble::testMealEligibilityDistance()
+{
+    PlaceWindow window;
+    window.id = QStringLiteral("win_dist");
+    window.stayStartMin = 9 * 60;
+    window.stayEndMin = 18 * 60;
+    InTownDay d1;
+    d1.date = QDate(2026, 8, 12);
+    d1.hasDepartureDeadline = false;
+    window.days = {d1};
+
+    double townLat = 44.6488;
+    double townLon = -63.5752;
+
+    // Dining 1: close (~0.5 km) -> walkMin ~6 <= 12 -> eligible
+    InTownOption dClose;
+    dClose.id = QStringLiteral("dine_close");
+    dClose.kind = QStringLiteral("dining");
+    dClose.lat = 44.6520;
+    dClose.lon = -63.5752;
+    dClose.durationMin = 60;
+
+    // Dining 2: far (~15 km) -> walkMin ~180 > 12, taxiMin = 3 + 30 = 33 > 8 -> ineligible
+    InTownOption dFar;
+    dFar.id = QStringLiteral("dine_far");
+    dFar.kind = QStringLiteral("dining");
+    dFar.lat = 44.7800;
+    dFar.lon = -63.5752;
+    dFar.durationMin = 60;
+
+    QStringList travelers = {QStringLiteral("alice")};
+
+    InTownVoteInfo vAlice;
+    vAlice.travelerId = QStringLiteral("alice");
+    vAlice.markTypes[dFar.id] = QStringLiteral("up");
+    vAlice.ranks[dFar.id] = 1; // ranked higher
+    vAlice.markTypes[dClose.id] = QStringLiteral("up");
+    vAlice.ranks[dClose.id] = 2; // ranked lower
+
+    QVector<InTownVoteInfo> votes = {vAlice};
+    InTownAssemblyResult res = assembleInTown(window, {dClose, dFar}, votes, travelers, townLat, townLon);
+
+    // Far dining must be excluded by inTownMealEligible despite higher rank; close dining chosen
+    QCOMPARE(res.togetherPlan.days[0].stops.size(), 1);
+    QCOMPARE(res.togetherPlan.days[0].stops[0].optionId, QStringLiteral("dine_close"));
+}
+
 QTEST_MAIN(tst_intown_assemble)
 #include "tst_intown_assemble.moc"
+

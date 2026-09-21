@@ -243,78 +243,94 @@ InTownWindowPlan buildPlanForParties(const PlaceWindow &window,
             return a.option.id < b.option.id;
         });
 
-        // 2. Place outings across days for this party
+        // 2. Place outings across days for this party with K46 energy spread
         QSet<QString> placedOptionIds;
         for (const auto &so : scoredOutings) {
+            bool isHighEnergy = (so.option.activityLevel == QStringLiteral("high"));
             bool placed = false;
-            for (int dIdx = 0; dIdx < plan.days.size() && !placed; ++dIdx) {
-                auto &dp = plan.days[dIdx];
-                const auto &day = window.days[dIdx];
 
-                bool partyHasMorning = false;
-                bool partyHasAfternoon = false;
-                for (const auto &stop : dp.stops) {
-                    if (stop.party == party) {
-                        if (stop.slot == QStringLiteral("morning")) partyHasMorning = true;
-                        if (stop.slot == QStringLiteral("afternoon")) partyHasAfternoon = true;
+            // Pass 1: obey K46 (no two high-energy outings on same day)
+            // Pass 2: only if Pass 1 fails, permit second high-energy outing on a day
+            for (int pass = 1; pass <= (isHighEnergy ? 2 : 1) && !placed; ++pass) {
+                for (int dIdx = 0; dIdx < plan.days.size() && !placed; ++dIdx) {
+                    auto &dp = plan.days[dIdx];
+                    const auto &day = window.days[dIdx];
+
+                    bool partyHasHigh = false;
+                    bool partyHasMorning = false;
+                    bool partyHasAfternoon = false;
+                    for (const auto &stop : dp.stops) {
+                        if (stop.party == party) {
+                            if (stop.slot == QStringLiteral("morning")) partyHasMorning = true;
+                            if (stop.slot == QStringLiteral("afternoon")) partyHasAfternoon = true;
+                            for (const auto &opt : options) {
+                                if (opt.id == stop.optionId && opt.activityLevel == QStringLiteral("high")) {
+                                    partyHasHigh = true;
+                                }
+                            }
+                        }
                     }
-                }
 
-                // Morning slot
-                if (!partyHasMorning) {
-                    InTownFitInput fit;
-                    fit.deadlineMin = day.hasDepartureDeadline ? day.allAboardMin : window.stayEndMin;
-                    fit.planningMarginMin = day.hasDepartureDeadline ? 20 : 30;
-                    fit.lastEndMin = 12 * 60;
-                    fit.fromLat = so.option.lat;
-                    fit.fromLon = so.option.lon;
-                    fit.originLat = townLat;
-                    fit.originLon = townLon;
-
-                    if (inTownFitsDeadline(fit).fits) {
-                        InTownPlannedStop stop;
-                        stop.optionId = so.option.id;
-                        stop.slot = QStringLiteral("morning");
-                        stop.startMin = 10 * 60;
-                        stop.endMin = 10 * 60 + so.option.durationMin;
-                        stop.party = party;
-                        dp.stops.append(stop);
-                        placedOptionIds.insert(so.option.id);
-                        plan.totalScore += so.score;
-                        placed = true;
-                        break;
+                    if (pass == 1 && isHighEnergy && partyHasHigh) {
+                        continue; // K46: defer placing second high-energy activity on this day
                     }
-                }
 
-                // Afternoon slot
-                if (!placed && !partyHasAfternoon) {
-                    InTownFitInput fit;
-                    fit.deadlineMin = day.hasDepartureDeadline ? day.allAboardMin : window.stayEndMin;
-                    fit.planningMarginMin = day.hasDepartureDeadline ? 20 : 30;
-                    fit.lastEndMin = 16 * 60;
-                    fit.fromLat = so.option.lat;
-                    fit.fromLon = so.option.lon;
-                    fit.originLat = townLat;
-                    fit.originLon = townLon;
+                    // Morning slot
+                    if (!partyHasMorning) {
+                        InTownFitInput fit;
+                        fit.deadlineMin = day.hasDepartureDeadline ? day.allAboardMin : window.stayEndMin;
+                        fit.planningMarginMin = day.hasDepartureDeadline ? 20 : 30;
+                        fit.lastEndMin = 12 * 60;
+                        fit.fromLat = so.option.lat;
+                        fit.fromLon = so.option.lon;
+                        fit.originLat = townLat;
+                        fit.originLon = townLon;
 
-                    if (inTownFitsDeadline(fit).fits) {
-                        InTownPlannedStop stop;
-                        stop.optionId = so.option.id;
-                        stop.slot = QStringLiteral("afternoon");
-                        stop.startMin = 14 * 60;
-                        stop.endMin = 14 * 60 + so.option.durationMin;
-                        stop.party = party;
-                        dp.stops.append(stop);
-                        placedOptionIds.insert(so.option.id);
-                        plan.totalScore += so.score;
-                        placed = true;
-                        break;
+                        if (inTownFitsDeadline(fit).fits) {
+                            InTownPlannedStop stop;
+                            stop.optionId = so.option.id;
+                            stop.slot = QStringLiteral("morning");
+                            stop.startMin = 10 * 60;
+                            stop.endMin = 10 * 60 + so.option.durationMin;
+                            stop.party = party;
+                            dp.stops.append(stop);
+                            placedOptionIds.insert(so.option.id);
+                            plan.totalScore += so.score;
+                            placed = true;
+                            break;
+                        }
+                    }
+
+                    // Afternoon slot
+                    if (!placed && !partyHasAfternoon) {
+                        InTownFitInput fit;
+                        fit.deadlineMin = day.hasDepartureDeadline ? day.allAboardMin : window.stayEndMin;
+                        fit.planningMarginMin = day.hasDepartureDeadline ? 20 : 30;
+                        fit.lastEndMin = 16 * 60;
+                        fit.fromLat = so.option.lat;
+                        fit.fromLon = so.option.lon;
+                        fit.originLat = townLat;
+                        fit.originLon = townLon;
+
+                        if (inTownFitsDeadline(fit).fits) {
+                            InTownPlannedStop stop;
+                            stop.optionId = so.option.id;
+                            stop.slot = QStringLiteral("afternoon");
+                            stop.startMin = 14 * 60;
+                            stop.endMin = 14 * 60 + so.option.durationMin;
+                            stop.party = party;
+                            dp.stops.append(stop);
+                            placedOptionIds.insert(so.option.id);
+                            plan.totalScore += so.score;
+                            placed = true;
+                            break;
+                        }
                     }
                 }
             }
         }
 
-        // 3. Place dining for this party
+        // 3. Place dining for this party (K17 step 3, K42)
         for (int dIdx = 0; dIdx < plan.days.size(); ++dIdx) {
             auto &dp = plan.days[dIdx];
 
@@ -341,9 +357,11 @@ InTownWindowPlan buildPlanForParties(const PlaceWindow &window,
                 auto [legal, sc] = scoreForSubset(dOpt.id, party, votes);
                 if (!legal) continue;
 
-                int travelMin = inTownTravelMin(lunchPriorLat, lunchPriorLon, dOpt.lat, dOpt.lon);
-                bool mealEligible = (travelMin <= 12) || (travelMin <= 8);
-                if (!mealEligible) continue;
+                // K42: derive walk and taxi minutes from distance
+                double km = haversineKm(lunchPriorLat, lunchPriorLon, dOpt.lat, dOpt.lon);
+                int walkMin = static_cast<int>(std::round((km / 5.0) * 60.0));
+                int taxiMin = static_cast<int>(std::round(3.0 + (km / 30.0) * 60.0));
+                if (!inTownMealEligible(walkMin, taxiMin)) continue;
 
                 if (sc >= 0) {
                     if (!foundLunch || sc > bestLunchScore || (sc == bestLunchScore && dOpt.id < bestLunch.id)) {
@@ -385,30 +403,53 @@ InTownAssemblyResult assembleInTown(const PlaceWindow &window,
     QVector<QStringList> togetherParties = {allTravelers};
     res.togetherPlan = buildPlanForParties(window, options, votes, togetherParties, townLat, townLon);
 
-    // Split plan: two partitions (2-2 or 1-3)
-    QVector<QStringList> splitParties;
-    if (allTravelers.size() >= 2) {
-        int half = allTravelers.size() / 2;
-        QStringList p1;
-        QStringList p2;
-        for (int i = 0; i < allTravelers.size(); ++i) {
-            if (i < half) p1.append(allTravelers[i]);
-            else p2.append(allTravelers[i]);
+    // K17 Split: one 2-2 (or 1-3 iff every singleton has split_ok)
+    auto travelerAllowsSplit = [&](const QString &tid) -> bool {
+        for (const auto &v : votes) {
+            if (v.travelerId == tid) return v.splitOk;
         }
-        splitParties = {p1, p2};
-    } else {
-        splitParties = {allTravelers};
+        return true;
+    };
+
+    QVector<QStringList> splitParties;
+    bool canSplit = false;
+
+    if (allTravelers.size() == 4) {
+        // 2-2 partition
+        bool allOk = true;
+        for (const auto &t : allTravelers) {
+            if (!travelerAllowsSplit(t)) { allOk = false; break; }
+        }
+        if (allOk) {
+            splitParties = {{allTravelers[0], allTravelers[1]}, {allTravelers[2], allTravelers[3]}};
+            canSplit = true;
+        }
+    } else if (allTravelers.size() == 3) {
+        // 1-3 partition: requires every singleton to have split_ok == true (K17)
+        if (travelerAllowsSplit(allTravelers[0])) {
+            splitParties = {{allTravelers[0]}, {allTravelers[1], allTravelers[2]}};
+            canSplit = true;
+        }
+    } else if (allTravelers.size() == 2) {
+        if (travelerAllowsSplit(allTravelers[0]) && travelerAllowsSplit(allTravelers[1])) {
+            splitParties = {{allTravelers[0]}, {allTravelers[1]}};
+            canSplit = true;
+        }
     }
 
-    res.splitPlan = buildPlanForParties(window, options, votes, splitParties, townLat, townLon);
+    if (canSplit) {
+        res.splitPlan = buildPlanForParties(window, options, votes, splitParties, townLat, townLon);
+    } else {
+        res.splitPlan = res.togetherPlan;
+    }
 
-    // K17 step (4): compare window totals with split * 4 >= together * 5
-    if (res.splitPlan.totalScore == 0 && res.togetherPlan.totalScore == 0) {
+    // K17 step (4): compare window totals with split * 4 > together * 5 (strictly greater, ties prefer together)
+    if (!canSplit || (res.splitPlan.totalScore == 0 && res.togetherPlan.totalScore == 0)) {
         res.preferSplit = false; // Together wins on 0-0 tie
-    } else if (res.splitPlan.totalScore * 4 >= res.togetherPlan.totalScore * 5) {
+    } else if (res.splitPlan.totalScore * 4 > res.togetherPlan.totalScore * 5) {
         res.preferSplit = true;
     } else {
-        res.preferSplit = false;
+        res.preferSplit = false; // Ties prefer together
     }
 
     return res;

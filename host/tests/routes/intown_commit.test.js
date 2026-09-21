@@ -202,6 +202,11 @@ describe("POST /api/tp/intown/commit execution", () => {
     assert.equal(receipts[0].get("scope"), "trip1")
     assert.equal(receipts[0].get("committed_by"), "bob")
     assert.equal(receipts[0].get("is_split"), false)
+    assert.equal(receipts[0].get("status"), "accepted")
+    assert.equal(receipts[0].get("total_score"), 15)
+    assert.ok(receipts[0].get("accepted_at"))
+    assert.deepEqual(receipts[0].get("proposal"), proposal)
+    assert.equal(receipts[0].get("receipt")?.stops_committed, 1)
 
     // Check occasions and activities created
     const occasions = app.list("occasions")
