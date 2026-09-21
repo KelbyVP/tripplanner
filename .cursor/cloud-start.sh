@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Cursor Cloud Agent start hook. Idempotent. Do not print secrets.
-# Joins Kelby's tailnet so the Door on Dad2023 is reachable. No Spark SSH.
+# Joins Kelby's tailnet so Door, Dad2023 SSH, and SERVER-2019 are reachable.
 set -euo pipefail
 
 SOCK=/tmp/tailscale/tailscaled.sock
@@ -37,9 +37,16 @@ command -v ncat >/dev/null 2>&1 || {
   sudo apt-get install -y ncat
 }
 
+if [ -n "${FLEET_COP_SSH_KEY_B64:-}" ]; then
+  printenv FLEET_COP_SSH_KEY_B64 | base64 -d > /tmp/fleet-cop-ssh
+  chmod 600 /tmp/fleet-cop-ssh
+fi
+
 export HTTP_PROXY=http://127.0.0.1:1054
 export HTTPS_PROXY=http://127.0.0.1:1054
 export ALL_PROXY=socks5h://127.0.0.1:1055
 export FLEET_DOOR="${FLEET_DOOR:-http://100.124.92.80:7701}"
+export FLEET_DAD2023="${FLEET_DAD2023:-kelby@100.124.92.80}"
+export FLEET_SERVER2019="${FLEET_SERVER2019:-100.102.12.105}"
 
-echo "cloud-start: tailnet up door=$FLEET_DOOR"
+echo "cloud-start: tailnet up door=$FLEET_DOOR cop_key=$([ -f /tmp/fleet-cop-ssh ] && echo yes || echo no)"

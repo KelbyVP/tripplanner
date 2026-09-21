@@ -1,4 +1,8 @@
 {
   "project": "D:\\projects\\TripPlanner",
-  "result_dir": "D:\\projects\\TripPlanner\\docs\\reviews"
+  "result_dir": "D:\\projects\\TripPlanner\\docs\\reviews",
+  "dad2023": "kelby@100.124.92.80",
+  "server_2019": "100.102.12.105",
+  "latest_json": "https://pb.rock-my-retirement.com/updates-tripplanner/latest.json",
+  "publish": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\\Projects\\TripPlanner\\app\\tools\\publish-release.ps1"
 }

@@ -1,0 +1,30 @@
+---
+description: Cloud Agents publish by SSH to Dad2023. Phones then download the APK or USB-install it from the laptop.
+alwaysApply: true
+---
+
+# Publish and phones
+
+A Cloud Agent is Linux. It cannot run Diet `Tools\publish.ps1` or TripPlanner `app\tools\publish-release.ps1`. Those are Windows, Qt, and the house keystore. They copy the APK onto SERVER-2019 (`100.102.12.105`, MagicDNS `server-2019`). Dad2023 already has that share. The Cloud Agent does **not** SMB SERVER-2019 itself.
+
+## Ship a build
+
+1. Push the commits to GitHub.
+2. If `/tmp/fleet-cop-ssh` is missing, run `bash .cursor/cloud-start.sh`.
+3. `bash .cursor/ssh-dad2023.sh` then on Dad2023: `git pull --rebase` in the house repo, then the `publish` command in `.cursor/house.json`. Diet: add `-NoUsb` (phones will not be plugged into Dad2023).
+4. Stop if the SSH key is missing. Secret name `FLEET_COP_SSH_KEY_B64`, Apply to **All repositories**. Do not print it.
+
+## What the phones do (the HTTPS channel)
+
+Each app already checks a URL in `.cursor/house.json` → `latest_json` (Diet: `https://pb.rock-my-retirement.com/updates/latest.json`). That file names the new APK. On Wi-Fi the phone downloads that APK and installs it. That is the auto-update. No USB. No Play Store.
+
+## USB from the laptop
+
+The signed APK is that same HTTPS file. On the laptop, after publish:
+
+```
+powershell -File Tools/fetch-phone-apk.ps1
+adb install -r <the apk it printed>
+```
+
+TripPlanner: `app\tools\fetch-phone-apk.ps1`. Do not rebuild on the laptop. Do not invent a second keystore.

@@ -85,3 +85,14 @@ __pycache__/
 # is a shipped state and not a broken one.
 app/assets/models/clip_vision_int8.onnx
 app/assets/models/*.onnx.part
+
+.cursor/*
+!.cursor/environment.json
+!.cursor/cloud-start.sh
+!.cursor/ssh-dad2023.sh
+!.cursor/house.json
+!.cursor/rules/
+!.cursor/rules/**
+!.cursor/skills/
+!.cursor/skills/**
+
