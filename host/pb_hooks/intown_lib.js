@@ -246,6 +246,9 @@ function postCommit(e) {
   receipt.set("is_split", !!body.split)
   receipt.set("total_score", Number(body.total_score) || 0)
   receipt.set("proposal", body)
+  receipt.set("status", "accepted")
+  e.app.save(receipt)
+
   receipt.set("receipt", {
     itinerary_id: receipt.id,
     window: windowId,
@@ -253,7 +256,6 @@ function postCommit(e) {
     accepted_at: nowIso,
     stops_committed: stopsCount,
   })
-  receipt.set("status", "accepted")
   e.app.save(receipt)
 
   var committedCount = 0
