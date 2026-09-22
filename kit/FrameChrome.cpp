@@ -20,9 +20,9 @@ FrameChromeRow composeFrameChrome(const FrameChromeInput &in)
     if (!ship.isEmpty() && in.dayNumber > 0) {
         row.tripLine = ship + QLatin1Char(' ') + kMiddleDot + QLatin1Char(' ')
             + QStringLiteral("Day ") + QString::number(in.dayNumber);
-        // A control that opens a list of one teaches the user that the control
-        // is useless (Kelby, 2026-08-12).
-        row.tripIsButton = in.tripCount >= 2;
+        // Kelby 2026-09-22 trip gate: create/select stay reachable with one trip.
+        // A list of one still opens New trip at the foot; the control is not useless.
+        row.tripIsButton = in.tripCount >= 1;
     }
 
     row.scopeLabel = in.scopeLabel.trimmed();

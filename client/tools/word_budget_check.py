@@ -169,6 +169,15 @@ CHROME = {
     "Chrome.scopeLabel",
     "Chrome.badgeText",
     "Chrome.statusLine",
+    # TP-13 trip gate. Empty plate and sheets bind these; no at-rest literals.
+    "TripGate.brandLine",
+    "TripGate.emptyLine",
+    "TripGate.createLabel",
+    "TripGate.selectTitle",
+    "TripGate.newTripTitle",
+    "TripGate.namePlaceholder",
+    "TripGate.saveLabel",
+    "TripGate.cancelLabel",
 }
 
 # Occasion / group body copy. The screen binds these, but they are content.

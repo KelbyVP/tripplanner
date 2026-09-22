@@ -51,6 +51,8 @@ tp_add_cpp_test(tst_action_registry tst_action_registry.cpp
 tp_add_cpp_test(tst_frame_view_model tst_frame_view_model.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_trip_gate tst_trip_gate.cpp
+    LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_capture_index tst_capture_index.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})

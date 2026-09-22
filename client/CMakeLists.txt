@@ -22,6 +22,8 @@ qt_add_library(TripPlannerClient STATIC
     PortPhrasebookService.cpp
     ShipClockHorizonService.cpp
     FrameViewModel.cpp
+    TripCatalogStore.cpp
+    TripGateViewModel.cpp
     store/CaptureSchema.cpp
     store/CaptureIndexImport.cpp
     store/DeviceSchema.cpp
@@ -173,6 +175,9 @@ qt_add_qml_module(TripPlannerClient
         qml/update/UpdateDialog.qml
         qml/travel/TravelItemSheet.qml
         qml/travel/FlightRouteMap.qml
+        qml/trip/TripEmptyPlate.qml
+        qml/trip/TripSelectSheet.qml
+        qml/trip/TripCreateSheet.qml
 )
 
 qt_add_qml_module(TripPlannerPorts

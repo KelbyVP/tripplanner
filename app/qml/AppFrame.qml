@@ -95,6 +95,9 @@ Item {
         Viewport.setViewport(frame.width, frame.height)
         Update.checkForUpdate()
         Today.restoreLastDate()
+        if (Onboarding.isOnboarded)
+            TripGate.applyLastOpen()
+        Chrome.setTripCount(TripGate.tripCount)
     }
 
     // TDD 01 6.4.5, gap S29. The shortcut set is built from the action table,
@@ -162,6 +165,28 @@ Item {
                 z: 10
                 active: !Onboarding.isOnboarded
                 sourceComponent: onboardingOverlayPage
+            }
+
+            // TP-13. After onboarding: empty plate, or select/create sheets.
+            Loader {
+                anchors.fill: parent
+                z: 11
+                active: Onboarding.isOnboarded && TripGate.needsEmptyPlate
+                sourceComponent: tripEmptyPage
+            }
+
+            Loader {
+                anchors.fill: parent
+                z: 12
+                active: Onboarding.isOnboarded && TripGate.selectOpen
+                sourceComponent: tripSelectPage
+            }
+
+            Loader {
+                anchors.fill: parent
+                z: 13
+                active: Onboarding.isOnboarded && TripGate.createOpen
+                sourceComponent: tripCreatePage
             }
 
             Loader {
@@ -400,6 +425,21 @@ Item {
     }
 
     Component {
+        id: tripEmptyPage
+        TripEmptyPlate {}
+    }
+
+    Component {
+        id: tripSelectPage
+        TripSelectSheet {}
+    }
+
+    Component {
+        id: tripCreatePage
+        TripCreateSheet {}
+    }
+
+    Component {
         id: updateDialogPage
         UpdateDialog {}
     }
@@ -419,6 +459,24 @@ Item {
         function onRowActivated(date) {
             frame.destination = "today"
             Today.selectDate(date)
+        }
+    }
+
+    Connections {
+        target: Onboarding
+        function onIsOnboardedChanged() {
+            if (Onboarding.isOnboarded)
+                TripGate.applyLastOpen()
+        }
+    }
+
+    Connections {
+        target: TripGate
+        function onTripsChanged() {
+            Chrome.setTripCount(TripGate.tripCount)
+        }
+        function onTripActivated(id) {
+            Chrome.setTripCount(TripGate.tripCount)
         }
     }
 }

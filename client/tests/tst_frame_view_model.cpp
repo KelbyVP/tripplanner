@@ -16,8 +16,9 @@ class TstFrameViewModel : public QObject
 private slots:
     void withNoRepositoryTheFrameIsSilent();
     void theTripLineComesFromTheVisibleDay();
-    void oneTripIsNotAButton();
-    void aSecondTripMakesItAButton();
+    void oneTripIsAButton();
+    void zeroTripsIsNotAButton();
+    void aSecondTripStaysAButton();
     void theStatusStripFollowsTheSyncState();
     void aRepositoryChangeRepaintsTheFrame();
     void detachingTheRepositoryClearsTheFrame();
@@ -63,18 +64,28 @@ void TstFrameViewModel::theTripLineComesFromTheVisibleDay()
     QCOMPARE(frame.tripLine(), QString::fromUtf8("Escape \xC2\xB7 Day 6"));
 }
 
-void TstFrameViewModel::oneTripIsNotAButton()
+void TstFrameViewModel::oneTripIsAButton()
 {
     FakeTripRepository repo;
     repo.setVisible(escapeDaySix());
     FrameViewModel frame(nullptr);
     frame.setTripRepository(&repo);
-    // The client holds exactly one trip today, so the control that would open
-    // a trip list is plain text (app-spec 4.2).
+    // Kelby 2026-09-22: create/select stay reachable with one trip.
+    frame.setTripCount(1);
+    QVERIFY(frame.tripIsButton());
+}
+
+void TstFrameViewModel::zeroTripsIsNotAButton()
+{
+    FakeTripRepository repo;
+    repo.setVisible(escapeDaySix());
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    frame.setTripCount(0);
     QVERIFY(!frame.tripIsButton());
 }
 
-void TstFrameViewModel::aSecondTripMakesItAButton()
+void TstFrameViewModel::aSecondTripStaysAButton()
 {
     FakeTripRepository repo;
     repo.setVisible(escapeDaySix());
