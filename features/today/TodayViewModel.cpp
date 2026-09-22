@@ -11,6 +11,7 @@
 #include "FixtureRepository.h"
 #include "HeroResolve.h"
 #include "ITripRepository.h"
+#include "LastDateStore.h"
 #include "SkinController.h"
 #include "SyncChip.h"
 
@@ -18,7 +19,6 @@
 #include <QFile>
 #include <QLocale>
 #include <QSet>
-#include <QSettings>
 #include <QTimer>
 #include <QUrl>
 
@@ -804,59 +804,40 @@ void TodayViewModel::selectPrevDay()
 {
     if (m_repo)
         m_repo->selectPrevDay();
-    if (const DayRow *day = visibleDayRow()) {
-        if (day->date.isValid()) {
-            QSettings settings;
-            settings.setValue(QStringLiteral("last_date"), day->date.toString(Qt::ISODate));
-        }
-    }
+    if (const DayRow *day = visibleDayRow())
+        LastDateStore::save(day->date);
 }
 
 void TodayViewModel::selectNextDay()
 {
     if (m_repo)
         m_repo->selectNextDay();
-    if (const DayRow *day = visibleDayRow()) {
-        if (day->date.isValid()) {
-            QSettings settings;
-            settings.setValue(QStringLiteral("last_date"), day->date.toString(Qt::ISODate));
-        }
-    }
+    if (const DayRow *day = visibleDayRow())
+        LastDateStore::save(day->date);
 }
 
 void TodayViewModel::selectLiveDay()
 {
     if (m_repo)
         m_repo->selectLiveDay();
-    if (const DayRow *day = visibleDayRow()) {
-        if (day->date.isValid()) {
-            QSettings settings;
-            settings.setValue(QStringLiteral("last_date"), day->date.toString(Qt::ISODate));
-        }
-    }
+    if (const DayRow *day = visibleDayRow())
+        LastDateStore::save(day->date);
 }
 
 void TodayViewModel::selectDate(const QDate &date)
 {
     if (m_repo)
         m_repo->selectDate(date);
-    if (date.isValid()) {
-        QSettings settings;
-        settings.setValue(QStringLiteral("last_date"), date.toString(Qt::ISODate));
-    }
+    LastDateStore::save(date);
     notifyAll();
 }
 
 void TodayViewModel::restoreLastDate()
 {
-    QSettings settings;
-    const QString lastDateStr = settings.value(QStringLiteral("last_date")).toString();
-    if (!lastDateStr.isEmpty() && m_repo) {
-        const QDate lastDate = QDate::fromString(lastDateStr, Qt::ISODate);
-        if (lastDate.isValid()) {
-            m_repo->selectDate(lastDate);
-            notifyAll();
-        }
+    const QDate lastDate = LastDateStore::load();
+    if (lastDate.isValid() && m_repo) {
+        m_repo->selectDate(lastDate);
+        notifyAll();
     }
 }
 

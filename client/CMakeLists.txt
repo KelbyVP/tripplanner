@@ -14,6 +14,7 @@ qt_add_library(TripPlannerClient STATIC
     LeaveByNotifier.cpp
     DayIdentityCache.cpp
     SkinController.cpp
+    LastDateStore.cpp
     DestinationModel.cpp
     LayoutService.cpp
     ActionRegistry.cpp
