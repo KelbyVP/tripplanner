@@ -1,9 +1,11 @@
 #include "PlanViewModel.h"
+#include "SegmentCatalogStore.h"
 #include "fake/FakeTripRepository.h"
 
 #include <QtTest>
 #include <QDate>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 
 class TstPlanViewModel : public QObject
 {
@@ -15,6 +17,7 @@ private slots:
     void calculatesVisitedAndUpcomingFromLiveDate();
     void testUpcomingPortModelEdgeCases();
     void testFactoryAndRefresh();
+    void segmentChromeAndCatalogWrites();
 };
 
 namespace {
@@ -190,6 +193,77 @@ void TstPlanViewModel::testFactoryAndRefresh()
 
     // create() caches one CppOwnership instance — do not delete.
     PlanViewModel::setCreateAttach(nullptr);
+}
+
+void TstPlanViewModel::segmentChromeAndCatalogWrites()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    SegmentCatalogStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("segments.json")));
+    store.clear();
+
+    PlanViewModel vm(&store);
+    QCOMPARE(vm.segmentCount(), 0);
+    QVERIFY(!vm.hasSailSegment());
+    QCOMPARE(vm.addCruise(QStringLiteral("NCL")), QString()); // no active trip
+
+    QVERIFY(PlanViewModel::isKnownSegmentKind(QStringLiteral("sail")));
+    QVERIFY(PlanViewModel::isKnownSegmentKind(QStringLiteral("flight")));
+    QVERIFY(PlanViewModel::isKnownSegmentKind(QStringLiteral("drive")));
+    QVERIFY(PlanViewModel::isKnownSegmentKind(QStringLiteral("stay")));
+    QVERIFY(!PlanViewModel::isKnownSegmentKind(QStringLiteral("bus")));
+    QCOMPARE(PlanViewModel::segmentKindLabel(QStringLiteral("sail")), QStringLiteral("Cruise"));
+    QCOMPARE(PlanViewModel::segmentKindLabel(QStringLiteral("flight")), QStringLiteral("Flight"));
+    QCOMPARE(PlanViewModel::segmentKindLabel(QStringLiteral("drive")), QStringLiteral("Drive"));
+    QCOMPARE(PlanViewModel::segmentKindLabel(QStringLiteral("stay")), QStringLiteral("Stay"));
+    QCOMPARE(PlanViewModel::segmentKindLabel(QStringLiteral("other")), QStringLiteral("other"));
+
+    vm.setActiveTrip(QStringLiteral("t1"), QStringLiteral("Escape"), QStringLiteral("cruise"),
+                     QStringLiteral("2026-09-26"), QStringLiteral("2026-10-12"));
+    QCOMPARE(vm.tripName(), QStringLiteral("Escape"));
+    QCOMPARE(vm.tripKindLabel(), QStringLiteral("Cruise"));
+    QVERIFY(vm.tripDateSpan().contains(QStringLiteral("26 Sep")));
+
+    QSignalSpy flightSpy(&vm, &PlanViewModel::openFlightSheet);
+    QSignalSpy hotelSpy(&vm, &PlanViewModel::openHotelSheet);
+    const QString sailId = vm.addCruise(QStringLiteral("NCL"));
+    QVERIFY(!sailId.isEmpty());
+    QVERIFY(vm.hasSailSegment());
+    QCOMPARE(vm.addCruise(QStringLiteral("NCL")), sailId); // already has sail
+    QVERIFY(!vm.addFlightSegment().isEmpty());
+    QCOMPARE(flightSpy.count(), 1);
+    QVERIFY(!vm.addStaySegment().isEmpty());
+    QCOMPARE(hotelSpy.count(), 1);
+    QVERIFY(!vm.addDriveSegment().isEmpty());
+    QCOMPARE(vm.addSegment(QStringLiteral("bus"), QString()), QString());
+    QCOMPARE(vm.segmentCount(), 4);
+
+    auto *model = vm.segments();
+    QVERIFY(model);
+    QCOMPARE(model->rowCount(model->index(0, 0)), 0);
+    QCOMPARE(model->data(QModelIndex(), Qt::UserRole + 1), QVariant());
+    const QModelIndex idx = model->index(0, 0);
+    QVERIFY(!model->data(idx, Qt::UserRole + 1).toString().isEmpty());
+    QCOMPARE(model->data(idx, Qt::UserRole + 2).toString(), QStringLiteral("sail"));
+    QCOMPARE(model->data(idx, Qt::UserRole + 3).toString(), QStringLiteral("Cruise"));
+    QCOMPARE(model->data(idx, Qt::UserRole + 4).toString(), QStringLiteral("NCL"));
+    QCOMPARE(model->data(idx, Qt::UserRole + 99), QVariant());
+    auto roles = model->roleNames();
+    QCOMPARE(roles.value(Qt::UserRole + 1), QByteArray("segmentId"));
+
+    SegmentCatalogStore other;
+    other.setStoragePath(dir.filePath(QStringLiteral("other.json")));
+    vm.setSegmentStore(&other);
+    vm.setSegmentStore(&other);
+    QCOMPARE(vm.segmentCount(), 0);
+
+    vm.setActiveTrip(QStringLiteral("t2"), QStringLiteral("Road"), QStringLiteral("road"),
+                     QStringLiteral("2026-06-01"), QString());
+    QVERIFY(vm.tripDateSpan().contains(QStringLiteral("01 Jun")));
+    vm.setActiveTrip(QStringLiteral("t3"), QStringLiteral("X"), QStringLiteral("general"),
+                     QString(), QString());
+    QVERIFY(vm.tripDateSpan().isEmpty());
 }
 
 QTEST_MAIN(TstPlanViewModel)

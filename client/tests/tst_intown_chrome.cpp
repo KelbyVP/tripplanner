@@ -15,6 +15,7 @@ private slots:
     void titleIsNormativeInTown();
     void initialAshoreStateIsEmpty();
     void lookLockInjectsHalifaxAndFiveSkins();
+    void settersNoOpOnSameValueAndCreateReturnsSingleton();
 };
 
 void TstInTownChrome::emptyPlateShowsStandardHonestCopy()
@@ -70,6 +71,27 @@ void TstInTownChrome::lookLockInjectsHalifaxAndFiveSkins()
     vm.clearLookLock();
     QVERIFY(!vm.isLookLocked());
     QVERIFY(vm.isEmpty());
+}
+
+void TstInTownChrome::settersNoOpOnSameValueAndCreateReturnsSingleton()
+{
+    InTownViewModel *a = InTownViewModel::create(nullptr, nullptr);
+    InTownViewModel *b = InTownViewModel::instance();
+    QCOMPARE(a, b);
+
+    a->setPlaceName(QStringLiteral("Halifax"));
+    a->setPlaceName(QStringLiteral("Halifax"));
+    a->setAshore(QStringLiteral("1 h"), QStringLiteral("ashore"));
+    a->setAshore(QStringLiteral("1 h"), QStringLiteral("ashore"));
+    a->setIsEmpty(false);
+    a->setIsEmpty(false);
+    QCOMPARE(a->placeName(), QStringLiteral("Halifax"));
+    QCOMPARE(a->ashoreNumeral(), QStringLiteral("1 h"));
+    QVERIFY(!a->isEmpty());
+
+    a->applyLookLock(QString());
+    QCOMPARE(a->currentSkin(), QStringLiteral("ocean"));
+    a->clearLookLock();
 }
 
 QTEST_MAIN(TstInTownChrome)
