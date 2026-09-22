@@ -113,6 +113,9 @@ private slots:
     void testRemoteSyncRejectsInvalidJson();
     void testNewItemPostsToRemote();
     void testFlightLookupMarkdownJson();
+    void testShareItemEmptyIsNoOp();
+    void testShareTextIncludesNotes();
+    void testFlightLookupFallsBackOnBadHttpBody();
 };
 
 void TstTravelItemStore::testLocalSaveAndLoad()
@@ -964,6 +967,56 @@ void TstTravelItemStore::testFlightLookupMarkdownJson()
     QVERIFY(spy.wait(5000));
     QVERIFY(spy.at(0).at(0).toBool());
     QCOMPARE(spy.at(0).at(1).toMap().value(QStringLiteral("flightNumber")).toString(), QStringLiteral("900"));
+    qunsetenv("TP_FLEET_DOOR_URL");
+}
+
+void TstTravelItemStore::testShareItemEmptyIsNoOp()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+    vm.shareItem(QStringLiteral("missing-id"));
+    QVERIFY(vm.shareText(QStringLiteral("missing-id")).isEmpty());
+}
+
+void TstTravelItemStore::testShareTextIncludesNotes()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+    vm.saveFlight(QStringLiteral("notes-flight"),
+                  QStringLiteral("2026-09-23"),
+                  QStringLiteral("kelby"),
+                  QStringLiteral("DL"),
+                  QStringLiteral("55"),
+                  QStringLiteral("SNA"),
+                  QStringLiteral("07:00 AM"),
+                  QStringLiteral("JFK"),
+                  QStringLiteral("03:00 PM"),
+                  QStringLiteral("ABC123"),
+                  QStringLiteral("12A"),
+                  QStringLiteral("Window preferred"));
+    const QString text = vm.shareText(QStringLiteral("notes-flight"));
+    QVERIFY(text.contains(QStringLiteral("Notes: Window preferred")));
+    QVERIFY(text.contains(QStringLiteral("Confirmation: ABC123")));
+    QVERIFY(text.contains(QStringLiteral("Seat: 12A")));
+    vm.shareItem(QStringLiteral("notes-flight"));
+}
+
+void TstTravelItemStore::testFlightLookupFallsBackOnBadHttpBody()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("POST"), QStringLiteral("/v1/chat/completions"), 200,
+                QByteArrayLiteral("not-json-at-all"));
+    qputenv("TP_FLEET_DOOR_URL",
+            http.baseUrl().resolved(QUrl(QStringLiteral("/v1/chat/completions"))).toString().toUtf8());
+
+    TravelItemViewModel vm;
+    QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
+    // Even flight number -> one-leg deterministic fallback after bad HTTP body.
+    vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
+    QVERIFY(spy.wait(5000));
+    QVERIFY(spy.at(0).at(0).toBool());
+    QCOMPARE(spy.at(0).at(1).toMap().value(QStringLiteral("legs")).toList().size(), 1);
     qunsetenv("TP_FLEET_DOOR_URL");
 }
 
