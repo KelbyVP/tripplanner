@@ -26,6 +26,22 @@ export function sharedRoot() {
   return process.env.KVP_SHARED_ROOT || path.join(repoRoot(), "..", "kvp-shared")
 }
 
+/** True when the kvp-shared checkout the drift check reads is on disk. */
+export function sharedCheckoutPresent() {
+  return fs.existsSync(sharedRoot())
+}
+
+function pathIsUnder(child, parent) {
+  const root = path.resolve(parent)
+  const resolved = path.resolve(child)
+  return resolved === root || resolved.startsWith(root + path.sep)
+}
+
+/** True when `sourcePath` is inside the configured kvp-shared root. */
+export function isSharedSourcePath(sourcePath) {
+  return pathIsUnder(sourcePath, sharedRoot())
+}
+
 /**
  * Every C++ library TripPlanner vendors from kvp-shared, and the files of each.
  *
@@ -200,6 +216,37 @@ export function writeFiles(files, opts) {
 }
 
 /**
+ * Bare-clone half of the gate: the sibling is absent, so the stamped
+ * vendored copies are what the product actually ships. A missing or
+ * unhashed copy is still a failure.
+ */
+function checkVendoredOnly(files, sinks) {
+  const issues = []
+  const hashes = []
+  for (const file of files || []) {
+    if (!fs.existsSync(file.targetPath)) {
+      issues.push("missing vendored copy " + file.targetPath)
+      continue
+    }
+    const parsed = parseVendored(fs.readFileSync(file.targetPath, "utf8"))
+    if (!parsed.hash || parsed.hash.length !== 64) {
+      issues.push("vendored copy has no generated hash: " + (file.label || file.targetPath))
+      continue
+    }
+    hashes.push(parsed.hash)
+  }
+  if (issues.length > 0) {
+    sinks.error("FAIL " + sinks.banner + ": vendored copy unusable on a bare clone")
+    for (const issue of issues) sinks.error("  " + issue)
+    return 1
+  }
+  sinks.log(
+    "OK " + sinks.banner + " files=" + files.length + " sha256=" + sourceHash(hashes.join("\n")).slice(0, 12)
+  )
+  return 0
+}
+
+/**
  * Entry point every adapter shares. Returns a process exit code.
  * An empty file list is a failure, not a vacuous pass.
  */
@@ -216,6 +263,16 @@ export function runVendorSync(opts) {
   }
   const missing = files.filter((f) => !fs.existsSync(f.sourcePath))
   if (missing.length > 0) {
+    // A bare clone has no sibling. The vendored copies are the product; the
+    // sibling is how a machine that HAS kvp-shared detects drift. CI is a
+    // bare `actions/checkout@v4`. --write still needs the source.
+    const bare =
+      missing.length === files.length &&
+      files.every((f) => isSharedSourcePath(f.sourcePath)) &&
+      !sharedCheckoutPresent()
+    if (bare && !options.write) {
+      return checkVendoredOnly(files, { banner, log, error })
+    }
     for (const f of missing) error("FAIL " + banner + ": missing source of truth " + f.sourcePath)
     return 1
   }

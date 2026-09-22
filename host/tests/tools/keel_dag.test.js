@@ -89,6 +89,17 @@ function combined(proc) {
   return `${proc.stdout || ""}\n${proc.stderr || ""}`
 }
 
+describe("keel-check RepoRoot", () => {
+  it("normalizes RepoRoot to Get-Item FullName (expected)", () => {
+    const src = readFileSync(CHECK, "utf8")
+    assert.match(
+      src,
+      /\$RepoRoot\s*=\s*\(Get-Item\s+-LiteralPath\s+\$resolved\s+-Force\)\.FullName/,
+      "RepoRoot no longer uses Get-Item FullName; Windows 8.3 TEMP will read as outside the repo"
+    )
+  })
+})
+
 describe("keel-check Import DAG", () => {
   it("fails Client including a Feature header (expected)", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-keel-dag-cf-"))
