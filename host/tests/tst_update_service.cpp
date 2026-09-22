@@ -2,8 +2,81 @@
 
 #include <QtTest>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QFile>
+#include <QHostAddress>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+
 #include "../UpdateService.h"
+
+namespace {
+
+struct LocalHttpServer
+{
+    QTcpServer server;
+    QHash<QString, QPair<int, QByteArray>> scripts;
+
+    bool start()
+    {
+        QObject::connect(&server, &QTcpServer::newConnection, [this]() {
+            QTcpSocket *sock = server.nextPendingConnection();
+            QObject::connect(sock, &QTcpSocket::readyRead, [this, sock]() {
+                const QByteArray req = sock->readAll();
+                const int lineEnd = req.indexOf("\r\n");
+                const QString line = QString::fromLatin1(req.left(lineEnd));
+                const int space = line.indexOf(QLatin1Char(' '));
+                const QString method = line.left(space);
+                const int pathStart = space + 1;
+                const int pathEnd = line.indexOf(QLatin1Char(' '), pathStart);
+                const QString path = line.mid(pathStart, pathEnd - pathStart);
+                const auto hit = scripts.value(method + QLatin1Char(' ') + path);
+                const int status = hit.first ? hit.first : 404;
+                const QByteArray body = hit.second;
+                const QByteArray hdr = QByteArrayLiteral("HTTP/1.1 ")
+                    + QByteArray::number(status) + QByteArrayLiteral(" OK\r\n")
+                    + QByteArrayLiteral("Content-Length: ") + QByteArray::number(body.size())
+                    + QByteArrayLiteral("\r\nConnection: close\r\n\r\n");
+                sock->write(hdr + body);
+                sock->disconnectFromHost();
+            });
+            QObject::connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+        });
+        return server.listen(QHostAddress::LocalHost, 0);
+    }
+
+    QUrl baseUrl() const
+    {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort()));
+    }
+
+    void script(const QString &method, const QString &path, int status, const QByteArray &body)
+    {
+        scripts.insert(method + QLatin1Char(' ') + path, qMakePair(status, body));
+    }
+};
+
+QJsonObject sampleManifest(const QString &version, int code, const QUrl &apkUrl, const QString &sha256)
+{
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), version);
+    root.insert(QStringLiteral("versionCode"), code);
+    QJsonObject android;
+    android.insert(QStringLiteral("url"), apkUrl.toString());
+    if (!sha256.isEmpty())
+        android.insert(QStringLiteral("sha256"), sha256);
+    android.insert(QStringLiteral("size"), 4);
+    QJsonObject platforms;
+    platforms.insert(QStringLiteral("android-arm64"), android);
+    root.insert(QStringLiteral("platforms"), platforms);
+    return root;
+}
+
+} // namespace
 
 class TstUpdateService : public QObject
 {
@@ -18,6 +91,12 @@ private slots:
     void installedApplicationVersionIsRecorded();
     void headerDoesNotHardcodeInstalledVersion();
     void appStampComesFromProjectVersion();
+    void checkForUpdateReadsLatestJson();
+    void checkForUpdateFailsOnBadJson();
+    void checkForUpdateUsesApkUrlFallback();
+    void downloadUpdateWritesVerifiedFile();
+    void downloadUpdateRejectsChecksumMismatch();
+    void downloadUpdateRejectsInvalidUrl();
 };
 
 void TstUpdateService::testVersionCompare()
@@ -119,6 +198,141 @@ void TstUpdateService::appStampComesFromProjectVersion()
     QVERIFY(rootCmake.open(QIODevice::ReadOnly | QIODevice::Text));
     QVERIFY(QString::fromUtf8(rootCmake.readAll())
                 .contains(QStringLiteral("math(EXPR TP_VERSION_CODE")));
+}
+
+void TstUpdateService::checkForUpdateReadsLatestJson()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    const QUrl apkUrl = http.baseUrl().resolved(QUrl(QStringLiteral("/app.apk")));
+    const QJsonObject root = sampleManifest(QStringLiteral("0.6.8"), 608, apkUrl, QString());
+    http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
+                QJsonDocument(root).toJson(QJsonDocument::Compact));
+
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.6.0"));
+    UpdateService service;
+    service.setUpdateBaseUrl(http.baseUrl().toString());
+
+    bool available = false;
+    UpdateInfo info;
+    QObject::connect(&service, &UpdateService::updateChecked, [&](bool ok, const UpdateInfo &remote) {
+        available = ok;
+        info = remote;
+    });
+    QSignalSpy spy(&service, &UpdateService::updateChecked);
+    service.checkForUpdate();
+    QVERIFY(spy.wait(5000));
+    QVERIFY(available);
+    QCOMPARE(info.version, QStringLiteral("0.6.8"));
+    QCOMPARE(info.androidArtifact.url, apkUrl);
+}
+
+void TstUpdateService::checkForUpdateFailsOnBadJson()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
+                QByteArrayLiteral("not-json"));
+
+    UpdateService service;
+    service.setUpdateBaseUrl(http.baseUrl().toString());
+
+    QSignalSpy failSpy(&service, &UpdateService::checkFailed);
+    service.checkForUpdate();
+    QVERIFY(failSpy.wait(5000));
+    QCOMPARE(failSpy.at(0).at(0).toString(), QStringLiteral("Invalid JSON in manifest"));
+}
+
+void TstUpdateService::checkForUpdateUsesApkUrlFallback()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), QStringLiteral("0.6.8"));
+    root.insert(QStringLiteral("versionCode"), 608);
+    root.insert(QStringLiteral("apkUrl"), http.baseUrl().toString() + QStringLiteral("/legacy.apk"));
+    http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
+                QJsonDocument(root).toJson(QJsonDocument::Compact));
+
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.6.0"));
+    UpdateService service;
+    service.setUpdateBaseUrl(http.baseUrl().toString());
+
+    UpdateInfo info;
+    QObject::connect(&service, &UpdateService::updateChecked, [&](bool, const UpdateInfo &remote) {
+        info = remote;
+    });
+    QSignalSpy spy(&service, &UpdateService::updateChecked);
+    service.checkForUpdate();
+    QVERIFY(spy.wait(5000));
+    QVERIFY(info.androidArtifact.url.toString().endsWith(QStringLiteral("/legacy.apk")));
+}
+
+void TstUpdateService::downloadUpdateWritesVerifiedFile()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    const QByteArray payload = QByteArrayLiteral("apk-payload");
+    const QString sha = QString::fromLatin1(
+        QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex()).toLower();
+    http.script(QStringLiteral("GET"), QStringLiteral("/pkg.apk"), 200, payload);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString target = dir.filePath(QStringLiteral("TripPlanner-0.6.8.apk"));
+
+    UpdateService service;
+    UpdateArtifact artifact;
+    artifact.url = http.baseUrl().resolved(QUrl(QStringLiteral("/pkg.apk")));
+    artifact.sha256 = sha;
+    artifact.size = payload.size();
+
+    QSignalSpy progressSpy(&service, &UpdateService::downloadProgress);
+    QSignalSpy doneSpy(&service, &UpdateService::downloadFinished);
+    service.downloadUpdate(artifact, target);
+    QVERIFY(doneSpy.wait(5000));
+    QCOMPARE(doneSpy.at(0).at(0).toString(), target);
+    QVERIFY(QFile::exists(target));
+    QCOMPARE(QFile(target).readAll(), payload);
+    QVERIFY(progressSpy.count() >= 0);
+}
+
+void TstUpdateService::downloadUpdateRejectsChecksumMismatch()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/bad.apk"), 200,
+                QByteArrayLiteral("wrong-bytes"));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString target = dir.filePath(QStringLiteral("bad.apk"));
+
+    UpdateService service;
+    UpdateArtifact artifact;
+    artifact.url = http.baseUrl().resolved(QUrl(QStringLiteral("/bad.apk")));
+    artifact.sha256 = QStringLiteral("deadbeef");
+
+    QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
+    service.downloadUpdate(artifact, target);
+    QVERIFY(failSpy.wait(5000));
+    QCOMPARE(failSpy.at(0).at(0).toString(), QStringLiteral("SHA-256 checksum mismatch"));
+    QVERIFY(!QFile::exists(target));
+}
+
+void TstUpdateService::downloadUpdateRejectsInvalidUrl()
+{
+    UpdateService service;
+    UpdateArtifact artifact;
+    artifact.url = QUrl();
+
+    QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
+    service.downloadUpdate(artifact, QStringLiteral("/tmp/nowhere.apk"));
+    QCOMPARE(failSpy.count(), 1);
+    QCOMPARE(failSpy.at(0).at(0).toString(), QStringLiteral("Invalid download URL"));
 }
 
 QTEST_MAIN(TstUpdateService)
