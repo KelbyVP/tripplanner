@@ -63,6 +63,11 @@ void pointMemoriesAt(ArtworkSession *session)
 {
     if (!g_memories)
         return;
+    // Brief 27 K4. The voyage retrospective reads the trip the screens paint,
+    // so it resolves like the frame and Leave-by: the session's repository
+    // while a session lives, the design fixture when none does.
+    g_memories->setTripRepository(session ? session->tripRepository()
+                                          : FixtureRepository::instance());
     if (!session) {
         if (g_memoriesConn)
             QObject::disconnect(g_memoriesConn);
