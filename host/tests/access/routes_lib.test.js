@@ -57,7 +57,20 @@ function makeApp(seed) {
       return rows.get(collection) || []
     },
     findCollectionByNameOrId(name) {
-      return { name, id: name + "Id" }
+      // The live collection answers its own field list; the stand-in derives
+      // one from the rows it was seeded with, minus `id`, which the live
+      // FieldsList does not declare either. Same code path as production:
+      // fields[i].name, not a parallel fieldNames array.
+      const seen = {}
+      const fields = []
+      for (const r of this.list(name)) {
+        for (const k of Object.keys(r.data || {})) {
+          if (k === "id" || seen[k]) continue
+          seen[k] = true
+          fields.push({ name: k })
+        }
+      }
+      return { name, id: name + "Id", fields }
     },
     findRecordById(collection, id) {
       const found = this.list(collection).find((r) => String(r.id) === String(id))
@@ -76,6 +89,9 @@ function makeApp(seed) {
     },
     findRecordsByFilter(collection, filter, sort, limit, offset, params) {
       const list = this.list(collection)
+      if (String(filter).trim() === "") {
+        return list.slice()
+      }
       if (filter.indexOf("owners.id ?=") === 0) {
         return list.filter((r) => (r.get("owners") || []).includes(params.u))
       }
@@ -899,6 +915,144 @@ describe("POST /api/tp/sync/push accepts only the collections that sync", () => 
       false
     )
     assert.equal(routes.mayPush("scratch", "update", { members: true }), false)
+  })
+
+  it("mayPull refuses a rule-less template and an unnamed collection (error)", () => {
+    assert.equal(routes.mayPull("sources", { members: true }), false)
+    assert.equal(routes.mayPull("scratch", { members: true }), false)
+    // T5 publishes no read rule at all; the pull route cannot read a fact.
+    assert.equal(routes.mayPull("facts", { members: true }), false)
+  })
+})
+
+/**
+ * The pull half of step 3.6 (TDD 6.9 pass 2).
+ *
+ * `GET /api/tp/sync/pull` is the read the push side answers to: one GET that
+ * carries the twinned synced set, not a packing-only fetch. It reads with
+ * server privilege, so the gate is each row's own template read out of RULES -
+ * the list rule - and a member who is not the author must NOT read a T4 push
+ * token. A row whose scope cannot be read is omitted, the fail-closed reading
+ * `callerFacts` already takes.
+ */
+describe("GET /api/tp/sync/pull", () => {
+  function seedForPull() {
+    return makeApp({
+      scopes: [
+        {
+          id: "scopeA",
+          members: ["kelby", "jill"],
+          editors: ["kelby"],
+          owners: ["kelby"],
+        },
+      ],
+      packing_plans: [
+        {
+          id: "plan1",
+          scope: "scopeA",
+          rev: 4,
+          status: "active",
+          item_states: { i1: "packed" },
+        },
+      ],
+      push_tokens: [
+        {
+          id: "tok1",
+          scope: "scopeA",
+          rev: 2,
+          created_by: "kelby",
+          token: "tok-kelby",
+          platform: "android",
+        },
+      ],
+      backup_targets: [
+        { id: "bt1", scope: "scopeA", rev: 3, folder_id: "f1" },
+      ],
+      // A collection the pack holds back must not be answered at all.
+      days: [{ id: "day1", scope: "scopeA" }],
+    })
+  }
+
+  function pull(app, who) {
+    return routes.getSyncPull(
+      makeEvent(app, { auth: who ? authUser(who) : undefined })
+    )
+  }
+
+  function rowsOf(out, collection) {
+    const line = out.payload.collections.find(
+      (row) => row.collection === collection
+    )
+    return line ? line.rows : []
+  }
+
+  it("refuses an anonymous caller (error)", () => {
+    const app = seedForPull()
+    assert.throws(
+      () => routes.getSyncPull(makeEvent(app, { query: {} })),
+      /authentication required/
+    )
+    const superuser = makeRecord("_superusers", { id: "su" })
+    superuser.id = "su"
+    assert.throws(
+      () => routes.getSyncPull(makeEvent(app, { auth: superuser })),
+      /authentication required/
+    )
+  })
+
+  it("answers every collection the pack lists and nothing else (expected)", () => {
+    const app = seedForPull()
+    const out = pull(app, "kelby")
+    assert.equal(out.status, 200)
+    assert.deepEqual(
+      out.payload.collections.map((line) => line.collection).sort(),
+      syncedPack.syncs.map((row) => row.name).sort()
+    )
+    assert.equal(out.payload.collections.find((l) => l.collection === "days"), undefined)
+  })
+
+  it("gates every row on its own template, not on membership (expected)", () => {
+    const app = seedForPull()
+    // kelby owns and edits scopeA: all three rows are his to read.
+    assert.equal(rowsOf(pull(app, "kelby"), "packing_plans").length, 1)
+    assert.equal(rowsOf(pull(app, "kelby"), "push_tokens").length, 1)
+    assert.equal(rowsOf(pull(app, "kelby"), "backup_targets").length, 1)
+    // jill is a member and nothing else: the T1 plan and the T3 backup target
+    // read on membership, but the T4 token reads on authorship - hers to read
+    // only if she authored it, and she did not.
+    const jill = pull(app, "jill")
+    assert.equal(rowsOf(jill, "packing_plans").length, 1)
+    assert.deepEqual(rowsOf(jill, "push_tokens"), [])
+    assert.equal(rowsOf(jill, "backup_targets").length, 1)
+  })
+
+  it("carries uuid, rev and the row's values, with the json column read as a value (expected)", () => {
+    const app = seedForPull()
+    const rows = rowsOf(pull(app, "kelby"), "packing_plans")
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].uuid, "plan1")
+    assert.equal(rows[0].rev, 4)
+    assert.deepEqual(rows[0].values.item_states, { i1: "packed" })
+    assert.equal(rows[0].values.status, "active")
+  })
+
+  it("omits a row whose scope cannot be read, with no error (edge)", () => {
+    const app = seedForPull()
+    app.list("packing_plans").push(
+      makeRecord("packing_plans", { id: "plan2", scope: "gone", rev: 1 })
+    )
+    const rows = rowsOf(pull(app, "kelby"), "packing_plans")
+    assert.deepEqual(
+      rows.map((r) => r.uuid),
+      ["plan1"]
+    )
+  })
+
+  it("answers an empty collection with an empty rows list (boundary)", () => {
+    const app = makeApp({ push_tokens: [] })
+    const out = pull(app, "kelby")
+    assert.equal(out.status, 200)
+    assert.deepEqual(rowsOf(out, "push_tokens"), [])
   })
 })
 

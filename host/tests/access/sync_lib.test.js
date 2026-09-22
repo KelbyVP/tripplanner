@@ -331,7 +331,7 @@ describe("isPushable (does this collection sync at all)", () => {
 
   it("names exactly the collections the pack lists (expected)", () => {
     assert.deepEqual(
-      sync.pushableCollections().slice().sort(),
+      sync.syncedCollections().slice().sort(),
       pack.syncs.map((row) => row.name).sort()
     )
     for (const row of pack.syncs) assert.equal(sync.isPushable(row.name), true)
@@ -396,6 +396,49 @@ describe("pushConjuncts (the update and delete rules, as a decision)", () => {
     assert.equal(sync.satisfiedBy(null, { members: true }), false)
     assert.equal(sync.satisfiedBy([["editors"]], null), false)
     assert.equal(sync.satisfiedBy([], { members: true }), false)
+  })
+})
+
+/**
+ * The pull gate (step 3.6 remainder, the twinned set's read half).
+ *
+ * `GET /api/tp/sync/pull` reads with server privilege, so no rule template
+ * runs on the list it makes either - the route is the only gate there is, and
+ * the rule a read answers to is the template's LIST rule. Membership alone
+ * would hand every scope member the read of a T3 owner's backup target and a
+ * T4 author's push token; the template decides, read out of RULES rather than
+ * restated, the same way `pushConjuncts` reads the write rules.
+ */
+describe("pullConjuncts (the list rule, as a decision)", () => {
+  it("mirrors each template's list rule (expected)", () => {
+    assert.deepEqual(sync.pullConjuncts("T1"), [["members"]])
+    assert.deepEqual(sync.pullConjuncts("T2"), [["members"]])
+    // T3's WRITE rules are owner-gated; its read is the T1 membership read.
+    assert.deepEqual(sync.pullConjuncts("T3"), [["members"]])
+    assert.deepEqual(sync.pullConjuncts("T4"), [["created_by"]])
+    assert.deepEqual(sync.pullConjuncts("T6"), [
+      ["members"],
+      ["participants", "owners"],
+    ])
+    assert.deepEqual(sync.pullConjuncts("T7"), [["user"]])
+  })
+
+  it("refuses where the template publishes no read rule (error)", () => {
+    assert.equal(sync.pullConjuncts("T5"), null)
+    assert.equal(sync.pullConjuncts("special"), null)
+    assert.equal(sync.pullConjuncts(""), null)
+    assert.equal(sync.pullConjuncts(undefined), null)
+  })
+
+  it("satisfiedBy needs one alternative of every conjunct (expected)", () => {
+    const t6 = sync.pullConjuncts("T6")
+    assert.equal(sync.satisfiedBy(t6, { members: true, owners: true }), true)
+    assert.equal(sync.satisfiedBy(t6, { members: true, participants: true }), true)
+    assert.equal(sync.satisfiedBy(t6, { members: true }), false)
+    // The authentication atom is asked by the route, never carried here.
+    const t1 = sync.pullConjuncts("T1")
+    assert.equal(sync.satisfiedBy(t1, { members: true }), true)
+    assert.equal(sync.satisfiedBy(t1, {}), false)
   })
 })
 

@@ -358,8 +358,12 @@ function applyRev(record) {
  *
  * A name in neither list answers false, which is the pack's own rule: "a
  * collection in neither list fails the gate".
+ *
+ * The set is direction-neutral - it is the synced set, and the pull route
+ * walks the same list - so the name says synced, and the push-side predicate
+ * below keeps the name of the question it answers.
  */
-function pushableCollections() {
+function syncedCollections() {
   var out = []
   var rows = Array.isArray(syncedPack.syncs) ? syncedPack.syncs : []
   for (var i = 0; i < rows.length; i++) {
@@ -373,7 +377,7 @@ function pushableCollections() {
 function isPushable(collection) {
   var name = String(collection || "").trim()
   if (!name) return false
-  return pushableCollections().indexOf(name) >= 0
+  return syncedCollections().indexOf(name) >= 0
 }
 
 /**
@@ -412,7 +416,40 @@ function pushConjuncts(template, action) {
   if (!spec) return null
   var rule = action === "update" ? spec.updateRule : spec.deleteRule
   if (!rule) return null
-  var atoms = pushAtoms(rules)
+  return ruleConjuncts(rule, ruleAtoms(rules))
+}
+
+/**
+ * The conjuncts `GET /api/tp/sync/pull` must satisfy before it reads one row,
+ * READ OUT OF the row's own rule template - the list rule, because a pull is
+ * a read. The route lists with server privilege, so no template runs on the
+ * list it makes and this gate is the only one there is; membership alone is
+ * the wrong answer for exactly the reason `pushConjuncts` records above - it
+ * would hand every scope member the read of a T3 owner's backup target and a
+ * T4 author's push token.
+ *
+ * @param {string} template a RULES key, e.g. "T1"
+ * @returns {string[][]|null}
+ */
+function pullConjuncts(template) {
+  var rules = require("./collection_rules.js")
+  var spec = rules.RULES[template]
+  if (!spec) return null
+  if (!spec.listRule) return null
+  return ruleConjuncts(spec.listRule, ruleAtoms(rules))
+}
+
+/**
+ * One rule string, as a list of conjuncts, each a list of alternatives - the
+ * shape `satisfiedBy` reads. The one parser both gates share, so the write
+ * gate and the read gate cannot drift apart: edit this once and every gate
+ * follows in the same commit.
+ *
+ * @param {string} rule the rule string itself
+ * @param {object} atoms atom name -> the fact that establishes it
+ * @returns {string[][]|null}
+ */
+function ruleConjuncts(rule, atoms) {
   var out = []
   var conjuncts = String(rule).split(" && ")
   for (var i = 0; i < conjuncts.length; i++) {
@@ -425,13 +462,9 @@ function pushConjuncts(template, action) {
       var atom = alternatives[j].trim()
       if (!Object.prototype.hasOwnProperty.call(atoms, atom)) {
         throw new Error(
-          "sync_lib: the push gate cannot read the conjunct '" +
+          "sync_lib: the sync gate cannot read the conjunct '" +
             atom +
-            "' of " +
-            template +
-            "." +
-            action +
-            "Rule; name it in pushAtoms or the route would ignore it"
+            "'; name it in ruleAtoms or the route would ignore it"
         )
       }
       if (atoms[atom]) names.push(atoms[atom])
@@ -442,13 +475,13 @@ function pushConjuncts(template, action) {
 }
 
 /**
- * Rule atom -> the fact the route must establish about the caller.
+ * Rule atom -> the fact the gate must establish about the caller.
  *
- * The authentication atom maps to nothing on purpose: `postSyncPush` refuses an
+ * The authentication atom maps to nothing on purpose: both routes refuse an
  * anonymous caller before any row is read, so carrying it here would be a
  * second author of one refusal.
  */
-function pushAtoms(rules) {
+function ruleAtoms(rules) {
   var map = {}
   map[rules.AUTH] = null
   map[rules.SM] = "members"
@@ -506,9 +539,10 @@ module.exports = {
   RESOLUTION_MAX: RESOLUTION_MAX,
   resolutionNote: resolutionNote,
   decideConflictRow: decideConflictRow,
-  pushableCollections: pushableCollections,
+  syncedCollections: syncedCollections,
   isPushable: isPushable,
   pushConjuncts: pushConjuncts,
-  pushAtoms: pushAtoms,
+  pullConjuncts: pullConjuncts,
+  ruleAtoms: ruleAtoms,
   satisfiedBy: satisfiedBy,
 }

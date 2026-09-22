@@ -424,16 +424,9 @@ function hasTravelerRow(app, userId) {
 }
 
 function collectionFieldNames(col) {
-  if (Array.isArray(col.fieldNames)) return col.fieldNames.slice()
-  var names = []
-  var fields = col.fields
-  var n = fields && fields.length
-  if (!n) return names
-  for (var i = 0; i < n; i++) {
-    var fname = fields[i] && fields[i].name
-    if (fname) names.push(fname)
-  }
-  return names
+  // pack_lib is the one home for this shape; the copy that lived here made a
+  // second reader of the live FieldsList one drift away from the first.
+  return require("./pack_lib.js").collectionFieldNames(col)
 }
 
 function fieldExists(col, name) {
