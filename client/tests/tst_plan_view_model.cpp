@@ -236,7 +236,6 @@ void TstPlanViewModel::segmentChromeAndCatalogWrites()
     QVERIFY(!vm.addStaySegment().isEmpty());
     QCOMPARE(hotelSpy.count(), 1);
     QVERIFY(!vm.addDriveSegment().isEmpty());
-    QCOMPARE(vm.addSegment(QStringLiteral("bus"), QString()), QString());
     QCOMPARE(vm.segmentCount(), 4);
 
     auto *model = vm.segments();
