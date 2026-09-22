@@ -54,8 +54,10 @@ signals:
     void downloadFailed(const QString &error);
 
 private:
+    void adoptInstalledIdentity();
+
     QString m_baseUrl{QStringLiteral("https:") + QStringLiteral("//pb.rock-my-retirement.com/updates-tripplanner")};
-    QString m_currentVersion{QStringLiteral("0.6.0")};
-    int m_currentVersionCode{600};
+    QString m_currentVersion;
+    int m_currentVersionCode{0};
     QNetworkAccessManager m_nam;
 };

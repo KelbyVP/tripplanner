@@ -17,6 +17,7 @@ private slots:
     void newerRemoteVersionIsAvailable();
     void installedApplicationVersionIsRecorded();
     void headerDoesNotHardcodeInstalledVersion();
+    void appStampComesFromProjectVersion();
 };
 
 void TstUpdateService::testVersionCompare()
@@ -89,6 +90,30 @@ void TstUpdateService::headerDoesNotHardcodeInstalledVersion()
     const QString text = QString::fromUtf8(header.readAll());
     QVERIFY(!text.contains(QStringLiteral("0.6.0")));
     QVERIFY(!text.contains(QStringLiteral("m_currentVersionCode{600}")));
+}
+
+void TstUpdateService::appStampComesFromProjectVersion()
+{
+    QFile hostCmake(QStringLiteral(TP_REPO_ROOT "/host/CMakeLists.txt"));
+    QVERIFY(hostCmake.open(QIODevice::ReadOnly | QIODevice::Text));
+    QVERIFY(QString::fromUtf8(hostCmake.readAll())
+                .contains(QStringLiteral("TP_APP_VERSION=\"${PROJECT_VERSION}\"")));
+
+    QFile appCmake(QStringLiteral(TP_REPO_ROOT "/app/CMakeLists.txt"));
+    QVERIFY(appCmake.open(QIODevice::ReadOnly | QIODevice::Text));
+    QVERIFY(QString::fromUtf8(appCmake.readAll())
+                .contains(QStringLiteral("TP_APP_VERSION=\"${PROJECT_VERSION}\"")));
+
+    QFile mainCpp(QStringLiteral(TP_REPO_ROOT "/app/main.cpp"));
+    QVERIFY(mainCpp.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString mainText = QString::fromUtf8(mainCpp.readAll());
+    QVERIFY(mainText.contains(QStringLiteral("TP_APP_VERSION")));
+    QVERIFY(!mainText.contains(QStringLiteral("setApplicationVersion(QStringLiteral(\"0.")));
+
+    QFile rootCmake(QStringLiteral(TP_REPO_ROOT "/CMakeLists.txt"));
+    QVERIFY(rootCmake.open(QIODevice::ReadOnly | QIODevice::Text));
+    QVERIFY(QString::fromUtf8(rootCmake.readAll())
+                .contains(QStringLiteral("math(EXPR TP_VERSION_CODE")));
 }
 
 QTEST_MAIN(TstUpdateService)

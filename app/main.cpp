@@ -95,7 +95,10 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("TripPlanner"));
     app.setApplicationName(QStringLiteral("Are We There Yet"));
-    app.setApplicationVersion(QStringLiteral("0.6.6"));
+#ifndef TP_APP_VERSION
+#error TP_APP_VERSION is the one installed-version stamp
+#endif
+    app.setApplicationVersion(QLatin1String(TP_APP_VERSION));
 
     qRegisterMetaType<ParsedTripPayload>("ParsedTripPayload");
 

@@ -277,6 +277,7 @@ target_link_libraries(TripPlannerAttach PUBLIC TripPlannerNetwork TripPlannerCor
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 qt_add_executable(TripPlannerApp main.cpp)
+target_compile_definitions(TripPlannerApp PRIVATE TP_APP_VERSION="${PROJECT_VERSION}")
 target_sources(TripPlannerApp PRIVATE
     "${CMAKE_SOURCE_DIR}/client/capture/QtMediaSource.cpp"
     "${CMAKE_SOURCE_DIR}/client/capture/QtScreenMedia.cpp"
@@ -311,8 +312,8 @@ if(ANDROID)
         QT_ANDROID_ABIS "arm64-v8a"
         QT_ANDROID_PACKAGE_NAME "com.kelbyvp.tripplanner"
         QT_ANDROID_APP_NAME "Are We There Yet"
-        QT_ANDROID_VERSION_NAME "0.6.6"
-        QT_ANDROID_VERSION_CODE 606
+        QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+        QT_ANDROID_VERSION_CODE ${TP_VERSION_CODE}
         QT_ANDROID_MIN_SDK_VERSION 33
         QT_ANDROID_TARGET_SDK_VERSION 35)
     add_android_openssl_libraries(TripPlannerApp)

@@ -163,6 +163,10 @@ void TstAndroidCmake::cmakeSetsDeploymentSettings()
     QVERIFY(block.contains("33"));
     QVERIFY(block.contains("QT_ANDROID_TARGET_SDK_VERSION"));
     QVERIFY(block.contains("35"));
+    QVERIFY(block.contains("QT_ANDROID_VERSION_NAME"));
+    QVERIFY(block.contains("${PROJECT_VERSION}"));
+    QVERIFY(block.contains("QT_ANDROID_VERSION_CODE"));
+    QVERIFY(block.contains("${TP_VERSION_CODE}"));
 }
 
 void TstAndroidCmake::androidBlockOmitsOnnxAndVersionLiteral()
