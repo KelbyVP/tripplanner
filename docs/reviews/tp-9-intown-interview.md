@@ -2,6 +2,8 @@
 
 Status: COMPLETE (local gates green; verify-ui.ps1 pending on the Windows toolchain)
 
+Landed: branch `tp-9-intown-interview`, commit `1db9cc50` "TP-9 In Town interview and shortlist" (20 files). Not pushed and no PR opened: origin is unreachable from this sandbox and push/PR wait for Kelby. PR title per the filer: `TP-9 In Town interview and shortlist`.
+
 ## Starting state
 
 TP-9 asks for the remaining Brief 20 product: the In Town flow must move from an empty plate (`InTown.isEmpty` / "No plan for this place yet.") to a working interview plus shortlist/vote surface, per `docs/design-brief-20-in-town.md`. The constraints are explicit: no schema operations against the `:8091` production store, `022_intown.js` stays tree-only (never applied to production), the interview must be useful with no AI, and any new `client/CMakeLists.txt` sources are blocked unless TP-1's `PortEmergencyViewModel` is already on origin/master. Work proceeds test-first (TDD), verified with `verify-ui.ps1`, reusing existing `client/intown/*`, `client/qml/InTownScreen.qml`, and `kit/data/intown/packs/`. Next step: survey the contract document, the existing InTown domain model (`TasteProfile`, `InTownFit`), the QML screen, and the test layout before writing the first failing tests.
