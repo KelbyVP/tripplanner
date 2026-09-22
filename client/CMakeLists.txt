@@ -20,6 +20,7 @@ qt_add_library(TripPlannerClient STATIC
     ActionRegistry.cpp
     CurrencyConverterService.cpp
     PortPhrasebookService.cpp
+    PortEmergencyViewModel.cpp
     ShipClockHorizonService.cpp
     FrameViewModel.cpp
     TripCatalogStore.cpp

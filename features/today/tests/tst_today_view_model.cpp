@@ -119,6 +119,17 @@ private slots:
     void hasAshoreRangeIsFalseAfterSelectPrevDay();
     void hasAshoreRangeIsFalseWithoutFixture();
 
+    // Brief 23 PR 1 / K4. The ashore chip binds Today.isLandDay and the
+    // emergency sheet opens pre-targeted on Today.portName.
+    void isLandDayIsTrueOnAPortDay();
+    void isLandDayIsFalseOnASeaDay();
+    void isLandDayIsFalseWithoutADay();
+    void portNameReadsTheVisiblePort();
+    void landDayAndPortNameFollowTheDayFlip();
+    void isLandDayIsTrueOnTheHalifaxFixtureDay();
+    void isLandDayIsFalseOnASeaDayAndPortNameIsEmpty();
+    void isLandDayFollowsTheDayFlip();
+
     void heroSourcePrefersCacheFile();
     void heroSourceUsesBundleWhenCacheEmpty();
     void heroSourceUsesPlateWhenNoCacheAndNoBundle();
@@ -1421,11 +1432,128 @@ void TstTodayViewModel::hasAshoreRangeIsFalseAfterSelectPrevDay()
     QVERIFY(!vm.hasAshoreRange());
 }
 
+// Brief 23 K4. Land day is the day kind the engine already uses (LeaveBy
+// calls dayKind == "port" a port day), read off the same visible row every
+// other getter reads.
+void TstTodayViewModel::isLandDayIsTrueOnAPortDay()
+{
+    DayRow halifax;
+    halifax.kind = QStringLiteral("port");
+    halifax.portName = QStringLiteral("Halifax");
+    halifax.date = QDate(2026, 9, 28);
+    FakeTripRepository fake;
+    fake.setVisibleRow(halifax);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    QVERIFY(vm.isLandDay());
+}
+
+void TstTodayViewModel::isLandDayIsFalseOnASeaDay()
+{
+    DayRow crossing;
+    crossing.kind = QStringLiteral("sea");
+    crossing.portName = QStringLiteral("Atlantic Crossing");
+    crossing.date = QDate(2026, 10, 5);
+    FakeTripRepository fake;
+    fake.setVisibleRow(crossing);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    QVERIFY(!vm.isLandDay());
+    QVERIFY(vm.portName() == QStringLiteral("Atlantic Crossing"));
+}
+
+void TstTodayViewModel::isLandDayIsFalseWithoutADay()
+{
+    FakeTripRepository empty;
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&empty);
+    QVERIFY(!vm.isLandDay());
+    QVERIFY(vm.portName().isEmpty());
+}
+
+void TstTodayViewModel::portNameReadsTheVisiblePort()
+{
+    DayRow palma;
+    palma.kind = QStringLiteral("port");
+    palma.portName = QStringLiteral("Palma de Mallorca");
+    palma.date = QDate(2026, 10, 8);
+    FakeTripRepository fake;
+    fake.setVisibleRow(palma);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    QCOMPARE(vm.portName(), QStringLiteral("Palma de Mallorca"));
+}
+
+void TstTodayViewModel::landDayAndPortNameFollowTheDayFlip()
+{
+    FakeTripRepository fake;
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+
+    DayRow halifax;
+    halifax.kind = QStringLiteral("port");
+    halifax.portName = QStringLiteral("Halifax");
+    halifax.date = QDate(2026, 9, 28);
+    fake.setVisibleRow(halifax);
+    fake.emitChanged();
+
+    QSignalSpy journalSpy(&vm, &TodayViewModel::journalChanged);
+    DayRow crossing;
+    crossing.kind = QStringLiteral("sea");
+    crossing.portName = QStringLiteral("Atlantic Crossing");
+    crossing.date = QDate(2026, 10, 5);
+    fake.setVisibleRow(crossing);
+    fake.emitChanged();
+
+    QCOMPARE(journalSpy.count(), 1);
+    QVERIFY(!vm.isLandDay());
+    QCOMPARE(vm.portName(), QStringLiteral("Atlantic Crossing"));
+}
+
 void TstTodayViewModel::hasAshoreRangeIsFalseWithoutFixture()
 {
     TodayViewModel vm(nullptr);
     QVERIFY(vm.ashoreRange().isEmpty());
     QVERIFY(!vm.hasAshoreRange());
+}
+
+// Brief 23 K4: the ashore chip binds Today.isLandDay and Today.portName.
+void TstTodayViewModel::isLandDayIsTrueOnTheHalifaxFixtureDay()
+{
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QVERIFY(vm.isLandDay());
+    QCOMPARE(vm.portName(), QStringLiteral("Halifax"));
+}
+
+void TstTodayViewModel::isLandDayIsFalseOnASeaDayAndPortNameIsEmpty()
+{
+    DayRow sea;
+    sea.date = QDate(2026, 10, 5);
+    sea.kind = QStringLiteral("sea");
+
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisibleRow(sea);
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QVERIFY(!vm.isLandDay());
+    QVERIFY(vm.portName().isEmpty());
+}
+
+void TstTodayViewModel::isLandDayFollowsTheDayFlip()
+{
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QVERIFY(vm.isLandDay());
+
+    vm.selectPrevDay();
+    QVERIFY(!vm.isLandDay());
 }
 
 void TstTodayViewModel::stampReadsAtlanticCrossingOnOctoberFifth()
