@@ -286,6 +286,23 @@ Item {
                             }
                         }
                     }
+
+                    Item {
+                        width: entries.width
+                        height: Theme.sp(44)
+                        Text {
+                            anchors.centerIn: parent
+                            text: Today.addEventLabel
+                            color: Skin.navy
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(14)
+                        }
+                        MouseArea {
+                            objectName: "todayAddEvent"
+                            anchors.fill: parent
+                            onClicked: dayEventSheet.openNew()
+                        }
+                    }
                 }
             }
         }
@@ -294,6 +311,10 @@ Item {
     OccasionSheet {
         id: detailSheet
         page: screen
+    }
+
+    DayEventSheet {
+        id: dayEventSheet
     }
 
     component DayChevron: Item {

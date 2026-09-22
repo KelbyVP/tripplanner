@@ -8,11 +8,13 @@
 #include "ArtworkEnsure.h"
 #include "ArtworkPipelineLog.h"
 #include "AshoreWindow.h"
+#include "DayEventStore.h"
 #include "FixtureRepository.h"
 #include "HeroResolve.h"
 #include "ITripRepository.h"
 #include "LastDateStore.h"
 #include "SkinController.h"
+#include "TripGateViewModel.h"
 #include "SyncChip.h"
 
 #include <QDebug>
@@ -21,6 +23,9 @@
 #include <QSet>
 #include <QTimer>
 #include <QUrl>
+#include <QUuid>
+
+#include <algorithm>
 
 namespace {
 
@@ -178,6 +183,8 @@ TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
 {
     auto *viewModel = new TodayViewModel(nullptr);
     viewModel->setTripRepository(FixtureRepository::instance());
+    static DayEventStore dayEvents;
+    viewModel->setDayEventStore(&dayEvents);
     if (g_createAttach)
         g_createAttach(viewModel);
     return viewModel;
@@ -194,6 +201,51 @@ void TodayViewModel::setTripRepository(ITripRepository *repo)
                              this, &TodayViewModel::notifyAll);
     }
     notifyAll();
+}
+
+void TodayViewModel::setDayEventStore(DayEventStore *store)
+{
+    if (m_dayEvents == store)
+        return;
+    if (m_dayEvents)
+        QObject::disconnect(m_dayEvents, nullptr, this, nullptr);
+    m_dayEvents = store;
+    if (m_dayEvents)
+        QObject::connect(m_dayEvents, &DayEventStore::eventsChanged,
+                         this, &TodayViewModel::paintDiary);
+    paintDiary();
+}
+
+QString TodayViewModel::addEvent(const QString &startHhmm, const QString &name,
+                                 const QString &note)
+{
+    if (!m_dayEvents)
+        return {};
+    const DayRow *day = visibleDayRow();
+    if (!day || !day->date.isValid())
+        return {};
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty())
+        return {};
+
+    DayEventEntry e;
+    e.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    e.tripId = TripGateViewModel::instance()->activeTripId();
+    e.date = day->date;
+    e.start = startHhmm.trimmed();
+    e.name = trimmed;
+    e.note = note.trimmed();
+    e.detail = e.note;
+    e.scope = QStringLiteral("Trip"); // TP-16: Scope A only
+    e.kind = QStringLiteral("other");
+    m_dayEvents->saveEvent(e);
+    return e.id;
+}
+
+void TodayViewModel::removeEvent(const QString &id)
+{
+    if (m_dayEvents)
+        m_dayEvents->removeEvent(id);
 }
 
 void TodayViewModel::setCaptionChannel(AssetChannel *channel)
@@ -468,7 +520,20 @@ void TodayViewModel::paintDiary()
     if (const Occasion *open = m_occasions.at(m_selectedOccasion))
         previousId = open->id;
 
-    m_occasions.setRows(m_repo ? m_repo->occasions() : QVector<Occasion>{});
+    QVector<Occasion> merged = m_repo ? m_repo->occasions() : QVector<Occasion>{};
+
+    // TP-15 / TP-17: merge traveler-authored Scope A rows into the diary.
+    if (m_dayEvents && paintedDate.isValid()) {
+        const QString tripId = TripGateViewModel::instance()->activeTripId();
+        for (const DayEventEntry &e : m_dayEvents->forDate(paintedDate, tripId))
+            merged.append(e.toOccasion());
+        std::sort(merged.begin(), merged.end(), [](const Occasion &a, const Occasion &b) {
+            if (a.start != b.start)
+                return a.start < b.start;
+            return a.time < b.time;
+        });
+    }
+    m_occasions.setRows(merged);
     m_paintedDate = paintedDate;
 
     int selection = -1;

@@ -1,0 +1,56 @@
+#pragma once
+
+#include <QDate>
+#include <QJsonObject>
+#include <QObject>
+#include <QString>
+#include <QVector>
+
+#include "TripData.h"
+
+/// Traveler-authored diary row (TP-15). Trip Scope A — whole party (TP-16).
+struct DayEventEntry {
+    QString id;
+    QString tripId;
+    QDate date;
+    QString start; // HH:mm ship time
+    QString name;
+    QString note;
+    QString detail;
+    /// Always trip Scope A for this wave — no subset picker.
+    QString scope{QStringLiteral("Trip")};
+    QString kind{QStringLiteral("other")};
+
+    Occasion toOccasion() const;
+    QJsonObject toJson() const;
+    static DayEventEntry fromJson(const QJsonObject &obj);
+};
+
+class DayEventStore : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit DayEventStore(QObject *parent = nullptr);
+
+    void setStoragePath(const QString &path);
+    QString storagePath() const;
+
+    QVector<DayEventEntry> events() const { return m_events; }
+    QVector<DayEventEntry> forDate(const QDate &date, const QString &tripId = QString()) const;
+
+    void saveEvent(const DayEventEntry &event);
+    void removeEvent(const QString &id);
+    void clear();
+
+signals:
+    void eventsChanged();
+
+private:
+    void load();
+    void save() const;
+    QString defaultStoragePath() const;
+
+    QVector<DayEventEntry> m_events;
+    QString m_storagePath;
+};

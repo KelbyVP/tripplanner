@@ -25,6 +25,7 @@ qt_add_library(TripPlannerClient STATIC
     TripCatalogStore.cpp
     TripGateViewModel.cpp
     SegmentCatalogStore.cpp
+    DayEventStore.cpp
     store/CaptureSchema.cpp
     store/CaptureIndexImport.cpp
     store/DeviceSchema.cpp

@@ -70,6 +70,11 @@ CHROME = {
     # listed here so a rename fails this gate instead of painting an unknown bind.
     "Today.syncChip",
     "Today.closeLabel",
+    "Today.addEventLabel",
+    "Today.saveEventLabel",
+    "Today.eventTimePlaceholder",
+    "Today.eventTitlePlaceholder",
+    "Today.eventNotePlaceholder",
     "LeaveBy.clockLine",
     "LeaveBy.positionLabel",
     "LeaveBy.leaveBy",
