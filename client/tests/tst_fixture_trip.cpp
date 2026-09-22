@@ -4,6 +4,8 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QSignalSpy>
+#include <QFile>
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -90,6 +92,9 @@ private slots:
     void loadCaptionsManifestRejectsMissingFile();
     void captionEntryMissIsEmpty();
     void webpIsASupportedImageFormat();
+    void loadAsyncAppliesBundledFixture();
+    void loadAsyncIgnoresMissingFile();
+    void loadAsyncIgnoresBadJson();
 
     void resolveHeroLadder_data();
     void resolveHeroLadder();
@@ -1009,6 +1014,42 @@ void TstFixtureTrip::webpIsASupportedImageFormat()
 {
     const QList<QByteArray> formats = QImageReader::supportedImageFormats();
     QVERIFY2(formats.contains("webp"), "Qt kit must ship the WebP image plugin");
+}
+
+void TstFixtureTrip::loadAsyncAppliesBundledFixture()
+{
+    FixtureTrip fixture(nullptr);
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    fixture.loadAsync(QStringLiteral(TP_FIXTURE_JSON));
+    QTRY_VERIFY_WITH_TIMEOUT(spy.count() >= 1, 5000);
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
+    QVERIFY(!fixture.data().occasions.isEmpty());
+}
+
+void TstFixtureTrip::loadAsyncIgnoresMissingFile()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    const QString before = fixture.data().portTitle;
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    fixture.loadAsync(QStringLiteral("sadf1sakj:/nope/missing.json"));
+    QTest::qWait(500);
+    QCOMPARE(spy.count(), 0);
+    QCOMPARE(fixture.data().portTitle, before);
+}
+
+void TstFixtureTrip::loadAsyncIgnoresBadJson()
+{
+    const QString path = writeTemp(QStringLiteral("tp-async-bad.json"), "{ not json");
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    const QString before = fixture.data().portTitle;
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    fixture.loadAsync(path);
+    QTest::qWait(500);
+    QCOMPARE(spy.count(), 0);
+    QCOMPARE(fixture.data().portTitle, before);
+    QFile::remove(path);
 }
 
 void TstFixtureTrip::resolveHeroLadder_data()

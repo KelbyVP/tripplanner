@@ -73,6 +73,8 @@ private slots:
     void downloadAndInstallSetsDesktopApplyMessage();
     void checkFailedUpdatesStatus();
     void downloadProgressUpdatesFraction();
+    void openDownloadUrlIsInvokable();
+    void downloadFailedClearsDownloading();
 };
 
 void TstUpdateViewModel::initTestCase()
@@ -244,6 +246,30 @@ void TstUpdateViewModel::downloadProgressUpdatesFraction()
     QSignalSpy statusSpy(&vm, &UpdateViewModel::statusChanged);
     QVERIFY(statusSpy.wait(5000) || progressSpy.count() > 0);
     QVERIFY(vm.downloadProgress() >= 0.0);
+}
+
+void TstUpdateViewModel::openDownloadUrlIsInvokable()
+{
+    UpdateViewModel vm;
+    // Opens the release APK URL via QDesktopServices. Offscreen / headless
+    // environments may no-op the open; the call must not crash.
+    vm.openDownloadUrl();
+    QVERIFY(true);
+}
+
+void TstUpdateViewModel::downloadFailedClearsDownloading()
+{
+    UpdateService *service = UpdateService::instance();
+    UpdateViewModel vm;
+    QSignalSpy downloadingSpy(&vm, &UpdateViewModel::downloadingChanged);
+    QSignalSpy statusSpy(&vm, &UpdateViewModel::statusChanged);
+
+    // Drive the fail path without a real download: emit downloadFailed.
+    emit service->downloadFailed(QStringLiteral("network down"));
+    QVERIFY(downloadingSpy.count() >= 1);
+    QVERIFY(statusSpy.count() >= 1);
+    QVERIFY(!vm.isDownloading());
+    QCOMPARE(vm.statusMessage(), QStringLiteral("network down"));
 }
 
 QTEST_MAIN(TstUpdateViewModel)

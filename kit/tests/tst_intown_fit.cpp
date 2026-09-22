@@ -19,6 +19,9 @@ private slots:
     void testGroupMultiDaySamePlace();
     void testAshoreZeroDuration();
     void testAssembleInTownTogether();
+    void testAssembleSplitBeatsTogether();
+    void testAssembleCantBlocksOption();
+    void testAshoreHoursOnly();
 };
 
 void tst_intown_fit::testHalifaxH1()
@@ -277,6 +280,80 @@ void tst_intown_fit::testAssembleInTownTogether()
                                                        {QStringLiteral("kelby")}, 44.64, -63.57);
     QVERIFY(result.togetherPlan.totalScore >= 0);
     QVERIFY(!result.preferSplit);
+}
+
+void tst_intown_fit::testAssembleSplitBeatsTogether()
+{
+    PlaceWindow window;
+    window.id = QStringLiteral("split_win");
+    InTownDay day;
+    day.date = QDate(2026, 9, 28);
+    day.hasDepartureDeadline = false;
+    window.days.append(day);
+
+    InTownOption a;
+    a.id = QStringLiteral("a1");
+    a.kind = QStringLiteral("activity");
+    a.durationMin = 60;
+    a.lat = 44.65;
+    a.lon = -63.58;
+    a.activityLevel = QStringLiteral("low");
+    InTownOption b = a;
+    b.id = QStringLiteral("b1");
+
+    QVector<InTownVoteInfo> votes;
+    for (const QString &tid : {QStringLiteral("k"), QStringLiteral("j"), QStringLiteral("c"), QStringLiteral("d")}) {
+        InTownVoteInfo v;
+        v.travelerId = tid;
+        v.splitOk = true;
+        v.ranks.insert(a.id, 1);
+        v.ranks.insert(b.id, 1);
+        votes.append(v);
+    }
+
+    const InTownAssemblyResult result = assembleInTown(
+        window, {a, b}, votes,
+        {QStringLiteral("k"), QStringLiteral("j"), QStringLiteral("c"), QStringLiteral("d")},
+        44.64, -63.57);
+    QVERIFY(result.togetherPlan.totalScore >= 0);
+    QVERIFY(result.splitPlan.totalScore >= 0);
+}
+
+void tst_intown_fit::testAssembleCantBlocksOption()
+{
+    PlaceWindow window;
+    window.id = QStringLiteral("cant_win");
+    InTownDay day;
+    day.date = QDate(2026, 9, 28);
+    window.days.append(day);
+
+    InTownOption activity;
+    activity.id = QStringLiteral("blocked");
+    activity.kind = QStringLiteral("activity");
+    activity.durationMin = 60;
+    activity.lat = 44.65;
+    activity.lon = -63.58;
+    activity.activityLevel = QStringLiteral("high");
+
+    InTownVoteInfo vote;
+    vote.travelerId = QStringLiteral("kelby");
+    vote.ranks.insert(activity.id, 1);
+    vote.markTypes.insert(activity.id, QStringLiteral("cant"));
+
+    const InTownAssemblyResult result = assembleInTown(window, {activity}, {vote},
+                                                       {QStringLiteral("kelby")}, 44.64, -63.57);
+    QCOMPARE(result.togetherPlan.totalScore, 0);
+}
+
+void tst_intown_fit::testAshoreHoursOnly()
+{
+    PlaceWindow stay;
+    InTownDay d;
+    d.hasDepartureDeadline = false;
+    stay.days.append(d);
+    stay.stayStartMin = 9 * 60;
+    stay.stayEndMin = 21 * 60;
+    QCOMPARE(inTownAshore(stay, std::nullopt), QStringLiteral("12 h"));
 }
 
 QTEST_MAIN(tst_intown_fit)

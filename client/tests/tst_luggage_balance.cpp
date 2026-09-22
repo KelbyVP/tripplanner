@@ -86,6 +86,16 @@ private slots:
         QVERIFY(calc.isCheckedOver());
         QCOMPARE(calc.checkedRemaining(), 0.0);
     }
+
+    void testCreateSingleton()
+    {
+        LuggageBalanceCalculator *a = LuggageBalanceCalculator::create(nullptr, nullptr);
+        LuggageBalanceCalculator *b = LuggageBalanceCalculator::create(nullptr, nullptr);
+        QVERIFY(a);
+        QCOMPARE(a, b);
+        QCOMPARE(a->checkedLimit(), 23.0);
+        QCOMPARE(a->carryOnLimit(), 10.0);
+    }
 };
 
 QTEST_MAIN(tst_luggage_balance)
