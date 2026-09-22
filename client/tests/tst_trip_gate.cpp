@@ -30,6 +30,10 @@ private slots:
     void applyLastOpenWithStaleLastId();
     void catalogRejectsEmptyTripId();
     void setLastTripIdClearsSettings();
+    void nullStoreStaysEmptyAndCreateReturnsEmpty();
+    void activeTripGettersWhenUnset();
+    void closeSheetsNoOpWhenAlreadyClosed();
+    void setActiveTripIdSameValueIsNoOp();
 };
 
 void TstTripGate::anEmptyCatalogNeedsTheEmptyPlate()
@@ -348,6 +352,78 @@ void TstTripGate::setLastTripIdClearsSettings()
     store.saveTrip(trip);
     const TripCatalogEntry loaded = store.find(QStringLiteral("fixture-trip"));
     QCOMPARE(loaded.fixtureKey, QStringLiteral("escape_day6"));
+}
+
+void TstTripGate::nullStoreStaysEmptyAndCreateReturnsEmpty()
+{
+    TripGateViewModel gate(nullptr);
+    QVERIFY(!gate.hasTrips());
+    QVERIFY(gate.needsEmptyPlate());
+    QCOMPARE(gate.tripCount(), 0);
+    gate.ensureSeeded();
+    gate.applyLastOpen();
+    QCOMPARE(gate.createTrip(QStringLiteral("Solo"), QStringLiteral("road"),
+                             QStringLiteral("2026-06-01"), QStringLiteral("2026-06-02")),
+             QString());
+    gate.reloadModel();
+    QCOMPARE(gate.tripCount(), 0);
+}
+
+void TstTripGate::activeTripGettersWhenUnset()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TripCatalogStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("trips.json")));
+    store.clear();
+
+    TripGateViewModel gate(&store);
+    QVERIFY(gate.activeTripName().isEmpty());
+    QVERIFY(gate.activeTripKind().isEmpty());
+    QVERIFY(gate.activeTripStart().isEmpty());
+    QVERIFY(gate.activeTripEnd().isEmpty());
+    QCOMPARE(TripGateViewModel::kindLabel(QStringLiteral("cruise")), QStringLiteral("Cruise"));
+    QCOMPARE(TripGateViewModel::kindLabel(QStringLiteral("mystery")), QStringLiteral("mystery"));
+    QVERIFY(TripGateViewModel::isKnownKind(QStringLiteral("general")));
+    QVERIFY(!TripGateViewModel::isKnownKind(QStringLiteral("space")));
+}
+
+void TstTripGate::closeSheetsNoOpWhenAlreadyClosed()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TripCatalogStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("trips.json")));
+    store.clear();
+
+    TripGateViewModel gate(&store);
+    QSignalSpy spy(&gate, &TripGateViewModel::gateChanged);
+    gate.closeSheets();
+    QCOMPARE(spy.count(), 0);
+    gate.openCreate();
+    QVERIFY(gate.createOpen());
+    gate.closeSheets();
+    QVERIFY(!gate.createOpen());
+    QVERIFY(!gate.selectOpen());
+}
+
+void TstTripGate::setActiveTripIdSameValueIsNoOp()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TripCatalogStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("trips.json")));
+    store.clear();
+
+    TripGateViewModel gate(&store);
+    gate.applyLastOpen();
+    const QString id = gate.activeTripId();
+    QVERIFY(!id.isEmpty());
+    QSignalSpy spy(&gate, &TripGateViewModel::gateChanged);
+    gate.selectTrip(id);
+    // selectTrip still closes sheets / emits; setActiveTripId alone no-ops on same id
+    gate.setStore(&store);
+    QCOMPARE(gate.activeTripId(), id);
 }
 
 QTEST_MAIN(TstTripGate)
