@@ -27,7 +27,7 @@ class InTownViewModel : public QObject
 
 public:
     explicit InTownViewModel(QObject *parent = nullptr);
-    ~InTownViewModel() override = default;
+    ~InTownViewModel() override;
 
     static InTownViewModel *instance();
     static InTownViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);

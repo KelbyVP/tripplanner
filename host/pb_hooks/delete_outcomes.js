@@ -124,6 +124,7 @@ var DELETE_OUTCOME = {
   "walks.trip": cascade("walk minutes are measured for one trip"),
   "checkins.trip": cascade("a check-in is a moment on one trip"),
   "checkins.day": tolerate("the check-in keeps its own created stamp"),
+  "trip_items.trip": cascade("a booking row has no meaning without its trip"),
 
   // ---- Collections steps 1.6-1.20 add ----
   "invites.user": block("an invite names the person it admits"),
@@ -136,6 +137,11 @@ var DELETE_OUTCOME = {
   "cabins.ship": cascade("a cabin has no meaning without its ship"),
   "decks.ship": cascade("a deck has no meaning without its ship"),
   "cabins.deck": tolerate("a cabin number stands without a deck row"),
+
+  // ---- Brief 20 In Town (022) ----
+  "intown_options.window": cascade("an option has no meaning without its voting window"),
+  "intown_votes.window": cascade("a vote has no meaning without its voting window"),
+  "intown_itineraries.window": cascade("an itinerary has no meaning without its voting window"),
 }
 
 /** The wildcard keys, which apply to every collection carrying that field. */

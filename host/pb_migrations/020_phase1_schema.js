@@ -306,6 +306,12 @@ migrate((app) => {
   }
 
   function collectionNames(a) {
+    // TEMPLATE_OF is the living inventory across every migration, including
+    // ones that run AFTER 020 (022 intown, 023 trip_items). Skip names this
+    // data dir does not have yet; the inventory gate
+    // (collection_rules.test.js) still fails if a TEMPLATE_OF key never
+    // gains a create site. Do not throw here - that made every post-020
+    // collection a false 020 failure on a clean migrate.
     const found = []
     for (const key of Object.keys(rules.TEMPLATE_OF)) {
       if (key === "scopes") continue
@@ -313,7 +319,7 @@ migrate((app) => {
       try {
         collection = a.findCollectionByNameOrId(key)
       } catch (err) {
-        throw new Error("020: TEMPLATE_OF names " + key + ", which does not exist")
+        continue
       }
       if (collection) found.push(key)
     }

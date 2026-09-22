@@ -51,14 +51,14 @@ Rectangle {
                         width: Theme.sp(96)
                         height: Theme.sp(40)
                         radius: 4
-                        color: root.chosenKind === modelData.kind ? Skin.navy : Skin.card
+                        color: root.chosenKind === modelData.kind ? Skin.actionButtonOn : Skin.captureButton
                         border.color: Skin.rule
                         border.width: 1
 
                         Text {
                             anchors.centerIn: parent
                             text: modelData.label
-                            color: root.chosenKind === modelData.kind ? Skin.kraft : Skin.ink
+                            color: root.chosenKind === modelData.kind ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(13)
                         }

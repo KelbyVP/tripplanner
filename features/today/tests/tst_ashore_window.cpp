@@ -147,7 +147,11 @@ QVector<ClockShape> clockShapes()
     return {
         {"% 12", "the twelve-hour wrap", {kCanonical}},
         {"+ 11", "the twelve-hour wrap", {kCanonical}},
-        {".at(2)", "the index-2 colon test", {kCanonical}},
+        {".at(2)",
+         "the index-2 colon test",
+         {kCanonical,
+          {"host/UpdateService.cpp",
+           "version segments after split('.'), not a ship clock"}}},
         {"left(2)", "the padded-hour slice", {kCanonical}},
         {"mid(3, 2)", "the padded-minute slice", {kCanonical}},
         {"\":\"", "a colon string a clock could be split on", {}},

@@ -53,6 +53,11 @@ private slots:
     void testInviteFromArguments();
     void testSelectTravelerDirect();
     void testAvailableTravelers();
+    void testRetryAfterFailure();
+    void testEmptyCodeShowsValidation();
+    void testDeviceLabelSetter();
+    void testUnknownTravelerSelect();
+    void testCreateReturnsSingleton();
 };
 
 void TstOnboardingVm::initTestCase()
@@ -324,6 +329,70 @@ void TstOnboardingVm::testAvailableTravelers()
     QVERIFY(keys.contains(QStringLiteral("jill")));
     QVERIFY(keys.contains(QStringLiteral("clint")));
     QVERIFY(keys.contains(QStringLiteral("dawnell")));
+}
+
+void TstOnboardingVm::testRetryAfterFailure()
+{
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("POST"), kRegisterPath,
+                answer(400, QString(), QString(), QStringLiteral("no invite carries that code")));
+    DeviceRegisterChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    OnboardingViewModel vm(channel);
+
+    vm.redeemCode(QStringLiteral("bad-code-here-four"));
+    QTRY_COMPARE(vm.errorMessage(),
+                 QStringLiteral("We do not know that code. Check each word."));
+
+    fake.script(QStringLiteral("POST"), kRegisterPath,
+                answer(200, QStringLiteral("device-retry"), QStringLiteral("user-retry")));
+    vm.retry();
+    QTRY_VERIFY(vm.isOnboarded());
+}
+
+void TstOnboardingVm::testEmptyCodeShowsValidation()
+{
+    FakeArtworkTransport fake;
+    DeviceRegisterChannel channel(fake);
+    OnboardingViewModel vm(channel);
+
+    vm.redeemCode(QStringLiteral("   "));
+    QCOMPARE(vm.errorMessage(), QStringLiteral("Enter all 4 words of your invite code."));
+    QVERIFY(!vm.inFlight());
+}
+
+void TstOnboardingVm::testDeviceLabelSetter()
+{
+    FakeArtworkTransport fake;
+    DeviceRegisterChannel channel(fake);
+    OnboardingViewModel vm(channel);
+
+    QSignalSpy spy(&vm, &OnboardingViewModel::deviceLabelChanged);
+    vm.setDeviceLabel(QStringLiteral("Kelby phone"));
+    QCOMPARE(vm.deviceLabel(), QStringLiteral("Kelby phone"));
+    QCOMPARE(spy.count(), 1);
+    vm.setDeviceLabel(QStringLiteral("Kelby phone"));
+    QCOMPARE(spy.count(), 1);
+}
+
+void TstOnboardingVm::testUnknownTravelerSelect()
+{
+    FakeArtworkTransport fake;
+    DeviceRegisterChannel channel(fake);
+    OnboardingViewModel vm(channel);
+
+    vm.selectTraveler(QStringLiteral("guest"));
+    QCOMPARE(vm.currentTraveler(), QStringLiteral("guest"));
+    QSettings settings;
+    QCOMPARE(settings.value(QStringLiteral("tp_traveler_key")).toString(), QStringLiteral("guest"));
+    QCOMPARE(settings.value(QStringLiteral("tp_device_model")).toString(), QStringLiteral("Android Phone"));
+}
+
+void TstOnboardingVm::testCreateReturnsSingleton()
+{
+    OnboardingViewModel *a = OnboardingViewModel::create(nullptr, nullptr);
+    OnboardingViewModel *b = OnboardingViewModel::instance();
+    QCOMPARE(a, b);
 }
 
 QTEST_MAIN(TstOnboardingVm)

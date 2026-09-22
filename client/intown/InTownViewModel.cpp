@@ -8,6 +8,12 @@ InTownViewModel::InTownViewModel(QObject *parent)
     s_instance = this;
 }
 
+InTownViewModel::~InTownViewModel()
+{
+    if (s_instance == this)
+        s_instance = nullptr;
+}
+
 InTownViewModel *InTownViewModel::instance()
 {
     if (!s_instance)

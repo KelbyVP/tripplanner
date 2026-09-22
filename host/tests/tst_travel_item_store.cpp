@@ -1,8 +1,74 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QUrl>
+
 #include "../TravelItemStore.h"
 #include "../TravelItemViewModel.h"
+
+namespace {
+
+struct LocalHttpServer
+{
+    QTcpServer server;
+    QHash<QString, QPair<int, QByteArray>> scripts;
+    QStringList methodsSeen;
+
+    bool start()
+    {
+        QObject::connect(&server, &QTcpServer::newConnection, [this]() {
+            QTcpSocket *sock = server.nextPendingConnection();
+            QObject::connect(sock, &QTcpSocket::readyRead, [this, sock]() {
+                const QByteArray req = sock->readAll();
+                const int lineEnd = req.indexOf("\r\n");
+                const QString line = QString::fromLatin1(req.left(lineEnd));
+                const int space = line.indexOf(QLatin1Char(' '));
+                const QString method = line.left(space);
+                const int pathStart = space + 1;
+                const int pathEnd = line.indexOf(QLatin1Char(' '), pathStart);
+                QString path = line.mid(pathStart, pathEnd - pathStart);
+                const int qm = path.indexOf(QLatin1Char('?'));
+                if (qm >= 0)
+                    path = path.left(qm);
+                methodsSeen.append(method + QLatin1Char(' ') + path);
+                const auto hit = scripts.value(method + QLatin1Char(' ') + path);
+                const int status = hit.first ? hit.first : 404;
+                const QByteArray body = hit.second;
+                const QByteArray hdr = QByteArrayLiteral("HTTP/1.1 ")
+                    + QByteArray::number(status) + QByteArrayLiteral(" OK\r\n")
+                    + QByteArrayLiteral("Content-Length: ") + QByteArray::number(body.size())
+                    + QByteArrayLiteral("\r\nConnection: close\r\n\r\n");
+                sock->write(hdr + body);
+                sock->disconnectFromHost();
+            });
+            QObject::connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+        });
+        return server.listen(QHostAddress::LocalHost, 0);
+    }
+
+    QUrl baseUrl() const
+    {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1/api/collections/trip_items/records")
+                        .arg(server.serverPort()));
+    }
+
+    void script(const QString &method, const QString &path, int status, const QByteArray &body)
+    {
+        scripts.insert(method + QLatin1Char(' ') + path, qMakePair(status, body));
+    }
+};
+
+} // namespace
 
 class TstTravelItemStore : public QObject
 {
@@ -24,6 +90,29 @@ private slots:
     void testShareTextFormatting();
     void testSaveAndLoadFlightWithLegs();
     void testFlightLookup();
+    void testViewModelCreateAndStoreSwap();
+    void testItemsForDateMineFilter();
+    void testLookupRejectsBlankInput();
+    void testLookupConnectingFallback();
+    void testShareItemCopiesClipboard();
+    void testItemByIdEmpty();
+    void testAvailableTravelersAndActiveTraveler();
+    void testTravelItemJsonRoundTrip();
+    void testHotelDateRangeFilter();
+    void testStorePersistenceRoundTrip();
+    void testRemoteSyncMergesItems();
+    void testUpdateExistingItemUsesPatch();
+    void testRemoveItemDeletesRemote();
+    void testFlightLookupHttpSuccess();
+    void testFlightLookupDirectFallback();
+    void testDisplayNamesAndLegsMapping();
+    void testCloneWithoutSeatAppendsDetails();
+    void testShareTextMinimalFlight();
+    void testSyncStatusSignals();
+    void testMultiStopPluralTitle();
+    void testRemoteSyncRejectsInvalidJson();
+    void testNewItemPostsToRemote();
+    void testFlightLookupMarkdownJson();
 };
 
 void TstTravelItemStore::testLocalSaveAndLoad()
@@ -333,6 +422,540 @@ void TstTravelItemStore::testFlightLookup()
     QVERIFY(legs.size() >= 1);
     QVERIFY(!legs[0].toMap().value(QStringLiteral("departureAirport")).toString().isEmpty());
     QVERIFY(!legs[0].toMap().value(QStringLiteral("arrivalAirport")).toString().isEmpty());
+}
+
+void TstTravelItemStore::testViewModelCreateAndStoreSwap()
+{
+    TravelItemViewModel *a = TravelItemViewModel::create(nullptr, nullptr);
+    TravelItemViewModel *b = TravelItemViewModel::create(nullptr, nullptr);
+    QCOMPARE(a, b);
+
+    TravelItemStore alt;
+    alt.clear();
+    const int before = a->revision();
+    a->setStore(&alt);
+    QVERIFY(a->revision() > before);
+}
+
+void TstTravelItemStore::testItemsForDateMineFilter()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+    vm.setActiveTravelerId(QStringLiteral("kelby"));
+    vm.setActiveFilter(QStringLiteral("mine"));
+
+    vm.saveFlight(QStringLiteral("mine_only"),
+                  QStringLiteral("2026-09-23"),
+                  QStringLiteral("kelby"),
+                  QStringLiteral("Delta"),
+                  QStringLiteral("100"),
+                  QStringLiteral("SNA"),
+                  QStringLiteral("08:00 AM"),
+                  QStringLiteral("JFK"),
+                  QStringLiteral("04:00 PM"),
+                  QStringLiteral("ABC"),
+                  QStringLiteral("1A"),
+                  QStringLiteral(""));
+
+    vm.saveFlight(QStringLiteral("jill_only"),
+                  QStringLiteral("2026-09-23"),
+                  QStringLiteral("jill"),
+                  QStringLiteral("Delta"),
+                  QStringLiteral("101"),
+                  QStringLiteral("SNA"),
+                  QStringLiteral("09:00 AM"),
+                  QStringLiteral("JFK"),
+                  QStringLiteral("05:00 PM"),
+                  QStringLiteral("DEF"),
+                  QStringLiteral("2A"),
+                  QStringLiteral(""));
+
+    const QVariantList kelbyRows = vm.itemsForDate(QStringLiteral("2026-09-23"));
+    QCOMPARE(kelbyRows.size(), 1);
+    QCOMPARE(kelbyRows.first().toMap().value(QStringLiteral("travelerId")).toString(),
+             QStringLiteral("kelby"));
+    QVERIFY(kelbyRows.first().toMap().value(QStringLiteral("isMine")).toBool());
+
+    vm.setActiveFilter(QStringLiteral("all"));
+    QCOMPARE(vm.itemsForDate(QStringLiteral("2026-09-23")).size(), 2);
+}
+
+void TstTravelItemStore::testLookupRejectsBlankInput()
+{
+    TravelItemViewModel vm;
+    QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
+    vm.lookupFlight(QStringLiteral(" "), QStringLiteral("1422"));
+    QCOMPARE(spy.count(), 1);
+    QVERIFY(!spy.at(0).at(0).toBool());
+    QCOMPARE(spy.at(0).at(2).toString(), QStringLiteral("Airline and Flight Number are required"));
+}
+
+void TstTravelItemStore::testLookupConnectingFallback()
+{
+    TravelItemViewModel vm;
+    QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
+    vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1423"), QStringLiteral("2026-09-23"));
+    QVERIFY(spy.wait(5000));
+    const QVariantMap result = spy.at(0).at(1).toMap();
+    QCOMPARE(result.value(QStringLiteral("legs")).toList().size(), 2);
+}
+
+void TstTravelItemStore::testShareItemCopiesClipboard()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+    vm.saveHotel(QStringLiteral("clip_hotel"),
+                 QStringLiteral("2026-09-23"),
+                 QStringLiteral("2026-09-26"),
+                 QStringLiteral("kelby"),
+                 QStringLiteral("Harbor Inn"),
+                 QStringLiteral("1 Pier"),
+                 QStringLiteral("H-1"),
+                 QStringLiteral("Queen"),
+                 QStringLiteral(""));
+
+    const QString text = vm.shareText(QStringLiteral("clip_hotel"));
+    QVERIFY(text.contains(QStringLiteral("Harbor Inn")));
+    vm.shareItem(QStringLiteral("clip_hotel"));
+    QClipboard *cb = QGuiApplication::clipboard();
+    if (cb)
+        QVERIFY(cb->text().contains(QStringLiteral("Harbor Inn")));
+}
+
+void TstTravelItemStore::testItemByIdEmpty()
+{
+    TravelItemViewModel vm;
+    QVERIFY(vm.itemById(QStringLiteral("missing")).isEmpty());
+}
+
+void TstTravelItemStore::testAvailableTravelersAndActiveTraveler()
+{
+    TravelItemViewModel vm;
+    QCOMPARE(vm.availableTravelers().size(), 4);
+    vm.setActiveTravelerId(QStringLiteral("jill"));
+    QCOMPARE(vm.activeTravelerId(), QStringLiteral("jill"));
+}
+
+void TstTravelItemStore::testTravelItemJsonRoundTrip()
+{
+    TravelItem item;
+    item.id = QStringLiteral("json-round");
+    item.tripId = QStringLiteral("escape-2026");
+    item.itemType = QStringLiteral("hotel");
+    item.date = QStringLiteral("2026-09-23");
+    item.endDate = QStringLiteral("2026-09-26");
+    item.travelerId = QStringLiteral("jill");
+    item.authorId = QStringLiteral("kelby");
+    item.title = QStringLiteral("Inn");
+    item.details = QStringLiteral("Main St");
+    item.updated = QDateTime::fromString(QStringLiteral("2026-09-01T12:00:00.000Z"), Qt::ISODateWithMs);
+    QJsonObject data;
+    data.insert(QStringLiteral("confirmation"), QStringLiteral("ABC"));
+    item.setData(data);
+
+    const QJsonObject wire = item.toJson();
+    const TravelItem parsed = TravelItem::fromJson(wire);
+    QCOMPARE(parsed.id, item.id);
+    QCOMPARE(parsed.endDate, item.endDate);
+    QCOMPARE(parsed.data().value(QStringLiteral("confirmation")).toString(), QStringLiteral("ABC"));
+    QVERIFY(parsed.updated.isValid());
+
+    item.dataJson = QStringLiteral("not-json");
+    QVERIFY(item.data().isEmpty());
+}
+
+void TstTravelItemStore::testHotelDateRangeFilter()
+{
+    TravelItemStore store;
+
+    TravelItem hotel;
+    hotel.id = QStringLiteral("span_hotel");
+    hotel.itemType = QStringLiteral("hotel");
+    hotel.date = QStringLiteral("2026-09-23");
+    hotel.endDate = QStringLiteral("2026-09-25");
+    hotel.travelerId = QStringLiteral("all");
+    store.saveItem(hotel);
+
+    QCOMPARE(store.itemsForDate(QStringLiteral("2026-09-24"), QStringLiteral("all"), true).size(), 1);
+    QCOMPARE(store.itemsForDate(QStringLiteral("2026-09-26"), QStringLiteral("all"), true).size(), 0);
+}
+
+void TstTravelItemStore::testStorePersistenceRoundTrip()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("travel_items.json"));
+
+    TravelItemStore writer;
+    writer.setStoragePath(path);
+    writer.clear();
+
+    TravelItem item;
+    item.id = QStringLiteral("persist-me");
+    item.date = QStringLiteral("2026-09-23");
+    item.travelerId = QStringLiteral("kelby");
+    item.title = QStringLiteral("Saved");
+    writer.saveItem(item);
+
+    TravelItemStore reader;
+    reader.setStoragePath(path);
+    QCOMPARE(reader.findItem(QStringLiteral("persist-me")).title, QStringLiteral("Saved"));
+}
+
+void TstTravelItemStore::testRemoteSyncMergesItems()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    QJsonObject remoteItem;
+    remoteItem.insert(QStringLiteral("id"), QStringLiteral("remote-1"));
+    remoteItem.insert(QStringLiteral("trip_id"), QStringLiteral("escape-2026"));
+    remoteItem.insert(QStringLiteral("item_type"), QStringLiteral("flight"));
+    remoteItem.insert(QStringLiteral("date"), QStringLiteral("2026-09-23"));
+    remoteItem.insert(QStringLiteral("traveler_id"), QStringLiteral("all"));
+    remoteItem.insert(QStringLiteral("title"), QStringLiteral("Remote flight"));
+    remoteItem.insert(QStringLiteral("updated"), QStringLiteral("2026-09-02T00:00:00.000Z"));
+    QJsonObject body;
+    body.insert(QStringLiteral("items"), QJsonArray{remoteItem});
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QJsonDocument(body).toJson(QJsonDocument::Compact));
+
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.clear();
+
+    store.refreshRemote();
+    QTRY_VERIFY(!store.findItem(QStringLiteral("remote-1")).id.isEmpty());
+    QCOMPARE(store.findItem(QStringLiteral("remote-1")).title, QStringLiteral("Remote flight"));
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::testUpdateExistingItemUsesPatch()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("PATCH"), QStringLiteral("/api/collections/trip_items/records/existing-1"),
+                200, QByteArrayLiteral("{}"));
+
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.clear();
+
+    TravelItem item;
+    item.id = QStringLiteral("existing-1");
+    item.date = QStringLiteral("2026-09-23");
+    item.title = QStringLiteral("First");
+    store.saveItem(item);
+
+    item.title = QStringLiteral("Updated");
+    store.saveItem(item);
+
+    QTRY_VERIFY(http.methodsSeen.contains(QStringLiteral("PATCH /api/collections/trip_items/records/existing-1")));
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::testRemoveItemDeletesRemote()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("DELETE"), QStringLiteral("/api/collections/trip_items/records/del-1"),
+                200, QByteArray());
+
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.clear();
+
+    TravelItem item;
+    item.id = QStringLiteral("del-1");
+    item.date = QStringLiteral("2026-09-23");
+    store.saveItem(item);
+    store.removeItem(QStringLiteral("del-1"));
+
+    QTRY_VERIFY(http.methodsSeen.contains(QStringLiteral("DELETE /api/collections/trip_items/records/del-1")));
+    QVERIFY(store.findItem(QStringLiteral("del-1")).id.isEmpty());
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::testFlightLookupHttpSuccess()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    QJsonObject flightData;
+    flightData.insert(QStringLiteral("airline"), QStringLiteral("Delta"));
+    flightData.insert(QStringLiteral("flightNumber"), QStringLiteral("1422"));
+    QJsonArray legs;
+    QJsonObject leg;
+    leg.insert(QStringLiteral("departureAirport"), QStringLiteral("SNA"));
+    leg.insert(QStringLiteral("arrivalAirport"), QStringLiteral("JFK"));
+    legs.append(leg);
+    flightData.insert(QStringLiteral("legs"), legs);
+
+    QJsonObject choice;
+    QJsonObject message;
+    message.insert(QStringLiteral("content"), QString::fromUtf8(QJsonDocument(flightData).toJson()));
+    choice.insert(QStringLiteral("message"), message);
+    QJsonObject root;
+    root.insert(QStringLiteral("choices"), QJsonArray{choice});
+    http.script(QStringLiteral("POST"), QStringLiteral("/v1/chat/completions"), 200,
+                QJsonDocument(root).toJson(QJsonDocument::Compact));
+
+    qputenv("TP_FLEET_DOOR_URL", http.baseUrl().resolved(QUrl(QStringLiteral("/v1/chat/completions"))).toString().toUtf8());
+
+    TravelItemViewModel vm;
+    QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
+    vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
+    QVERIFY(spy.wait(5000));
+    QVERIFY(spy.at(0).at(0).toBool());
+    QCOMPARE(spy.at(0).at(1).toMap().value(QStringLiteral("airline")).toString(), QStringLiteral("Delta"));
+    qunsetenv("TP_FLEET_DOOR_URL");
+}
+
+void TstTravelItemStore::testFlightLookupDirectFallback()
+{
+    TravelItemViewModel vm;
+    QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
+    vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
+    QVERIFY(spy.wait(5000));
+    const QVariantList legs = spy.at(0).at(1).toMap().value(QStringLiteral("legs")).toList();
+    QCOMPARE(legs.size(), 1);
+    QCOMPARE(legs.first().toMap().value(QStringLiteral("arrivalAirport")).toString(), QStringLiteral("JFK"));
+}
+
+void TstTravelItemStore::testDisplayNamesAndLegsMapping()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+
+    vm.saveFlight(QStringLiteral("leg-map"),
+                  QStringLiteral("2026-09-23"),
+                  QStringLiteral("jill"),
+                  QStringLiteral("Delta"),
+                  QStringLiteral("100"),
+                  QStringLiteral("SNA"),
+                  QStringLiteral("07:00 AM"),
+                  QStringLiteral("JFK"),
+                  QStringLiteral("03:00 PM"),
+                  QString(),
+                  QStringLiteral("12A"),
+                  QString());
+
+    QVariantMap mapped = vm.itemById(QStringLiteral("leg-map"));
+    QCOMPARE(mapped.value(QStringLiteral("travelerName")).toString(), QStringLiteral("Jill"));
+    QVERIFY(mapped.value(QStringLiteral("isMine")).toBool() == false);
+    vm.setActiveTravelerId(QStringLiteral("jill"));
+    mapped = vm.itemById(QStringLiteral("leg-map"));
+    QVERIFY(mapped.value(QStringLiteral("isMine")).toBool());
+    QCOMPARE(mapped.value(QStringLiteral("legs")).toList().size(), 1);
+
+    vm.saveFlight(QStringLiteral("everyone"),
+                  QStringLiteral("2026-09-23"),
+                  QStringLiteral("all"),
+                  QStringLiteral("UA"),
+                  QStringLiteral("200"),
+                  QStringLiteral("LAX"),
+                  QStringLiteral("08:00 AM"),
+                  QStringLiteral("SFO"),
+                  QStringLiteral("09:30 AM"),
+                  QString(),
+                  QString(),
+                  QString());
+    QCOMPARE(vm.itemById(QStringLiteral("everyone")).value(QStringLiteral("travelerName")).toString(),
+             QStringLiteral("Everyone"));
+}
+
+void TstTravelItemStore::testCloneWithoutSeatAppendsDetails()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+
+    vm.saveFlight(QStringLiteral("no-seat-clone"),
+                  QStringLiteral("2026-09-23"),
+                  QStringLiteral("kelby"),
+                  QStringLiteral("Delta"),
+                  QStringLiteral("300"),
+                  QStringLiteral("SNA"),
+                  QStringLiteral("08:00 AM"),
+                  QStringLiteral("JFK"),
+                  QStringLiteral("04:00 PM"),
+                  QString(),
+                  QStringLiteral("10A"),
+                  QString());
+
+    vm.cloneForTraveler(QStringLiteral("no-seat-clone"), QStringLiteral("clint"), QString());
+    const QVector<TravelItem> clintRows = store.itemsForDate(QStringLiteral("2026-09-23"), QStringLiteral("clint"), false);
+    QCOMPARE(clintRows.size(), 1);
+    QCOMPARE(clintRows.first().travelerId, QStringLiteral("clint"));
+    QVERIFY(!clintRows.first().details.contains(QStringLiteral("Seat")));
+}
+
+void TstTravelItemStore::testShareTextMinimalFlight()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+
+    vm.saveFlight(QStringLiteral("minimal-share"),
+                  QStringLiteral("2026-09-23"),
+                  QStringLiteral("dawnell"),
+                  QStringLiteral("AA"),
+                  QStringLiteral("400"),
+                  QStringLiteral("ORD"),
+                  QStringLiteral("09:00 AM"),
+                  QStringLiteral("DFW"),
+                  QStringLiteral("11:00 AM"),
+                  QString(),
+                  QString(),
+                  QString());
+
+    const QString text = vm.shareText(QStringLiteral("minimal-share"));
+    QVERIFY(text.contains(QStringLiteral("Dawnell")));
+    QVERIFY(text.contains(QStringLiteral("AA 400")));
+    QVERIFY(!text.contains(QStringLiteral("Seat:")));
+    QVERIFY(!text.contains(QStringLiteral("Confirmation:")));
+}
+
+void TstTravelItemStore::testSyncStatusSignals()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"), 500,
+                QByteArrayLiteral("error"));
+
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.clear();
+
+    TravelItemViewModel vm(&store);
+    QSignalSpy failSpy(&store, &TravelItemStore::syncFailed);
+    store.refreshRemote();
+    QTRY_VERIFY(failSpy.count() >= 1);
+    QVERIFY(!vm.lastSyncError().isEmpty());
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::testMultiStopPluralTitle()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+
+    QVariantList legs;
+    for (int i = 0; i < 3; ++i) {
+        QVariantMap leg;
+        leg[QStringLiteral("departureAirport")] = QStringLiteral("A%1").arg(i);
+        leg[QStringLiteral("departureTime")] = QStringLiteral("08:00 AM");
+        leg[QStringLiteral("arrivalAirport")] = QStringLiteral("B%1").arg(i);
+        leg[QStringLiteral("arrivalTime")] = QStringLiteral("09:00 AM");
+        legs.append(leg);
+    }
+
+    vm.saveFlightWithLegs(QStringLiteral("three-stop"),
+                          QStringLiteral("2026-09-23"),
+                          QString(),
+                          QStringLiteral("DL"),
+                          QStringLiteral("500"),
+                          QString(),
+                          QString(),
+                          QString(),
+                          legs);
+
+    const QString title = vm.itemById(QStringLiteral("three-stop")).value(QStringLiteral("title")).toString();
+    QVERIFY(title.contains(QStringLiteral("2 stops")));
+}
+
+void TstTravelItemStore::testRemoteSyncRejectsInvalidJson()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QByteArrayLiteral("not-json"));
+
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.clear();
+
+    QSignalSpy failSpy(&store, &TravelItemStore::syncFailed);
+    store.refreshRemote();
+    QTRY_VERIFY(failSpy.count() >= 1);
+    QVERIFY(store.lastError().contains(QStringLiteral("invalid JSON")));
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::testNewItemPostsToRemote()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QByteArrayLiteral("{}"));
+
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.clear();
+
+    TravelItem item;
+    item.date = QStringLiteral("2026-09-23");
+    item.title = QStringLiteral("Brand new");
+    store.saveItem(item);
+
+    QTRY_VERIFY(http.methodsSeen.contains(QStringLiteral("POST /api/collections/trip_items/records")));
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::testFlightLookupMarkdownJson()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    QJsonObject flightData;
+    flightData.insert(QStringLiteral("airline"), QStringLiteral("UA"));
+    flightData.insert(QStringLiteral("flightNumber"), QStringLiteral("900"));
+    flightData.insert(QStringLiteral("legs"), QJsonArray{QJsonObject{
+        {QStringLiteral("departureAirport"), QStringLiteral("LAX")},
+        {QStringLiteral("arrivalAirport"), QStringLiteral("SFO")},
+    }});
+
+    const QString wrapped = QStringLiteral("```json\n%1\n```").arg(QString::fromUtf8(QJsonDocument(flightData).toJson()));
+
+    QJsonObject choice;
+    choice.insert(QStringLiteral("message"), QJsonObject{{QStringLiteral("content"), wrapped}});
+    QJsonObject root;
+    root.insert(QStringLiteral("choices"), QJsonArray{choice});
+    http.script(QStringLiteral("POST"), QStringLiteral("/v1/chat/completions"), 200,
+                QJsonDocument(root).toJson(QJsonDocument::Compact));
+
+    qputenv("TP_FLEET_DOOR_URL",
+            http.baseUrl().resolved(QUrl(QStringLiteral("/v1/chat/completions"))).toString().toUtf8());
+
+    TravelItemViewModel vm;
+    QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
+    vm.lookupFlight(QStringLiteral("UA"), QStringLiteral("900"), QStringLiteral("2026-09-23"));
+    QVERIFY(spy.wait(5000));
+    QVERIFY(spy.at(0).at(0).toBool());
+    QCOMPARE(spy.at(0).at(1).toMap().value(QStringLiteral("flightNumber")).toString(), QStringLiteral("900"));
+    qunsetenv("TP_FLEET_DOOR_URL");
 }
 
 QTEST_MAIN(TstTravelItemStore)

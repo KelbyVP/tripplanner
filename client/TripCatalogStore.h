@@ -7,7 +7,7 @@
 #include <QVector>
 
 /// One device-local trip row for the trip gate (TP-13).
-/// Not a PocketBase trips row yet — create still lands here until sync write.
+/// Not a server trips row yet — create still lands here until sync write.
 struct TripCatalogEntry {
     QString id;
     QString name;
