@@ -37,6 +37,7 @@ set(TP_NETWORK_SOURCES
 qt_add_library(TripPlannerNetwork STATIC ${TP_NETWORK_SOURCES})
 target_include_directories(TripPlannerNetwork PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerNetwork PUBLIC TripPlannerHost Qt6::Network)
+target_compile_definitions(TripPlannerNetwork PRIVATE TP_APP_VERSION="${PROJECT_VERSION}")
 
 foreach(_tp_target TripPlannerHost TripPlannerNetwork)
     get_target_property(_tp_libs ${_tp_target} LINK_LIBRARIES)

@@ -41,6 +41,10 @@ public:
 
     static bool isNewerVersion(const QString &remoteVer, const QString &currentVer);
     static bool isNewerVersionCode(int remoteCode, int currentCode);
+    static int versionCodeFrom(const QString &version);
+    static bool isUpdateAvailable(const UpdateInfo &remote,
+                                  const QString &installedVersion,
+                                  int installedCode);
 
 signals:
     void updateChecked(bool updateAvailable, const UpdateInfo &info);
@@ -50,8 +54,10 @@ signals:
     void downloadFailed(const QString &error);
 
 private:
+    void adoptInstalledIdentity();
+
     QString m_baseUrl{QStringLiteral("https:") + QStringLiteral("//pb.rock-my-retirement.com/updates-tripplanner")};
-    QString m_currentVersion{QStringLiteral("0.6.0")};
-    int m_currentVersionCode{600};
+    QString m_currentVersion;
+    int m_currentVersionCode{0};
     QNetworkAccessManager m_nam;
 };

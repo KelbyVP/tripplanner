@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
-project(TripPlanner VERSION 0.6.5 LANGUAGES C CXX)
+project(TripPlanner VERSION 0.6.7 LANGUAGES C CXX)
+
+# Same formula as app/tools/publish-release.ps1. UpdateService::versionCodeFrom
+# and QT_ANDROID_VERSION_CODE both read this number.
+math(EXPR TP_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 
 # C++20 and Qt 6.11 match the sibling app in D:\Projects\Diet.
 set(CMAKE_CXX_STANDARD 20)

@@ -1,5 +1,6 @@
 #include "UpdateService.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -42,6 +43,18 @@ UpdateService *UpdateService::instance()
 UpdateService::UpdateService(QObject *parent)
     : QObject(parent)
 {
+    adoptInstalledIdentity();
+}
+
+void UpdateService::adoptInstalledIdentity()
+{
+    QString ver = QCoreApplication::applicationVersion().trimmed();
+#ifdef TP_APP_VERSION
+    if (ver.isEmpty())
+        ver = QString::fromUtf8(TP_APP_VERSION);
+#endif
+    m_currentVersion = ver;
+    m_currentVersionCode = versionCodeFrom(ver);
 }
 
 bool UpdateService::isNewerVersionCode(int remoteCode, int currentCode)
@@ -66,8 +79,31 @@ bool UpdateService::isNewerVersion(const QString &remoteVer, const QString &curr
     return false;
 }
 
+int UpdateService::versionCodeFrom(const QString &version)
+{
+    const QVector<int> segs = parseVersionSegments(version);
+    const int maj = segs.size() > 0 ? segs.at(0) : 0;
+    const int minv = segs.size() > 1 ? segs.at(1) : 0;
+    const int pat = segs.size() > 2 ? segs.at(2) : 0;
+    return maj * 10000 + minv * 100 + pat;
+}
+
+bool UpdateService::isUpdateAvailable(const UpdateInfo &remote,
+                                      const QString &installedVersion,
+                                      int installedCode)
+{
+    const QString remoteVer = remote.version.trimmed();
+    const QString currentVer = installedVersion.trimmed();
+    if (!remoteVer.isEmpty() && !currentVer.isEmpty())
+        return isNewerVersion(remoteVer, currentVer);
+    if (remote.versionCode > 0 && installedCode > 0)
+        return isNewerVersionCode(remote.versionCode, installedCode);
+    return false;
+}
+
 void UpdateService::checkForUpdate()
 {
+    adoptInstalledIdentity();
 #ifdef Q_OS_ANDROID
     QJniObject context = QNativeInterface::QAndroidApplication::context();
     if (context.isValid()) {
@@ -80,9 +116,18 @@ void UpdateService::checkForUpdate()
                 pkgName.object<jstring>(),
                 jint(0));
             if (pkgInfo.isValid()) {
-                jlong verCode = pkgInfo.callMethod<jlong>("getLongVersionCode");
-                if (verCode > 0) {
-                    m_currentVersionCode = static_cast<int>(verCode);
+                QJniObject versionName = pkgInfo.getObjectField("versionName", "Ljava/lang/String;");
+                if (versionName.isValid()) {
+                    const QString name = versionName.toString().trimmed();
+                    if (!name.isEmpty())
+                        m_currentVersion = name;
+                }
+                if (!m_currentVersion.isEmpty()) {
+                    m_currentVersionCode = versionCodeFrom(m_currentVersion);
+                } else {
+                    jlong verCode = pkgInfo.callMethod<jlong>("getLongVersionCode");
+                    if (verCode > 0)
+                        m_currentVersionCode = static_cast<int>(verCode);
                 }
             }
         }
@@ -136,14 +181,11 @@ void UpdateService::checkForUpdate()
             info.androidArtifact.size = static_cast<qint64>(androidObj.value(QStringLiteral("size")).toDouble(0));
         }
 
-        bool available = false;
-        if (info.versionCode > 0 && m_currentVersionCode > 0) {
-            available = isNewerVersionCode(info.versionCode, m_currentVersionCode);
-        } else if (!info.version.isEmpty()) {
-            available = isNewerVersion(info.version, m_currentVersion);
-        }
+        const bool available = isUpdateAvailable(info, m_currentVersion, m_currentVersionCode);
 
-        qInfo() << "[UpdateService] Update checked. Available:" << available << "remoteCode:" << info.versionCode << "currentCode:" << m_currentVersionCode;
+        qInfo() << "[UpdateService] Update checked. Available:" << available
+                << "remote:" << info.version << "installed:" << m_currentVersion
+                << "remoteCode:" << info.versionCode << "currentCode:" << m_currentVersionCode;
         emit updateChecked(available, info);
     });
 }
