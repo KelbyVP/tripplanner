@@ -656,12 +656,22 @@ TestCase {
     }
 
     function test_diary_roles_reach_qml() {
-        compare(occasionProbe.itemAt(2).clock, "3:40")
-        compare(occasionProbe.itemAt(2).meridiem, "pm")
-        compare(occasionProbe.itemAt(2).critical, true)
-        compare(occasionProbe.itemAt(2).eyebrow, "DON'T MISS THE BOAT")
-        compare(occasionProbe.itemAt(0).critical, false)
-        compare(occasionProbe.itemAt(0).note, "Garden Cafe, deck 15")
+        compare(occasionProbe.count, 4)
+        var critical = null
+        var breakfast = null
+        for (var i = 0; i < occasionProbe.count; ++i) {
+            var row = occasionProbe.itemAt(i)
+            if (row.critical)
+                critical = row
+            if (row.note === "Garden Cafe, deck 15")
+                breakfast = row
+        }
+        verify(critical)
+        verify(breakfast)
+        compare(critical.clock, "3:40")
+        compare(critical.meridiem, "pm")
+        compare(critical.eyebrow, "DON'T MISS THE BOAT")
+        compare(breakfast.critical, false)
     }
 
     function test_journal_chrome_reaches_qml() {

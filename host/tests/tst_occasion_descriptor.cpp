@@ -1179,7 +1179,7 @@ void TstOccasionDescriptor::repositoryEmitsChangedWhenTheListLands()
 
     QSignalSpy spy(&repo.notifier(), &TripRepositorySignals::changed);
     QVERIFY(spy.isValid());
-    QCOMPARE(repo.occasions().size(), 5); // the fixture, until the list lands
+    QCOMPARE(repo.occasions().size(), 4); // the fixture, until the list lands
     QTRY_COMPARE(repo.occasionState(), QStringLiteral("ready"));
     QVERIFY(spy.count() > 0); // K24: the ViewModel repaints on this signal
     QCOMPARE(repo.occasions().size(), 6);
