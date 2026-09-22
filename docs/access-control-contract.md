@@ -346,10 +346,17 @@ second scope. Invariant I5 makes the empty state the correct result, not a defec
 | `captions` | T1 | Brief 09. Polymorphic subject (`subject_collection` + `subject_id`). Not in `PARENT_OF`. Client / tool supplies `scope`. `AFTER_WRITE` `assertCaptionSubjectScope`. Members read the sentence. Editors write. |
 | `walks` | T1 | Walk minutes as pipeline output. Polymorphic subject (`subject_collection` + `subject_id`), keyed `(trip, subject_key, role)`. Not in `PARENT_OF`; the engine supplies `scope` from the subject day. `AFTER_WRITE` `assertWalkSubjectScope`. T1, never T5: a derived artifact outside scope would break I6. Members read the minutes. Editors write. |
 | `checkins` | T2 | Brief 14: opt-in leave-by group state. A status verb (`still_out`/`heading_back`/`at_pier`/`stopped`) plus an optional COPY of the tap-time slack minutes. No coordinate, route-line, name or ship-time column exists, so a position cannot be stored at all (K5); `REQUEST_BODY` `decideCheckinBody` refuses a position-shaped body key on top of that, as a guard rather than the defence. Append-only: latest `created` per `created_by` wins, and the client issues no PATCH or DELETE. Not in `PARENT_OF` - the client supplies `scope`, so a couple-scope share and a party-scope share are both legal writes. `AFTER_WRITE` `assertCheckinRefs`: `trip` must be the trip its scope belongs to, an optional `day` must sit in that same trip, and the author must be a member of that scope, carry a `travelers` row, and not be the artwork-client service account. Every member of the scope reads every row in it - a tap is consent to that scope. |
+| `trip_items` | T1 | TP-18: flight and hotel bookings the phone already wrote locally. Members read; editors write. `traveler_id` is a field (`all` or one named traveler), not a second template. Not in `PARENT_OF` — client supplies `scope`. No share-some subset picker. |
 | `device_clocks` | T4 | A device's offset is the owner's business |
 | `facts` | T5 | Enrichment output. See §7.2 |
 | `sources` | T5 | Licensing (C28): `license`, `license_url`, `attribution`, `retrieved_on`. `AFTER_WRITE` `assertSourceLicense` is the single author of the refusal, so the columns stay optional and there is one message. `license_lib.js` holds `mayStore` / `mayRedistribute` / `attributionFor` |
 | `sync_log` | T4 | |
+| `taste_profiles` | T4 | Brief 20: personal mobility and preference answers for In Town |
+| `intown_interests` | T2 | Brief 20: trip-scoped interest tags for a window |
+| `intown_windows` | T1 | Brief 20: a place window spanning one or more port days |
+| `intown_options` | T1 | Brief 20: candidate activities inside a window |
+| `intown_votes` | T2 | Brief 20: per-author marks on options |
+| `intown_itineraries` | T1 | Brief 20: accepted / committed group itinerary receipt |
 
 **Every collection above is shipped schema.** Migration `020_phase1_schema.js` added `invites`,
 `published_media`, `album_exclusions`, `backup_targets`, `claims`, `ships`, `decks` and `cabins`,
