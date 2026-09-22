@@ -725,10 +725,12 @@ void TstTravelItemStore::testFlightLookupHttpSuccess()
 
 void TstTravelItemStore::testFlightLookupDirectFallback()
 {
+    qputenv("TP_FLEET_DOOR_URL", QByteArrayLiteral("http://127.0.0.1:1/v1/chat/completions"));
     TravelItemViewModel vm;
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
     QVERIFY(spy.wait(5000));
+    qunsetenv("TP_FLEET_DOOR_URL");
     const QVariantList legs = spy.at(0).at(1).toMap().value(QStringLiteral("legs")).toList();
     QCOMPARE(legs.size(), 1);
     QCOMPARE(legs.first().toMap().value(QStringLiteral("arrivalAirport")).toString(), QStringLiteral("JFK"));

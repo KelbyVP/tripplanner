@@ -546,6 +546,12 @@ void TravelItemViewModel::cloneForTraveler(const QString &id, const QString &tar
         } else {
             clone.details += QStringLiteral(" | Seat %1").arg(newSeat);
         }
+    } else {
+        data.remove(QStringLiteral("seat"));
+        clone.setData(data);
+        const int seatIdx = clone.details.indexOf(QLatin1String(" | Seat "));
+        if (seatIdx >= 0)
+            clone.details = clone.details.left(seatIdx);
     }
 
     m_store->saveItem(clone);

@@ -185,7 +185,9 @@ void tst_intown_fit::testWalkAndTaxiPhysics()
 
     const auto halifax = inTownWalkAndTaxiMin(44.6488, -63.5752, 44.6420, -63.5780);
     QVERIFY(halifax.first > 0);
-    QVERIFY(halifax.second >= halifax.first);
+    QVERIFY(halifax.second > 0);
+    // ~1 km at taxi speed plus the 4 min overhead is still under the walk.
+    QVERIFY(halifax.second < halifax.first);
 }
 
 void tst_intown_fit::testTravelMinModeSwitch()
@@ -206,11 +208,12 @@ void tst_intown_fit::testFitsDeadlineWithTender()
     input.planningMarginMin = 20;
     input.tender = true;
     input.tenderBackMin = 30;
-    input.lastEndMin = 15 * 60;
+    input.lastEndMin = 15 * 60 + 20;
     input.overrideReturnTravelMin = 10;
     const InTownFitResult res = inTownFitsDeadline(input);
     QCOMPARE(res.returnTravelMin, 10);
-    QCOMPARE(res.backMin, 15 * 60 + 10 + 30 + 15 + 20);
+    QCOMPARE(res.backMin, 15 * 60 + 20 + 10 + 30 + 15 + 20);
+    QVERIFY(res.backMin > input.deadlineMin);
     QVERIFY(!res.fits);
 }
 
