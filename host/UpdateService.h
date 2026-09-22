@@ -41,6 +41,10 @@ public:
 
     static bool isNewerVersion(const QString &remoteVer, const QString &currentVer);
     static bool isNewerVersionCode(int remoteCode, int currentCode);
+    static int versionCodeFrom(const QString &version);
+    static bool isUpdateAvailable(const UpdateInfo &remote,
+                                  const QString &installedVersion,
+                                  int installedCode);
 
 signals:
     void updateChecked(bool updateAvailable, const UpdateInfo &info);

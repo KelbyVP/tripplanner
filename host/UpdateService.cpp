@@ -66,6 +66,31 @@ bool UpdateService::isNewerVersion(const QString &remoteVer, const QString &curr
     return false;
 }
 
+int UpdateService::versionCodeFrom(const QString &version)
+{
+    const QVector<int> segs = parseVersionSegments(version);
+    const int maj = segs.size() > 0 ? segs.at(0) : 0;
+    const int minv = segs.size() > 1 ? segs.at(1) : 0;
+    const int pat = segs.size() > 2 ? segs.at(2) : 0;
+    return maj * 10000 + minv * 100 + pat;
+}
+
+bool UpdateService::isUpdateAvailable(const UpdateInfo &remote,
+                                      const QString &installedVersion,
+                                      int installedCode)
+{
+    // Pre-fix decision: versionCode wins whenever both sides have one.
+    // tst_update_service::equalVersionIsNotAvailableWhenCodeIsStale
+    // reproduces the Windows 0.6.7 loop against this order.
+    if (remote.versionCode > 0 && installedCode > 0) {
+        return isNewerVersionCode(remote.versionCode, installedCode);
+    }
+    if (!remote.version.isEmpty()) {
+        return isNewerVersion(remote.version, installedVersion);
+    }
+    return false;
+}
+
 void UpdateService::checkForUpdate()
 {
 #ifdef Q_OS_ANDROID
