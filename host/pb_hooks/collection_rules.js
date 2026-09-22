@@ -124,6 +124,7 @@ var TEMPLATE_OF = {
   captions: "T1",
   walks: "T1",
   checkins: "T2",
+  trip_items: "T1",
   device_clocks: "T4",
   facts: "T5",
   sources: "T5",
