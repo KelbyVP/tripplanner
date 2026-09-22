@@ -76,7 +76,7 @@ tp_add_cpp_test(tst_update_service tst_update_service.cpp
     INCLUDES ${TP_HOST_FAKES})
 
 tp_add_cpp_test(tst_update_applier tst_update_applier.cpp
-    LIBRARIES TripPlannerHost
+    LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml
     INCLUDES ${TP_HOST_FAKES})
 
 tp_add_cpp_test(tst_update_view_model tst_update_view_model.cpp
