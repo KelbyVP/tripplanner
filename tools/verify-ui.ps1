@@ -834,17 +834,34 @@ Invoke-Native { python (Join-Path $ClientTools "contrast_check.py") }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 5) Configure + build
-    $BuildDir = Join-Path $RepoRoot "_work/build"
+$BuildDir = Join-Path $RepoRoot "_work/build"
 $VsDev = "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat"
 if (-not (Test-Path $VsDev)) {
     Write-Host "FAIL missing VsDevCmd at $VsDev"
     exit 1
 }
 
+# Ninja used to live only under C:\Qt\Tools\Ninja. On Dad2023 that tree can be
+# an untrusted/empty mount while the working kit is D:\SDKs\Qt. Prefer the
+# first existing ninja.exe so cmake configure does not die with "no such file".
+$NinjaDir = $null
+foreach ($cand in @(
+        "C:\Qt\Tools\Ninja",
+        "D:\SDKs\Qt\Tools\Ninja",
+        "C:\Program Files\CMake\bin"
+    )) {
+    if (Test-Path (Join-Path $cand "ninja.exe")) { $NinjaDir = $cand; break }
+}
+if (-not $NinjaDir) {
+    Write-Host "FAIL missing ninja.exe (looked in C:\Qt\Tools\Ninja and D:\SDKs\Qt\Tools\Ninja)"
+    exit 1
+}
+Write-Host ("Ninja: " + (Join-Path $NinjaDir "ninja.exe"))
+
 $configure = @"
 call "$VsDev" -arch=amd64 -host_arch=amd64 >nul
-set PATH=C:\Qt\Tools\Ninja;%PATH%
-cmake -S "$RepoRoot" -B "$BuildDir" -G Ninja -DCMAKE_BUILD_TYPE=$Config -DCMAKE_PREFIX_PATH="$QtPrefix"
+set PATH=$NinjaDir;%PATH%
+cmake -S "$RepoRoot" -B "$BuildDir" -G Ninja -DCMAKE_BUILD_TYPE=$Config -DCMAKE_PREFIX_PATH="$QtPrefix" -DCMAKE_MAKE_PROGRAM="$NinjaDir\ninja.exe"
 if errorlevel 1 exit /b 1
 cmake --build "$BuildDir" --config $Config
 if errorlevel 1 exit /b 1
@@ -864,7 +881,7 @@ Write-Host "PASS build"
 # every Controls type. A warning fails the target, and the target fails the gate.
 $lint = @"
 call "$VsDev" -arch=amd64 -host_arch=amd64 >nul
-set PATH=C:\Qt\Tools\Ninja;%PATH%
+set PATH=$NinjaDir;%PATH%
 cmake --build "$BuildDir" --target all_qmllint
 if errorlevel 1 exit /b 1
 "@
@@ -908,8 +925,8 @@ if (Test-Path $shortcutScript) {
     $TestBuildDir = Join-Path $RepoRoot "_work/build-tests"
 $testBuild = @"
 call "$VsDev" -arch=amd64 -host_arch=amd64 >nul
-set PATH=C:\Qt\Tools\Ninja;%PATH%
-cmake -S "$RepoRoot" -B "$TestBuildDir" -G Ninja -DCMAKE_BUILD_TYPE=$TestConfig -DTP_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$QtPrefix"
+set PATH=$NinjaDir;%PATH%
+cmake -S "$RepoRoot" -B "$TestBuildDir" -G Ninja -DCMAKE_BUILD_TYPE=$TestConfig -DTP_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$QtPrefix" -DCMAKE_MAKE_PROGRAM="$NinjaDir\ninja.exe"
 if errorlevel 1 exit /b 1
 cmake --build "$TestBuildDir"
 if errorlevel 1 exit /b 1
