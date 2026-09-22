@@ -16,6 +16,7 @@ target_link_libraries(TripPlannerCore PUBLIC
     TripPlannerPorts
     TripPlannerPack
     TripPlannerMoney
+    TripPlannerInTown
     TripPlannerMemories
     TripPlannerScreening
     TripPlannerHost
@@ -221,6 +222,8 @@ qt_add_qml_module(TripPlannerCore
         TripPlanner.Plan
         TripPlanner.Ports
         TripPlanner.Pack
+        TripPlanner.Money
+        TripPlanner.InTown
         TripPlanner.Memories
         TripPlanner.Screening
         TripPlanner.Skin
@@ -291,7 +294,7 @@ if(TP_HAS_SCREEN_MODEL)
 endif()
 target_link_libraries(TripPlannerApp PRIVATE
     TripPlannerCore TripPlannerCoreplugin
-    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin TripPlannerClientplugin
+    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin TripPlannerClientplugin
     TripPlannerNetwork TripPlannerAttach
     Qt6::Multimedia)
 
