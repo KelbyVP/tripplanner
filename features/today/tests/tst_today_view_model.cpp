@@ -254,7 +254,7 @@ void TstTodayViewModel::todayReadsFixture()
 
     QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
     QVERIFY(vm.occasions());
-    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(vm.occasions()->rowCount(), 4);
 }
 
 void TstTodayViewModel::todayReadsEveryProperty()
@@ -967,7 +967,7 @@ void TstTodayViewModel::pagingResetsSelectedOccasionWhenNewDayStillHasTheIndex()
     vm.setTripRepository(wrap(&m_fixture));
     vm.setSelectedOccasion(2);
     QCOMPARE(vm.selectedOccasion(), 2);
-    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(vm.occasions()->rowCount(), 4);
 
     vm.selectNextDay();
     QVERIFY(vm.occasions()->rowCount() > 2);
@@ -1350,7 +1350,7 @@ void TstTodayViewModel::pagingThroughFixtureUpdatesThePage()
 
     QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
     QCOMPARE(vm.journalLine(), QStringLiteral("Escape · day 3 of 17"));
-    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(vm.occasions()->rowCount(), 4);
     QVERIFY(vm.isLiveDay());
     QVERIFY(vm.canGoPrev());
     QVERIFY(vm.canGoNext());
@@ -1374,7 +1374,7 @@ void TstTodayViewModel::pagingThroughFixtureUpdatesThePage()
     vm.selectLiveDay();
     QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
     QCOMPARE(vm.journalLine(), QStringLiteral("Escape · day 3 of 17"));
-    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(vm.occasions()->rowCount(), 4);
     QVERIFY(vm.isLiveDay());
 }
 
@@ -3443,12 +3443,16 @@ void TstTodayViewModel::fixtureDiaryPaintsFiveHalifaxRowsAndTheGardenCafeSheet()
     ITripRepository *repo = wrap(&m_fixture);
     vm.setTripRepository(repo);
 
-    // K21: look-lock keeps the five authored Halifax rows, and the fixture is
-    // the source the repository names for them (K5 date match).
+    // Look-lock and idle tests keep the Halifax fixture rows (ship program,
+    // no invented personal events), and the fixture is the source the
+    // repository names for them (K5 date match).
     QCOMPARE(repo->occasionSource(), QStringLiteral("fixture"));
     QCOMPARE(repo->occasionState(), QStringLiteral("idle"));
-    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(vm.occasions()->rowCount(), 4);
     QCOMPARE(roleAt(vm.occasions(), 0, "name").toString(), QStringLiteral("Breakfast"));
+    QCOMPARE(roleAt(vm.occasions(), 1, "name").toString(), QStringLiteral("Off the ship"));
+    QCOMPARE(roleAt(vm.occasions(), 2, "name").toString(), QStringLiteral("Back aboard"));
+    QCOMPARE(roleAt(vm.occasions(), 3, "name").toString(), QStringLiteral("Dinner"));
 
     vm.setSelectedOccasion(0);
     QVERIFY2(vm.detailBody().contains(QStringLiteral("Garden Cafe")),
@@ -3476,8 +3480,8 @@ void TstTodayViewModel::anIdleDiaryWithALeftoverCacheFileStillPaintsTheFixtureFi
     TodayViewModel vm(nullptr);
     vm.setTripRepository(&repo);
 
-    QCOMPARE(vm.occasions()->rowCount(), 5);
-    QCOMPARE(roleAt(vm.occasions(), 3, "name").toString(), QStringLiteral("Back aboard"));
+    QCOMPARE(vm.occasions()->rowCount(), 4);
+    QCOMPARE(roleAt(vm.occasions(), 2, "name").toString(), QStringLiteral("Back aboard"));
     QCOMPARE(repo.occasionState(), QStringLiteral("idle"));
     QCOMPARE(fake.calls().size(), 0);
     QVERIFY(vm.syncChip().isEmpty());
@@ -3668,7 +3672,7 @@ void TstTodayViewModel::aLiveReplaceOfFixtureRowsResetsTheSelection()
 
     TodayViewModel vm(nullptr);
     vm.setTripRepository(&repo);
-    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(vm.occasions()->rowCount(), 4);
     vm.setSelectedOccasion(0);
     QCOMPARE(vm.detailName(), QStringLiteral("Breakfast"));
 
@@ -4102,7 +4106,7 @@ void TstTodayViewModel::todayReadsFakeRepository()
     QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
     QCOMPARE(vm.journalLine(), QStringLiteral("Escape · day 3 of 17"));
     QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
-    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(vm.occasions()->rowCount(), 4);
     QVERIFY(vm.isLiveDay());
     QVERIFY(vm.canGoPrev());
     QVERIFY(vm.canGoNext());

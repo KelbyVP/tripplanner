@@ -252,7 +252,7 @@ void TstTripRepository::fixtureRepositoryMirrorsFixtureTrip()
     QVERIFY(repo.packingPlans().isEmpty());
     QVERIFY(repo.visibleDay());
     QCOMPARE(repo.visibleDay()->portName, QStringLiteral("Halifax"));
-    QCOMPARE(repo.occasions().size(), 5);
+    QCOMPARE(repo.occasions().size(), 4);
     QCOMPARE(repo.snapshot().visible.date, m_fixture.data().date);
     QCOMPARE(repo.snapshot().days.size(), m_fixture.days().size());
     QVERIFY(repo.snapshot().canGoPrev);
