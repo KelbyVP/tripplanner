@@ -36,6 +36,8 @@ private slots:
     void routerPendingCountIgnoresAKeptRequest();
     void routerCancelStillDropsAKeptRequest();
     void routerUnknownIdIsIgnored();
+    void routerRememberRejectsEmptyId();
+    void routerPatchInvokesContinuation();
     void scripted200JsonBodyParses();
     void scripted401DoesNotThrow();
     void scripted400PocketBaseErrorBodyAvailable();
@@ -302,6 +304,39 @@ void TstArtworkTransport::routerUnknownIdIsIgnored()
               [&](const ArtworkReply &) { ++firstSeen; });
     QTRY_COMPARE(firstSeen, 1);
     QCOMPARE(secondSeen, 0);
+}
+
+void TstArtworkTransport::routerRememberRejectsEmptyId()
+{
+    FakeArtworkTransport fake;
+    AssetReplyRouter router(fake);
+    int hits = 0;
+    // Empty request id from a blank transport get is ignored by remember().
+    fake.setEmptyIds(true);
+    const QString id = router.get(QUrl(QStringLiteral("http://artwork-channel.test/api/x")),
+                                  QString(),
+                                  [&](const ArtworkReply &) { ++hits; });
+    QCOMPARE(id, QString());
+    QCOMPARE(router.pendingCount(), 0);
+    QCOMPARE(hits, 0);
+}
+
+void TstArtworkTransport::routerPatchInvokesContinuation()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    fake.script(QStringLiteral("PATCH"), QStringLiteral("/api/row"), scripted);
+
+    AssetReplyRouter router(fake);
+    int hits = 0;
+    router.patch(QUrl(QStringLiteral("http://artwork-channel.test/api/row")), QString(),
+                 QByteArrayLiteral("{}"),
+                 [&](const ArtworkReply &r) {
+                     QCOMPARE(r.status, 200);
+                     ++hits;
+                 });
+    QTRY_COMPARE(hits, 1);
 }
 
 void TstArtworkTransport::scripted200JsonBodyParses()

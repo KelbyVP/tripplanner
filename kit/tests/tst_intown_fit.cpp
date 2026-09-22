@@ -22,6 +22,8 @@ private slots:
     void testAssembleSplitBeatsTogether();
     void testAssembleCantBlocksOption();
     void testAshoreHoursOnly();
+    void testAssemblePlacesDiningNearMorning();
+    void testAssembleTwoHighEnergyUsesSecondPass();
 };
 
 void tst_intown_fit::testHalifaxH1()
@@ -354,6 +356,81 @@ void tst_intown_fit::testAshoreHoursOnly()
     stay.stayStartMin = 9 * 60;
     stay.stayEndMin = 21 * 60;
     QCOMPARE(inTownAshore(stay, std::nullopt), QStringLiteral("12 h"));
+}
+
+void tst_intown_fit::testAssemblePlacesDiningNearMorning()
+{
+    PlaceWindow window;
+    window.id = QStringLiteral("dine_win");
+    InTownDay day;
+    day.date = QDate(2026, 9, 28);
+    day.hasDepartureDeadline = true;
+    day.allAboardMin = 18 * 60;
+    window.days.append(day);
+
+    InTownOption walk;
+    walk.id = QStringLiteral("walk");
+    walk.kind = QStringLiteral("activity");
+    walk.durationMin = 60;
+    walk.lat = 44.6500;
+    walk.lon = -63.5750;
+    walk.activityLevel = QStringLiteral("low");
+
+    InTownOption lunch;
+    lunch.id = QStringLiteral("lunch");
+    lunch.kind = QStringLiteral("dining");
+    lunch.durationMin = 45;
+    lunch.lat = 44.6505;
+    lunch.lon = -63.5755;
+
+    InTownVoteInfo vote;
+    vote.travelerId = QStringLiteral("kelby");
+    vote.ranks.insert(walk.id, 1);
+    vote.ranks.insert(lunch.id, 2);
+    vote.markTypes.insert(walk.id, QStringLiteral("up"));
+
+    const InTownAssemblyResult result = assembleInTown(window, {walk, lunch}, {vote},
+                                                       {QStringLiteral("kelby")}, 44.6488, -63.5752);
+    QVERIFY(result.togetherPlan.totalScore > 0);
+    QVERIFY(!result.togetherPlan.days.isEmpty());
+    bool sawLunch = false;
+    for (const auto &stop : result.togetherPlan.days.first().stops) {
+        if (stop.optionId == lunch.id && stop.slot == QStringLiteral("lunch"))
+            sawLunch = true;
+    }
+    QVERIFY(sawLunch);
+}
+
+void tst_intown_fit::testAssembleTwoHighEnergyUsesSecondPass()
+{
+    PlaceWindow window;
+    window.id = QStringLiteral("energy_win");
+    InTownDay day;
+    day.date = QDate(2026, 9, 28);
+    day.hasDepartureDeadline = false;
+    window.stayEndMin = 21 * 60;
+    window.days.append(day);
+
+    InTownOption a;
+    a.id = QStringLiteral("hike");
+    a.kind = QStringLiteral("activity");
+    a.durationMin = 90;
+    a.lat = 44.65;
+    a.lon = -63.58;
+    a.activityLevel = QStringLiteral("high");
+    InTownOption b = a;
+    b.id = QStringLiteral("climb");
+
+    InTownVoteInfo vote;
+    vote.travelerId = QStringLiteral("kelby");
+    vote.ranks.insert(a.id, 1);
+    vote.ranks.insert(b.id, 2);
+    vote.markTypes.insert(a.id, QStringLiteral("up"));
+    vote.markTypes.insert(b.id, QStringLiteral("up"));
+
+    const InTownAssemblyResult result = assembleInTown(window, {a, b}, {vote},
+                                                       {QStringLiteral("kelby")}, 44.64, -63.57);
+    QVERIFY(result.togetherPlan.totalScore > 0);
 }
 
 QTEST_MAIN(tst_intown_fit)

@@ -44,6 +44,7 @@ public:
     }
 
     void setAutoDeliver(bool on) { m_autoDeliver = on; }
+    void setEmptyIds(bool on) { m_emptyIds = on; }
 
     void deliver(const QString &requestId)
     {
@@ -118,6 +119,8 @@ private:
         call.bearer = bearer;
         call.json = json;
         m_calls.append(call);
+        if (m_emptyIds)
+            return {};
         const QString id = QStringLiteral("r%1").arg(++m_nextId);
         const ArtworkReply reply = lookup(method, url);
         if (m_autoDeliver) {
@@ -137,6 +140,7 @@ private:
     QVector<QPair<QString, ArtworkReply>> m_held;
     int m_nextId{0};
     bool m_autoDeliver{true};
+    bool m_emptyIds{false};
 };
 
 using FakeAssetTransport = FakeArtworkTransport;
