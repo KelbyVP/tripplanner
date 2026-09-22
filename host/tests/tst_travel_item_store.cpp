@@ -492,12 +492,15 @@ void TstTravelItemStore::testLookupRejectsBlankInput()
 
 void TstTravelItemStore::testLookupConnectingFallback()
 {
+    qputenv("TP_FLEET_DOOR_URL", "http://127.0.0.1:1/v1/chat/completions");
+
     TravelItemViewModel vm;
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1423"), QStringLiteral("2026-09-23"));
     QVERIFY(spy.wait(5000));
     const QVariantMap result = spy.at(0).at(1).toMap();
     QCOMPARE(result.value(QStringLiteral("legs")).toList().size(), 2);
+    qunsetenv("TP_FLEET_DOOR_URL");
 }
 
 void TstTravelItemStore::testShareItemCopiesClipboard()
