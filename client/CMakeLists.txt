@@ -24,6 +24,7 @@ qt_add_library(TripPlannerClient STATIC
     FrameViewModel.cpp
     TripCatalogStore.cpp
     TripGateViewModel.cpp
+    SegmentCatalogStore.cpp
     store/CaptureSchema.cpp
     store/CaptureIndexImport.cpp
     store/DeviceSchema.cpp
@@ -196,6 +197,9 @@ qt_add_qml_module(TripPlannerPlan
     DEPENDENCIES
         QtQuick
         TripPlanner.Skin
+        TripPlanner.Ports
+    QML_FILES
+        qml/PlanScreen.qml
 )
 
 qt_add_qml_module(TripPlannerMoney

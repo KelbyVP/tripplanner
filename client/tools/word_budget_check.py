@@ -178,6 +178,15 @@ CHROME = {
     "TripGate.namePlaceholder",
     "TripGate.saveLabel",
     "TripGate.cancelLabel",
+    # TP-14 Plan home tiles and section head.
+    "Plan.tripName",
+    "Plan.tripKindLabel",
+    "Plan.tripDateSpan",
+    "Plan.cruiseTileLabel",
+    "Plan.flightTileLabel",
+    "Plan.hotelTileLabel",
+    "Plan.otherTileLabel",
+    "Plan.portsSectionLabel",
 }
 
 # Occasion / group body copy. The screen binds these, but they are content.

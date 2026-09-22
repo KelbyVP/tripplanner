@@ -145,6 +145,29 @@ QString TripGateViewModel::activeTripName() const
     return m_store->find(m_activeTripId).name;
 }
 
+QString TripGateViewModel::activeTripKind() const
+{
+    if (!m_store || m_activeTripId.isEmpty())
+        return {};
+    return m_store->find(m_activeTripId).kind;
+}
+
+QString TripGateViewModel::activeTripStart() const
+{
+    if (!m_store || m_activeTripId.isEmpty())
+        return {};
+    const QDate d = m_store->find(m_activeTripId).start;
+    return d.isValid() ? d.toString(Qt::ISODate) : QString();
+}
+
+QString TripGateViewModel::activeTripEnd() const
+{
+    if (!m_store || m_activeTripId.isEmpty())
+        return {};
+    const QDate d = m_store->find(m_activeTripId).end;
+    return d.isValid() ? d.toString(Qt::ISODate) : QString();
+}
+
 QVariantList TripGateViewModel::kindOptions() const
 {
     QVariantList out;

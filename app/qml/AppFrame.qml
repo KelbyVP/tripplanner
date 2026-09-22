@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import TripPlanner.Today
 import TripPlanner.LeaveBy
 import TripPlanner.Ports
+import TripPlanner.Plan
 import TripPlanner.Pack
 import TripPlanner.Memories
 import TripPlanner.Screening
@@ -340,7 +341,7 @@ Item {
 
     Component {
         id: portsPage
-        PortsScreen {}
+        PlanScreen {}
     }
 
     Component {

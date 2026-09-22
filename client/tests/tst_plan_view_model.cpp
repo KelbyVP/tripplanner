@@ -188,7 +188,8 @@ void TstPlanViewModel::testFactoryAndRefresh()
     vm->setTripRepository(nullptr); // branch: null repo
     QCOMPARE(vm->totalDays(), 0);
 
-    delete vm;
+    // create() caches one CppOwnership instance — do not delete.
+    PlanViewModel::setCreateAttach(nullptr);
 }
 
 QTEST_MAIN(TstPlanViewModel)
