@@ -40,6 +40,12 @@ migrate((app) => {
     ],
     migration: "023_trip_items.js",
   })
+
+  // 020's outcome sweep cannot reach collections this migration creates.
+  const outcomes = require(`${__hooks}/delete_outcomes.js`)
+  const collection = app.findCollectionByNameOrId("trip_items")
+  const changed = outcomes.applyToCollection(collection)
+  if (changed.length) app.save(collection)
 }, (app) => {
   try { app.delete(app.findCollectionByNameOrId("trip_items")) } catch (e) {}
 })

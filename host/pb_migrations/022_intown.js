@@ -87,6 +87,21 @@ migrate((app) => {
     { type: "json", name: "receipt", required: false },
     { type: "text", name: "status", required: false, max: 32 },
   ])
+
+  // 020's outcome sweep cannot reach collections this migration creates.
+  const outcomes = require(`${__hooks}/delete_outcomes.js`)
+  for (const name of [
+    "taste_profiles",
+    "intown_interests",
+    "intown_windows",
+    "intown_options",
+    "intown_votes",
+    "intown_itineraries",
+  ]) {
+    const collection = app.findCollectionByNameOrId(name)
+    const changed = outcomes.applyToCollection(collection)
+    if (changed.length) app.save(collection)
+  }
 }, (app) => {
   const names = [
     "intown_itineraries",
