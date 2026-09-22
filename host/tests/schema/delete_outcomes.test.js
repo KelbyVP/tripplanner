@@ -121,6 +121,7 @@ const EXPECTED_SHAPE = {
   "walks.trip": { required: true, cascadeDelete: false },
   "checkins.trip": { required: true, cascadeDelete: false },
   "checkins.day": { required: false, cascadeDelete: false },
+  "trip_items.trip": { required: true, cascadeDelete: false },
 
   // ---- Collections steps 1.6-1.20 add ----
   "invites.user": { required: true, cascadeDelete: false },
@@ -133,6 +134,11 @@ const EXPECTED_SHAPE = {
   "cabins.ship": { required: true, cascadeDelete: false },
   "decks.ship": { required: true, cascadeDelete: false },
   "cabins.deck": { required: false, cascadeDelete: false },
+
+  // ---- Brief 20 In Town (022) ----
+  "intown_options.window": { required: true, cascadeDelete: false },
+  "intown_votes.window": { required: true, cascadeDelete: false },
+  "intown_itineraries.window": { required: true, cascadeDelete: false },
 }
 
 /**

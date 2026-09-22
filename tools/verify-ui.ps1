@@ -993,6 +993,7 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\QtScreenMedia.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\faces\OnnxFaceBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\faces\OrtSession.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\faces\OrtRuntime.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\blockhash.c"),
     "--excluded_sources", (Join-Path $RepoRoot "kit\vendor"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\OcecEyeBackend.cpp"),
@@ -1084,6 +1085,9 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # ScreeningService.cpp, which ARE measured.
 # OnnxFaceBackend.cpp is the ONNX wrapper; ctest never loads yunet/sface.
 # OrtSession.cpp is the shared ORT bootstrap; ctest never loads models.
+# OrtRuntime.cpp is the process-wide Ort::Env owner on top of OrtSession; the
+# same class of file - ctest never loads ONNX weights, so its initialize and
+# session arms are not a measurable path.
 # blockhash.c is vendored MIT C; malloc-fail arms are not a ctest path.
 # kit/vendor/ is vendored from kvp-shared. Its coverage is the kvp-shared gate's
 # (core-kernel and store both have their own ctest targets there);
@@ -1104,6 +1108,7 @@ foreach ($d in $SrcDirs) {
         if ($_.Name -ieq "QtScreenMedia.cpp") { return }
         if ($_.Name -ieq "OnnxFaceBackend.cpp") { return }
         if ($_.Name -ieq "OrtSession.cpp") { return }
+        if ($_.Name -ieq "OrtRuntime.cpp") { return }
         if ($_.Name -ieq "OcecEyeBackend.cpp") { return }
         if ($_.Name -ieq "OnnxScreenBackend.cpp") { return }
         if ($_.FullName -match '[\\/]vendor[\\/]') { return }

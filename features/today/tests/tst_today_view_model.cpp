@@ -1032,7 +1032,7 @@ void TstTodayViewModel::occasionModelCarriesTheDiaryRoles()
     QCOMPARE(model->data(first, roles.key("nameColor")).value<QColor>(), tokens.ink);
     QCOMPARE(model->data(first, roles.key("meridiemColor")).value<QColor>(), tokens.muted);
 
-    const QModelIndex ringed = model->index(3, 0);
+    const QModelIndex ringed = model->index(2, 0);
     QCOMPARE(model->data(ringed, roles.key("clock")).toString(), QStringLiteral("3:40"));
     QCOMPARE(model->data(ringed, roles.key("meridiem")).toString(), QStringLiteral("pm"));
     QCOMPARE(model->data(ringed, roles.key("eyebrow")).toString(),

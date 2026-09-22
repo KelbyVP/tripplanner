@@ -6,7 +6,7 @@
 #include <optional>
 
 // Brief 20: In Town pure kit physics and data types.
-// Kit invariant: zero QObject, zero Qt6::Network, zero PocketBase dependencies.
+// Kit invariant: zero QObject, zero Qt Network link, zero host dependencies.
 
 struct InTownDay
 {

@@ -1047,9 +1047,10 @@ void TstOccasionDescriptor::repositoryWithNoDiaryChannelServesTheFixture()
     FixtureRepository fixture(m_trip);
     DayTripRepository repo(&fixture, &identity); // no diary wired
 
-    // The fixture is a miss path, so it never checks and never fails: five
-    // authored Halifax rows, idle, and tagged as the fixture.
-    QCOMPARE(repo.occasions().size(), 5);
+    // The fixture is a miss path, so it never checks and never fails: four
+    // authored Halifax rows (TP-12 stripped invented diary events), idle, and
+    // tagged as the fixture.
+    QCOMPARE(repo.occasions().size(), 4);
     QCOMPARE(repo.occasionState(), QStringLiteral("idle"));
     QCOMPARE(repo.occasionSource(), QStringLiteral("fixture"));
     QCOMPARE(fake.calls().size(), 0);
@@ -1075,8 +1076,8 @@ void TstOccasionDescriptor::repositoryServesTheFixtureWhileTheChannelIsIdle()
     FixtureRepository fixture(m_trip);
     DayTripRepository repo(&fixture, &identity, &occasions);
 
-    // K21: look-lock keeps the five authored Halifax fixture rows.
-    QCOMPARE(repo.occasions().size(), 5);
+    // K21: look-lock keeps the four authored Halifax fixture rows (TP-12).
+    QCOMPARE(repo.occasions().size(), 4);
     QCOMPARE(repo.occasionState(), QStringLiteral("idle"));
     QCOMPARE(repo.occasionSource(), QStringLiteral("fixture"));
     QCOMPARE(fake.calls().size(), 0);
@@ -1178,7 +1179,7 @@ void TstOccasionDescriptor::repositoryEmitsChangedWhenTheListLands()
 
     QSignalSpy spy(&repo.notifier(), &TripRepositorySignals::changed);
     QVERIFY(spy.isValid());
-    QCOMPARE(repo.occasions().size(), 5); // the fixture, until the list lands
+    QCOMPARE(repo.occasions().size(), 4); // the fixture, until the list lands
     QTRY_COMPARE(repo.occasionState(), QStringLiteral("ready"));
     QVERIFY(spy.count() > 0); // K24: the ViewModel repaints on this signal
     QCOMPARE(repo.occasions().size(), 6);

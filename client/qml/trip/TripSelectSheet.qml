@@ -54,7 +54,7 @@ Rectangle {
                     required property string dateSpan
                     width: ListView.view.width
                     height: Theme.sp(56)
-                    color: tripId === TripGate.activeTripId ? Skin.card : "transparent"
+                    color: tripId === TripGate.activeTripId ? Skin.captureButton : Skin.shellEdgePhone
                     radius: 4
 
                     ColumnLayout {

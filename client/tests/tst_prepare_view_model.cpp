@@ -55,6 +55,9 @@ private slots:
     void testNonUsNationalityAndOtherCountries();
     void testModelEdgeCasesAndNullRepo();
     void testEmptyLineAndSingletonAccess();
+    void usCitizenCanadaExempt();
+    void portugalSpainSchengenDetails();
+    void createSingletonAccess();
 };
 
 void TstPrepareViewModel::emptyTripHasNoRequirements()
@@ -207,6 +210,58 @@ void TstPrepareViewModel::testEmptyLineAndSingletonAccess()
     prepareDefault.refresh();
     QVERIFY(!prepareDefault.isEmpty());
     QVERIFY(spy.count() > 0);
+}
+
+void TstPrepareViewModel::usCitizenCanadaExempt()
+{
+    FakeTripRepository fake;
+    fake.setDayRows({
+        day(QDate(2026, 5, 3), QStringLiteral("port"), QStringLiteral("Halifax"), QStringLiteral("Canada")),
+    });
+    PrepareViewModel prepare(&fake);
+    prepare.setNationality(QStringLiteral("US"));
+    prepare.refresh();
+
+    auto model = prepare.requirementModel();
+    bool foundExempt = false;
+    for (int i = 0; i < model->rowCount(); ++i) {
+        const QString details = model->data(model->index(i, 0), RequirementListModel::DetailsRole).toString();
+        if (details.contains(QStringLiteral("exempt from Canada eTA"))) {
+            foundExempt = true;
+            QCOMPARE(model->data(model->index(i, 0), RequirementListModel::StatusRole).toString(),
+                     QStringLiteral("exempt"));
+        }
+    }
+    QVERIFY(foundExempt);
+}
+
+void TstPrepareViewModel::portugalSpainSchengenDetails()
+{
+    FakeTripRepository fake;
+    fake.setDayRows({
+        day(QDate(2026, 10, 6), QStringLiteral("port"), QStringLiteral("Madeira"), QStringLiteral("Portugal")),
+        day(QDate(2026, 10, 8), QStringLiteral("port"), QStringLiteral("Motril"), QStringLiteral("Spain")),
+    });
+    PrepareViewModel prepare(&fake);
+    prepare.refresh();
+
+    auto model = prepare.requirementModel();
+    int schengenRows = 0;
+    for (int i = 0; i < model->rowCount(); ++i) {
+        const QString details = model->data(model->index(i, 0), RequirementListModel::DetailsRole).toString();
+        if (details.contains(QStringLiteral("Schengen"))) {
+            ++schengenRows;
+        }
+    }
+    QCOMPARE(schengenRows, 2);
+}
+
+void TstPrepareViewModel::createSingletonAccess()
+{
+    PrepareViewModel *a = PrepareViewModel::create(nullptr, nullptr);
+    PrepareViewModel *b = PrepareViewModel::create(nullptr, nullptr);
+    QCOMPARE(a, b);
+    QCOMPARE(a->emptyLine(), QStringLiteral("No entry requirements pending"));
 }
 
 QTEST_MAIN(TstPrepareViewModel)

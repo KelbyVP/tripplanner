@@ -71,15 +71,17 @@ TestCase {
     // The table that tells a page which really exists and has no tab from an id
     // that exists nowhere.
     function test_destinations_name_every_page_and_refuse_a_typo() {
-        compare(Destinations.overlays, ["leaveby", "capture", "screening", "readiness"])
+        compare(Destinations.overlays, ["leaveby", "capture", "screening", "readiness", "intown"])
         compare(Destinations.hasPage("today"), true)
         compare(Destinations.hasPage("leaveby"), true)
         compare(Destinations.hasPage("screening"), true)
         compare(Destinations.hasPage("readiness"), true)
+        compare(Destinations.hasPage("intown"), true)
         compare(Destinations.hasPage("screeening"), false)
         compare(Destinations.hasPage("nowhere"), false)
         compare(Destinations.tabUnder("screening"), "memories")
         compare(Destinations.tabUnder("readiness"), "pack")
+        compare(Destinations.tabUnder("intown"), "ports")
         compare(Destinations.tabUnder("capture"), "today")
         compare(Destinations.tabUnder("pack"), "pack")
         compare(Destinations.tabUnder("money"), "money")
@@ -466,7 +468,8 @@ TestCase {
         var flag = { "leaveby": "leaveByOpen",
                      "capture": "captureOpen",
                      "screening": "screeningOpen",
-                     "readiness": "readinessOpen" }
+                     "readiness": "readinessOpen",
+                     "intown": "inTownOpen" }
         var ids = Destinations.overlays
         verify(ids.length > 0)
         for (var i = 0; i < ids.length; ++i) {
@@ -653,12 +656,22 @@ TestCase {
     }
 
     function test_diary_roles_reach_qml() {
-        compare(occasionProbe.itemAt(3).clock, "3:40")
-        compare(occasionProbe.itemAt(3).meridiem, "pm")
-        compare(occasionProbe.itemAt(3).critical, true)
-        compare(occasionProbe.itemAt(3).eyebrow, "DON'T MISS THE BOAT")
-        compare(occasionProbe.itemAt(0).critical, false)
-        compare(occasionProbe.itemAt(0).note, "Garden Cafe, deck 15")
+        compare(occasionProbe.count, 4)
+        var critical = null
+        var breakfast = null
+        for (var i = 0; i < occasionProbe.count; ++i) {
+            var row = occasionProbe.itemAt(i)
+            if (row.critical)
+                critical = row
+            if (row.note === "Garden Cafe, deck 15")
+                breakfast = row
+        }
+        verify(critical)
+        verify(breakfast)
+        compare(critical.clock, "3:40")
+        compare(critical.meridiem, "pm")
+        compare(critical.eyebrow, "DON'T MISS THE BOAT")
+        compare(breakfast.critical, false)
     }
 
     function test_journal_chrome_reaches_qml() {
@@ -673,7 +686,7 @@ TestCase {
     function test_view_models_reach_qml() {
         compare(Today.fixtureBanner, "design fixture - not sync")
         verify(Today.occasions !== null)
-        compare(occasionProbe.count, 5)
+        compare(occasionProbe.count, 4)
         compare(Today.dateLabel, "Monday, September 28")
         compare(LeaveBy.leaveBy, "3:58")
         compare(LeaveBy.fixtureBanner, "design fixture - not sync")
