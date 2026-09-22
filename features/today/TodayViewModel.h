@@ -13,6 +13,7 @@
 
 class AssetChannel;
 class AssetChannelSignals;
+class DayEventStore;
 class ITripRepository;
 struct DayRow;
 
@@ -78,6 +79,11 @@ class TodayViewModel : public QObject
     Q_PROPERTY(QString detailBody READ detailBody NOTIFY detailChanged)
     Q_PROPERTY(QString detailHeroSource READ detailHeroSource NOTIFY detailChanged)
     Q_PROPERTY(QString closeLabel READ closeLabel CONSTANT)
+    Q_PROPERTY(QString addEventLabel READ addEventLabel CONSTANT)
+    Q_PROPERTY(QString saveEventLabel READ saveEventLabel CONSTANT)
+    Q_PROPERTY(QString eventTimePlaceholder READ eventTimePlaceholder CONSTANT)
+    Q_PROPERTY(QString eventTitlePlaceholder READ eventTitlePlaceholder CONSTANT)
+    Q_PROPERTY(QString eventNotePlaceholder READ eventNotePlaceholder CONSTANT)
     Q_PROPERTY(bool canGoPrev READ canGoPrev NOTIFY journalChanged)
     Q_PROPERTY(bool canGoNext READ canGoNext NOTIFY journalChanged)
     Q_PROPERTY(bool isLiveDay READ isLiveDay NOTIFY journalChanged)
@@ -108,6 +114,10 @@ public:
     QString artworkState() const;
     void setArtworkState(const QString &state);
 
+    /// Non-owning. Traveler-authored day events (TP-15), Scope A only (TP-16).
+    void setDayEventStore(DayEventStore *store);
+    DayEventStore *dayEventStore() const { return m_dayEvents; }
+
     QString dateLabel() const;
     QString currentDateIso() const;
     QString fixtureBanner() const;
@@ -131,6 +141,17 @@ public:
     QString detailBody() const;
     QString detailHeroSource() const;
     QString closeLabel() const;
+    QString addEventLabel() const { return QStringLiteral("Add event"); }
+    QString saveEventLabel() const { return QStringLiteral("Save"); }
+    QString eventTimePlaceholder() const { return QStringLiteral("HH:mm"); }
+    QString eventTitlePlaceholder() const { return QStringLiteral("Title"); }
+    QString eventNotePlaceholder() const { return QStringLiteral("Note"); }
+
+    /// TP-15. Traveler diary write. Empty day stays empty until this is called.
+    /// Scope is always trip Scope A (TP-16) — no share-some UI.
+    Q_INVOKABLE QString addEvent(const QString &startHhmm, const QString &name,
+                                 const QString &note = QString());
+    Q_INVOKABLE void removeEvent(const QString &id);
 
     Q_INVOKABLE void selectPrevDay();
     Q_INVOKABLE void selectNextDay();
@@ -183,6 +204,7 @@ private:
     QString effectiveBaseUrl() const;
 
     ITripRepository *m_repo{nullptr};
+    DayEventStore *m_dayEvents{nullptr};
     AssetChannel *m_channel{nullptr};
     AssetChannelSignals *m_channelSignals{nullptr};
     AssetChannel *m_captions{nullptr};
