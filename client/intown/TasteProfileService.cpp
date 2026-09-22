@@ -1,6 +1,7 @@
 #include "TasteProfileService.h"
 #include "JsonFileStore.h"
 #include <QDir>
+#include <QFile>
 #include <QStandardPaths>
 
 TasteProfileService::TasteProfileService(const QString &storageDir)
@@ -34,6 +35,11 @@ bool TasteProfileService::saveProfile(const TasteProfile &profile)
         return false;
     }
     return JsonFileStore::write(storagePathFor(profile.travelerId), profile.toJson());
+}
+
+bool TasteProfileService::hasProfile(const QString &travelerId) const
+{
+    return QFile::exists(storagePathFor(travelerId));
 }
 
 QJsonObject TasteProfileService::exportTripInterests(const QString &travelerId) const

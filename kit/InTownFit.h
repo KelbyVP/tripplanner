@@ -97,6 +97,8 @@ struct InTownOption
     QString hoursOpen;
     QString hoursClose;
     QString reason;
+    double costAmount{0.0};
+    QString costCurrency;
 };
 
 struct InTownVoteInfo

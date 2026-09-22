@@ -113,6 +113,20 @@ CHROME = {
     "Ports.emptyLine",
     # Brief 20 K25, K26. In Town empty plate copy ("No plan for this place yet.").
     "InTown.emptyLine",
+    # Brief 20 PR 2 / PR 5, K25 / K26. The one at-rest line a window paints
+    # (Tell us about you. / Your picks. / Waiting on ... / Offline.), the fixed
+    # control labels, and the number stepper. Binds, not literals, so a rename
+    # fails here first and none of them spends the chrome budget.
+    "InTown.statusLine",
+    "InTown.beginLabel",
+    "InTown.retakeLabel",
+    "InTown.cantLabel",
+    "InTown.skipLabel",
+    "InTown.interviewNextLabel",
+    "InTown.interviewBackLabel",
+    "InTown.interviewDoneLabel",
+    "InTown.interviewMinusLabel",
+    "InTown.interviewPlusLabel",
     "Pack.emptyLine",
     "Pack.takeLabel",
     "Pack.leaveLabel",
@@ -187,6 +201,15 @@ CONTENT = {
     "Memories.shareDayBlockedLine",
     "Memories.confidenceWord",
     "Memories.reasonLine",
+    # Brief 20 PR 2 / PR 5. The interview prompt and progress line come from
+    # the pack, and the hero and place heading come from the pack and the
+    # look-locked window. Content, not chrome: the words change per place and
+    # per question, so they are pinned by data tests, not by this count.
+    "InTown.interviewPrompt",
+    "InTown.progressLine",
+    "InTown.placeHeading",
+    "InTown.heroLine",
+    "InTown.interviewNumberValue",
 }
 
 ALLOWED = CHROME | CONTENT

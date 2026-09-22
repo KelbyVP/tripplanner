@@ -238,7 +238,7 @@ tp_add_cpp_test(tst_plan_view_model tst_plan_view_model.cpp
 
 tp_add_qml_test(tst_qml_client
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-    LIBRARIES TripPlannerClientplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin)
+    LIBRARIES TripPlannerClientplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin TripPlannerInTownplugin)
 tp_add_cpp_test(tst_prepare_view_model tst_prepare_view_model.cpp
     LIBRARIES TripPlannerPack
     INCLUDES ${TP_CLIENT_FAKES})
@@ -252,6 +252,10 @@ tp_add_cpp_test(tst_taste_profile tst_taste_profile.cpp
     INCLUDES ${TP_CLIENT_FAKES})
 
 tp_add_cpp_test(tst_intown_vote tst_intown_vote.cpp
+    LIBRARIES TripPlannerInTown TripPlannerKit
+    INCLUDES ${TP_CLIENT_FAKES})
+
+tp_add_cpp_test(tst_intown_interview tst_intown_interview.cpp
     LIBRARIES TripPlannerInTown TripPlannerKit
     INCLUDES ${TP_CLIENT_FAKES})
 
