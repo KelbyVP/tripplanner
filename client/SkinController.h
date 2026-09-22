@@ -89,6 +89,10 @@ class SkinController : public QObject
     Q_PROPERTY(QColor routePinWay READ routePinWay NOTIFY skinChanged)
     Q_PROPERTY(QColor routePinFinalDot READ routePinFinalDot NOTIFY skinChanged)
     Q_PROPERTY(QColor routePinWayDot READ routePinWayDot NOTIFY skinChanged)
+    // Brief 22 K5. The luggage balance bar states.
+    Q_PROPERTY(QColor luggageRoomy READ luggageRoomy NOTIFY skinChanged)
+    Q_PROPERTY(QColor luggageNear READ luggageNear NOTIFY skinChanged)
+    Q_PROPERTY(QColor luggageOver READ luggageOver NOTIFY skinChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -191,6 +195,9 @@ public:
     QColor routePinWay() const { return colorFor(QStringLiteral("routePinWay")); }
     QColor routePinFinalDot() const { return colorFor(QStringLiteral("routePinFinalDot")); }
     QColor routePinWayDot() const { return colorFor(QStringLiteral("routePinWayDot")); }
+    QColor luggageRoomy() const { return colorFor(QStringLiteral("luggageRoomy")); }
+    QColor luggageNear() const { return colorFor(QStringLiteral("luggageNear")); }
+    QColor luggageOver() const { return colorFor(QStringLiteral("luggageOver")); }
 
     Q_INVOKABLE void setSkin(const QString &id);
     Q_INVOKABLE void cycle();

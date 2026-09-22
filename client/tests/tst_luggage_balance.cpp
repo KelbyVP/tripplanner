@@ -68,6 +68,16 @@ private slots:
         QCOMPARE(calc.remainingAllowanceKg("missing"), 0.0);
     }
 
+    void testBagLabel()
+    {
+        // Brief 22 K5. The QML bar row paints the label the bag was built
+        // with; QML never invents a bag name.
+        LuggageBalanceCalculator calc;
+        QCOMPARE(calc.bagLabel("checked"), QStringLiteral("Checked Bag"));
+        QCOMPARE(calc.bagLabel("carryon"), QStringLiteral("Carry-on"));
+        QCOMPARE(calc.bagLabel("missing"), QString());
+    }
+
     void testDefaultBagsAndProperties()
     {
         LuggageBalanceCalculator calc;
