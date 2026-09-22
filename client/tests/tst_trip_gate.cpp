@@ -23,6 +23,13 @@ private slots:
     void setStoreReloadsTrips();
     void kindLabelDefaultsToKind();
     void sheetChromeAndMultiTripSelect();
+    void singletonCreateAndInstance();
+    void catalogRemoveTripClearsLastOpen();
+    void listModelDateSpanEdgeCases();
+    void selectTripRejectsMissingId();
+    void applyLastOpenWithStaleLastId();
+    void catalogRejectsEmptyTripId();
+    void setLastTripIdClearsSettings();
 };
 
 void TstTripGate::anEmptyCatalogNeedsTheEmptyPlate()
@@ -211,6 +218,136 @@ void TstTripGate::sheetChromeAndMultiTripSelect()
     QCOMPARE(gate.activeTripKind(), QStringLiteral("cruise"));
     QCOMPARE(gate.activeTripStart(), QStringLiteral("2026-09-26"));
     QCOMPARE(gate.activeTripEnd(), QStringLiteral("2026-10-12"));
+}
+
+void TstTripGate::singletonCreateAndInstance()
+{
+    TripGateViewModel *a = TripGateViewModel::create(nullptr, nullptr);
+    TripGateViewModel *b = TripGateViewModel::instance();
+    QCOMPARE(a, b);
+    QVERIFY(!a->activeTripName().isEmpty() || a->needsEmptyPlate());
+}
+
+void TstTripGate::catalogRemoveTripClearsLastOpen()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TripCatalogStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("trips.json")));
+    store.clear();
+
+    TripCatalogEntry trip;
+    trip.id = QStringLiteral("gone-trip");
+    trip.name = QStringLiteral("Gone");
+    trip.kind = QStringLiteral("general");
+    store.saveTrip(trip);
+    store.setLastTripId(QStringLiteral("gone-trip"));
+
+    store.removeTrip(QStringLiteral("gone-trip"));
+    QCOMPARE(store.trips().size(), 0);
+    QVERIFY(store.lastTripId().isEmpty());
+}
+
+void TstTripGate::listModelDateSpanEdgeCases()
+{
+    TripListModel model;
+    QVector<TripCatalogEntry> rows;
+
+    TripCatalogEntry startOnly;
+    startOnly.id = QStringLiteral("start-only");
+    startOnly.name = QStringLiteral("Start");
+    startOnly.kind = QStringLiteral("road");
+    startOnly.start = QDate(2026, 6, 1);
+    rows.append(startOnly);
+
+    TripCatalogEntry endOnly;
+    endOnly.id = QStringLiteral("end-only");
+    endOnly.name = QStringLiteral("End");
+    endOnly.kind = QStringLiteral("general");
+    endOnly.end = QDate(2026, 6, 10);
+    rows.append(endOnly);
+
+    TripCatalogEntry noDates;
+    noDates.id = QStringLiteral("open");
+    noDates.name = QStringLiteral("Open");
+    noDates.kind = QStringLiteral("general");
+    rows.append(noDates);
+
+    model.setRows(rows);
+    QCOMPARE(model.rowCount(), 3);
+    QCOMPARE(model.data(model.index(0, 0), TripListModel::DateSpanRole).toString(),
+             QStringLiteral("01 Jun 2026"));
+    QCOMPARE(model.data(model.index(1, 0), TripListModel::DateSpanRole).toString(),
+             QStringLiteral("10 Jun 2026"));
+    QVERIFY(model.data(model.index(2, 0), TripListModel::DateSpanRole).toString().isEmpty());
+    QCOMPARE(model.data(QModelIndex(), TripListModel::NameRole), QVariant());
+    QCOMPARE(model.rowCount(model.index(0, 0)), 0);
+}
+
+void TstTripGate::selectTripRejectsMissingId()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TripCatalogStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("trips.json")));
+    store.clear();
+
+    TripGateViewModel gate(&store);
+    gate.applyLastOpen();
+    const QString before = gate.activeTripId();
+    gate.selectTrip(QStringLiteral("does-not-exist"));
+    QCOMPARE(gate.activeTripId(), before);
+}
+
+void TstTripGate::applyLastOpenWithStaleLastId()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TripCatalogStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("trips.json")));
+    store.clear();
+
+    TripGateViewModel gate(&store);
+    gate.ensureSeeded();
+    store.setLastTripId(QStringLiteral("stale-id"));
+    gate.applyLastOpen();
+    QCOMPARE(gate.activeTripId(), QStringLiteral("escape-2026"));
+}
+
+void TstTripGate::catalogRejectsEmptyTripId()
+{
+    TripCatalogStore store;
+    store.clear();
+    const int before = store.trips().size();
+
+    TripCatalogEntry blank;
+    blank.name = QStringLiteral("No id");
+    blank.kind = QStringLiteral("general");
+    store.saveTrip(blank);
+    QCOMPARE(store.trips().size(), before);
+}
+
+void TstTripGate::setLastTripIdClearsSettings()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TripCatalogStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("trips.json")));
+    store.clear();
+
+    store.setLastTripId(QStringLiteral("escape-2026"));
+    QCOMPARE(store.lastTripId(), QStringLiteral("escape-2026"));
+    store.setLastTripId(QString());
+    QVERIFY(store.lastTripId().isEmpty());
+
+    TripCatalogEntry trip;
+    trip.id = QStringLiteral("fixture-trip");
+    trip.name = QStringLiteral("Fixture");
+    trip.kind = QStringLiteral("cruise");
+    trip.fixtureKey = QStringLiteral("escape_day6");
+    store.saveTrip(trip);
+    const TripCatalogEntry loaded = store.find(QStringLiteral("fixture-trip"));
+    QCOMPARE(loaded.fixtureKey, QStringLiteral("escape_day6"));
 }
 
 QTEST_MAIN(TstTripGate)

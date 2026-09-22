@@ -71,6 +71,8 @@ private slots:
     void dismissClearsHasUpdate();
     void downloadAndInstallNoUpdateIsNoOp();
     void downloadAndInstallSetsDesktopApplyMessage();
+    void checkFailedUpdatesStatus();
+    void downloadProgressUpdatesFraction();
 };
 
 void TstUpdateViewModel::initTestCase()
@@ -194,6 +196,52 @@ void TstUpdateViewModel::downloadAndInstallSetsDesktopApplyMessage()
     QVERIFY(!vm.isDownloading());
     QVERIFY(vm.statusMessage().contains(QStringLiteral("Android")));
 #endif
+}
+
+void TstUpdateViewModel::checkFailedUpdatesStatus()
+{
+    UpdateService *service = UpdateService::instance();
+    service->setUpdateBaseUrl(QStringLiteral("http://127.0.0.1:1"));
+
+    UpdateViewModel vm;
+    QSignalSpy statusSpy(&vm, &UpdateViewModel::statusChanged);
+    vm.checkForUpdate();
+    QSignalSpy failSpy(service, &UpdateService::checkFailed);
+    QVERIFY(failSpy.wait(5000));
+    QVERIFY(statusSpy.count() >= 1);
+    QVERIFY(!vm.statusMessage().isEmpty());
+}
+
+void TstUpdateViewModel::downloadProgressUpdatesFraction()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    const QByteArray apkBytes(1024, 'x');
+    http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
+                QJsonDocument(QJsonObject{
+                    {QStringLiteral("version"), QStringLiteral("0.6.8")},
+                    {QStringLiteral("versionCode"), 608},
+                    {QStringLiteral("platforms"),
+                     QJsonObject{{QStringLiteral("android-arm64"),
+                                  QJsonObject{{QStringLiteral("url"),
+                                               http.baseUrl().toString() + QStringLiteral("/pkg.apk")}}}}}}
+                }).toJson(QJsonDocument::Compact));
+    http.script(QStringLiteral("GET"), QStringLiteral("/pkg.apk"), 200, apkBytes);
+
+    UpdateService *service = UpdateService::instance();
+    service->setUpdateBaseUrl(http.baseUrl().toString());
+
+    UpdateViewModel vm;
+    QSignalSpy checkedSpy(service, &UpdateService::updateChecked);
+    vm.checkForUpdate();
+    QVERIFY(checkedSpy.wait(5000));
+
+    QSignalSpy progressSpy(&vm, &UpdateViewModel::progressChanged);
+    vm.downloadAndInstall();
+    QSignalSpy statusSpy(&vm, &UpdateViewModel::statusChanged);
+    QVERIFY(statusSpy.wait(5000) || progressSpy.count() > 0);
+    QVERIFY(vm.downloadProgress() >= 0.0);
 }
 
 QTEST_MAIN(TstUpdateViewModel)

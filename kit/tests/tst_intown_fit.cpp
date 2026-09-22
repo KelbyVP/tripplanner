@@ -13,6 +13,12 @@ private slots:
     void testSeaDayBreakW();
     void testMealEligibility();
     void testAshoreFormatting();
+    void testWalkAndTaxiPhysics();
+    void testTravelMinModeSwitch();
+    void testFitsDeadlineWithTender();
+    void testGroupMultiDaySamePlace();
+    void testAshoreZeroDuration();
+    void testAssembleInTownTogether();
 };
 
 void tst_intown_fit::testHalifaxH1()
@@ -169,6 +175,103 @@ void tst_intown_fit::testAshoreFormatting()
     pDay.allAboardMin = 990;
     portW.days.append(pDay);
     QCOMPARE(inTownAshore(portW, std::nullopt), QString());
+}
+
+void tst_intown_fit::testWalkAndTaxiPhysics()
+{
+    const auto same = inTownWalkAndTaxiMin(44.0, -63.0, 44.0, -63.0);
+    QCOMPARE(same.first, 0);
+    QCOMPARE(same.second, 0);
+
+    const auto halifax = inTownWalkAndTaxiMin(44.6488, -63.5752, 44.6420, -63.5780);
+    QVERIFY(halifax.first > 0);
+    QVERIFY(halifax.second >= halifax.first);
+}
+
+void tst_intown_fit::testTravelMinModeSwitch()
+{
+    const int shortWalk = inTownTravelMin(44.6488, -63.5752, 44.6495, -63.5755);
+    QVERIFY(shortWalk <= 15);
+
+    const int longWalk = inTownTravelMin(44.6488, -63.5752, 44.7000, -63.7000);
+    const auto modes = inTownWalkAndTaxiMin(44.6488, -63.5752, 44.7000, -63.7000);
+    QCOMPARE(longWalk, modes.second);
+}
+
+void tst_intown_fit::testFitsDeadlineWithTender()
+{
+    InTownFitInput input;
+    input.deadlineMin = 16 * 60 + 30;
+    input.bufferMin = 15;
+    input.planningMarginMin = 20;
+    input.tender = true;
+    input.tenderBackMin = 30;
+    input.lastEndMin = 15 * 60;
+    input.overrideReturnTravelMin = 10;
+    const InTownFitResult res = inTownFitsDeadline(input);
+    QCOMPARE(res.returnTravelMin, 10);
+    QCOMPARE(res.backMin, 15 * 60 + 10 + 30 + 15 + 20);
+    QVERIFY(!res.fits);
+}
+
+void tst_intown_fit::testGroupMultiDaySamePlace()
+{
+    QVector<InTownDay> days;
+    InTownDay d1;
+    d1.date = QDate(2026, 10, 6);
+    d1.placeName = QStringLiteral("Madeira");
+    d1.country = QStringLiteral("Portugal");
+    d1.isMoving = false;
+    d1.spendsLocalCash = true;
+    days.append(d1);
+
+    InTownDay d2 = d1;
+    d2.date = QDate(2026, 10, 7);
+    days.append(d2);
+
+    const QVector<PlaceWindow> windows = groupInTownWindows(days);
+    QCOMPARE(windows.size(), 1);
+    QCOMPARE(windows.first().days.size(), 2);
+    QCOMPARE(inTownAshore(windows.first(), std::nullopt), QStringLiteral("2 days"));
+}
+
+void tst_intown_fit::testAshoreZeroDuration()
+{
+    PlaceWindow portW;
+    InTownDay pDay;
+    pDay.hasDepartureDeadline = true;
+    pDay.arrivalMin = 16 * 60;
+    pDay.allAboardMin = 16 * 60 + 30;
+    portW.days.append(pDay);
+    QCOMPARE(inTownAshore(portW, 20), QString());
+}
+
+void tst_intown_fit::testAssembleInTownTogether()
+{
+    PlaceWindow window;
+    window.id = QStringLiteral("halifax_canada_20260928");
+    InTownDay day;
+    day.date = QDate(2026, 9, 28);
+    day.hasDepartureDeadline = true;
+    day.allAboardMin = 16 * 60 + 30;
+    window.days.append(day);
+
+    InTownOption activity;
+    activity.id = QStringLiteral("walk");
+    activity.kind = QStringLiteral("activity");
+    activity.durationMin = 60;
+    activity.lat = 44.65;
+    activity.lon = -63.58;
+    activity.activityLevel = QStringLiteral("low");
+
+    InTownVoteInfo vote;
+    vote.travelerId = QStringLiteral("kelby");
+    vote.ranks.insert(activity.id, 1);
+
+    const InTownAssemblyResult result = assembleInTown(window, {activity}, {vote},
+                                                       {QStringLiteral("kelby")}, 44.64, -63.57);
+    QVERIFY(result.togetherPlan.totalScore >= 0);
+    QVERIFY(!result.preferSplit);
 }
 
 QTEST_MAIN(tst_intown_fit)

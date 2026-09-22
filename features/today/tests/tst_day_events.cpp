@@ -20,6 +20,9 @@ private slots:
     void forDateFiltersByTripAndSorts();
     void persistenceRoundTripAndRemove();
     void saveRejectsInvalidRows();
+    void invalidStartTimeKeepsRawClock();
+    void updateExistingEvent();
+    void jsonRoundTripWithDefaults();
 };
 
 void TstDayEvents::emptyDayStaysEmptyUntilAdd()
@@ -209,6 +212,57 @@ void TstDayEvents::saveRejectsInvalidRows()
     badDate.name = QStringLiteral("No date");
     store.saveEvent(badDate);
     QCOMPARE(store.events().size(), 0);
+}
+
+void TstDayEvents::invalidStartTimeKeepsRawClock()
+{
+    DayEventEntry entry;
+    entry.id = QStringLiteral("bad-clock");
+    entry.date = QDate(2026, 9, 28);
+    entry.start = QStringLiteral("soon");
+    entry.name = QStringLiteral("Meet");
+    entry.scope = QStringLiteral("Trip");
+
+    const Occasion o = entry.toOccasion();
+    QCOMPARE(o.clock, QStringLiteral("soon"));
+    QCOMPARE(o.time, QStringLiteral("soon"));
+    QVERIFY(o.meridiem.isEmpty());
+}
+
+void TstDayEvents::updateExistingEvent()
+{
+    DayEventStore store;
+    store.clear();
+
+    DayEventEntry entry;
+    entry.id = QStringLiteral("update-me");
+    entry.tripId = QStringLiteral("escape-2026");
+    entry.date = QDate(2026, 9, 28);
+    entry.start = QStringLiteral("10:00");
+    entry.name = QStringLiteral("Tour");
+    store.saveEvent(entry);
+
+    entry.detail = QStringLiteral("Old town");
+    store.saveEvent(entry);
+    QCOMPARE(store.events().size(), 1);
+    QCOMPARE(store.events().first().detail, QStringLiteral("Old town"));
+}
+
+void TstDayEvents::jsonRoundTripWithDefaults()
+{
+    DayEventEntry original;
+    original.id = QStringLiteral("json-evt");
+    original.tripId = QStringLiteral("escape-2026");
+    original.date = QDate(2026, 9, 28);
+    original.start = QStringLiteral("14:30");
+    original.name = QStringLiteral("Snack");
+    original.note = QStringLiteral("Deck");
+    original.detail = QStringLiteral("Deck 8");
+
+    const DayEventEntry parsed = DayEventEntry::fromJson(original.toJson());
+    QCOMPARE(parsed.scope, QStringLiteral("Trip"));
+    QCOMPARE(parsed.kind, QStringLiteral("other"));
+    QCOMPARE(parsed.detail, QStringLiteral("Deck 8"));
 }
 
 QTEST_MAIN(TstDayEvents)

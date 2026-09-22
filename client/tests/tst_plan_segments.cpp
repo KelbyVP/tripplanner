@@ -18,6 +18,8 @@ private slots:
     void storePersistenceAndRemoval();
     void forTripFiltersOtherTrips();
     void jsonRoundTripKeepsOperator();
+    void saveSegmentRejectsInvalid();
+    void setStoragePathReloads();
 };
 
 void TstPlanSegments::cruiseWritesSailSegmentOnce()
@@ -145,6 +147,52 @@ void TstPlanSegments::jsonRoundTripKeepsOperator()
     QCOMPARE(parsed.operatorName, QStringLiteral("NCL"));
     QCOMPARE(parsed.start, original.start);
     QCOMPARE(parsed.end, original.end);
+}
+
+void TstPlanSegments::saveSegmentRejectsInvalid()
+{
+    SegmentCatalogStore store;
+    store.clear();
+    const int before = store.segments().size();
+
+    SegmentCatalogEntry missingKind;
+    missingKind.id = QStringLiteral("x");
+    missingKind.tripId = QStringLiteral("t1");
+    store.saveSegment(missingKind);
+    QCOMPARE(store.segments().size(), before);
+
+    SegmentCatalogEntry missingTrip;
+    missingTrip.id = QStringLiteral("y");
+    missingTrip.kind = QStringLiteral("flight");
+    store.saveSegment(missingTrip);
+    QCOMPARE(store.segments().size(), before);
+}
+
+void TstPlanSegments::setStoragePathReloads()
+{
+    QTemporaryDir dirA;
+    QTemporaryDir dirB;
+    QVERIFY(dirA.isValid() && dirB.isValid());
+
+    SegmentCatalogStore writer;
+    writer.setStoragePath(dirA.filePath(QStringLiteral("segments.json")));
+    writer.clear();
+
+    SegmentCatalogEntry seg;
+    seg.id = QStringLiteral("reload-seg");
+    seg.tripId = QStringLiteral("trip-a");
+    seg.kind = QStringLiteral("stay");
+    writer.saveSegment(seg);
+
+    SegmentCatalogStore reader;
+    reader.setStoragePath(dirA.filePath(QStringLiteral("segments.json")));
+    QCOMPARE(reader.segments().size(), 1);
+
+    reader.setStoragePath(dirB.filePath(QStringLiteral("segments.json")));
+    QCOMPARE(reader.segments().size(), 0);
+
+    reader.setStoragePath(dirA.filePath(QStringLiteral("segments.json")));
+    QCOMPARE(reader.segments().size(), 1);
 }
 
 QTEST_MAIN(TstPlanSegments)

@@ -97,6 +97,11 @@ private slots:
     void downloadUpdateWritesVerifiedFile();
     void downloadUpdateRejectsChecksumMismatch();
     void downloadUpdateRejectsInvalidUrl();
+    void checkForUpdateNetworkFailure();
+    void isUpdateAvailableUsesVersionCodeOnly();
+    void downloadUpdateNetworkFailure();
+    void updateServiceInstanceSingleton();
+    void checkForUpdateReportsNoUpdateWhenCurrent();
 };
 
 void TstUpdateService::testVersionCompare()
@@ -335,6 +340,69 @@ void TstUpdateService::downloadUpdateRejectsInvalidUrl()
     service.downloadUpdate(artifact, QStringLiteral("/tmp/nowhere.apk"));
     QCOMPARE(failSpy.count(), 1);
     QCOMPARE(failSpy.at(0).at(0).toString(), QStringLiteral("Invalid download URL"));
+}
+
+void TstUpdateService::checkForUpdateNetworkFailure()
+{
+    UpdateService service;
+    service.setUpdateBaseUrl(QStringLiteral("http://127.0.0.1:1"));
+
+    QSignalSpy failSpy(&service, &UpdateService::checkFailed);
+    service.checkForUpdate();
+    QVERIFY(failSpy.wait(5000));
+    QVERIFY(!failSpy.at(0).at(0).toString().isEmpty());
+}
+
+void TstUpdateService::isUpdateAvailableUsesVersionCodeOnly()
+{
+    UpdateInfo remote;
+    remote.version = QString();
+    remote.versionCode = 700;
+
+    QVERIFY(UpdateService::isUpdateAvailable(remote, QString(), 600));
+    QVERIFY(!UpdateService::isUpdateAvailable(remote, QString(), 700));
+}
+
+void TstUpdateService::downloadUpdateNetworkFailure()
+{
+    UpdateService service;
+    UpdateArtifact artifact;
+    artifact.url = QUrl(QStringLiteral("http://127.0.0.1:1/missing.apk"));
+
+    QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
+    service.downloadUpdate(artifact, QStringLiteral("/tmp/tp-missing.apk"));
+    QVERIFY(failSpy.wait(5000));
+    QVERIFY(!failSpy.at(0).at(0).toString().isEmpty());
+}
+
+void TstUpdateService::updateServiceInstanceSingleton()
+{
+    UpdateService *a = UpdateService::instance();
+    UpdateService *b = UpdateService::instance();
+    QCOMPARE(a, b);
+}
+
+void TstUpdateService::checkForUpdateReportsNoUpdateWhenCurrent()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    const QJsonObject root = sampleManifest(QStringLiteral("0.6.8"), 608, http.baseUrl(), QString());
+    http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
+                QJsonDocument(root).toJson(QJsonDocument::Compact));
+
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.6.8"));
+    UpdateService service;
+    service.setUpdateBaseUrl(http.baseUrl().toString());
+
+    bool available = true;
+    QObject::connect(&service, &UpdateService::updateChecked, [&](bool ok, const UpdateInfo &) {
+        available = ok;
+    });
+    QSignalSpy spy(&service, &UpdateService::updateChecked);
+    service.checkForUpdate();
+    QVERIFY(spy.wait(5000));
+    QVERIFY(!available);
 }
 
 QTEST_MAIN(TstUpdateService)
