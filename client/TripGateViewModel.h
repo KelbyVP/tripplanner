@@ -47,6 +47,9 @@ class TripGateViewModel : public QObject
     Q_PROPERTY(bool createOpen READ createOpen NOTIFY gateChanged)
     Q_PROPERTY(QString activeTripId READ activeTripId NOTIFY activeTripChanged)
     Q_PROPERTY(QString activeTripName READ activeTripName NOTIFY activeTripChanged)
+    Q_PROPERTY(QString activeTripKind READ activeTripKind NOTIFY activeTripChanged)
+    Q_PROPERTY(QString activeTripStart READ activeTripStart NOTIFY activeTripChanged)
+    Q_PROPERTY(QString activeTripEnd READ activeTripEnd NOTIFY activeTripChanged)
     Q_PROPERTY(int tripCount READ tripCount NOTIFY tripsChanged)
     Q_PROPERTY(QAbstractItemModel *trips READ trips NOTIFY tripsChanged)
     Q_PROPERTY(QVariantList kindOptions READ kindOptions CONSTANT)
@@ -77,6 +80,9 @@ public:
     bool createOpen() const { return m_createOpen; }
     QString activeTripId() const { return m_activeTripId; }
     QString activeTripName() const;
+    QString activeTripKind() const;
+    QString activeTripStart() const;
+    QString activeTripEnd() const;
     int tripCount() const;
     QAbstractItemModel *trips() const;
     QVariantList kindOptions() const;
