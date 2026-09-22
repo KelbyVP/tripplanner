@@ -218,15 +218,17 @@ void TstUpdateViewModel::downloadProgressUpdatesFraction()
     QVERIFY(http.start());
 
     const QByteArray apkBytes(1024, 'x');
+    QJsonObject android;
+    android.insert(QStringLiteral("url"),
+                   http.baseUrl().toString() + QStringLiteral("/pkg.apk"));
+    QJsonObject platforms;
+    platforms.insert(QStringLiteral("android-arm64"), android);
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), QStringLiteral("0.6.8"));
+    root.insert(QStringLiteral("versionCode"), 608);
+    root.insert(QStringLiteral("platforms"), platforms);
     http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
-                QJsonDocument(QJsonObject{
-                    {QStringLiteral("version"), QStringLiteral("0.6.8")},
-                    {QStringLiteral("versionCode"), 608},
-                    {QStringLiteral("platforms"),
-                     QJsonObject{{QStringLiteral("android-arm64"),
-                                  QJsonObject{{QStringLiteral("url"),
-                                               http.baseUrl().toString() + QStringLiteral("/pkg.apk")}}}}}}
-                }).toJson(QJsonDocument::Compact));
+                QJsonDocument(root).toJson(QJsonDocument::Compact));
     http.script(QStringLiteral("GET"), QStringLiteral("/pkg.apk"), 200, apkBytes);
 
     UpdateService *service = UpdateService::instance();
