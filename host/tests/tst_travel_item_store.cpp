@@ -725,6 +725,11 @@ void TstTravelItemStore::testFlightLookupHttpSuccess()
 
 void TstTravelItemStore::testFlightLookupDirectFallback()
 {
+    // Force the network path to fail so doFallbackLookup runs. An empty
+    // TP_FLEET_DOOR_URL falls through to spark-c076.local, which can answer on
+    // the house network and would make this test assert against live LLM JSON.
+    qputenv("TP_FLEET_DOOR_URL", "http://127.0.0.1:1/v1/chat/completions");
+
     TravelItemViewModel vm;
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
@@ -732,6 +737,7 @@ void TstTravelItemStore::testFlightLookupDirectFallback()
     const QVariantList legs = spy.at(0).at(1).toMap().value(QStringLiteral("legs")).toList();
     QCOMPARE(legs.size(), 1);
     QCOMPARE(legs.first().toMap().value(QStringLiteral("arrivalAirport")).toString(), QStringLiteral("JFK"));
+    qunsetenv("TP_FLEET_DOOR_URL");
 }
 
 void TstTravelItemStore::testDisplayNamesAndLegsMapping()

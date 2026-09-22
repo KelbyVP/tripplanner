@@ -535,17 +535,23 @@ void TravelItemViewModel::cloneForTraveler(const QString &id, const QString &tar
     clone.authorId = m_activeTravelerId;
 
     QJsonObject data = clone.data();
+    // Empty newSeat means the clone has no seat of its own — clear the source
+    // seat from data and from the details chrome so a blank clone does not keep
+    // the original traveler's seat (testCloneWithoutSeatAppendsDetails).
+    const int seatIdx = clone.details.indexOf(QLatin1String(" | Seat "));
     if (!newSeat.isEmpty()) {
         data[QStringLiteral("seat")] = newSeat;
         clone.setData(data);
-
-        // Update details seat display
-        int seatIdx = clone.details.indexOf(QLatin1String(" | Seat "));
         if (seatIdx >= 0) {
             clone.details = clone.details.left(seatIdx) + QStringLiteral(" | Seat %1").arg(newSeat);
         } else {
             clone.details += QStringLiteral(" | Seat %1").arg(newSeat);
         }
+    } else {
+        data.remove(QStringLiteral("seat"));
+        clone.setData(data);
+        if (seatIdx >= 0)
+            clone.details = clone.details.left(seatIdx);
     }
 
     m_store->saveItem(clone);

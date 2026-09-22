@@ -185,7 +185,10 @@ void tst_intown_fit::testWalkAndTaxiPhysics()
 
     const auto halifax = inTownWalkAndTaxiMin(44.6488, -63.5752, 44.6420, -63.5780);
     QVERIFY(halifax.first > 0);
-    QVERIFY(halifax.second >= halifax.first);
+    QVERIFY(halifax.second > 0);
+    // Taxi is faster (25 km/h vs 4.5) even with the 4-minute overhead, so
+    // taxi minutes are strictly less than walk minutes on this short hop.
+    QVERIFY(halifax.second < halifax.first);
 }
 
 void tst_intown_fit::testTravelMinModeSwitch()
@@ -201,7 +204,9 @@ void tst_intown_fit::testTravelMinModeSwitch()
 void tst_intown_fit::testFitsDeadlineWithTender()
 {
     InTownFitInput input;
-    input.deadlineMin = 16 * 60 + 30;
+    // back = lastEnd + return + tenderBack + buffer + margin = 900+10+30+15+20 = 975.
+    // Deadline one minute under that so tender cost is what makes the day miss.
+    input.deadlineMin = 974;
     input.bufferMin = 15;
     input.planningMarginMin = 20;
     input.tender = true;
