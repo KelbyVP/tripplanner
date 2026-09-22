@@ -15,7 +15,7 @@ private slots:
     void titleIsNormativeInTown();
     void initialAshoreStateIsEmpty();
     void lookLockInjectsHalifaxAndFiveSkins();
-    void settersNoOpOnSameValueAndCreateReturnsSingleton();
+    void settersNoOpOnSameValue();
 };
 
 void TstInTownChrome::emptyPlateShowsStandardHonestCopy()
@@ -73,25 +73,24 @@ void TstInTownChrome::lookLockInjectsHalifaxAndFiveSkins()
     QVERIFY(vm.isEmpty());
 }
 
-void TstInTownChrome::settersNoOpOnSameValueAndCreateReturnsSingleton()
+void TstInTownChrome::settersNoOpOnSameValue()
 {
-    InTownViewModel *a = InTownViewModel::create(nullptr, nullptr);
-    InTownViewModel *b = InTownViewModel::instance();
-    QCOMPARE(a, b);
+    // Stack VMs must not call create()/instance(): the constructor plants
+    // s_instance, and a destroyed stack object leaves a dangling singleton.
+    InTownViewModel vm;
+    vm.setPlaceName(QStringLiteral("Halifax"));
+    vm.setPlaceName(QStringLiteral("Halifax"));
+    vm.setAshore(QStringLiteral("1 h"), QStringLiteral("ashore"));
+    vm.setAshore(QStringLiteral("1 h"), QStringLiteral("ashore"));
+    vm.setIsEmpty(false);
+    vm.setIsEmpty(false);
+    QCOMPARE(vm.placeName(), QStringLiteral("Halifax"));
+    QCOMPARE(vm.ashoreNumeral(), QStringLiteral("1 h"));
+    QVERIFY(!vm.isEmpty());
 
-    a->setPlaceName(QStringLiteral("Halifax"));
-    a->setPlaceName(QStringLiteral("Halifax"));
-    a->setAshore(QStringLiteral("1 h"), QStringLiteral("ashore"));
-    a->setAshore(QStringLiteral("1 h"), QStringLiteral("ashore"));
-    a->setIsEmpty(false);
-    a->setIsEmpty(false);
-    QCOMPARE(a->placeName(), QStringLiteral("Halifax"));
-    QCOMPARE(a->ashoreNumeral(), QStringLiteral("1 h"));
-    QVERIFY(!a->isEmpty());
-
-    a->applyLookLock(QString());
-    QCOMPARE(a->currentSkin(), QStringLiteral("ocean"));
-    a->clearLookLock();
+    vm.applyLookLock(QString());
+    QCOMPARE(vm.currentSkin(), QStringLiteral("ocean"));
+    vm.clearLookLock();
 }
 
 QTEST_MAIN(TstInTownChrome)

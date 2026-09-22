@@ -296,7 +296,9 @@ void TstUpdateService::downloadUpdateWritesVerifiedFile()
     QVERIFY(doneSpy.wait(5000));
     QCOMPARE(doneSpy.at(0).at(0).toString(), target);
     QVERIFY(QFile::exists(target));
-    QCOMPARE(QFile(target).readAll(), payload);
+    QFile written(target);
+    QVERIFY(written.open(QIODevice::ReadOnly));
+    QCOMPARE(written.readAll(), payload);
     QVERIFY(progressSpy.count() >= 0);
 }
 
