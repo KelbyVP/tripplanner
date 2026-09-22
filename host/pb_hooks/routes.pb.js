@@ -26,6 +26,10 @@ routerAdd("POST", "/api/tp/sync/push", (e) => {
   return require(`${__hooks}/routes_lib.js`).postSyncPush(e)
 })
 
+routerAdd("GET", "/api/tp/sync/pull", (e) => {
+  return require(`${__hooks}/routes_lib.js`).getSyncPull(e)
+})
+
 routerAdd("GET", "/api/tp/reference", (e) => {
   return require(`${__hooks}/routes_lib.js`).getReference(e)
 })

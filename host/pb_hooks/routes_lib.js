@@ -268,6 +268,22 @@ function mayPush(collection, action, facts) {
 }
 
 /**
+ * May this caller READ this row, on the pull route?
+ *
+ * The same shape as `mayPush`, against the template's list rule: a route that
+ * lists with server privilege is the only read gate there is, and the read a
+ * template publishes is its list rule - not membership, which would hand a
+ * plain member every T4 author's rows. A collection TEMPLATE_OF does not name,
+ * or a template that publishes no list rule (T5), refuses.
+ */
+function mayPull(collection, facts) {
+  var rules = require("./collection_rules.js")
+  var conjuncts = syncLib.pullConjuncts(rules.TEMPLATE_OF[collection])
+  if (!conjuncts) return false
+  return syncLib.satisfiedBy(conjuncts, facts)
+}
+
+/**
  * The envelope with its author set to the token's user.
  *
  * `user_id` arrives in the request body, so it is a claim and not evidence: a
@@ -517,6 +533,62 @@ function byField(field) {
 }
 
 /**
+ * GET /api/tp/sync/pull - the synced set, read back (step 3.6 remainder).
+ *
+ * The read the push route answers to, for the same twinned set the client's
+ * registry reads: one GET carries every collection the pack declares, each row
+ * gated on its own template's list rule, not on membership alone and not on
+ * the packing collection alone. There is no query to narrow it: a pull is
+ * everything the caller may read, and the client keeps only the rows it knows.
+ * The list is bounded the way the other route lists are (500), and a row whose
+ * scope cannot be read is omitted - `callerFacts` answers an empty standing,
+ * which no list rule satisfies.
+ */
+function getSyncPull(e) {
+  var userId = callerId(e)
+  if (!userId) throw new ForbiddenError("authentication required")
+  var names = syncLib.syncedCollections()
+  var out = []
+  for (var i = 0; i < names.length; i++) {
+    out.push(pullCollection(e.app, userId, names[i]))
+  }
+  return e.json(200, { collections: out })
+}
+
+/** One collection's readable rows, in the route's answer shape. */
+function pullCollection(app, userId, collection) {
+  var rows = app.findRecordsByFilter(collection, "", "", 500, 0, {})
+  var out = []
+  for (var i = 0; i < rows.length; i++) {
+    var record = rows[i]
+    var scopeId = scopeLib.asId(record.get("scope"))
+    if (!mayPull(collection, callerFacts(app, userId, record, scopeId))) continue
+    out.push(pullRow(app, collection, record))
+  }
+  return { collection: collection, rows: out }
+}
+
+/**
+ * One wire row: the merge keys at the top, the server's current values under
+ * them. `pack_lib.recordValue` is the ONE reader of a live field, so a json
+ * column arrives as the value a client sent rather than as the bytes a json
+ * column is stored as - the defect that made every contest on
+ * `packing_plans.item_states` unsettleable.
+ */
+function pullRow(app, collection, record) {
+  var names = packLib.collectionFieldNames(app.findCollectionByNameOrId(collection))
+  var values = {}
+  for (var i = 0; i < names.length; i++) {
+    values[names[i]] = packLib.recordValue(record, names[i])
+  }
+  return {
+    uuid: String(record.id),
+    rev: record.get("rev"),
+    values: values,
+  }
+}
+
+/**
  * GET /api/tp/reference - the T5 read route (step 1.17, gap C11).
  *
  * The subject comes from the caller's scope, never from the query alone: the
@@ -609,9 +681,13 @@ module.exports = {
   postSyncPush: postSyncPush,
   callerFacts: callerFacts,
   mayPush: mayPush,
+  mayPull: mayPull,
   claimedBy: claimedBy,
   pushOne: pushOne,
   writeConflicts: writeConflicts,
+  getSyncPull: getSyncPull,
+  pullCollection: pullCollection,
+  pullRow: pullRow,
   getReference: getReference,
   loadSource: loadSource,
   queryOf: queryOf,
