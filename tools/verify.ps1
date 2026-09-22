@@ -314,6 +314,7 @@ try {
     "host/tests/timeline/lib_gaps.test.js",
     "host/tests/timeline/ship_time_offset.test.js",
     "host/tests/timeline/occasion_pack.test.js",
+    "host/tests/timeline/fixture_diary.test.js",
     "host/tests/timeline/segment_drafts.test.js",
     "host/tests/packing/covers_branches.test.js",
     "host/tests/packing/climate.test.js",

@@ -30,6 +30,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QRegularExpression>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -139,6 +140,7 @@ private slots:
     void everyFixtureIsLabelledADesignFixture();
     void fixtureDayKindsAreTotalOverTheVocabularyPack();
     void everyFixtureDayPaintsItsIdentityOffline();
+    void fixtureDiaryDoesNotInventPersonalEvents();
     void everyFixtureDayResolvesAHero();
     void everyFixtureOnDiskIsCompiledIntoTheBinary();
     void onlyOneDayKindCarriesADepartureDeadline();
@@ -208,6 +210,31 @@ void TstFixtureShapes::everyFixtureDayPaintsItsIdentityOffline()
             QVERIFY2(!day.portTitle.isEmpty(), qPrintable(where + QStringLiteral(": no title")));
             QVERIFY2(!day.postcardNote.isEmpty(), qPrintable(where + QStringLiteral(": no note")));
             QVERIFY2(!day.occasions.isEmpty(), qPrintable(where + QStringLiteral(": no diary")));
+        }
+    }
+}
+
+/// The diary is the ship's program, not a demo calendar. Old Town walk,
+/// Market at the Pier, and Pool / open deck were invented personal events
+/// the traveler did not choose. A fixture that paints them is a dummy
+/// calendar. He puts his own events on.
+void TstFixtureShapes::fixtureDiaryDoesNotInventPersonalEvents()
+{
+    const QRegularExpression forbidden(
+        QStringLiteral("old town walk|market at the pier|pool\\s*/\\s*open deck|pool open deck"),
+        QRegularExpression::CaseInsensitiveOption);
+    QVERIFY(forbidden.isValid());
+    for (const QString &name : fixtureFiles()) {
+        for (const TripData &day : daysOf(name)) {
+            for (const Occasion &occ : day.occasions) {
+                const QString blob = occ.name + QLatin1Char('\n') + occ.note
+                                     + QLatin1Char('\n') + occ.detail;
+                QVERIFY2(!forbidden.match(blob).hasMatch(),
+                         qPrintable(QStringLiteral("%1 day %2 paints invented event %3")
+                                        .arg(name)
+                                        .arg(day.dayNumber)
+                                        .arg(occ.name)));
+            }
         }
     }
 }

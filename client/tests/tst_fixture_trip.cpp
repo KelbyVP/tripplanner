@@ -130,7 +130,7 @@ void TstFixtureTrip::loadsRealFixture()
     QCOMPARE(fixture.data().positionLabel, QStringLiteral("GPS"));
     QCOMPARE(fixture.data().groupTitle, QStringLiteral("YOUR GROUP"));
     QCOMPARE(fixture.data().journeyProgress, 0.62);
-    QCOMPARE(fixture.data().occasions.size(), 5);
+    QCOMPARE(fixture.data().occasions.size(), 4);
     QVERIFY(fixture.isLiveDay());
 
     while (fixture.canGoPrev())
@@ -548,7 +548,7 @@ void TstFixtureTrip::missingListKeysKeepDefaults()
 {
     FixtureTrip fixture(nullptr);
     QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
-    QCOMPARE(fixture.data().occasions.size(), 5);
+    QCOMPARE(fixture.data().occasions.size(), 4);
     QCOMPARE(fixture.data().groupRows.size(), 2);
 
     const TripData kept = parseTripData(QJsonObject{}, fixture.data());
@@ -1076,7 +1076,7 @@ void TstFixtureTrip::instanceLoadsTheBundledFixture()
     FixtureTrip *fixture = FixtureTrip::instance();
     QVERIFY(fixture);
     QCOMPARE(fixture->data().portTitle, QStringLiteral("Halifax, Canada"));
-    QCOMPARE(fixture->data().occasions.size(), 5);
+    QCOMPARE(fixture->data().occasions.size(), 4);
     QCOMPARE(fixture, FixtureTrip::instance());
 }
 

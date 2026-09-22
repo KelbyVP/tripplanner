@@ -39,12 +39,6 @@
       "postcardNote": "a day at sea",
       "occasions": [
         {
-          "time": "10:00 AM",
-          "name": "Pool / open deck",
-          "note": "casual",
-          "detail": "A day on deck. Casual dress."
-        },
-        {
           "time": "6:30 PM",
           "name": "Dinner onboard",
           "note": "smart casual",
@@ -70,12 +64,6 @@
           "name": "Off the ship",
           "note": "Gangway on deck 6",
           "detail": "Meet at the gangway to head ashore. Wear walking shoes. Bring a light layer."
-        },
-        {
-          "time": "10:00 AM",
-          "name": "Old Town walk",
-          "note": "Market at the pier",
-          "detail": "Old Town walk and market. Bring a light layer and small bills for stalls."
         },
         {
           "time": "3:40 PM",
@@ -155,12 +143,6 @@
       "postcardNote": "a day at sea",
       "occasions": [
         {
-          "time": "10:00 AM",
-          "name": "Pool / open deck",
-          "note": "casual",
-          "detail": "A day on deck. Casual dress."
-        },
-        {
           "time": "6:30 PM",
           "name": "Dinner onboard",
           "note": "smart casual",
@@ -175,12 +157,6 @@
       "portTitle": "Atlantic crossing",
       "postcardNote": "a day at sea",
       "occasions": [
-        {
-          "time": "10:00 AM",
-          "name": "Pool / open deck",
-          "note": "casual",
-          "detail": "A day on deck. Casual dress."
-        },
         {
           "time": "6:30 PM",
           "name": "Dinner onboard",
@@ -197,12 +173,6 @@
       "postcardNote": "a day at sea",
       "occasions": [
         {
-          "time": "10:00 AM",
-          "name": "Pool / open deck",
-          "note": "casual",
-          "detail": "A day on deck. Casual dress."
-        },
-        {
           "time": "6:30 PM",
           "name": "Dinner onboard",
           "note": "smart casual",
@@ -217,12 +187,6 @@
       "portTitle": "Atlantic crossing",
       "postcardNote": "a day at sea",
       "occasions": [
-        {
-          "time": "10:00 AM",
-          "name": "Pool / open deck",
-          "note": "casual",
-          "detail": "A day on deck. Casual dress."
-        },
         {
           "time": "6:30 PM",
           "name": "Dinner onboard",
@@ -265,12 +229,6 @@
       "portTitle": "Atlantic crossing",
       "postcardNote": "a day at sea",
       "occasions": [
-        {
-          "time": "10:00 AM",
-          "name": "Pool / open deck",
-          "note": "casual",
-          "detail": "A day on deck. Casual dress."
-        },
         {
           "time": "6:30 PM",
           "name": "Dinner onboard",
