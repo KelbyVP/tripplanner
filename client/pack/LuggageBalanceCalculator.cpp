@@ -45,6 +45,11 @@ void LuggageBalanceCalculator::addItemWeight(const QString &bagId, double itemWe
     emit weightsChanged();
 }
 
+QString LuggageBalanceCalculator::bagLabel(const QString &bagId) const
+{
+    return m_bags.value(bagId).label;
+}
+
 double LuggageBalanceCalculator::totalWeightKg(const QString &bagId) const
 {
     if (!m_bags.contains(bagId)) {

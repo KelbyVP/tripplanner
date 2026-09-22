@@ -212,9 +212,14 @@ PackViewModel::PackViewModel(QObject *parent)
 
 PackViewModel *PackViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
+    // One instance for every engine, on C++ ownership, matching Ports and
+    // Memories. Parenting the instance to the first engine let that engine's
+    // destructor delete it and leave this static dangling for the next
+    // engine's singleton lookup.
+    Q_UNUSED(engine)
     static PackViewModel *instance = nullptr;
     if (!instance) {
-        instance = new PackViewModel(engine);
+        instance = new PackViewModel(nullptr);
         if (g_createAttach)
             g_createAttach(instance);
     }

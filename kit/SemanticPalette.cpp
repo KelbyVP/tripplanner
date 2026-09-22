@@ -115,6 +115,13 @@ const QHash<QString, TokenOf> &table()
         {QStringLiteral("routePinFinalDot"), [](const SkinTokens &t) { return t.frame; }},
         {QStringLiteral("routePinWayDot"), [](const SkinTokens &t) { return t.navy; }},
 
+        // Brief 22 K5. The luggage balance bars: roomy, near the limit
+        // (90 percent), and over it. States, not raw roles, so the readiness
+        // screen picks a state the same way every other screen does.
+        {QStringLiteral("luggageRoomy"), [](const SkinTokens &t) { return t.navy; }},
+        {QStringLiteral("luggageNear"), [](const SkinTokens &t) { return t.warn; }},
+        {QStringLiteral("luggageOver"), [](const SkinTokens &t) { return t.alert; }},
+
         // Derived alphas. Both carry no glyph, so contrast_check.py skips them
         // and the alpha is stated here rather than in a QML expression.
         {QStringLiteral("marginRule"),
