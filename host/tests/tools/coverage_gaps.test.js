@@ -290,7 +290,11 @@ describe("export, convert, review, and worker helpers", () => {
     assert.equal(findMagick({ TP_MAGICK: "C:\\\\bin\\\\magick.exe" }), "C:\\\\bin\\\\magick.exe")
     assert.ok(Array.isArray(convertArgs("a", "b", { width: 2, height: 3 })))
     await assert.rejects(
-      () => convertToDeliverWebp(Buffer.from("x"), { width: 10, height: 10 }, { env: {} }),
+      () =>
+        convertToDeliverWebp(Buffer.from("x"), { width: 10, height: 10 }, {
+          magickPath: "",
+          env: {},
+        }),
       /not found/
     )
     await assert.rejects(

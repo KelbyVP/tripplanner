@@ -29,7 +29,12 @@ export function convertArgs(src, dest, size) {
 
 export async function convertToDeliverWebp(bytes, size, opts) {
   const options = opts || {}
-  const bin = options.magickPath || findMagick(options.env)
+  // An explicit empty magickPath is a miss, not a fallthrough: `||` used to
+  // probe PATH and, on a runner that has ImageMagick, convert a .bin and
+  // throw "magick convert failed" instead of "magick not found".
+  const bin = Object.prototype.hasOwnProperty.call(options, "magickPath")
+    ? options.magickPath
+    : findMagick(options.env)
   if (!bin) {
     throw new Error("ImageMagick magick not found; cannot convert to WebP")
   }

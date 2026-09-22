@@ -123,6 +123,71 @@ function Get-HookLoadErrors {
 
 <#
 .SYNOPSIS
+  Put pocketbase.exe 0.39.5 at $PbExe when the path is empty.
+.DESCRIPTION
+  host/pocketbase.exe is gitignored. A clean checkout - CI included - has no
+  binary, and Start-LocalPocketBase used to throw
+
+    pocketbase.exe missing at $PbExe - download 0.39.5 into pb\
+
+  the moment Test-Path failed. This is the download that throw named. The
+  official windows_amd64 zip is pinned by URL and sha256; a mismatch writes
+  nothing. A file already at $PbExe is left alone.
+
+  Windows amd64 only: that is the gate runner and the Host CLI machine.
+#>
+function Ensure-LocalPocketBase {
+  param([Parameter(Mandatory = $true)][string]$PbExe)
+
+  if (Test-Path $PbExe) { return }
+
+  $zipName = "pocketbase_0.39.5_windows_amd64.zip"
+  $url = "https://github.com/pocketbase/pocketbase/releases/download/v0.39.5/pocketbase_0.39.5_windows_amd64.zip"
+  $sha = "2da1b17debb29c969765cf60cbd466b32f4d425d551396354da6bf3997de2a02"
+
+  $destDir = Split-Path -Parent $PbExe
+  if ($destDir -and -not (Test-Path $destDir)) {
+    New-Item -ItemType Directory -Path $destDir -Force | Out-Null
+  }
+
+  $work = Join-Path ([System.IO.Path]::GetTempPath()) (
+    "tp-pb-" + [guid]::NewGuid().ToString("N").Substring(0, 8)
+  )
+  New-Item -ItemType Directory -Path $work -Force | Out-Null
+  $part = Join-Path $work ($zipName + ".part")
+  $zip = Join-Path $work $zipName
+  $staging = Join-Path $work "extract"
+
+  try {
+    # GitHub releases speak TLS 1.2. Set it so a runner whose default is
+    # older cannot fail the handshake and look like a missing exe.
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $ProgressPreference = "SilentlyContinue"
+    Invoke-WebRequest -Uri $url -OutFile $part -UseBasicParsing -TimeoutSec 300
+    $got = (Get-FileHash -Path $part -Algorithm SHA256).Hash.ToLower()
+    if ($got -ne $sha) {
+      throw "pocketbase.exe sha256 mismatch: want $sha, got $got. Nothing was written."
+    }
+    Move-Item -Force -Path $part -Destination $zip
+    Expand-Archive -Path $zip -DestinationPath $staging -Force
+    $found = Get-ChildItem -Path $staging -Filter "pocketbase.exe" -Recurse |
+      Select-Object -First 1
+    if (-not $found) {
+      throw "pocketbase.exe missing from the 0.39.5 archive"
+    }
+    Copy-Item -Force -Path $found.FullName -Destination $PbExe
+  } catch {
+    if ($_.Exception.Message -match "sha256 mismatch|missing from the 0.39.5") {
+      throw $_.Exception.Message
+    }
+    throw ("pocketbase.exe download failed: " + $_.Exception.Message)
+  } finally {
+    Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+  }
+}
+
+<#
+.SYNOPSIS
   Start a local PocketBase and wait until it answers /api/health.
 .DESCRIPTION
   Throws on every failure path - port still held, exe missing, process exited
@@ -152,6 +217,7 @@ function Start-LocalPocketBase {
     [switch]$SkipSuperuser
   )
 
+  Ensure-LocalPocketBase -PbExe $PbExe
   if (-not (Test-Path $PbExe)) {
     throw "pocketbase.exe missing at $PbExe - download 0.39.5 into pb\"
   }

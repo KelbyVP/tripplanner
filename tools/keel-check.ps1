@@ -195,7 +195,12 @@ if (-not $RepoRoot) {
     $RepoRoot = Join-Path $PSScriptRoot ".."
 }
 try {
-    $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
+    $resolved = (Resolve-Path -LiteralPath $RepoRoot).Path
+    # Get-Item FullName expands an 8.3 TEMP (C:\Users\RUNNER~1\...) to the
+    # long path Get-ChildItem later returns. A Resolve-Path prefix match
+    # treats those as outside the repo, which is what the Server gate's
+    # keel-check tests hit on windows-2022.
+    $RepoRoot = (Get-Item -LiteralPath $resolved -Force).FullName
 } catch {
     Fail "RepoRoot does not exist" "Run tools/keel-check.ps1 from the product repo, or pass -RepoRoot"
 }
