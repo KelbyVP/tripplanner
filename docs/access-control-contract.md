@@ -575,6 +575,19 @@ owner, so a route with no allow-list let a handset merge into a row that `POST /
 is the only writer of. The envelope's `user_id` is a claim: the route overwrites it with the token's user before
 the merge decides anything, because `versions[].by` is what `participants` is derived from.
 
+**`GET /api/tp/sync/pull` reads the twinned synced set back.** The read the push route answers
+to: one GET carries every collection the pack declares (`sync_lib.syncedCollections`), each row
+gated on its own template's list rule - `sync_lib.pullConjuncts` reads it out of `RULES`, and
+`routes_lib.mayPull` evaluates it against the caller the way `mayPush` does. Membership alone
+would hand a plain member every T4 author's push token; the template decides, and a collection
+`TEMPLATE_OF` does not name, or a T5 collection with no list rule at all, refuses. The route
+omits a row whose scope cannot be read (`callerFacts` answers an empty standing, which no rule
+satisfies) rather than erroring, because a read that filters is a read that filters. The answer
+carries, per row, `uuid`, the server-incremented `rev`, and the row's values read through
+`pack_lib.recordValue` - the one reader, so a json column arrives as the value a client sent and
+not as the bytes it is stored as. There is no query to narrow it: a pull is everything the
+caller may read, and the client keeps only the rows it knows.
+
 **`POST /api/tp/intown/commit` commits an accepted window itinerary into occasions and activities.**
 A contributor can vote on options, but only a trip-scope editor may commit an itinerary to the trip
 diary (§7.5, K10, K38). The route authenticates the caller, checks that the traveler is an editor of

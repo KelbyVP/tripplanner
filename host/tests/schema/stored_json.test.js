@@ -92,6 +92,28 @@ describe("pack_lib.recordValue", () => {
   })
 })
 
+describe("pack_lib.collectionFieldNames", () => {
+  it("reads a live FieldsList by index - the reading after_write_lib measured (expected)", () => {
+    const col = { fields: [{ name: "scope" }, { name: "rev" }, { name: "item_states" }] }
+    assert.deepEqual(packLib.collectionFieldNames(col), ["scope", "rev", "item_states"])
+  })
+
+  it("skips an unnamed entry and copies a stand-in fieldNames array (edge)", () => {
+    assert.deepEqual(
+      packLib.collectionFieldNames({ fieldNames: ["rev", "scope"] }),
+      ["rev", "scope"],
+      "the copy is the caller's, so a caller that mutates it cannot edit the list"
+    )
+    assert.deepEqual(packLib.collectionFieldNames({ fields: [null, { name: "rev" }] }), ["rev"])
+  })
+
+  it("answers empty for no collection, no fields and a lengthless list (boundary)", () => {
+    assert.deepEqual(packLib.collectionFieldNames(null), [])
+    assert.deepEqual(packLib.collectionFieldNames({}), [])
+    assert.deepEqual(packLib.collectionFieldNames({ fields: null }), [])
+  })
+})
+
 describe("recordToPlainDoc over a live watch_rule", () => {
   it("carries the offsets the document names (expected)", () => {
     const record = jsonRecord("watch_rule", storedBytes([180, 90, 30]))
