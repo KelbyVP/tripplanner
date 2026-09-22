@@ -36,6 +36,10 @@ public:
 
     Q_INVOKABLE void addBag(const QString &bagId, const QString &label, double limitKg, double tareWeightKg);
     Q_INVOKABLE void addItemWeight(const QString &bagId, double itemWeightKg, int quantity);
+
+    /// Brief 22 K5. The bar row paints the bag's own label; QML never
+    /// invents a bag name. Empty for an unknown bag id.
+    Q_INVOKABLE QString bagLabel(const QString &bagId) const;
     
     Q_INVOKABLE double totalWeightKg(const QString &bagId) const;
     Q_INVOKABLE bool isOverweight(const QString &bagId) const;

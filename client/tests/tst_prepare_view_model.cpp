@@ -55,6 +55,9 @@ private slots:
     void testNonUsNationalityAndOtherCountries();
     void testModelEdgeCasesAndNullRepo();
     void testEmptyLineAndSingletonAccess();
+    void chipsAreComposedByTheViewModel();
+    void portCallsListedInItineraryOrderOnceEach();
+    void portModelEmptyWithoutRepositoryOrTrip();
 };
 
 void TstPrepareViewModel::emptyTripHasNoRequirements()
@@ -207,6 +210,96 @@ void TstPrepareViewModel::testEmptyLineAndSingletonAccess()
     prepareDefault.refresh();
     QVERIFY(!prepareDefault.isEmpty());
     QVERIFY(spy.count() > 0);
+}
+
+void TstPrepareViewModel::chipsAreComposedByTheViewModel()
+{
+    // Brief 22 K4/K9. The chip is the 2-word at-rest condition, composed by
+    // C++ the way Pack composes its lines, so QML paints and never maps.
+    FakeTripRepository fake;
+    fake.setDayRows(escapeDays());
+    PrepareViewModel prepare(&fake);
+    prepare.setNationality("US");
+
+    auto model = prepare.requirementModel();
+    QCOMPARE(model->roleNames().value(RequirementListModel::ChipRole),
+             QByteArray("chip"));
+
+    bool sawPassportChip = false;
+    bool sawCanadaChip = false;
+    bool sawSchengenChip = false;
+    bool sawGibraltarChip = false;
+    for (int i = 0; i < model->rowCount(); ++i) {
+        const QString country = model->data(model->index(i, 0),
+            RequirementListModel::CountryRole).toString();
+        const QString chip = model->data(model->index(i, 0),
+            RequirementListModel::ChipRole).toString();
+        if (model->data(model->index(i, 0), RequirementListModel::RequirementTypeRole)
+                .toString() == QStringLiteral("Passport")) {
+            QCOMPARE(chip, QStringLiteral("6-month rule"));
+            sawPassportChip = true;
+        }
+        if (country == QStringLiteral("Canada")) {
+            QCOMPARE(chip, QStringLiteral("eTA exempt"));
+            sawCanadaChip = true;
+        }
+        if (country == QStringLiteral("Portugal") || country == QStringLiteral("Spain")) {
+            QCOMPARE(chip, QStringLiteral("90/180 rule"));
+            sawSchengenChip = true;
+        }
+        if (country == QStringLiteral("UK territory")) {
+            QCOMPARE(chip, QStringLiteral("UK border"));
+            sawGibraltarChip = true;
+        }
+    }
+    QVERIFY(sawPassportChip);
+    QVERIFY(sawCanadaChip);
+    QVERIFY(sawSchengenChip);
+    QVERIFY(sawGibraltarChip);
+}
+
+void TstPrepareViewModel::portCallsListedInItineraryOrderOnceEach()
+{
+    // Brief 22 K6. The climate rail reads the port call sequence the
+    // repository holds: port and disembark days, deduplicated, in order.
+    FakeTripRepository fake;
+    fake.setDayRows(escapeDays());
+    PrepareViewModel prepare(&fake);
+
+    auto ports = prepare.portModel();
+    QVERIFY(ports != nullptr);
+    QCOMPARE(ports->rowCount(), 10);
+    const QStringList expected = {
+        QStringLiteral("Halifax"), QStringLiteral("Sydney NS"),
+        QStringLiteral("Ponta Delgada"), QStringLiteral("Madeira"),
+        QStringLiteral("Gibraltar"), QStringLiteral("Motril"),
+        QStringLiteral("Melilla"), QStringLiteral("Ibiza"),
+        QStringLiteral("Palma de Mallorca"), QStringLiteral("Barcelona")
+    };
+    for (int i = 0; i < expected.size(); ++i) {
+        QCOMPARE(ports->data(ports->index(i, 0), PortListModel::PortNameRole),
+                 expected.at(i));
+    }
+    QCOMPARE(ports->roleNames().value(PortListModel::PortNameRole),
+             QByteArray("portName"));
+    QCOMPARE(ports->roleNames().value(PortListModel::CountryRole),
+             QByteArray("country"));
+    // A repeated call stays a single card.
+    fake.setDayRows(escapeDays());
+    fake.setDayRows(escapeDays());
+    prepare.refresh();
+    QCOMPARE(ports->rowCount(), 10);
+}
+
+void TstPrepareViewModel::portModelEmptyWithoutRepositoryOrTrip()
+{
+    PrepareViewModel prepareNull(static_cast<ITripRepository *>(nullptr));
+    QVERIFY(prepareNull.portModel() != nullptr);
+    QCOMPARE(prepareNull.portModel()->rowCount(), 0);
+
+    FakeTripRepository empty;
+    PrepareViewModel prepareEmpty(&empty);
+    QCOMPARE(prepareEmpty.portModel()->rowCount(), 0);
 }
 
 QTEST_MAIN(TstPrepareViewModel)
