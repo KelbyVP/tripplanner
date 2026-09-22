@@ -53,8 +53,8 @@ public:
     void setTripRepository(ITripRepository *repo);
     ITripRepository *tripRepository() const { return m_trips; }
 
-    /// app-spec 4.2. One trip is plain text; two or more is a button.
-    void setTripCount(int count);
+    /// Kelby 2026-09-22: one trip is still a button so create/select stay reachable.
+    Q_INVOKABLE void setTripCount(int count);
     /// The inbox seam. Nothing pushes it yet, so the bell is silent.
     void setUnreadCount(int count);
 

@@ -55,8 +55,10 @@ Column {
             MouseArea {
                 objectName: "frameTripButton"
                 anchors.fill: parent
+                // Kelby 2026-09-22: always reachable create/select, even for one trip.
                 enabled: Chrome.tripIsButton
                 visible: Chrome.tripIsButton
+                onClicked: TripGate.openSelect()
             }
         }
 

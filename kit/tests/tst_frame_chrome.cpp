@@ -54,17 +54,20 @@ void TstFrameChrome::anUnknownShipOrDayPaintsNoTripLine()
 
 void TstFrameChrome::oneTripIsPlainTextAndTwoIsAButton()
 {
-    // Kelby, 2026-08-12: a control that opens a list of one teaches the user
-    // that the control is useless.
+    // Kelby 2026-09-22: create/select stay reachable with one trip. The select
+    // sheet always offers New trip at the foot, so a control of one is useful.
     FrameChromeInput in;
     in.shipShortName = QStringLiteral("Escape");
     in.dayNumber = 6;
     in.tripCount = 1;
-    QVERIFY(!composeFrameChrome(in).tripIsButton);
+    QVERIFY(composeFrameChrome(in).tripIsButton);
     in.tripCount = 2;
     QVERIFY(composeFrameChrome(in).tripIsButton);
+    in.tripCount = 0;
+    QVERIFY(!composeFrameChrome(in).tripIsButton);
     // No trip line, no button, whatever the count says.
     in.shipShortName.clear();
+    in.tripCount = 2;
     QVERIFY(!composeFrameChrome(in).tripIsButton);
 }
 

@@ -11,7 +11,7 @@
 struct FrameChromeInput {
     QString shipShortName;
     int dayNumber{0};
-    /// app-spec 4.2: the trip name is a button only when a second trip exists.
+    /// app-spec 4.2 counted ≥2; Kelby 2026-09-22 keeps create/select reachable at ≥1.
     int tripCount{1};
     QString scopeLabel;
     bool scopePrivate{false};
