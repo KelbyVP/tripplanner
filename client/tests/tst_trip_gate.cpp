@@ -356,7 +356,11 @@ void TstTripGate::setLastTripIdClearsSettings()
 
 void TstTripGate::nullStoreStaysEmptyAndCreateReturnsEmpty()
 {
-    TripGateViewModel gate(nullptr);
+    // nullptr is ambiguous: TripGateViewModel(QObject*) and
+    // TripGateViewModel(TripCatalogStore*, QObject*). The null store is the
+    // path under test. reloadModel() is private and already runs from that
+    // constructor.
+    TripGateViewModel gate(static_cast<TripCatalogStore *>(nullptr));
     QVERIFY(!gate.hasTrips());
     QVERIFY(gate.needsEmptyPlate());
     QCOMPARE(gate.tripCount(), 0);
@@ -365,8 +369,8 @@ void TstTripGate::nullStoreStaysEmptyAndCreateReturnsEmpty()
     QCOMPARE(gate.createTrip(QStringLiteral("Solo"), QStringLiteral("road"),
                              QStringLiteral("2026-06-01"), QStringLiteral("2026-06-02")),
              QString());
-    gate.reloadModel();
     QCOMPARE(gate.tripCount(), 0);
+    QVERIFY(gate.needsEmptyPlate());
 }
 
 void TstTripGate::activeTripGettersWhenUnset()
