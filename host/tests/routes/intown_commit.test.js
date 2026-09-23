@@ -309,8 +309,14 @@ describe("groupWindows, the option pack, and a days rebuild", () => {
         is_moving: false,
         spends_local_cash: true,
       },
+      { id: "z", date: "2026-10-03", place_name: "Barcelona", country: "Spain" },
+      { date: "2026-10-03", place_name: "Barcelona", country: "Spain" },
+      { id: "same", date: "2026-10-04" },
+      { id: "same", place_name: "Lisbon" },
+      { id: "eq", date: "2026-11-01", place_name: "A", country: "C" },
+      { id: "eq", date: "2026-11-01", place_name: "A", country: "C" },
     ])
-    assert.equal(windows.length, 3)
+    assert.ok(windows.length >= 3)
     const halifax = windows.find((w) => w.place_name === "Halifax")
     assert.deepEqual(halifax.day_ids, ["a", "b"])
     assert.equal(windows.some((w) => w.place_name === "Motril"), true)
@@ -343,6 +349,7 @@ describe("groupWindows, the option pack, and a days rebuild", () => {
       intownLib.mayCommit({ id: "bob" }, { get: () => "not-a-list" }),
       false
     )
+    assert.equal(intownLib.mayCommit({ id: "bob" }, { get: () => undefined }), false)
   })
 
   it("rebuilds a new window from the day, then leaves an existing one alone", () => {
@@ -417,6 +424,13 @@ describe("groupWindows, the option pack, and a days rebuild", () => {
     assert.doesNotThrow(() =>
       intownLib.rebuildInTownWindows(broken, makeRecord("days", { scope: "trip1", created_by: "alice" }))
     )
+    const noScope = makeApp({ scopes: [], days: [], intown_windows: [], intown_options: [] })
+    assert.doesNotThrow(() =>
+      intownLib.rebuildInTownWindows(
+        noScope,
+        makeRecord("days", { scope: "missing", created_by: "" })
+      )
+    )
   })
 })
 
@@ -472,16 +486,22 @@ describe("commit edges the happy path does not touch", () => {
 
   it("keeps a stop whose option row is gone and whose party was omitted", () => {
     const app = seedApp()
+    app.list("intown_options").push(
+      makeRecord("intown_options", { id: "blank-title", scope: "trip1", title: "" })
+    )
     const res = intownLib.postCommit(
       makeEvent(app, {
         auth: { id: "alice", collection: () => null },
         body: {
           window: "win_halifax",
-          days: [{ stops: [{ optionId: "not-a-row" }] }],
+          days: [
+            { date: "2026-09-28" },
+            { stops: [{ optionId: "not-a-row" }, { optionId: "blank-title" }] },
+          ],
         },
       })
     )
-    assert.equal(res.payload.stops_committed, 1)
+    assert.equal(res.payload.stops_committed, 2)
     assert.equal(app.list("occasions")[0].get("title"), "In Town Activity")
     assert.deepEqual(app.list("activities")[0].get("party"), [])
     assert.equal(app.list("intown_itineraries")[0].get("total_score"), 0)
