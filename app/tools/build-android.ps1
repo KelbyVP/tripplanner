@@ -342,26 +342,38 @@ try {
 
     # Shrink gates: CLIP stays out of the phone APK; QtTest / unused Controls
     # styles were deleted from libs/ before gradle packaged.
-    $clipHit = $false
+    # OnnxScreenBackend.cpp keeps an ASCII filename literal even when the
+    # weights are absent - only Qt RCC stores the alias as UTF-16, so that is
+    # the embedding signal.
+    $clipRcc = $false
+    $appSoUncomp = [int64]0
+    $clipNeedleU16 = [System.Text.Encoding]::Unicode.GetBytes("clip_vision_int8.onnx")
     foreach ($entry in $zip.Entries) {
         $path = $entry.FullName.Replace("\", "/")
         if ($path -notmatch 'libTripPlannerApp.*\.so$') { continue }
+        $appSoUncomp = [int64]$entry.Length
         $stream = $entry.Open()
         try {
             $ms = New-Object System.IO.MemoryStream
             $stream.CopyTo($ms)
             $bytes = $ms.ToArray()
-            $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
-            $utf16le = [System.Text.Encoding]::Unicode.GetString($bytes)
-            if ($ascii.Contains("clip_vision_int8.onnx") -or $utf16le.Contains("clip_vision_int8.onnx")) {
-                $clipHit = $true
+            for ($i = 0; $i -le ($bytes.Length - $clipNeedleU16.Length); $i++) {
+                $ok = $true
+                for ($j = 0; $j -lt $clipNeedleU16.Length; $j++) {
+                    if ($bytes[$i + $j] -ne $clipNeedleU16[$j]) { $ok = $false; break }
+                }
+                if ($ok) { $clipRcc = $true; break }
             }
         } finally {
             $stream.Dispose()
         }
     }
-    if ($clipHit) {
-        Write-Fail "clip_vision_int8.onnx is embedded in libTripPlannerApp (Android must omit it)"
+    if ($clipRcc) {
+        Write-Fail "clip_vision_int8.onnx is RCC-embedded in libTripPlannerApp (Android must omit it)"
+    }
+    # With CLIP omitted, app .so should be ~sface(37)+code, not the old ~133 MiB.
+    if ($appSoUncomp -ge 80MB) {
+        Write-Fail ("libTripPlannerApp still {0:N0} bytes uncompressed (CLIP likely still embedded)" -f $appSoUncomp)
     }
 
     $banned = @($entryNames | Where-Object {
