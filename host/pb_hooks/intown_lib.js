@@ -8,11 +8,16 @@ var intownPack = require("./intown_pack.js")
 function groupWindows(days) {
   if (!days || !days.length) return []
 
-  // Sort days by date ascending
+  // Sort days by date, then id. Same-day rows at two places must not
+  // trade order between runs; id is the tie the schema guarantees.
   var sorted = days.slice().sort(function (a, b) {
     var da = (a.date || "").slice(0, 10)
     var db = (b.date || "").slice(0, 10)
-    return da < db ? -1 : da > db ? 1 : 0
+    if (da < db) return -1
+    if (da > db) return 1
+    var ia = a.id || ""
+    var ib = b.id || ""
+    return ia < ib ? -1 : ia > ib ? 1 : 0
   })
 
   var windows = []

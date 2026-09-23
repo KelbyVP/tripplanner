@@ -8,6 +8,7 @@ private slots:
     void testUnitConversions();
     void testFallbackUnknownPort();
     void testAllPorts();
+    void testCreateSingleton();
 };
 
 void tst_port_climate_advisory::testNorthAtlanticVsMediterranean() {
@@ -59,6 +60,14 @@ void tst_port_climate_advisory::testAllPorts() {
         QStringList layers = service.recommendedLayers(p);
         QVERIFY(!layers.isEmpty());
     }
+}
+
+void tst_port_climate_advisory::testCreateSingleton()
+{
+    PortClimateAdvisoryService *a = PortClimateAdvisoryService::create(nullptr, nullptr);
+    PortClimateAdvisoryService *b = PortClimateAdvisoryService::create(nullptr, nullptr);
+    QCOMPARE(a, b);
+    QVERIFY(!a->climateForPort(QStringLiteral("Halifax")).advisoryText.isEmpty());
 }
 
 QTEST_APPLESS_MAIN(tst_port_climate_advisory)

@@ -34,6 +34,7 @@
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
+#include "DayEventStore.h"
 #include "SkinController.h"
 #include "capture/CaptureController.h"
 #include "capture/CaptureSources.h"
@@ -222,6 +223,7 @@ private slots:
     void todayCreateWiresFixtureRepository();
     void notifyAllPlantsFixtureTripWindowOnScanSession();
     void todayStillPaintsTheFixtureInThisPr();
+    void dayEventsAndEmptyCalendarGuards();
 
 private:
     ITripRepository *wrap(FixtureTrip *trip)
@@ -4207,6 +4209,31 @@ void TstTodayViewModel::todayStillPaintsTheFixtureInThisPr()
     const QString text = QString::fromUtf8(source.readAll());
     source.close();
     QVERIFY(!text.contains(QStringLiteral("DayTripRepository")));
+}
+
+void TstTodayViewModel::dayEventsAndEmptyCalendarGuards()
+{
+    TodayViewModel vm(nullptr);
+    QCOMPARE(vm.currentDateIso(), QString());
+    vm.setTripRepository(nullptr);
+    QCOMPARE(vm.addEvent(QStringLiteral("09:00"), QStringLiteral("Walk"), QString()), QString());
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    DayEventStore first;
+    first.setStoragePath(dir.filePath(QStringLiteral("events-a.json")));
+    DayEventStore second;
+    second.setStoragePath(dir.filePath(QStringLiteral("events-b.json")));
+    vm.setDayEventStore(&first);
+    vm.setDayEventStore(&first);
+    vm.setDayEventStore(&second);
+    QCOMPARE(vm.addEvent(QStringLiteral("09:00"), QStringLiteral("Walk"), QString()), QString());
+
+    vm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(vm.addEvent(QStringLiteral("09:00"), QStringLiteral("   "), QString()), QString());
+    vm.removeEvent(QStringLiteral("missing-event"));
+    vm.setDayEventStore(nullptr);
+    vm.removeEvent(QStringLiteral("missing-event"));
 }
 
 QTEST_MAIN(TstTodayViewModel)

@@ -81,6 +81,13 @@ describe("fake in-town provider", () => {
     assert.equal(out.hold, false)
   })
 
+  it("accepts a missing input", async () => {
+    const out = await fakeGenerate()
+    assert.match(out.reason, /Local site/)
+    const again = await fakeGenerate({})
+    assert.equal(again.hold, false)
+  })
+
   it("throw and timeout params reject", async () => {
     await assert.rejects(
       () => fakeGenerate({ params: { throw: "service error" } }),
@@ -112,6 +119,42 @@ describe("spacexai in-town provider", () => {
     assert.equal(out.model_id, SPACEX_ID)
     assert.ok(out.word_count <= 15)
     assert.equal(out.hold, false)
+  })
+
+  it("covers the offline and error branches", async () => {
+    const bare = buildPrompt(null, "not-a-list")
+    assert.match(bare, /activity/)
+    await assert.rejects(() => spacexGenerate({ params: { throw: "down" } }), /down/)
+    await assert.rejects(() => spacexGenerate({ params: { timeout: true } }), /timed out/)
+    const offline = await spacexGenerate(null)
+    assert.match(offline.reason, /Selected stop/)
+    assert.match(offline.reason, /visit/)
+    const held = await spacexGenerate({
+      option: { title: "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen" },
+      params: { hold: true },
+    })
+    assert.equal(held.hold, true)
+    const parsed = await spacexGenerate(
+      { option: { title: "Pier" }, params: { apiKey: "k" } },
+      { post: async () => ({ body: "{\"choices\":[{\"message\":{\"content\":\"\"}}]}" }) }
+    )
+    assert.equal(parsed.reason, "")
+    const prev = process.env.SPACEXAI_API_KEY
+    const prevX = process.env.XAI_API_KEY
+    delete process.env.SPACEXAI_API_KEY
+    process.env.XAI_API_KEY = "from-env"
+    try {
+      const fromEnv = await spacexGenerate(
+        { option: {} },
+        { post: async () => ({ json: async () => ({ choices: [] }) }) }
+      )
+      assert.equal(fromEnv.reason, "")
+    } finally {
+      if (prev === undefined) delete process.env.SPACEXAI_API_KEY
+      else process.env.SPACEXAI_API_KEY = prev
+      if (prevX === undefined) delete process.env.XAI_API_KEY
+      else process.env.XAI_API_KEY = prevX
+    }
   })
 
   it("calls http.post when mock client and apiKey are supplied", async () => {

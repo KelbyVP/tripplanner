@@ -4,5 +4,5 @@
   "dad2023": "kelby@100.124.92.80",
   "server_2019": "100.102.12.105",
   "latest_json": "https://pb.rock-my-retirement.com/updates-tripplanner/latest.json",
-  "publish": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\\Projects\\TripPlanner\\app\\tools\\publish-release.ps1"
+  "publish": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\\Projects\\TripPlanner\\app\\tools\\publish-release.ps1 -QtAndroid D:\\SDKs\\Qt\\6.11.1\\android_arm64_v8a -QtHost D:\\SDKs\\Qt\\6.11.1\\msvc2022_64 -Ninja D:\\SDKs\\Qt\\Tools\\Ninja\\ninja.exe"
 }

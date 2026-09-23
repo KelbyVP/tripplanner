@@ -16,6 +16,7 @@ private slots:
     void initialAshoreStateIsEmpty();
     void lookLockInjectsHalifaxAndFiveSkins();
     void settersNoOpOnSameValue();
+    void createBuildsTheSingleton();
 };
 
 void TstInTownChrome::emptyPlateShowsStandardHonestCopy()
@@ -91,6 +92,14 @@ void TstInTownChrome::settersNoOpOnSameValue()
     vm.applyLookLock(QString());
     QCOMPARE(vm.currentSkin(), QStringLiteral("ocean"));
     vm.clearLookLock();
+}
+
+void TstInTownChrome::createBuildsTheSingleton()
+{
+    InTownViewModel *made = InTownViewModel::create(nullptr, nullptr);
+    QVERIFY(made);
+    QCOMPARE(InTownViewModel::instance(), made);
+    QCOMPARE(made->placeName(), QString());
 }
 
 QTEST_MAIN(TstInTownChrome)

@@ -109,6 +109,15 @@ void tst_intown_vote::testJsonRoundtrip()
     QCOMPARE(loaded.getRankForOption(QStringLiteral("opt_1")), 1);
     QCOMPARE(loaded.getMarkTypeForOption(QStringLiteral("opt_2")), QStringLiteral("cant"));
     QCOMPARE(loaded.getMarkTypeForOption(QStringLiteral("opt_3")), QStringLiteral("skip"));
+
+    QJsonObject loose;
+    loose.insert(QStringLiteral("opt_s"), QStringLiteral("skip"));
+    loose.insert(QStringLiteral("opt_n"), 2);
+    loaded.fromJson(loose);
+    QCOMPARE(loaded.getMarkTypeForOption(QStringLiteral("opt_s")), QStringLiteral("skip"));
+    QCOMPARE(loaded.getRankForOption(QStringLiteral("opt_s")), 0);
+    QCOMPARE(loaded.getMarkTypeForOption(QStringLiteral("opt_n")), QStringLiteral("up"));
+    QCOMPARE(loaded.getRankForOption(QStringLiteral("opt_n")), 2);
 }
 
 QTEST_MAIN(tst_intown_vote)

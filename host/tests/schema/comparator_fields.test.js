@@ -135,6 +135,11 @@ const BINDINGS = {
     fields: ["id", "start"],
     why: "sortOccasions orders a day's occasions for the caption facts snapshot",
   },
+  "host/pb_hooks/intown_lib.js#0": {
+    collection: "days",
+    fields: ["date", "id"],
+    why: "groupWindows orders a trip's days before it folds consecutive days at one place into a window",
+  },
   "host/pb_hooks/cash_planner_lib.js#0": {
     collection: null,
     fields: [],

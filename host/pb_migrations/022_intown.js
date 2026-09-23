@@ -40,7 +40,7 @@ migrate((app) => {
   const windowsId = define(app, users, scopes, "intown_windows", "T1", [
     { type: "text", name: "trip", required: false, max: 64 },
     { type: "text", name: "place_name", required: true, max: 128 },
-    { type: "country", name: "country", required: true, max: 128 },
+    { type: "text", name: "country", required: true, max: 128 },
     { type: "text", name: "first_date", required: true, max: 32 },
     { type: "text", name: "last_date", required: true, max: 32 },
     { type: "json", name: "day_ids", required: false },

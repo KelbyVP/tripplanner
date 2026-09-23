@@ -146,6 +146,7 @@ void TstScreeningService::nullBackendIsNeverReadyAndClassifiesNothing()
 {
     NullScreenBackend backend;
     QVERIFY(!backend.ready());
+    QVERIFY(!backend.modelKey().isComplete());
 
     const QVector<QByteArray> inputs = {
         QByteArray(),

@@ -95,6 +95,9 @@ private slots:
     void loadAsyncAppliesBundledFixture();
     void loadAsyncIgnoresMissingFile();
     void loadAsyncIgnoresBadJson();
+    void loadAsyncParsesObjectWithoutDays();
+    void todayDateSelectsThatDay();
+    void packingTravelerReadsThePlan();
 
     void resolveHeroLadder_data();
     void resolveHeroLadder();
@@ -1050,6 +1053,57 @@ void TstFixtureTrip::loadAsyncIgnoresBadJson()
     QCOMPARE(spy.count(), 0);
     QCOMPARE(fixture.data().portTitle, before);
     QFile::remove(path);
+}
+
+void TstFixtureTrip::loadAsyncParsesObjectWithoutDays()
+{
+    const QString path = writeTemp(QStringLiteral("tp-async-one.json"),
+                                   R"({"date":"2026-09-28","portTitle":"Halifax, Canada"})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    fixture.loadAsync(path);
+    QTRY_VERIFY_WITH_TIMEOUT(spy.count() >= 1, 5000);
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(fixture.data().dayCount, 1);
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::todayDateSelectsThatDay()
+{
+    const QString iso = QDate::currentDate().toString(Qt::ISODate);
+    const QByteArray body = QStringLiteral("{\"date\":\"%1\",\"portTitle\":\"Today\"}").arg(iso).toUtf8();
+    const QString path = writeTemp(QStringLiteral("tp-today.json"), body);
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().date, QDate::currentDate());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::packingTravelerReadsThePlan()
+{
+    const QString stringPath = writeTemp(
+        QStringLiteral("tp-pack-string.json"),
+        R"({"date":"2026-09-28","packingPlans":[{"traveler":"kelby"}]})");
+    FixtureTrip stringTrip(nullptr);
+    QVERIFY(stringTrip.load(stringPath));
+    FixtureRepository stringRepo(&stringTrip);
+    QCOMPARE(stringRepo.packingPlans().size(), 1);
+    QCOMPARE(stringRepo.packingTravelerId(), QStringLiteral("kelby"));
+    stringRepo.setPackingTravelerId(QStringLiteral("kelby"));
+    QCOMPARE(stringRepo.packingTravelerId(), QStringLiteral("kelby"));
+    QVERIFY(stringRepo.inTownWindows().isEmpty());
+    QFile::remove(stringPath);
+
+    const QString objectPath = writeTemp(
+        QStringLiteral("tp-pack-object.json"),
+        R"({"date":"2026-09-28","packingPlans":[{"traveler":{"id":"jill"}}]})");
+    FixtureTrip objectTrip(nullptr);
+    QVERIFY(objectTrip.load(objectPath));
+    FixtureRepository objectRepo(&objectTrip);
+    QCOMPARE(objectRepo.packingTravelerId(), QStringLiteral("jill"));
+    QFile::remove(objectPath);
 }
 
 void TstFixtureTrip::resolveHeroLadder_data()

@@ -155,6 +155,7 @@ void TstFaceSignature::serializedJsonFitsFourKb()
                  QByteArrayLiteral("{\"model\":\"sface\",\"vectors\":[\"YQ==\"]}")).vectorCount(),
              0);
     FaceSignature empty;
+    QCOMPARE(empty.bestCosine(QVector<float>(128, 1.f)), -1.f);
     QVERIFY(!empty.match(axis(0), QStringLiteral("sface")).ok);
     empty.setModel(QStringLiteral("sface"));
     QVERIFY(!empty.match(axis(0), QStringLiteral("sface")).ok);

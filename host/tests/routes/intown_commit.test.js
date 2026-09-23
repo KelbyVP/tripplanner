@@ -10,6 +10,7 @@ import { repoRoot } from "../support/repo-root.js"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const intownLib = require(join(root, "host/pb_hooks/intown_lib.js"))
+const intownPack = require(join(root, "host/pb_hooks/intown_pack.js"))
 const scopeLib = require(join(root, "host/pb_hooks/scope_lib.js"))
 
 function makeRecord(collection, values) {
@@ -45,6 +46,21 @@ function makeApp(seed) {
     findRecordById(collection, id) {
       const found = this.list(collection).find((r) => String(r.id) === String(id))
       if (!found) throw new Error("not found: " + collection + " " + id)
+      return found
+    },
+    findRecordsByFilter(collection, _filter, _sort, _limit, _offset, params) {
+      return this.list(collection).filter((r) => !params || r.get("scope") === params.scope)
+    },
+    findFirstRecordByFilter(collection, _filter, params) {
+      const found = this.list(collection).find(
+        (r) =>
+          r.get("scope") === params.scope &&
+          r.get("place_name") === params.place &&
+          r.get("country") === params.country &&
+          r.get("first_date") === params.first &&
+          r.get("last_date") === params.last
+      )
+      if (!found) throw new Error("no window")
       return found
     },
     save(record) {
@@ -246,6 +262,249 @@ describe("POST /api/tp/intown/commit execution", () => {
     assert.equal(res.payload.ok, true)
     assert.equal(res.payload.stops_committed, 0)
     assert.equal(app.list("intown_itineraries")[0].get("created_by"), "alice")
+  })
+})
+
+describe("groupWindows, the option pack, and a days rebuild", () => {
+  it("folds consecutive days and skips a day that cannot be ashore", () => {
+    assert.deepEqual(intownLib.groupWindows(null), [])
+    assert.deepEqual(intownLib.groupWindows([]), [])
+    const windows = intownLib.groupWindows([
+      {
+        id: "b",
+        date: "2026-09-28T12:00:00Z",
+        place_name: "Halifax",
+        country: "Canada",
+        is_moving: false,
+        spends_local_cash: true,
+      },
+      {
+        id: "a",
+        date: "2026-09-28",
+        place_name: "Halifax",
+        country: "Canada",
+        is_moving: false,
+      },
+      {
+        id: "sea",
+        date: "2026-09-29",
+        place_name: "  ",
+        country: "Canada",
+        is_moving: true,
+        spends_local_cash: false,
+      },
+      {
+        id: "mot",
+        date: "",
+        place_name: "Motril",
+        country: "Spain",
+        is_moving: false,
+        spends_local_cash: true,
+      },
+      {
+        id: "bcn",
+        date: "2026-10-02",
+        place_name: "Barcelona",
+        country: "Spain",
+        is_moving: false,
+        spends_local_cash: true,
+      },
+      { id: "z", date: "2026-10-03", place_name: "Barcelona", country: "Spain" },
+      { date: "2026-10-03", place_name: "Barcelona", country: "Spain" },
+      { id: "same", date: "2026-10-04" },
+      { id: "same", place_name: "Lisbon" },
+      { id: "eq", date: "2026-11-01", place_name: "A", country: "C" },
+      { id: "eq", date: "2026-11-01", place_name: "A", country: "C" },
+    ])
+    assert.ok(windows.length >= 3)
+    const halifax = windows.find((w) => w.place_name === "Halifax")
+    assert.deepEqual(halifax.day_ids, ["a", "b"])
+    assert.equal(windows.some((w) => w.place_name === "Motril"), true)
+    assert.equal(windows.some((w) => w.place_name === "Barcelona"), true)
+  })
+
+  it("resolves a town both ways and filters options by place", () => {
+    assert.equal(intownPack.getTownCoords("Canada", "Halifax").lat, 44.643)
+    assert.equal(intownPack.getTownCoords("Nowhere", "Gone"), null)
+    const halifax = intownPack.getOptionsForPlace("Canada", "Halifax")
+    assert.ok(halifax.length > 0)
+    assert.ok(halifax.every((opt) => opt.place_name === "Halifax"))
+    assert.deepEqual(intownPack.getOptionsForPlace("Nowhere", "Gone"), [])
+  })
+
+  it("mayCommit accepts an editor or an owner and refuses the rest", () => {
+    const scope = {
+      get(key) {
+        if (key === "editors") return ["bob"]
+        if (key === "owners") return ["alice"]
+        return []
+      },
+    }
+    assert.equal(intownLib.mayCommit(null, scope), false)
+    assert.equal(intownLib.mayCommit({ id: "" }, scope), false)
+    assert.equal(intownLib.mayCommit({ id: "bob" }, scope), true)
+    assert.equal(intownLib.mayCommit({ id: "alice" }, scope), true)
+    assert.equal(intownLib.mayCommit({ id: "charlie" }, scope), false)
+    assert.equal(
+      intownLib.mayCommit({ id: "bob" }, { get: () => "not-a-list" }),
+      false
+    )
+    assert.equal(intownLib.mayCommit({ id: "bob" }, { get: () => undefined }), false)
+  })
+
+  it("rebuilds a new window from the day, then leaves an existing one alone", () => {
+    const app = makeApp({
+      scopes: [{ id: "trip1", owners: ["alice"], editors: ["bob"], members: ["alice", "bob"] }],
+      days: [
+        {
+          id: "day1",
+          scope: "trip1",
+          date: "2026-09-28",
+          place_name: "Halifax",
+          country: "Canada",
+          is_moving: false,
+          spends_local_cash: true,
+        },
+      ],
+      intown_windows: [],
+      intown_options: [],
+    })
+    const day = makeRecord("days", {
+      id: "day1",
+      scope: "trip1",
+      created_by: "alice",
+    })
+    intownLib.rebuildInTownWindows(app, null)
+    intownLib.rebuildInTownWindows(app, makeRecord("days", { id: "day1" }))
+    intownLib.rebuildInTownWindows(app, day)
+    assert.equal(app.list("intown_windows").length, 1)
+    assert.ok(app.list("intown_options").length > 0)
+    const optionsAfter = app.list("intown_options").length
+    intownLib.rebuildInTownWindows(app, day)
+    assert.equal(app.list("intown_options").length, optionsAfter)
+  })
+
+  it("rebuild swallows a lookup failure and a day with no author", () => {
+    const app = makeApp({
+      scopes: [{ id: "trip1", owners: [], editors: [], members: ["alice"] }],
+      days: [],
+      intown_windows: [],
+      intown_options: [],
+    })
+    const throwing = {
+      get(key) {
+        if (key === "scope") return "trip1"
+        throw new Error("created_by unreadable")
+      },
+    }
+    assert.doesNotThrow(() => intownLib.rebuildInTownWindows(app, throwing))
+    const owned = makeApp({
+      scopes: [{ id: "trip1", owners: ["alice"], editors: [], members: ["alice"] }],
+      days: [
+        {
+          id: "day1",
+          scope: "trip1",
+          date: "2026-09-28",
+          place_name: "Sydney NS",
+          country: "Canada",
+          is_moving: false,
+          spends_local_cash: true,
+        },
+      ],
+      intown_windows: [],
+      intown_options: [],
+    })
+    assert.doesNotThrow(() => intownLib.rebuildInTownWindows(owned, throwing))
+    assert.equal(owned.list("intown_windows")[0].get("created_by"), "alice")
+    const broken = {
+      findCollectionByNameOrId() {
+        throw new Error("days missing")
+      },
+    }
+    assert.doesNotThrow(() =>
+      intownLib.rebuildInTownWindows(broken, makeRecord("days", { scope: "trip1", created_by: "alice" }))
+    )
+    const noScope = makeApp({ scopes: [], days: [], intown_windows: [], intown_options: [] })
+    assert.doesNotThrow(() =>
+      intownLib.rebuildInTownWindows(
+        noScope,
+        makeRecord("days", { scope: "missing", created_by: "" })
+      )
+    )
+  })
+})
+
+describe("commit edges the happy path does not touch", () => {
+  it("refuses a caller with no id and a proposal whose days are not a list", () => {
+    const app = seedApp()
+    assert.throws(() => intownLib.postCommit(null), globalThis.UnauthorizedError)
+    assert.throws(
+      () => intownLib.postCommit(makeEvent(app, { auth: { id: "" }, body: { window: "win_halifax", days: [] } })),
+      globalThis.UnauthorizedError
+    )
+    assert.throws(
+      () =>
+        intownLib.postCommit(
+          makeEvent(app, { auth: authUser("bob"), body: { window: "win_halifax", days: "monday" } })
+        ),
+      globalThis.BadRequestError
+    )
+  })
+
+  it("reads a body when requestInfo is absent and refuses a missing scope", () => {
+    const app = seedApp()
+    const bare = {
+      app,
+      auth: { id: "bob" },
+      body: { window: "win_halifax", days: [] },
+      json(status, payload) {
+        return { status, payload }
+      },
+    }
+    const res = intownLib.postCommit(bare)
+    assert.equal(res.status, 200)
+
+    const orphan = makeApp({
+      scopes: [],
+      intown_windows: [{ id: "win_orphan", scope: "missing", place_name: "Halifax", country: "Canada" }],
+      intown_itineraries: [],
+      occasions: [],
+      activities: [],
+      intown_options: [],
+    })
+    assert.throws(
+      () =>
+        intownLib.postCommit(
+          makeEvent(orphan, {
+            auth: authUser("bob"),
+            body: { window: "win_orphan", days: [{ date: "", stops: [{ optionId: "missing-opt" }] }] },
+          })
+        ),
+      globalThis.NotFoundError
+    )
+  })
+
+  it("keeps a stop whose option row is gone and whose party was omitted", () => {
+    const app = seedApp()
+    app.list("intown_options").push(
+      makeRecord("intown_options", { id: "blank-title", scope: "trip1", title: "" })
+    )
+    const res = intownLib.postCommit(
+      makeEvent(app, {
+        auth: { id: "alice", collection: () => null },
+        body: {
+          window: "win_halifax",
+          days: [
+            { date: "2026-09-28" },
+            { stops: [{ optionId: "not-a-row" }, { optionId: "blank-title" }] },
+          ],
+        },
+      })
+    )
+    assert.equal(res.payload.stops_committed, 2)
+    assert.equal(app.list("occasions")[0].get("title"), "In Town Activity")
+    assert.deepEqual(app.list("activities")[0].get("party"), [])
+    assert.equal(app.list("intown_itineraries")[0].get("total_score"), 0)
   })
 })
 

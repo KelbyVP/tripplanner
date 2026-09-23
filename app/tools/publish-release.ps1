@@ -4,7 +4,10 @@ param(
     [string]$Version = "",
     [string]$Notes = "TripPlanner release with auto-update, real-time travel item sync, and offline support",
     [string]$ServerShare = "\\server-2019\Z\Dad\Coding\HealthTracker\pb_public\updates-tripplanner",
-    [string]$BaseUrl = "https://pb.rock-my-retirement.com/updates-tripplanner"
+    [string]$BaseUrl = "https://pb.rock-my-retirement.com/updates-tripplanner",
+    [string]$QtAndroid = "",
+    [string]$QtHost = "",
+    [string]$Ninja = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,9 +35,14 @@ $versionCode = $maj * 10000 + $min * 100 + $pat
 
 Write-Host ("Publishing TripPlanner version {0} (versionCode {1})" -f $Version, $versionCode)
 
-# Build & package Android release
+# Build & package Android release.
+# Dad2023 keeps Qt under D:\SDKs. C:\Qt is an empty mount there, so pass the kit.
 $buildScript = Join-Path $PSScriptRoot "build-android.ps1"
-& $buildScript
+$buildArgs = @{}
+if ($QtAndroid) { $buildArgs.QtAndroid = $QtAndroid }
+if ($QtHost) { $buildArgs.QtHost = $QtHost }
+if ($Ninja) { $buildArgs.Ninja = $Ninja }
+& $buildScript @buildArgs
 if ($LASTEXITCODE -ne 0) {
     throw "build-android.ps1 failed with code $LASTEXITCODE"
 }

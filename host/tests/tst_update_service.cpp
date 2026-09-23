@@ -3,6 +3,7 @@
 #include <QtTest>
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
 #include <QHostAddress>
 #include <QJsonDocument>
@@ -102,6 +103,10 @@ private slots:
     void downloadUpdateNetworkFailure();
     void updateServiceInstanceSingleton();
     void checkForUpdateReportsNoUpdateWhenCurrent();
+    void blankVersionsAreNotAnUpdate();
+    void trailingSlashStillReadsLatestJson();
+    void downloadUpdateRejectsUnwritablePart();
+    void downloadUpdateRejectsRenameOntoDirectory();
 };
 
 void TstUpdateService::testVersionCompare()
@@ -403,6 +408,78 @@ void TstUpdateService::checkForUpdateReportsNoUpdateWhenCurrent()
     service.checkForUpdate();
     QVERIFY(spy.wait(5000));
     QVERIFY(!available);
+}
+
+void TstUpdateService::blankVersionsAreNotAnUpdate()
+{
+    UpdateInfo remote;
+    QVERIFY(!UpdateService::isUpdateAvailable(remote, QString(), 0));
+    QVERIFY(!UpdateService::isUpdateAvailable(remote, QString(), -1));
+}
+
+void TstUpdateService::trailingSlashStillReadsLatestJson()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    const QJsonObject root = sampleManifest(QStringLiteral("0.6.8"), 608, http.baseUrl(), QString());
+    http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
+                QJsonDocument(root).toJson(QJsonDocument::Compact));
+
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.6.0"));
+    UpdateService service;
+    service.setUpdateBaseUrl(http.baseUrl().toString() + QStringLiteral("/"));
+
+    QSignalSpy spy(&service, &UpdateService::updateChecked);
+    service.checkForUpdate();
+    QVERIFY(spy.wait(5000));
+    QVERIFY(spy.at(0).at(0).toBool());
+}
+
+void TstUpdateService::downloadUpdateRejectsUnwritablePart()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/pkg.apk"), 200, QByteArrayLiteral("apk"));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString target = dir.filePath(QStringLiteral("out.apk"));
+    QVERIFY(QDir().mkpath(target + QStringLiteral(".part")));
+
+    UpdateService service;
+    UpdateArtifact artifact;
+    artifact.url = http.baseUrl().resolved(QUrl(QStringLiteral("/pkg.apk")));
+
+    QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
+    service.downloadUpdate(artifact, target);
+    QCOMPARE(failSpy.count(), 1);
+    QCOMPARE(failSpy.at(0).at(0).toString(), QStringLiteral("Cannot write to target file"));
+}
+
+void TstUpdateService::downloadUpdateRejectsRenameOntoDirectory()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    const QByteArray payload = QByteArrayLiteral("apk-payload");
+    http.script(QStringLiteral("GET"), QStringLiteral("/pkg.apk"), 200, payload);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString target = dir.filePath(QStringLiteral("held"));
+    QVERIFY(QDir().mkpath(target));
+    QFile keep(target + QStringLiteral("/keep"));
+    QVERIFY(keep.open(QIODevice::WriteOnly));
+    keep.write("x");
+    keep.close();
+
+    UpdateService service;
+    UpdateArtifact artifact;
+    artifact.url = http.baseUrl().resolved(QUrl(QStringLiteral("/pkg.apk")));
+
+    QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
+    service.downloadUpdate(artifact, target);
+    QVERIFY(failSpy.wait(5000));
+    QCOMPARE(failSpy.at(0).at(0).toString(), QStringLiteral("Failed to rename downloaded file"));
 }
 
 QTEST_MAIN(TstUpdateService)

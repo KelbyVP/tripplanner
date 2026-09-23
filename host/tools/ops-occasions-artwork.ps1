@@ -48,6 +48,12 @@ $files = @(
   # cash planner and its two companions. Ship all five or the first days write
   # on the destination throws at require time - the seed re-run included.
   "ashore_lib.js",
+  # Brief 20: after_write_lib.js requires intown_lib.js for
+  # rebuildInTownWindows, and intown_lib.js requires intown_pack.js.
+  # Missing either, the first days write on the destination throws at
+  # require time.
+  "intown_lib.js",
+  "intown_pack.js",
   # TDD step 2.9: after_write_lib.js requires likeness_lib.js for
   # assertLikenessConsent, which artworks now registers alongside its scope
   # check. Missing here, the first artwork write on the destination throws at

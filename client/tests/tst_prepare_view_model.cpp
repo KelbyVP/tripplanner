@@ -58,7 +58,16 @@ private slots:
     void usCitizenCanadaExempt();
     void portugalSpainSchengenDetails();
     void createSingletonAccess();
+    void repositorySwapClearsRequirements();
 };
+
+namespace {
+bool g_prepareAttached = false;
+void markPrepareAttached(PrepareViewModel *vm)
+{
+    g_prepareAttached = vm != nullptr;
+}
+}
 
 void TstPrepareViewModel::emptyTripHasNoRequirements()
 {
@@ -256,9 +265,22 @@ void TstPrepareViewModel::portugalSpainSchengenDetails()
     QCOMPARE(schengenRows, 2);
 }
 
+void TstPrepareViewModel::repositorySwapClearsRequirements()
+{
+    FakeTripRepository fake;
+    fake.setDayRows(escapeDays());
+    PrepareViewModel prepare(&fake);
+    QVERIFY(prepare.requirementModel()->rowCount() > 0);
+    prepare.setTripRepository(&fake);
+    prepare.setTripRepository(nullptr);
+    QCOMPARE(prepare.requirementModel()->rowCount(), 0);
+}
+
 void TstPrepareViewModel::createSingletonAccess()
 {
+    PrepareViewModel::setCreateAttach(&markPrepareAttached);
     PrepareViewModel *a = PrepareViewModel::create(nullptr, nullptr);
+    QVERIFY(g_prepareAttached);
     PrepareViewModel *b = PrepareViewModel::create(nullptr, nullptr);
     QCOMPARE(a, b);
     QCOMPARE(a->emptyLine(), QStringLiteral("No entry requirements pending"));
