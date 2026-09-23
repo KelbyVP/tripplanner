@@ -1,10 +1,10 @@
-# AWT Memories Capture v2 — Spec (05, r2 fix pass)
+# AWT Memories Capture v2 — Spec (05 + Gaps 1–2 amend)
 
-This is version 05 of the AWT Memories capture v2 spec, produced by the r2 spec-fix pass. It starts from `03-spec.md` and applies the r2 review verdict: **zero Majors were raised** (`04-spec-review-r2.md`, Majors: None), so there is no Major text to fold in. The review's single open finding — Minor 7, a stale §1.1 git-state paragraph with one dependent cite in §1.3 — is applied here as a pure re-measure. Nothing is implemented, no Drive policy is invented, all fail-closed behavior is preserved, and the one-`CaptureIndex` law is untouched.
+This is the cleared AWT Memories capture v2 spec (`05-spec.md`, wave-ready at r3) plus a **2026-09-23 Kelby amend** that adds two product gaps the 0.6.11 wiring contract did not yet name. Nothing is implemented here. No Drive policy is invented. Fail-closed share and the one-`CaptureIndex` law stay.
 
-**Status: 05 — the full 03-spec, amended per `04-spec-review-r2.md` (verdict: Open 1 — 0 Major / 1 Minor / 0 Nit; the one Minor applied, re-measured on disk 2026-09-23). Supersedes `03-spec.md`. Spec only: this job writes no code, opens no PR, and publishes nothing. Implement remains blocked until Kelby says so.**
+**Status: 05 + Gaps 1–2 — wave-ready base (r3: Open 2 nits / 0 majors) amended for event/activity browse and resolution/privacy. Spec only. Implement / merge / publish remain blocked until Kelby says so after reading.**
 
-The r2 review's own closing line calls for "a pure §1.1/§1.3 re-measure and moves no contract text" — that is exactly what this document is. Every section from §1.2-bis onward carries over from `03-spec.md` unchanged except the re-measured spots (§1.1, §1.3 row #91) and the amendment record below and in §12.
+Provenance: r2 fix pass produced §1–§12; adversarial r3 named this file the house artifact Kelby reads. This amend adds **§13 Gap 1** and **§14 Gap 2**, extends §4 / §10 / §11, and does not reopen the 0.6.11 dual-row / no-op contract.
 
 ### Applied from review r2 (0 Major / 1 Minor / 0 Nit — the Minor re-measured on disk 2026-09-23)
 
@@ -79,7 +79,17 @@ The implement slice that takes this spec must re-measure #90–#94 from a sandbo
 
 ### 1.5 Storage spine
 
-One sentence per hop, each with its status: **CaptureIndex (device) → Memories UI** — decided and built (Brief 15 seam lock; Brief 18 **K14**; `app/SessionAttach.cpp:73–75`). **Optional host memories descriptor** — decided, GET-only, present in the tree (`app/SessionAttach.cpp:78`); ingest into existing local rows only (Brief 18 **K22**). **`backup_targets` / Google Drive** — destination decided 2026-08-15 (product-spec §14.6; app-spec §3.5), schema exists (migration `020`), **client implementation not started** (exporter unbuilt, TDD-01 C27), and **out of this gap-fix** — nothing in the 0.6.11 failure touches it. **`published_media` / promotion copy** — decided (T1 copy, access-control-contract §7.4), gated fail-closed on `ScreeningService::ready()`, and a named follow-on, not this wave (TP-21 spec §9 follow-on).
+One sentence per hop, each with its status: **CaptureIndex (device) → Memories UI** — decided and built (Brief 15 seam lock; Brief 18 **K14**; `app/SessionAttach.cpp:73–75`). **Optional host memories descriptor** — decided, GET-only, present in the tree (`app/SessionAttach.cpp:78`); ingest into existing local rows only (Brief 18 **K22**). **`backup_targets` / Google Drive** — destination decided 2026-08-15 (product-spec §14.6; app-spec §3.5), schema exists (migration `020`), **client implementation not started** (exporter unbuilt, TDD-01 C27), and **out of the 0.6.11 wiring gap** — nothing in that failure touches it. **`published_media` / promotion copy** — decided (T1 copy, access-control-contract §7.4), gated fail-closed on `ScreeningService::ready()`, and a named follow-on (TP-21 spec §9). **Full-resolution on device** — decided (product-spec §10.1: the app keeps its own full-resolution copy; offline + print). **What this spine did not yet pin** (Kelby Gaps 1–2, §13–§14): calendar→day→event→memories browse; default server payload = metadata + thumbs only; scrapbook opt-in for full-res upload.
+
+### 1.6 Already in the tree for Gaps 1–2 (measure, do not invent)
+
+| Fact | Evidence | Status |
+|---|---|---|
+| Capture rows already carry `dayDate` / `dayId` / **`occasionId`** | `client/capture/CaptureIndex.h` `CaptureRecord` fields | Schema slot exists; browse UI and attach UX not specified until §13 |
+| Imported / app takes may join a day and an event by time | product-spec §10.1 item 4: "An approved item joins a trip day. It also joins an event within that day when its time fits one. The app never guesses an event it cannot place." | Product law exists; Memories browse path not built as calendar→day→event |
+| Full-res on device for print + offline | product-spec §10.1: "The app keeps its own full-resolution copy of every picked photo" (album DPI + §13.1 offline) | Decided; Gap 2 does not weaken this |
+| Phone edit of occasions is out of Brief 11 | Brief 11 K1 read-only channel; K17 "later brief" never numbered; Project store `calendar-add-share.md` | Gap 1 is **browse + attach to existing occasions**, not a new calendar editor |
+| Host `memories` / sync shape | T4 author-only; GET-only descriptor; `backup = local_only` on Brief 15 takes | Gap 2 names the default sync payload (meta+thumbs) without inventing a second ledger |
 
 ---
 
@@ -121,6 +131,8 @@ Root-cause classes, named: (a) **one-write-path law vs entry placement** — Bri
 - **No second capture stack.** The entry lives on Memories; the host stays Brief 15's `CameraView` / `CaptureScreen` and the `Capture` singleton (Brief 15 **K4/K16/K17**, Brief 18 **K20**).
 - **No screening change.** Brief 19's gate, verdicts, and gallery are untouched (§8).
 - **No photo playback / video player on Memories.** Poster + `duration_ms` remain the paint path (Brief 18 **K17**).
+- **No phone calendar editor in this wave.** Gap 1 browses and attaches to **existing** trip occasions / days (Brief 11 K1 stands). Adding/sharing personal calendar events remains the unnamed later brief (`docs` inventory: Project store `calendar-add-share.md`).
+- **No silent full-res upload.** Gap 2 forbids defaulting the server (or Drive) to full-resolution binaries; scrapbook / album export is opt-in (§14).
 
 ---
 
@@ -140,6 +152,13 @@ Each item is verifiable from the tree, a test, or a build — not from intent.
 - [ ] Share stays fail-closed: `ScreeningService::ready()` is the only author of `shareDayEnabled`; not-ready still reads `"Screening is not ready."` (Brief 19 **K4**).
 - [ ] Word budget holds: `client/tools/word_budget_check.py` passes with the new verbs bound on the ViewModel, not as QML literals (§9).
 - [ ] `tst_shell.qml` / `tst_memories_view_model.cpp` / capture tests cover the new entry: entry visibility gating on `Platform.hasCamera` (`client/platform/PlatformCapabilities.h:33`), permission-prompt path, take→thumbnail round trip.
+- [ ] **Gap 1:** Traveler can walk **calendar (or trip day list) → day → event/activity → memories for that event**; empty event states are honest (no invented thumbnails).
+- [ ] **Gap 1:** A take started from an event context writes `CaptureRecord.occasionId` (and day fields) on the one `CaptureIndex`; Memories filtered to that event shows the take.
+- [ ] **Gap 1:** A take with no placeable event stays day-scoped (`occasionId` empty) and waits for explicit attach — never invents an occasion (product-spec §10.1 item 4).
+- [ ] **Gap 2:** Device always holds the full-resolution file for app captures and approved imports (product-spec §10.1).
+- [ ] **Gap 2:** Default sync / host payload for memories is **metadata + thumbnail (and video poster) only** — not the full binary — unless the traveler opts into scrapbook/full-res upload.
+- [ ] **Gap 2:** Scrapbook / album / print path that needs full-res is **opt-in per item or per day**, fail-closed, and never an ambient background upload.
+- [ ] **Gap 2:** Privacy: full-res never leaves the device by default; screening labels still never sync (Brief 18 **K5** / Brief 19 **K10**).
 
 ---
 
@@ -223,13 +242,18 @@ Memories reaches **one** Brief 15 host. There is no second capture stack (Brief 
 | Share gate accidentally loosened while touching Memories | High | §8 law; `ready()` single-author test untouched | No — locked |
 | Duplicate labels reintroduced by a later skin/plate pass | Medium | §4 item 1 checklist + a test asserting take-verb strings ≠ filter strings | No |
 | Storage policy re-opened by implementers "fixing" backup | Medium | §3 non-goal; product-spec §14.6 stands; exporter is separate unbuilt work (TDD-01 C27) | No — settled 2026-08-15 |
+| Gap 1 invents a phone calendar editor | High | §3 / §13 non-goal; Brief 11 K1; attach only to existing occasions | No — locked |
+| Gap 2 silently uploads full-res to server/Drive | Highest | §14 default = meta+thumbs; scrapbook opt-in; product-spec §10.7 permanence | No — locked by this amend |
+| Event attach guesses wrong occasion | High | product-spec §10.1: never guess; empty `occasionId` + traveler choose | No — locked |
 
 **Open Kelby decisions — only where policy is truly open:**
 
 1. **Verb naming.** `Take picture` / `Take video` / `Talk` is this spec's proposal; the words are chrome and his to rename. The contract is three distinct verbs that are not the filter labels — the strings themselves are open.
 2. **Entry shape on Windows.** This spec routes Windows Memories through the same entry, which per Brief 18 **K20** lists without hosting capture. If Kelby wants the take row phone-only (`Theme.phoneChrome`), that is one line either way — his call, not a derivation.
+3. **Gap 1 navigation chrome.** Whether the path starts from a calendar surface, Today diary headers, or Memories day headers is a shell placement call — the contract is the **day → event → memories** drill and the `occasionId` attach, not which tab owns the calendar chrome.
+4. **Gap 2 scrapbook grain.** Opt-in per item vs per day vs per share audience — product-spec §10.7 already says approval is per item per audience; scrapbook full-res should follow that grain unless Kelby picks coarser.
 
-Everything storage-related is **not** open: Drive destination (2026-08-15), OneDrive demotion (2026-08-15), local-only takes, one index, GET-only channel — all decided with citations in §1.4.
+Everything storage-destination-related is **not** open: Drive destination (2026-08-15), OneDrive demotion (2026-08-15), local-only default takes, one index, GET-only channel, **full-res stays on device by default** (§14) — all decided with citations.
 
 ---
 
@@ -245,17 +269,104 @@ Ordered so the device gap closes before anything decorative. Each row is plans o
 | 4 | **Take → thumbnail round trip.** Take-close triggers `Memories.refresh()`; photo/poster cells in the list from existing `fileUrl`/`posterUrl` derivation; empty line clears on first take. ViewModel/QML tests pin refresh-after-take and thumbnail roles. | Failure 3 (empty state stuck) and the index-write half of failure 2. |
 | 5 | **Detail + filter polish on the new cells.** Thumbnail → `MemoryDetail` open, kind filters over image rows, trash/restores visually consistent; share gate untouched and re-pinned. | The browse half of Kelby's ask, Brief 18 flows intact. |
 | 6 | **Device pass (K-8 hardware).** On the physical `arm64-v8a` phone: grant/deny flows, z-order over onboarding + update dialog, take→thumbnail without tab switch, word-budget gate. This is the proof Kelby's 0.6.11 repro is closed — the same build path he measured. | The measured gap, verified on the device it was measured on. |
+| 7 | **Gap 1 — event browse + attach.** Day → event → memories list filtered by `occasionId`; take-from-event stamps `occasionId`; unplaceable takes stay day-only; honest empties. Plans only until Kelby greenlights implement. | Calendar/activity browse contract (§13). |
+| 8 | **Gap 2 — meta+thumbs sync + scrapbook opt-in.** Device full-res unchanged; default host/sync payload metadata + thumbnail/poster; scrapbook/full-res upload opt-in and fail-closed; privacy assertions in tests. | Resolution/privacy contract (§14). |
 
-PRs 1–2 are the wiring defects; PR 3 is the UX defect; PR 4 makes the promise visible. Share work stays behind the Brief 19 gate throughout; the promotion copy remains the TP-21 §9 follow-on, not a row here.
+PRs 1–2 are the wiring defects; PR 3 is the UX defect; PR 4 makes the promise visible. Share work stays behind the Brief 19 gate throughout; the promotion copy remains the TP-21 §9 follow-on. **PRs 7–8 do not start until 1–6 close the device gap Kelby measured on 0.6.11**, unless he reorders.
 
 ---
 
 ## 12. Coverage of the wave's must-cover items
 
-1. **Inventory + storage spine with citations; evidence-based Drive/backup claim** — §1 (§1.4 item 4 for Drive, exporter quote now cited to TDD-01 `:643`, gap C27).
+1. **Inventory + storage spine with citations; evidence-based Drive/backup claim** — §1 (§1.4 item 4 for Drive, exporter quote now cited to TDD-01 `:643`, gap C27); Gaps 1–2 inventory stubs in §1.6.
 2. **0.6.11 dual-row + no-op + empty-state failures named as the problem** — §2, his words, with root-cause classes §2.1 (shared-label mechanism held as working hypothesis pending the §11 re-measure).
 3. **One capture entry pinned into Brief 15 Capture; filters not mistaken for capture** — §6.1, §7; the conflict with Brief 18 **K20** quoted and settled in §1.2-bis (Kelby's later dated ask routes to the one host; no second stack).
 4. **CaptureIndex → Memories thumbnails after take** — §6.3; checklist §4 item 7.
 5. **No implement in this job** — §3; §11 is plans only.
 6. **Review r1 amendments applied, all re-measured** — exporter citation (`docs/tdd-01-architecture.md:643`); §2.1 inference labeled; §1.1 version-lineage reword (no local ref ≥ 0.6.7; 0.6.6 the last string) + branch tip `bb404a47`; §3 repointed to product-spec §10.8–§10.10; §1.4 item 1 attribution split (K33 one-index lock vs K3 ledger path/no-sidecar + Brief 18 K14).
 7. **Review r2 amendment applied, re-measured 2026-09-23** — zero Majors in r2; the single open Minor fixed: §1.1 git-state block re-pinned (tips `ea360cf4` on both `master` and `tp-2-emergency-sheet`, 0.6.12 lineage with 0.6.6 on the five other branches, 17-file dirty tree), the `bb404a47` "docs-only" label corrected to code-carrying, §1.3 row #91 repointed. The operative conclusion re-verified: no take/filter rows in `MemoriesScreen.qml` in any local ref; no OAuth/`google_drive`/`PermissionController` under `client/`. The amendment moves no contract text.
+8. **Gaps 1–2 (Kelby 2026-09-23)** — §13 event/activity browse + attach; §14 full-res on device / meta+thumbs server default / scrapbook opt-in / privacy.
+
+---
+
+## 13. Gap 1 — Event / activity browse (calendar → day → event → memories)
+
+### 13.1 Problem
+
+Memories today (and the 0.6.11 gap-fix above) is a **flat day-grouped list** of personal captures. Kelby's product ask is a drill: **see the trip calendar / days → open a day → open an event or activity → see the memories for that event** — and capture **into** that event when taking from that context. Without this, takes land on a day but the diary and Memories stay disconnected.
+
+### 13.2 What is already decided (do not re-derive)
+
+- product-spec §10.1: approved items join a **day**; they join an **event within that day when time fits**; the app **never guesses** an event it cannot place; unplaced items wait for the traveler to choose.
+- `CaptureRecord` already has `dayDate`, `dayId`, and **`occasionId`** (`client/capture/CaptureIndex.h`) — the attach field exists on the ledger.
+- Brief 11: occasions channel is **read-only** on the phone (K1); phone edit is a later unnamed brief (K17). Gap 1 does **not** ship a calendar editor (see Project store `calendar-add-share.md`).
+
+### 13.3 Contract
+
+1. **Browse path.** A traveler reaches memories for one activity by: trip day list or calendar chrome → **day** → **event/activity row** (existing occasion list for that day) → **memories set** filtered to rows whose `occasionId` matches (plus an explicit "this day, unassigned" bucket for empty `occasionId`).
+2. **Data model.** One ledger (`CaptureIndex`). No second index. Attach = write / clear `occasionId` (and keep `dayDate`/`dayId` coherent with the occasion's day). Host `occasions` rows stay T1 trip data; personal media stays T4 / personal scope (Brief 15 **K6**).
+3. **Capture attach.** Take picture / video / talk started **from an event context** stamps that `occasionId` at commit (same Brief 15 stamp path otherwise). Take from the flat Memories entry or Today without an event context leaves `occasionId` empty and day-stamps as today.
+4. **Explicit attach / move.** Traveler can assign or reassign an existing take to an occasion on that day (or clear it). Never invent an occasion id.
+5. **Empties (honest).** Day with no events: say so. Event with no memories: one empty line (same honesty as Brief 18 **K10** / `"Nothing captured."` grain — no invented thumbnails). Unassigned bucket empty: quiet, not a fake event.
+6. **Filters.** Kind / person / trash filters still apply **inside** the event (or day) scope; they do not replace the drill.
+
+### 13.4 Non-goals for Gap 1
+
+- Creating, editing, or sharing calendar events from the phone (unnamed later brief).
+- Merging personal calendars across travelers.
+- A second Memories store keyed by occasion.
+
+### 13.5 Done-when (Gap 1)
+
+Listed in §4. Implement is a later PR (§11 row 7), after the 0.6.11 wiring PRs unless Kelby reorders.
+
+---
+
+## 14. Gap 2 — Full-res on device; server meta+thumbs by default; scrapbook opt-in; privacy
+
+### 14.1 Problem
+
+Full-resolution files are required on device (print + offline — product-spec §10.1). If the default sync path also ships full binaries to the house server (or Drive), the traveler loses control of where originals live, burns quota, and raises the cost of every "permanent if shared" mistake (product-spec §10.7). Kelby's ask: **device holds full-res; server holds metadata and thumbnails by default; uploading full-res for scrapbook/album is opt-in.**
+
+### 14.2 What is already decided (do not weaken)
+
+- **Full-res on device** for app shots and approved imports (product-spec §10.1 — album DPI + offline journal). Gap 2 does not replace local files with remote URLs.
+- **Drive is the offsite backup destination** when connected (product-spec §14.6); exporter still unbuilt (TDD-01 C27). Gap 2 is about the **default memories/sync payload shape**, not reopening Drive vs Photos.
+- Brief 15 takes write `backup = "local_only"` today (**K13**). Gap 2 must not silently flip that to full-res cloud without opt-in.
+- Screening labels never sync (Brief 18 **K5**, Brief 19 **K10**).
+
+### 14.3 Contract
+
+1. **Device.** Every kept take/import keeps its full-resolution bytes on the device ledger path (Brief 15 **K3** root). Detail / scrapbook / print read local full-res when present.
+2. **Default server / sync payload.** When memories rows leave the device (GET twin ingest the other way, future push, or house index), the default published representation is:
+   - identity + stamp fields (id, kind, day, occasion, ship/wall times, caption, durations, hashes as needed for dedupe);
+   - a **thumbnail** (photo) or **poster** (video) suitable for list/gallery paint;
+   - **not** the full-resolution binary.
+3. **Scrapbook / album / print opt-in.** Uploading or exporting full-res is a deliberate traveler action (per item or per day — §10 open decision 4). Empty default = no full-res off device. Opt-in can feed `published_media` / album build / Drive backup **after** share screening where share applies (Brief 19 gate unchanged).
+4. **Privacy.**
+   - Full-res does not leave the device unless opted in.
+   - Share into a trip scope still fails closed on `ScreeningService::ready()` and per-item approval (product-spec §10.7; Brief 19 **K4**).
+   - Meta+thumbs on the server are still personal-scope data under access-control rules — thumbs are not a license to widen audience.
+   - No ambient library upload; no Google Photos mirror as backup (product-spec Drive ≠ Photos).
+5. **Windows / multi-device.** A second device may receive meta+thumbs via the memories descriptor; full-res follows scrapbook/backup opt-in or local recapture/import — never "the phone had it so the PC silently got the original."
+
+### 14.4 Non-goals for Gap 2
+
+- Building the Drive exporter (still TDD-01 C27 / separate ops).
+- Changing Brief 19 screening categories or bulk override (locked).
+- Replacing CaptureIndex with a server-authoritative media store.
+
+### 14.5 Done-when (Gap 2)
+
+Listed in §4. Implement is a later PR (§11 row 8), after the device gap unless Kelby reorders.
+
+---
+
+## 15. Amendment record — Gaps 1–2 (2026-09-23)
+
+| Gap | Added | Cites |
+|---|---|---|
+| 1 Event/activity browse | §1.6, §13, §4 checklist, §10 risks, §11 PR 7 | product-spec §10.1; `CaptureIndex.h` `occasionId`; Brief 11 K1/K17; `calendar-add-share.md` |
+| 2 Full-res / meta+thumbs / scrapbook / privacy | §1.5–§1.6, §14, §4 checklist, §10 risks, §11 PR 8 | product-spec §10.1, §10.7, §14.6; Brief 15 K3/K13; Brief 18 K5; Brief 19 K10; TDD-01 C27 |
+
+Spec only. No implement on this amend.
