@@ -211,10 +211,18 @@ void TstTripGate::sheetChromeAndMultiTripSelect()
     gate.openCreate();
     QVERIFY(gate.createOpen());
     QVERIFY(!gate.selectOpen());
+    gate.openSelect();
+    QVERIFY(gate.selectOpen());
+    QVERIFY(!gate.createOpen());
     gate.closeSheets();
     QVERIFY(!gate.createOpen());
 
     QCOMPARE(gate.brandLine(), QStringLiteral("TripPlanner"));
+    QCOMPARE(gate.selectTitle(), QStringLiteral("Your trips"));
+    QCOMPARE(gate.newTripTitle(), QStringLiteral("New trip"));
+    QCOMPARE(gate.namePlaceholder(), QStringLiteral("Name"));
+    QCOMPARE(gate.saveLabel(), QStringLiteral("Create"));
+    QCOMPARE(gate.cancelLabel(), QStringLiteral("Cancel"));
     QCOMPARE(gate.kindOptions().size(), 3);
 
     gate.selectTrip(QStringLiteral("escape-2026"));
@@ -237,7 +245,9 @@ void TstTripGate::catalogRemoveTripClearsLastOpen()
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     TripCatalogStore store;
-    store.setStoragePath(dir.filePath(QStringLiteral("trips.json")));
+    const QString path = dir.filePath(QStringLiteral("trips.json"));
+    store.setStoragePath(path);
+    store.setStoragePath(path);
     store.clear();
 
     TripCatalogEntry trip;
@@ -245,6 +255,11 @@ void TstTripGate::catalogRemoveTripClearsLastOpen()
     trip.name = QStringLiteral("Gone");
     trip.kind = QStringLiteral("general");
     store.saveTrip(trip);
+    trip.name = QStringLiteral("Gone renamed");
+    store.saveTrip(trip);
+    QCOMPARE(store.find(QStringLiteral("gone-trip")).name, QStringLiteral("Gone renamed"));
+    store.removeTrip(QStringLiteral("missing-trip"));
+    QCOMPARE(store.trips().size(), 1);
     store.setLastTripId(QStringLiteral("gone-trip"));
 
     store.removeTrip(QStringLiteral("gone-trip"));
@@ -286,6 +301,10 @@ void TstTripGate::listModelDateSpanEdgeCases()
     QVERIFY(model.data(model.index(2, 0), TripListModel::DateSpanRole).toString().isEmpty());
     QCOMPARE(model.data(QModelIndex(), TripListModel::NameRole), QVariant());
     QCOMPARE(model.rowCount(model.index(0, 0)), 0);
+    QCOMPARE(model.data(model.index(0, 0), TripListModel::IdRole).toString(),
+             QStringLiteral("start-only"));
+    QCOMPARE(model.data(model.index(0, 0), Qt::DisplayRole), QVariant());
+    QCOMPARE(model.roleNames().value(TripListModel::IdRole), QByteArray("tripId"));
 }
 
 void TstTripGate::selectTripRejectsMissingId()

@@ -1286,6 +1286,8 @@ void TstLibraryScan::folderAndAndroidScannersExist()
     QVERIFY(android.mediaStoreVersion().isEmpty());
     QCOMPARE(android.apiLevel(), 0);
     QVERIFY(android.enumerate().isEmpty());
+    QVERIFY(android.loadBytes(QStringLiteral("content://media/1")).isEmpty());
+    QVERIFY(android.loadThumbnail(QStringLiteral("content://media/1")).isEmpty());
     FolderLibraryScanner folder;
     QCOMPARE(folder.access(), LibraryAccess::Full);
     QVERIFY(folder.requestAccess());

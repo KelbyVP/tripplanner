@@ -127,6 +127,10 @@ void TstOnboardingVm::testCodeNormalization()
              QStringLiteral("river-nacho-gulp-plywood"));
     QCOMPARE(vm.normalizeCode(QStringLiteral("\"river\" 'nacho' (gulp) [plywood]")),
              QStringLiteral("river-nacho-gulp-plywood"));
+    QCOMPARE(vm.normalizeCode(QStringLiteral("river-")),
+             QStringLiteral("river"));
+    QCOMPARE(vm.normalizeCode(QStringLiteral("river -")),
+             QStringLiteral("river"));
 }
 
 void TstOnboardingVm::testSuccessfulRedemption()
@@ -178,6 +182,18 @@ void TstOnboardingVm::testErrorTransformations()
     QTRY_COMPARE(vm.errorMessage(),
                  QStringLiteral("We do not know that code. Check each word."));
     QVERIFY(!vm.inFlight());
+
+    fake.script(QStringLiteral("POST"), kRegisterPath,
+                answer(400, QString(), QString(), QStringLiteral("no invite code provided")));
+    vm.redeemCode(QStringLiteral("short"));
+    QTRY_COMPARE(vm.errorMessage(),
+                 QStringLiteral("Enter all 4 words of your invite code."));
+
+    fake.script(QStringLiteral("POST"), kRegisterPath,
+                answer(400, QString(), QString(), QStringLiteral("code used, sorry")));
+    vm.redeemCode(QStringLiteral("word used comma"));
+    QTRY_COMPARE(vm.errorMessage(),
+                 QStringLiteral("That code was already used."));
 
     // Already redeemed -> "That code was already used."
     fake.script(QStringLiteral("POST"), kRegisterPath,

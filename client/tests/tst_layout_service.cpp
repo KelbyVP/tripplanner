@@ -175,6 +175,7 @@ void TstLayoutService::densityRefusesZeroOrLess()
     // an unusable value keeps the last good one rather than being applied.
     LayoutService layout(nullptr);
     layout.setDensity(2.0);
+    layout.setDensity(2.0);
     layout.setDensity(0.0);
     QCOMPARE(layout.density(), 2.0);
     layout.setDensity(-1.0);

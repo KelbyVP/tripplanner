@@ -13,6 +13,7 @@ private slots:
     void testRoundtripPersistence();
     void testPrivacyIsolationK5();
     void testHardConflictProjectionK41();
+    void testEmptyStorageDirAndBlankTraveler();
 };
 
 void tst_taste_profile::testDefaultProfile()
@@ -124,6 +125,16 @@ void tst_taste_profile::testHardConflictProjectionK41()
 
     // Unrelated activity does not conflict
     QVERIFY(!svc.hasHardConflict(QStringLiteral("traveler_bob"), QStringList{QStringLiteral("walk"), QStringLiteral("park")}));
+}
+
+void tst_taste_profile::testEmptyStorageDirAndBlankTraveler()
+{
+    const QString emptyDir;
+    TasteProfileService svc(emptyDir);
+    const QString stored = svc.storagePathFor(QStringLiteral("a"));
+    QVERIFY(stored.contains(QStringLiteral("taste_profiles")));
+    TasteProfile blank;
+    QVERIFY(!svc.saveProfile(blank));
 }
 
 QTEST_MAIN(tst_taste_profile)
