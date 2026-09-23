@@ -40,6 +40,7 @@ private slots:
     void enrollFindAndTrashChrome();
     void coversPaintApproveAndPoster();
     void coversRolesApproveFindAndToggle();
+    void kindFilterNarrowsAndRejectsJunk();
 };
 
 namespace {
@@ -567,6 +568,45 @@ void TstMemoriesViewModel::coversRolesApproveFindAndToggle()
     vm.confirmMatch(QStringLiteral("missing-face"), QStringLiteral("u1"));
     vm.findPerson(QStringLiteral("u1"));
     QCOMPARE(vm.matches()->rowCount(), 0);
+}
+
+void TstMemoriesViewModel::kindFilterNarrowsAndRejectsJunk()
+{
+    FakeCaptureIndex fake;
+    CaptureRecord photo;
+    photo.id = QStringLiteral("p");
+    photo.kind = QStringLiteral("photo");
+    photo.source = QStringLiteral("app_capture");
+    photo.dayDate = QStringLiteral("2026-10-01");
+    fake.append(photo);
+    CaptureRecord note;
+    note.id = QStringLiteral("n");
+    note.kind = QStringLiteral("note");
+    note.source = QStringLiteral("imported");
+    note.dayDate = QStringLiteral("2026-10-01");
+    fake.append(note);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    QCOMPARE(vm.count(), 2);
+    QCOMPARE(vm.allLabel(), QStringLiteral("All"));
+    QCOMPARE(vm.kindFilter(), QString());
+
+    vm.setKindFilter(QStringLiteral("photo"));
+    QCOMPARE(vm.kindFilter(), QStringLiteral("photo"));
+    QCOMPARE(vm.count(), 1);
+    vm.setKindFilter(QStringLiteral("photo")); // no-op same filter
+    QCOMPARE(vm.kindFilter(), QStringLiteral("photo"));
+
+    vm.setKindFilter(QStringLiteral("bogus"));
+    QCOMPARE(vm.kindFilter(), QStringLiteral("photo"));
+
+    vm.setKindFilter(QStringLiteral("note"));
+    QCOMPARE(vm.kindFilter(), QStringLiteral("note"));
+    QCOMPARE(vm.count(), 1);
+
+    vm.setKindFilter(QStringLiteral("  "));
+    QCOMPARE(vm.kindFilter(), QString());
+    QCOMPARE(vm.count(), 2);
 }
 
 QTEST_MAIN(TstMemoriesViewModel)

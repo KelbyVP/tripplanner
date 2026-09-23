@@ -75,6 +75,7 @@ private slots:
     void downloadProgressUpdatesFraction();
     void openDownloadUrlIsInvokable();
     void downloadFailedClearsDownloading();
+    void currentVersionReadsInstalledIdentity();
 };
 
 void TstUpdateViewModel::initTestCase()
@@ -270,6 +271,17 @@ void TstUpdateViewModel::downloadFailedClearsDownloading()
     QVERIFY(statusSpy.count() >= 1);
     QVERIFY(!vm.isDownloading());
     QCOMPARE(vm.statusMessage(), QStringLiteral("network down"));
+}
+
+void TstUpdateViewModel::currentVersionReadsInstalledIdentity()
+{
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.6.9"));
+    UpdateService *service = UpdateService::instance();
+    // Force the service to re-read applicationVersion.
+    service->checkForUpdate();
+    UpdateViewModel vm;
+    QCOMPARE(vm.currentVersion(), QStringLiteral("0.6.9"));
+    QVERIFY(vm.metaObject()->indexOfProperty("currentVersion") >= 0);
 }
 
 QTEST_MAIN(TstUpdateViewModel)
