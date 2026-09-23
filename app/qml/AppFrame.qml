@@ -368,7 +368,7 @@ Item {
         Item {
             // TP-21 §5.1: Memories routes take actions into the Capture
             // singleton (Photo / Video / Voice on MemoriesScreen). No second
-            // CameraView stack under this page.
+            // shutter stack under this page.
             MemoriesScreen {
                 anchors.fill: parent
             }
