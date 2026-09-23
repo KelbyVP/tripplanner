@@ -51,3 +51,23 @@ Evidence folder: `docs/reviews/apk-shrink/` (`0611-smoke-logcat.txt`, `12-publis
 ## Channel
 
 After publish: `https://pb.rock-my-retirement.com/updates-tripplanner/latest.json` → **0.6.11**.
+
+| Field | Value |
+|---|---|
+| version | **0.6.11** |
+| versionCode | **611** |
+| size | **85,466,998** bytes (~81.5 MiB) |
+| sha256 | `a26e797e4c8e010537b6f8c6eedeeab8fd199e1ff94ceb893b0b556abca4dfd1` |
+| releasedAt | see live `latest.json` |
+
+## Launch smoke (PASS)
+
+Pixel `57291FDCQ0032W`, Dad2023 adb:
+
+- `versionName=0.6.11`
+- `pidof` after 12s: **5013** (alive)
+- `FusionStyleImpl` / `BasicStyleImpl` load **ok**
+- No `Loading Qt native libraries failed`
+- No `Can't find …StyleImpl`
+
+House: `docs/reviews/apk-shrink/0611-smoke.md`, `0611-smoke-logcat.txt`.
