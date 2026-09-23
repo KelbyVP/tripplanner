@@ -347,7 +347,6 @@ try {
     # the embedding signal.
     $clipRcc = $false
     $appSoUncomp = [int64]0
-    $clipNeedleU16 = [System.Text.Encoding]::Unicode.GetBytes("clip_vision_int8.onnx")
     foreach ($entry in $zip.Entries) {
         $path = $entry.FullName.Replace("\", "/")
         if ($path -notmatch 'libTripPlannerApp.*\.so$') { continue }
@@ -357,12 +356,9 @@ try {
             $ms = New-Object System.IO.MemoryStream
             $stream.CopyTo($ms)
             $bytes = $ms.ToArray()
-            for ($i = 0; $i -le ($bytes.Length - $clipNeedleU16.Length); $i++) {
-                $ok = $true
-                for ($j = 0; $j -lt $clipNeedleU16.Length; $j++) {
-                    if ($bytes[$i + $j] -ne $clipNeedleU16[$j]) { $ok = $false; break }
-                }
-                if ($ok) { $clipRcc = $true; break }
+            $utf16le = [System.Text.Encoding]::Unicode.GetString($bytes)
+            if ($utf16le.Contains("clip_vision_int8.onnx")) {
+                $clipRcc = $true
             }
         } finally {
             $stream.Dispose()
