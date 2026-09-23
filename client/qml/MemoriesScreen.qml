@@ -102,7 +102,8 @@ Item {
         Text {
             objectName: "memoriesFilterAll"
             text: Memories.allLabel
-            color: Memories.kindFilter.length === 0 ? Skin.ink : Skin.muted
+            color: Skin.ink
+            opacity: Memories.kindFilter.length === 0 ? 1 : 0.45
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(13)
             MouseArea {
@@ -114,7 +115,8 @@ Item {
         Text {
             objectName: "memoriesFilterPhoto"
             text: Memories.photoLabel
-            color: Memories.kindFilter === "photo" ? Skin.ink : Skin.muted
+            color: Skin.ink
+            opacity: Memories.kindFilter === "photo" ? 1 : 0.45
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(13)
             MouseArea {
@@ -126,7 +128,8 @@ Item {
         Text {
             objectName: "memoriesFilterVideo"
             text: Memories.videoLabel
-            color: Memories.kindFilter === "video" ? Skin.ink : Skin.muted
+            color: Skin.ink
+            opacity: Memories.kindFilter === "video" ? 1 : 0.45
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(13)
             MouseArea {
@@ -138,7 +141,8 @@ Item {
         Text {
             objectName: "memoriesFilterVoice"
             text: Memories.voiceLabel
-            color: Memories.kindFilter === "voice" ? Skin.ink : Skin.muted
+            color: Skin.ink
+            opacity: Memories.kindFilter === "voice" ? 1 : 0.45
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(13)
             MouseArea {
