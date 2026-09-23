@@ -167,6 +167,12 @@ void TstUpdateService::newerRemoteVersionIsAvailable()
     QVERIFY(UpdateService::isUpdateAvailable(remote, QStringLiteral("0.6.6"), 606));
     QVERIFY(UpdateService::isUpdateAvailable(remote, QStringLiteral("0.6.7"), 607));
     QVERIFY(!UpdateService::isUpdateAvailable(remote, QStringLiteral("0.6.8"), 608));
+
+    UpdateInfo newer;
+    newer.version = QStringLiteral("0.6.9");
+    newer.versionCode = 609;
+    QVERIFY(UpdateService::isUpdateAvailable(newer, QStringLiteral("0.6.8"), 608));
+    QVERIFY(!UpdateService::isUpdateAvailable(newer, QStringLiteral("0.6.9"), 609));
 }
 
 void TstUpdateService::installedApplicationVersionIsRecorded()

@@ -217,7 +217,16 @@ void TstTripGate::sheetChromeAndMultiTripSelect()
     gate.closeSheets();
     QVERIFY(!gate.createOpen());
 
-    QCOMPARE(gate.brandLine(), QStringLiteral("TripPlanner"));
+    QCOMPARE(gate.brandLine(), QStringLiteral("Are We There Yet?"));
+    QCOMPARE(gate.settingsLabel(), QStringLiteral("About"));
+    QCOMPARE(gate.aboutTitle(), QStringLiteral("About"));
+    QVERIFY(gate.versionLine().startsWith(QStringLiteral("Version ")));
+    QVERIFY(!gate.aboutOpen());
+    gate.openAbout();
+    QVERIFY(gate.aboutOpen());
+    QVERIFY(!gate.selectOpen());
+    gate.closeAbout();
+    QVERIFY(!gate.aboutOpen());
     QCOMPARE(gate.selectTitle(), QStringLiteral("Your trips"));
     QCOMPARE(gate.newTripTitle(), QStringLiteral("New trip"));
     QCOMPARE(gate.namePlaceholder(), QStringLiteral("Name"));

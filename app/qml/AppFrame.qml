@@ -192,6 +192,13 @@ Item {
 
             Loader {
                 anchors.fill: parent
+                z: 14
+                active: Onboarding.isOnboarded && TripGate.aboutOpen
+                sourceComponent: aboutSheetPage
+            }
+
+            Loader {
+                anchors.fill: parent
                 z: 20
                 active: Update.hasUpdate
                 sourceComponent: updateDialogPage
@@ -359,21 +366,11 @@ Item {
     Component {
         id: memoriesPage
         Item {
-            // TP-21 §5.1: Memories reaches the one Brief 15 Capture host
-            // (CaptureBar → Capture.openCamera / startVoice). No second stack.
+            // TP-21 §5.1: Memories routes take actions into the Capture
+            // singleton (Photo / Video / Voice on MemoriesScreen). No second
+            // CameraView stack under this page.
             MemoriesScreen {
                 anchors.fill: parent
-                anchors.bottomMargin: memoriesCaptureBar.active
-                                       ? memoriesCaptureBar.height : 0
-            }
-            Loader {
-                id: memoriesCaptureBar
-                objectName: "memoriesCaptureBar"
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                active: Platform.hasCamera
-                sourceComponent: CaptureBar { }
             }
             MemoryDetail {
                 anchors.fill: parent
@@ -461,6 +458,11 @@ Item {
     Component {
         id: tripCreatePage
         TripCreateSheet {}
+    }
+
+    Component {
+        id: aboutSheetPage
+        AboutSheet {}
     }
 
     Component {

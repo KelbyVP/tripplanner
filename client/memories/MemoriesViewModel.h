@@ -106,6 +106,8 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString videoLabel READ videoLabel CONSTANT)
     Q_PROPERTY(QString voiceLabel READ voiceLabel CONSTANT)
     Q_PROPERTY(QString noteLabel READ noteLabel CONSTANT)
+    Q_PROPERTY(QString kindFilter READ kindFilter NOTIFY kindFilterChanged)
+    Q_PROPERTY(QString allLabel READ allLabel CONSTANT)
     Q_PROPERTY(QString selectedCaption READ selectedCaption NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedKind READ selectedKind NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedSource READ selectedSource NOTIFY selectionChanged)
@@ -175,6 +177,8 @@ public:
     QString videoLabel() const;
     QString voiceLabel() const;
     QString noteLabel() const;
+    QString kindFilter() const { return m_kindFilter; }
+    QString allLabel() const;
     QString selectedCaption() const { return m_selectedCaption; }
     QString selectedKind() const { return m_selectedKind; }
     QString selectedSource() const { return m_selectedSource; }
@@ -212,6 +216,7 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void select(const QString &id);
     Q_INVOKABLE void clearSelection();
+    Q_INVOKABLE void setKindFilter(const QString &kind);
     Q_INVOKABLE bool setSelectedCaption(const QString &text);
     Q_INVOKABLE void confirmTrashSelected();
     Q_INVOKABLE void restoreSelected();
@@ -257,6 +262,7 @@ public:
 
 signals:
     void itemsChanged();
+    void kindFilterChanged();
     void screeningChanged();
     /// The shell opens the gallery. This ViewModel knows no pages.
     void shareDayRequested(const QString &dayDate);
@@ -320,4 +326,5 @@ private:
     bool m_searchOpen{false};
     QString m_scopeName;
     QString m_findUserId;
+    QString m_kindFilter;
 };

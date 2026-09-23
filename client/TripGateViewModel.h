@@ -63,6 +63,10 @@ class TripGateViewModel : public QObject
     Q_PROPERTY(QString namePlaceholder READ namePlaceholder CONSTANT)
     Q_PROPERTY(QString saveLabel READ saveLabel CONSTANT)
     Q_PROPERTY(QString cancelLabel READ cancelLabel CONSTANT)
+    Q_PROPERTY(bool aboutOpen READ aboutOpen NOTIFY gateChanged)
+    Q_PROPERTY(QString settingsLabel READ settingsLabel CONSTANT)
+    Q_PROPERTY(QString aboutTitle READ aboutTitle CONSTANT)
+    Q_PROPERTY(QString versionLine READ versionLine CONSTANT)
 
 public:
     explicit TripGateViewModel(QObject *parent = nullptr);
@@ -87,7 +91,7 @@ public:
     QAbstractItemModel *trips() const;
     QVariantList kindOptions() const;
 
-    QString brandLine() const { return QStringLiteral("TripPlanner"); }
+    QString brandLine() const { return QStringLiteral("Are We There Yet?"); }
     QString emptyLine() const { return QStringLiteral("Start a trip."); }
     QString createLabel() const { return QStringLiteral("New trip"); }
     QString selectTitle() const { return QStringLiteral("Your trips"); }
@@ -95,6 +99,10 @@ public:
     QString namePlaceholder() const { return QStringLiteral("Name"); }
     QString saveLabel() const { return QStringLiteral("Create"); }
     QString cancelLabel() const { return QStringLiteral("Cancel"); }
+    bool aboutOpen() const { return m_aboutOpen; }
+    QString settingsLabel() const { return QStringLiteral("About"); }
+    QString aboutTitle() const { return QStringLiteral("About"); }
+    QString versionLine() const;
 
     /// Seeds Escape fixture as first row when the catalog is empty.
     Q_INVOKABLE void ensureSeeded();
@@ -103,6 +111,8 @@ public:
 
     Q_INVOKABLE void openSelect();
     Q_INVOKABLE void openCreate();
+    Q_INVOKABLE void openAbout();
+    Q_INVOKABLE void closeAbout();
     Q_INVOKABLE void closeSheets();
 
     Q_INVOKABLE void selectTrip(const QString &id);
@@ -128,5 +138,6 @@ private:
     QString m_activeTripId;
     bool m_selectOpen{false};
     bool m_createOpen{false};
+    bool m_aboutOpen{false};
     bool m_gateResolved{false};
 };

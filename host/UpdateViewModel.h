@@ -14,6 +14,7 @@ class UpdateViewModel : public QObject
 
     Q_PROPERTY(bool hasUpdate READ hasUpdate NOTIFY updateStateChanged)
     Q_PROPERTY(QString latestVersion READ latestVersion NOTIFY updateStateChanged)
+    Q_PROPERTY(QString currentVersion READ currentVersion NOTIFY updateStateChanged)
     Q_PROPERTY(QString notes READ notes NOTIFY updateStateChanged)
     Q_PROPERTY(bool isDownloading READ isDownloading NOTIFY downloadingChanged)
     Q_PROPERTY(qreal downloadProgress READ downloadProgress NOTIFY progressChanged)
@@ -25,6 +26,7 @@ public:
 
     bool hasUpdate() const { return m_hasUpdate; }
     QString latestVersion() const { return m_info.version; }
+    QString currentVersion() const;
     QString notes() const { return m_info.notes; }
     bool isDownloading() const { return m_isDownloading; }
     qreal downloadProgress() const { return m_progress; }
