@@ -311,8 +311,8 @@ if(ANDROID)
         QT_ANDROID_ABIS "arm64-v8a"
         QT_ANDROID_PACKAGE_NAME "com.kelbyvp.tripplanner"
         QT_ANDROID_APP_NAME "Are We There Yet"
-        QT_ANDROID_VERSION_NAME "0.6.6"
-        QT_ANDROID_VERSION_CODE 606
+        QT_ANDROID_VERSION_NAME "0.6.12"
+        QT_ANDROID_VERSION_CODE 612
         QT_ANDROID_MIN_SDK_VERSION 33
         QT_ANDROID_TARGET_SDK_VERSION 35)
     add_android_openssl_libraries(TripPlannerApp)
