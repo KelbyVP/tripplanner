@@ -32,7 +32,18 @@
 
 ## Verify / publish
 
-1. Merge this PR to `master`.
-2. Dad2023: `git pull --rebase`, then house `publish` from `.cursor/house.json` (with `-NoUsb` / Dad2023 Qt prefixes as required).
-3. Confirm `https://pb.rock-my-retirement.com/updates-tripplanner/latest.json` shows `0.6.9` / `609`.
-4. Open the installed app → update dialog → install → Memories shows Photo / Video / Voice, not enroll-empty.
+Measured on Dad2023 after merges #91–#95:
+
+| Gate | Result |
+|---|---|
+| `verify-ui` | `PASS verify-ui  tests 136/136  coverage line 99.03 floor 99` |
+| Publish | `0.6.9` / `609` → `\\server-2019\…\updates-tripplanner` |
+| Channel | `https://pb.rock-my-retirement.com/updates-tripplanner/latest.json` — version **0.6.9**, versionCode **609**, releasedAt **2026-09-23T08:43:24Z**, sha256 `8188f66bdc08440bf1d420af7368fbe075b3d64b6893402b447eacb90df6b665` |
+
+House logs: `docs/reviews/awt-memories-about/11-verify-ui.md`, `12-publish.md`.
+
+### On the phone
+
+1. On Wi-Fi, open the app once → update dialog for **0.6.9**.
+2. Install → Memories shows **Photo / Video / Voice** (not enroll-empty); About shows brand + version.
+3. Equal version after install does not offer 0.6.9 again.
