@@ -71,7 +71,7 @@ TestCase {
     // The table that tells a page which really exists and has no tab from an id
     // that exists nowhere.
     function test_destinations_name_every_page_and_refuse_a_typo() {
-        compare(Destinations.overlays, ["leaveby", "capture", "screening", "readiness"])
+        compare(Destinations.overlays, ["leaveby", "capture", "screening", "readiness", "intown", "settings"])
         compare(Destinations.hasPage("today"), true)
         compare(Destinations.hasPage("leaveby"), true)
         compare(Destinations.hasPage("screening"), true)
@@ -466,7 +466,9 @@ TestCase {
         var flag = { "leaveby": "leaveByOpen",
                      "capture": "captureOpen",
                      "screening": "screeningOpen",
-                     "readiness": "readinessOpen" }
+                     "readiness": "readinessOpen",
+                     "intown": "inTownOpen",
+                     "settings": "settingsOpen" }
         var ids = Destinations.overlays
         verify(ids.length > 0)
         for (var i = 0; i < ids.length; ++i) {
@@ -499,6 +501,19 @@ TestCase {
         verify(screen)
         screen.backRequested()
         compare(f.captureOpen, false)
+    }
+
+    // The §2.7 skin-category map's settings screen is an overlay over Today:
+    // `--page settings` opens it, and Back returns to the tab underneath.
+    function test_settings_overlay_opens_and_back_closes() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "settings" })
+        verify(f)
+        compare(f.settingsOpen, true)
+        compare(f.destination, "today")
+        var screen = findNamed(f, "settingsScreen")
+        verify(screen)
+        screen.backRequested()
+        compare(f.settingsOpen, false)
     }
 
     function test_tab_click_closes_capture() {

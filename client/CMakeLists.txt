@@ -14,6 +14,8 @@ qt_add_library(TripPlannerClient STATIC
     LeaveByNotifier.cpp
     DayIdentityCache.cpp
     SkinController.cpp
+    SkinCategoryMap.cpp
+    SettingsModel.cpp
     DestinationModel.cpp
     LayoutService.cpp
     ActionRegistry.cpp
@@ -166,6 +168,7 @@ qt_add_qml_module(TripPlannerClient
     QML_FILES
         qml/Theme.qml
         qml/JournalGrain.qml
+        qml/SettingsScreen.qml
         qml/CaptureScreen.qml
         qml/capture/CameraView.qml
         qml/capture/ImportSheet.qml

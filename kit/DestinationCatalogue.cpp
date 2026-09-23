@@ -144,6 +144,14 @@ const QVector<OverlayRow> &DestinationCatalogue::overlays()
         intown.overTab = QStringLiteral("ports");
         rows.push_back(intown);
 
+        // The §2.7 skin-category map's settings screen. One control, no nav
+        // row: `--page settings` reaches it, the way Leave-by and Capture do,
+        // resting over Today.
+        OverlayRow settings;
+        settings.id = QStringLiteral("settings");
+        settings.overTab = QStringLiteral("today");
+        rows.push_back(settings);
+
         return rows;
     }();
     return rows;
