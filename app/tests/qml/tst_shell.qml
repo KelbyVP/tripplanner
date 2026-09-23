@@ -594,6 +594,18 @@ TestCase {
         compare(Memories.trayOpen, false)
     }
 
+    function test_memories_hosts_capture_bar_when_camera_capable() {
+        // TP-21: picture-taking from Memories uses the one CaptureBar, not a
+        // second shutter stack. Desktop stubs leave hasCamera false — assert
+        // the Loader exists and tracks the capability.
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "memories" })
+        verify(f)
+        waitForRendering(f)
+        var bar = findNamed(f, "memoriesCaptureBar")
+        verify(bar)
+        compare(bar.active, Platform.hasCamera)
+    }
+
     function test_today_cue_opens_leaveby() {
         Today.selectLiveDay()
         var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })

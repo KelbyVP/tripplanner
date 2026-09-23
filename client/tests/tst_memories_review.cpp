@@ -18,6 +18,8 @@ private slots:
     void fileUrlRejectsNonFile();
     void trashOpenBindsTrashItems();
     void restoreActsOnATrashRow();
+    void detailPaintsSelectedSourceOrPoster();
+    void memoriesPageHostsCaptureBarNotASecondStack();
 };
 
 void TstMemoriesReview::confirmTrashThenRestore()
@@ -109,6 +111,48 @@ void TstMemoriesReview::restoreActsOnATrashRow()
              "restore on trashOpen shows on a visible row, not a trash row");
     QVERIFY2(block.contains("Memories.trashLeaveLine"),
              "restore must follow a trash row");
+}
+
+void TstMemoriesReview::detailPaintsSelectedSourceOrPoster()
+{
+    // TP-21 §5.4: photo binds Image to fileUrl; video to posterUrl. The VM
+    // already exposes selectedSource/selectedPoster; the detail must paint them.
+    QFile detail(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/app/qml/components/MemoryDetail.qml"));
+    QVERIFY(detail.open(QIODevice::ReadOnly));
+    const QByteArray qml = detail.readAll();
+    QVERIFY2(qml.contains("Image"), "MemoryDetail must paint media with Image");
+    QVERIFY2(qml.contains("Memories.selectedSource")
+                 || qml.contains("Memories.selectedPoster"),
+             "Image must bind selectedSource and/or selectedPoster");
+    QVERIFY2(!qml.contains("MediaPlayer") && !qml.contains("VideoOutput")
+                 && !qml.contains("QtMultimedia"),
+             "Memories detail must not pull Qt Multimedia");
+}
+
+void TstMemoriesReview::memoriesPageHostsCaptureBarNotASecondStack()
+{
+    // TP-21 §5.1: Memories reaches Brief 15 Capture via the one CaptureBar /
+    // CaptureScreen host — never a second shutter stack under Memories.
+    QFile frame(QStringLiteral(TP_REPO_ROOT)
+                + QStringLiteral("/app/qml/AppFrame.qml"));
+    QVERIFY(frame.open(QIODevice::ReadOnly));
+    const QByteArray qml = frame.readAll();
+    const int memoriesPage = qml.indexOf("id: memoriesPage");
+    QVERIFY(memoriesPage >= 0);
+    const int nextComponent = qml.indexOf("Component {", memoriesPage + 1);
+    const QByteArray block = qml.mid(memoriesPage,
+                                     (nextComponent > memoriesPage ? nextComponent
+                                                                   : qml.size())
+                                         - memoriesPage);
+    QVERIFY2(block.contains("CaptureBar"),
+             "memoriesPage must host CaptureBar so photo/video/talk is reachable");
+    QVERIFY2(block.contains("Platform.hasCamera"),
+             "CaptureBar on Memories stays phone-capability gated like Today");
+    QVERIFY2(!block.contains("CameraView"),
+             "CameraView stays the shell overlay, not a Memories-owned stack");
+    QVERIFY2(block.contains("Memories.refresh()"),
+             "a take from Memories must refresh the list when Capture changes");
 }
 
 QTEST_MAIN(TstMemoriesReview)
