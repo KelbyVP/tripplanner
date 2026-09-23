@@ -359,8 +359,21 @@ Item {
     Component {
         id: memoriesPage
         Item {
+            // TP-21 §5.1: Memories reaches the one Brief 15 Capture host
+            // (CaptureBar → Capture.openCamera / startVoice). No second stack.
             MemoriesScreen {
                 anchors.fill: parent
+                anchors.bottomMargin: memoriesCaptureBar.active
+                                       ? memoriesCaptureBar.height : 0
+            }
+            Loader {
+                id: memoriesCaptureBar
+                objectName: "memoriesCaptureBar"
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                active: Platform.hasCamera
+                sourceComponent: CaptureBar { }
             }
             MemoryDetail {
                 anchors.fill: parent
@@ -371,6 +384,16 @@ Item {
             ReviewTray {
                 anchors.fill: parent
                 visible: Memories.trayOpen
+            }
+            Connections {
+                target: Capture
+                function onRecentChanged() {
+                    Memories.refresh()
+                }
+                function onStateChanged() {
+                    if (!Capture.cameraOpen)
+                        Memories.refresh()
+                }
             }
         }
     }

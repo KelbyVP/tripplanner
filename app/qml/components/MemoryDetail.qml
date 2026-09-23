@@ -29,6 +29,22 @@ Item {
             font.pixelSize: Theme.sp(16)
         }
 
+        // Brief 18 K17 / TP-21 §5.4: paint poster or still via Image only —
+        // never Qt Multimedia on the Memories path.
+        Image {
+            objectName: "memoryStill"
+            width: parent.width
+            height: Math.min(parent.width * 0.75, 280)
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            visible: source.toString().length > 0
+            source: {
+                if (Memories.selectedPoster.length > 0)
+                    return Memories.selectedPoster
+                return Memories.selectedSource
+            }
+        }
+
         Text {
             width: parent.width
             text: Memories.durationLine
