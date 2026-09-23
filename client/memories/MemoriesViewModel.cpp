@@ -314,6 +314,25 @@ QString MemoriesViewModel::noteLabel() const
     return QStringLiteral("Note");
 }
 
+QString MemoriesViewModel::allLabel() const
+{
+    return QStringLiteral("All");
+}
+
+void MemoriesViewModel::setKindFilter(const QString &kind)
+{
+    const QString next = kind.trimmed();
+    if (next == m_kindFilter)
+        return;
+    if (!next.isEmpty() && next != QLatin1String("photo") && next != QLatin1String("video")
+        && next != QLatin1String("voice") && next != QLatin1String("note")) {
+        return;
+    }
+    m_kindFilter = next;
+    emit kindFilterChanged();
+    rebuild();
+}
+
 QString MemoriesViewModel::scopeLabel() const
 {
     return QStringLiteral("Scope");
@@ -736,6 +755,8 @@ void MemoriesViewModel::rebuild()
     QVector<MemoryRowView> painted;
     QString lastDay;
     for (const CaptureRecord &rec : visible) {
+        if (!m_kindFilter.isEmpty() && rec.kind != m_kindFilter)
+            continue;
         if (!rec.dayDate.isEmpty() && rec.dayDate != lastDay) {
             MemoryRowView header;
             header.isHeader = true;

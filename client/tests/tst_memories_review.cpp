@@ -19,7 +19,8 @@ private slots:
     void trashOpenBindsTrashItems();
     void restoreActsOnATrashRow();
     void detailPaintsSelectedSourceOrPoster();
-    void memoriesPageHostsCaptureBarNotASecondStack();
+    void memoriesPageRoutesCaptureThroughSingleton();
+    void kindFilterNarrowsVisibleRows();
 };
 
 void TstMemoriesReview::confirmTrashThenRestore()
@@ -130,10 +131,29 @@ void TstMemoriesReview::detailPaintsSelectedSourceOrPoster()
              "Memories detail must not pull Qt Multimedia");
 }
 
-void TstMemoriesReview::memoriesPageHostsCaptureBarNotASecondStack()
+void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
 {
-    // TP-21 §5.1: Memories reaches Brief 15 Capture via the one CaptureBar /
-    // CaptureScreen host — never a second shutter stack under Memories.
+    // TP-21 §5.1: Memories reaches Brief 15 Capture via Capture.openCamera /
+    // startVideo / startVoice on MemoriesScreen — never a second CameraView.
+    QFile screen(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/qml/MemoriesScreen.qml"));
+    QVERIFY(screen.open(QIODevice::ReadOnly));
+    const QByteArray screenQml = screen.readAll();
+    QVERIFY2(screenQml.contains("Capture.openCamera()"),
+             "Photo must call Capture.openCamera");
+    QVERIFY2(screenQml.contains("Capture.startVideo()"),
+             "Video must call Capture.startVideo");
+    QVERIFY2(screenQml.contains("Capture.startVoice()"),
+             "Voice must call Capture.startVoice");
+    QVERIFY2(screenQml.contains("objectName: \"memoriesTakeRow\""),
+             "Memories must show a labeled take row, not enroll-empty alone");
+    QVERIFY2(screenQml.contains("Memories.setKindFilter"),
+             "kind filter must live on the Memories page");
+    QVERIFY2(screenQml.contains("Memories.shareDay("),
+             "day-header share must live on the Memories list");
+    QVERIFY2(!screenQml.contains("CameraView"),
+             "CameraView stays the shell overlay, not a Memories-owned stack");
+
     QFile frame(QStringLiteral(TP_REPO_ROOT)
                 + QStringLiteral("/app/qml/AppFrame.qml"));
     QVERIFY(frame.open(QIODevice::ReadOnly));
@@ -145,14 +165,35 @@ void TstMemoriesReview::memoriesPageHostsCaptureBarNotASecondStack()
                                      (nextComponent > memoriesPage ? nextComponent
                                                                    : qml.size())
                                          - memoriesPage);
-    QVERIFY2(block.contains("CaptureBar"),
-             "memoriesPage must host CaptureBar so photo/video/talk is reachable");
-    QVERIFY2(block.contains("Platform.hasCamera"),
-             "CaptureBar on Memories stays phone-capability gated like Today");
     QVERIFY2(!block.contains("CameraView"),
              "CameraView stays the shell overlay, not a Memories-owned stack");
     QVERIFY2(block.contains("Memories.refresh()"),
              "a take from Memories must refresh the list when Capture changes");
+}
+
+void TstMemoriesReview::kindFilterNarrowsVisibleRows()
+{
+    FakeCaptureIndex fake;
+    CaptureRecord photo;
+    photo.id = QStringLiteral("p");
+    photo.kind = QStringLiteral("photo");
+    photo.source = QStringLiteral("app_capture");
+    photo.dayDate = QStringLiteral("2026-10-01");
+    fake.append(photo);
+    CaptureRecord voice;
+    voice.id = QStringLiteral("v");
+    voice.kind = QStringLiteral("voice");
+    voice.source = QStringLiteral("app_capture");
+    voice.dayDate = QStringLiteral("2026-10-01");
+    fake.append(voice);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    QCOMPARE(vm.count(), 2);
+    vm.setKindFilter(QStringLiteral("photo"));
+    QCOMPARE(vm.kindFilter(), QStringLiteral("photo"));
+    QCOMPARE(vm.count(), 1);
+    vm.setKindFilter(QString());
+    QCOMPARE(vm.count(), 2);
 }
 
 QTEST_MAIN(TstMemoriesReview)

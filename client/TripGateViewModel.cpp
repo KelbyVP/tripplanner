@@ -1,5 +1,6 @@
 #include "TripGateViewModel.h"
 
+#include <QCoreApplication>
 #include <QUuid>
 #include <QVariantMap>
 
@@ -249,6 +250,7 @@ void TripGateViewModel::applyLastOpen()
 void TripGateViewModel::openSelect()
 {
     m_createOpen = false;
+    m_aboutOpen = false;
     m_selectOpen = true;
     emit gateChanged();
 }
@@ -256,17 +258,47 @@ void TripGateViewModel::openSelect()
 void TripGateViewModel::openCreate()
 {
     m_selectOpen = false;
+    m_aboutOpen = false;
     m_createOpen = true;
+    emit gateChanged();
+}
+
+void TripGateViewModel::openAbout()
+{
+    m_selectOpen = false;
+    m_createOpen = false;
+    m_aboutOpen = true;
+    emit gateChanged();
+}
+
+void TripGateViewModel::closeAbout()
+{
+    if (!m_aboutOpen)
+        return;
+    m_aboutOpen = false;
     emit gateChanged();
 }
 
 void TripGateViewModel::closeSheets()
 {
-    if (!m_selectOpen && !m_createOpen)
+    if (!m_selectOpen && !m_createOpen && !m_aboutOpen)
         return;
     m_selectOpen = false;
     m_createOpen = false;
+    m_aboutOpen = false;
     emit gateChanged();
+}
+
+QString TripGateViewModel::versionLine() const
+{
+    QString ver = QCoreApplication::applicationVersion().trimmed();
+#ifdef TP_APP_VERSION
+    if (ver.isEmpty())
+        ver = QString::fromUtf8(TP_APP_VERSION);
+#endif
+    if (ver.isEmpty())
+        ver = QStringLiteral("0.0.0");
+    return QStringLiteral("Version ") + ver;
 }
 
 void TripGateViewModel::selectTrip(const QString &id)

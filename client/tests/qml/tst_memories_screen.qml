@@ -48,16 +48,35 @@ TestCase {
         verify(empty)
         compare(empty.text, Memories.emptyLine)
         compare(Memories.emptyLine, "Nothing captured.")
+        var enroll = findNamed(item, "memoriesEnroll")
+        verify(enroll)
+        compare(enroll.visible, false)
     }
 
-    function test_enroll_opens_search() {
+    function test_take_row_binds_photo_video_voice() {
         var item = createTemporaryObject(screen, this)
         verify(item)
-        var tap = findNamed(item, "memoriesEnrollTap")
-        verify(tap)
-        compare(Memories.searchOpen, false)
-        tap.clicked(null)
-        compare(Memories.searchOpen, true)
+        var photo = findNamed(item, "memoriesTakePhoto")
+        var video = findNamed(item, "memoriesTakeVideo")
+        var voice = findNamed(item, "memoriesTakeVoice")
+        verify(photo)
+        verify(video)
+        verify(voice)
+        compare(photo.text, Memories.photoLabel)
+        compare(video.text, Memories.videoLabel)
+        compare(voice.text, Memories.voiceLabel)
+    }
+
+    function test_filter_row_sets_kind_filter() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        Memories.setKindFilter("")
+        compare(Memories.kindFilter, "")
+        var photo = findNamed(item, "memoriesFilterPhoto")
+        verify(photo)
+        photo.children[0].clicked(null)
+        compare(Memories.kindFilter, "photo")
+        Memories.setKindFilter("")
     }
 
     function test_the_list_binds_memories_items() {

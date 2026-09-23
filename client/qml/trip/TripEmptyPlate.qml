@@ -62,5 +62,19 @@ Rectangle {
                 onClicked: TripGate.openCreate()
             }
         }
+
+        Text {
+            objectName: "tripEmptyAbout"
+            Layout.alignment: Qt.AlignHCenter
+            text: TripGate.settingsLabel
+            color: Skin.frameStatusInk
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -8
+                onClicked: TripGate.openAbout()
+            }
+        }
     }
 }

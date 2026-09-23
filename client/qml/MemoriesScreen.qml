@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import TripPlanner.Skin
 
-// Local captures. Every string arrives finished from Memories.
+// Local captures. Take → stamp → list → open → filter → share.
+// Capture writes go through the Capture singleton (Brief 15 host), never a
+// second shutter stack under this screen.
 Item {
     id: screen
     objectName: "memoriesScreen"
@@ -17,24 +19,145 @@ Item {
         anchors.fill: parent
     }
 
-    Text {
-        objectName: "memoriesEmpty"
-        anchors.centerIn: parent
-        width: parent.width - 48
-        horizontalAlignment: Text.AlignHCenter
-        visible: screen.showingEmpty
-        text: Memories.emptyLine
-        color: Skin.muted
-        font.family: Skin.fontSans
-        font.pixelSize: Theme.sp(14)
+    // Primary take actions — clear words, not an icon-only bar under Enroll.
+    Row {
+        id: takeRow
+        objectName: "memoriesTakeRow"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.leftMargin: Theme.pageInset
+        anchors.rightMargin: Theme.pageInset
+        anchors.topMargin: 8
+        spacing: 16
+        visible: !Memories.trashOpen && Platform.hasCamera
+        z: 2
+
+        Text {
+            objectName: "memoriesTakePhoto"
+            text: Memories.photoLabel
+            color: Skin.ink
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(16)
+            font.weight: Font.DemiBold
+            MouseArea {
+                objectName: "memoriesTakePhotoTap"
+                anchors.fill: parent
+                anchors.margins: -8
+                onClicked: Capture.openCamera()
+            }
+        }
+        Text {
+            objectName: "memoriesTakeVideo"
+            text: Memories.videoLabel
+            color: Skin.ink
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(16)
+            font.weight: Font.DemiBold
+            MouseArea {
+                objectName: "memoriesTakeVideoTap"
+                anchors.fill: parent
+                anchors.margins: -8
+                onClicked: {
+                    Capture.openCamera()
+                    Capture.startVideo()
+                }
+            }
+        }
+        Text {
+            objectName: "memoriesTakeVoice"
+            text: Memories.voiceLabel
+            color: Skin.ink
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(16)
+            font.weight: Font.DemiBold
+            MouseArea {
+                objectName: "memoriesTakeVoiceTap"
+                anchors.fill: parent
+                anchors.margins: -8
+                onClicked: {
+                    if (Capture.state === "recording")
+                        Capture.stopVoice()
+                    else
+                        Capture.startVoice()
+                }
+            }
+        }
     }
 
+    // Kind filter on the same page (Brief 18 K26 / TP-21 §5.5).
+    Row {
+        id: filterRow
+        objectName: "memoriesFilterRow"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: takeRow.visible ? takeRow.bottom : parent.top
+        anchors.leftMargin: Theme.pageInset
+        anchors.rightMargin: Theme.pageInset
+        anchors.topMargin: takeRow.visible ? 10 : 8
+        spacing: 12
+        visible: !Memories.trashOpen
+        z: 2
+
+        Text {
+            objectName: "memoriesFilterAll"
+            text: Memories.allLabel
+            color: Memories.kindFilter.length === 0 ? Skin.ink : Skin.muted
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(13)
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -6
+                onClicked: Memories.setKindFilter("")
+            }
+        }
+        Text {
+            objectName: "memoriesFilterPhoto"
+            text: Memories.photoLabel
+            color: Memories.kindFilter === "photo" ? Skin.ink : Skin.muted
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(13)
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -6
+                onClicked: Memories.setKindFilter("photo")
+            }
+        }
+        Text {
+            objectName: "memoriesFilterVideo"
+            text: Memories.videoLabel
+            color: Memories.kindFilter === "video" ? Skin.ink : Skin.muted
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(13)
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -6
+                onClicked: Memories.setKindFilter("video")
+            }
+        }
+        Text {
+            objectName: "memoriesFilterVoice"
+            text: Memories.voiceLabel
+            color: Memories.kindFilter === "voice" ? Skin.ink : Skin.muted
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(13)
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -6
+                onClicked: Memories.setKindFilter("voice")
+            }
+        }
+    }
+
+    // Enroll is person search — secondary, never the empty-state hero.
     Text {
         objectName: "memoriesEnroll"
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.pageInset
-        y: 8
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.pageInset
+        anchors.top: filterRow.visible ? filterRow.bottom : parent.top
+        anchors.topMargin: filterRow.visible ? 8 : 8
         z: 1
+        visible: Memories.hasItems || Memories.searchOpen
         text: Memories.enrollLabel
         color: Skin.ink
         font.family: Skin.fontSans
@@ -47,11 +170,25 @@ Item {
         }
     }
 
+    Text {
+        objectName: "memoriesEmpty"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: filterRow.visible ? filterRow.bottom : parent.top
+        anchors.topMargin: 48
+        width: parent.width - 48
+        horizontalAlignment: Text.AlignHCenter
+        visible: screen.showingEmpty
+        text: Memories.emptyLine
+        color: Skin.muted
+        font.family: Skin.fontSans
+        font.pixelSize: Theme.sp(14)
+    }
+
     Column {
         anchors.fill: parent
         anchors.leftMargin: Theme.pageInset
         anchors.rightMargin: Theme.pageInset
-        anchors.topMargin: 32
+        anchors.topMargin: (takeRow.visible ? 36 : 0) + (filterRow.visible ? 36 : 0) + 8
         visible: Memories.hasItems || Memories.trashOpen || Memories.trashLabel.length > 0
         spacing: 8
 
@@ -101,14 +238,45 @@ Item {
                 required property string trashLeaveLine
 
                 width: list.width
-                height: row.isHeader ? 28 : Theme.diaryRowHeight
+                height: row.isHeader ? 48 : Theme.diaryRowHeight
 
                 Text {
+                    id: dayHeader
                     visible: row.isHeader
                     text: row.dayDate
                     color: Skin.muted
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(12)
+                }
+
+                // Share on the day header (fail-closed via shareDayEnabled).
+                Text {
+                    objectName: "memoriesShareDay"
+                    visible: row.isHeader && !Memories.trashOpen
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    text: Memories.shareDayLabel
+                    color: Skin.ink
+                    opacity: Memories.shareDayEnabled ? 1 : 0.4
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                    MouseArea {
+                        objectName: "memoriesShareDayTap"
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        onClicked: Memories.shareDay(row.dayDate)
+                    }
+                }
+
+                Text {
+                    visible: row.isHeader && !Memories.trashOpen && !Memories.shareDayEnabled
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.topMargin: 18
+                    text: Memories.shareDayBlockedLine
+                    color: Skin.muted
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(11)
                 }
 
                 Text {

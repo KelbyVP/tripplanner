@@ -97,6 +97,20 @@ Column {
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(12)
             }
+
+            Text {
+                objectName: "frameAbout"
+                text: TripGate.settingsLabel
+                color: bar.ink
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(13)
+                MouseArea {
+                    objectName: "frameAboutTap"
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    onClicked: TripGate.openAbout()
+                }
+            }
         }
 
         Rectangle {

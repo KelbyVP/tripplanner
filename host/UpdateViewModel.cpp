@@ -1,6 +1,7 @@
 #include "UpdateViewModel.h"
 
 #include "UpdateApplier.h"
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QUrl>
 
@@ -53,6 +54,13 @@ UpdateViewModel *UpdateViewModel::create(QQmlEngine *, QJSEngine *)
         s_instance = new UpdateViewModel();
     }
     return s_instance;
+}
+
+QString UpdateViewModel::currentVersion() const
+{
+    if (m_service)
+        return m_service->currentVersion();
+    return QCoreApplication::applicationVersion();
 }
 
 void UpdateViewModel::checkForUpdate()

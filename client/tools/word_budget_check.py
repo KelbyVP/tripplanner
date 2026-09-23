@@ -143,6 +143,12 @@ CHROME = {
     "Memories.needsDayLabel",
     "Memories.useForNextLabel",
     "Memories.pendingBadge",
+    "Memories.photoLabel",
+    "Memories.videoLabel",
+    "Memories.voiceLabel",
+    "Memories.noteLabel",
+    "Memories.allLabel",
+    "Memories.shareDayBlockedLine",
     # Brief 19 PR 5, the proposed-share gallery. The page title, the two group
     # titles from product-spec 10.7, both empty plates, the override control and
     # its undo, and the one line that says the app has no model yet. All binds,
@@ -183,6 +189,9 @@ CHROME = {
     "TripGate.namePlaceholder",
     "TripGate.saveLabel",
     "TripGate.cancelLabel",
+    "TripGate.settingsLabel",
+    "TripGate.aboutTitle",
+    "TripGate.versionLine",
     # TP-14 Plan home tiles and section head.
     "Plan.tripName",
     "Plan.tripKindLabel",
@@ -207,7 +216,6 @@ CONTENT = {
     "Memories.trashLeaveLine",
     "Memories.noMatchLine",
     "Memories.pickerFallbackLine",
-    "Memories.shareDayBlockedLine",
     "Memories.confidenceWord",
     "Memories.reasonLine",
 }

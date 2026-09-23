@@ -180,6 +180,7 @@ qt_add_qml_module(TripPlannerClient
         qml/trip/TripEmptyPlate.qml
         qml/trip/TripSelectSheet.qml
         qml/trip/TripCreateSheet.qml
+        qml/trip/AboutSheet.qml
 )
 
 qt_add_qml_module(TripPlannerPorts
