@@ -93,9 +93,9 @@ int main(int argc, char *argv[])
     StartupClock::instance().start();
     StartupClock::instance().mark(QStringLiteral("main_start"));
 
-    // Phone APK ships only the Basic Quick Controls style plugins. Set the
-    // style before QGuiApplication so Controls does not dlopen Material /
-    // Fluent / Imagine / Universal / Fusion (stripped at package time).
+    // Prefer Basic on Android. All Controls style plugins still ship in the
+    // APK: QtLoader loads every .so named in the deployment list, so deleting
+    // Fusion/Material/etc after androiddeployqt is a hard fatal (0.6.10).
 #ifdef Q_OS_ANDROID
     qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
 #endif

@@ -52,7 +52,7 @@ Not duplicate ABIs: package is **arm64-v8a only**.
 | Cut | What | Tradeoff |
 |---|---|---|
 | **Omit CLIP on Android** | `app/CMakeLists.txt`: `if(ANDROID)` forces `TP_HAS_SCREEN_MODEL OFF` and drops `clip_vision_int8.onnx` from RCC | Share stays fail-closed (`ScreeningService::ready()` false) until a later OTA model path. Desktop can still embed. |
-| **Strip unused style / Test .so** | `build-android.ps1` deletes Fluent/Material/Universal/Fusion/Imagine + QtTest libs after `androiddeployqt`, before Gradle | Must keep `QT_QUICK_CONTROLS_STYLE=Basic` (`main.cpp` + `android/assets/qtquickcontrols2.conf`). |
+| **Strip unused style / Test .so** | **REVERTED in 0.6.11** — QtLoader fatals if a listed `.so` is missing (`FusionStyleImpl`). | See `docs/apk-0610-fatal-fix.md`. |
 | **Package gates** | Fail stage 1 if CLIP is RCC-embedded (UTF-16), if `libTripPlannerApp` ≥ 80 MiB uncompressed, if banned libs remain, or if APK ≥ **100 MiB** | Prevents silent re-bloat. |
 
 Kept for trip use: Multimedia/FFmpeg (photo/video/voice), ORT + yunet/sface/ocec, single arm64 ABI, UpdateService channel URL unchanged.

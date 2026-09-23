@@ -229,41 +229,11 @@ Invoke-Step -Name "androiddeployqt" -File $androiddeployqt -ArgList @(
     "--verbose"
 )
 
-# Drop plugins the phone never loads. androiddeployqt still copies every
-# Quick Controls style and QtTest because the QML import scan is broad;
-# Basic is forced in main.cpp on Android. CLIP weights are omitted at
-# CMake configure (ANDROID), not here.
-$libAbi = Join-Path $androidBuild "libs\arm64-v8a"
-if (Test-Path -LiteralPath $libAbi) {
-    $stripPatterns = @(
-        "*Test*",
-        "*FluentWinUI3*",
-        "*fluentwinui3*",
-        "*Controls2Material*",
-        "*Controls2Universal*",
-        "*Controls2Fusion*",
-        "*Controls2Imagine*",
-        "*qtquickcontrols2material*",
-        "*qtquickcontrols2universal*",
-        "*qtquickcontrols2fusion*",
-        "*qtquickcontrols2imagine*",
-        "*qtquickcontrols2fluent*"
-    )
-    $removed = 0
-    $bytesFreed = [int64]0
-    Get-ChildItem -LiteralPath $libAbi -File | ForEach-Object {
-        $name = $_.Name
-        foreach ($pat in $stripPatterns) {
-            if ($name -like $pat) {
-                $bytesFreed += $_.Length
-                Remove-Item -LiteralPath $_.FullName -Force
-                $removed++
-                break
-            }
-        }
-    }
-    Write-Host ("stripped {0} unused native libs ({1:N0} bytes) from {2}" -f $removed, $bytesFreed, $libAbi)
-}
+# Do NOT delete style / QtTest .so files after androiddeployqt. QtLoader on
+# Android loads every native lib named in the deployment list; removing the
+# file while leaving the name in that list is a hard fatal
+# ("Loading Qt native libraries failed") before QML starts - that was 0.6.10.
+# Size win stays with CLIP omit at CMake configure (ANDROID).
 
 $gradlew = Join-Path $androidBuild "gradlew.bat"
 if (-not (Test-Path -LiteralPath $gradlew)) {
@@ -340,8 +310,8 @@ try {
         }
     }
 
-    # Shrink gates: CLIP stays out of the phone APK; QtTest / unused Controls
-    # styles were deleted from libs/ before gradle packaged.
+    # Shrink gates: CLIP stays out of the phone APK. Do not ban style plugins —
+    # QtLoader requires every .so named in the deployment list (0.6.10 fatal).
     # OnnxScreenBackend.cpp keeps an ASCII filename literal even when the
     # weights are absent - only Qt RCC stores the alias as UTF-16, so that is
     # the embedding signal.
@@ -372,20 +342,7 @@ try {
         Write-Fail ("libTripPlannerApp still {0:N0} bytes uncompressed (CLIP likely still embedded)" -f $appSoUncomp)
     }
 
-    $banned = @($entryNames | Where-Object {
-        $_ -match 'libQt6Test' -or
-        $_ -match 'libQt6QuickTest' -or
-        $_ -match 'FluentWinUI3' -or
-        $_ -match 'Controls2Material' -or
-        $_ -match 'Controls2Universal' -or
-        $_ -match 'Controls2Fusion' -or
-        $_ -match 'Controls2Imagine'
-    })
-    if ($banned.Count -gt 0) {
-        Write-Fail ("banned native libs still in package: {0}" -f ($banned -join ", "))
-    }
-
-    # 0.6.7-0.6.9 were ~148 MiB. After CLIP omit + style strip, stay under 100 MiB.
+    # 0.6.7-0.6.9 were ~148 MiB. CLIP omit alone should land well under 100 MiB.
     $maxApk = 100MB
     if ($pkgSize -ge $maxApk) {
         Write-Fail ("package {0:N0} bytes exceeds shrink budget {1:N0}" -f $pkgSize, $maxApk)
