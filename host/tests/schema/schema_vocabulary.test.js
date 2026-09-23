@@ -21,7 +21,30 @@ import assert from "node:assert/strict"
 import { deriveCollectionFields } from "./derive_fields.js"
 import { createDay, createTrip } from "../support/index.js"
 
-const { collections } = deriveCollectionFields()
+const { collections, specs } = deriveCollectionFields()
+
+/**
+ * PocketBase 0.39 field types the migration replay can hand to `new Collection`.
+ * An unknown type is dropped on save, the collection lands with no fields, and
+ * the next error is the rule resolver: `failed to resolve field "scope"`.
+ * That is what `022_intown.js` did with `type: "country"`.
+ */
+const POCKETBASE_FIELD_TYPES = new Set([
+  "text",
+  "number",
+  "bool",
+  "date",
+  "autodate",
+  "select",
+  "json",
+  "relation",
+  "file",
+  "email",
+  "url",
+  "editor",
+  "geoPoint",
+  "password",
+])
 
 /**
  * Exact field names Phase G removed from the schema, each with the step that
@@ -128,6 +151,20 @@ describe("the columns Phase G moved to are actually there (G.3-G.5)", () => {
  * assert the shape themselves, and the next retired column fails by name on the
  * first suite that writes it.
  */
+describe("every column type is one PocketBase 0.39 can create", () => {
+  it("rejects a type the server drops before rules can see scope (error)", () => {
+    const bad = []
+    for (const spec of specs.values()) {
+      for (const field of spec.fields) {
+        if (field.type && !POCKETBASE_FIELD_TYPES.has(field.type)) {
+          bad.push(spec.name + "." + field.name + " type " + field.type)
+        }
+      }
+    }
+    assert.deepEqual(bad, [])
+  })
+})
+
 describe("the shared create helpers refuse a body the schema cannot hold", () => {
   /** A pb double: no server, and it records what it was asked to create. */
   function recorder() {
