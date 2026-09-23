@@ -229,6 +229,42 @@ Invoke-Step -Name "androiddeployqt" -File $androiddeployqt -ArgList @(
     "--verbose"
 )
 
+# Drop plugins the phone never loads. androiddeployqt still copies every
+# Quick Controls style and QtTest because the QML import scan is broad;
+# Basic is forced in main.cpp on Android. CLIP weights are omitted at
+# CMake configure (ANDROID), not here.
+$libAbi = Join-Path $androidBuild "libs\arm64-v8a"
+if (Test-Path -LiteralPath $libAbi) {
+    $stripPatterns = @(
+        "*Test*",
+        "*FluentWinUI3*",
+        "*fluentwinui3*",
+        "*Controls2Material*",
+        "*Controls2Universal*",
+        "*Controls2Fusion*",
+        "*Controls2Imagine*",
+        "*qtquickcontrols2material*",
+        "*qtquickcontrols2universal*",
+        "*qtquickcontrols2fusion*",
+        "*qtquickcontrols2imagine*",
+        "*qtquickcontrols2fluent*"
+    )
+    $removed = 0
+    $bytesFreed = [int64]0
+    Get-ChildItem -LiteralPath $libAbi -File | ForEach-Object {
+        $name = $_.Name
+        foreach ($pat in $stripPatterns) {
+            if ($name -like $pat) {
+                $bytesFreed += $_.Length
+                Remove-Item -LiteralPath $_.FullName -Force
+                $removed++
+                break
+            }
+        }
+    }
+    Write-Host ("stripped {0} unused native libs ({1:N0} bytes) from {2}" -f $removed, $bytesFreed, $libAbi)
+}
+
 $gradlew = Join-Path $androidBuild "gradlew.bat"
 if (-not (Test-Path -LiteralPath $gradlew)) {
     Write-Fail "gradlew.bat missing after androiddeployqt"
@@ -302,6 +338,49 @@ try {
         if (-not $found[$n]) {
             Write-Fail ("{0} missing from package" -f $n)
         }
+    }
+
+    # Shrink gates: CLIP stays out of the phone APK; QtTest / unused Controls
+    # styles were deleted from libs/ before gradle packaged.
+    $clipHit = $false
+    foreach ($entry in $zip.Entries) {
+        $path = $entry.FullName.Replace("\", "/")
+        if ($path -notmatch 'libTripPlannerApp.*\.so$') { continue }
+        $stream = $entry.Open()
+        try {
+            $ms = New-Object System.IO.MemoryStream
+            $stream.CopyTo($ms)
+            $bytes = $ms.ToArray()
+            $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
+            $utf16le = [System.Text.Encoding]::Unicode.GetString($bytes)
+            if ($ascii.Contains("clip_vision_int8.onnx") -or $utf16le.Contains("clip_vision_int8.onnx")) {
+                $clipHit = $true
+            }
+        } finally {
+            $stream.Dispose()
+        }
+    }
+    if ($clipHit) {
+        Write-Fail "clip_vision_int8.onnx is embedded in libTripPlannerApp (Android must omit it)"
+    }
+
+    $banned = @($entryNames | Where-Object {
+        $_ -match 'libQt6Test' -or
+        $_ -match 'libQt6QuickTest' -or
+        $_ -match 'FluentWinUI3' -or
+        $_ -match 'Controls2Material' -or
+        $_ -match 'Controls2Universal' -or
+        $_ -match 'Controls2Fusion' -or
+        $_ -match 'Controls2Imagine'
+    })
+    if ($banned.Count -gt 0) {
+        Write-Fail ("banned native libs still in package: {0}" -f ($banned -join ", "))
+    }
+
+    # 0.6.7-0.6.9 were ~148 MiB. After CLIP omit + style strip, stay under 100 MiB.
+    $maxApk = 100MB
+    if ($pkgSize -ge $maxApk) {
+        Write-Fail ("package {0:N0} bytes exceeds shrink budget {1:N0}" -f $pkgSize, $maxApk)
     }
 } finally {
     $zip.Dispose()

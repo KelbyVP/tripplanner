@@ -93,6 +93,13 @@ int main(int argc, char *argv[])
     StartupClock::instance().start();
     StartupClock::instance().mark(QStringLiteral("main_start"));
 
+    // Phone APK ships only the Basic Quick Controls style plugins. Set the
+    // style before QGuiApplication so Controls does not dlopen Material /
+    // Fluent / Imagine / Universal / Fusion (stripped at package time).
+#ifdef Q_OS_ANDROID
+    qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
+#endif
+
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("TripPlanner"));
     app.setApplicationName(QStringLiteral("Are We There Yet"));
