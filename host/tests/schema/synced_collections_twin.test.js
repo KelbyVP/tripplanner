@@ -193,8 +193,16 @@ describe("the pack check refuses what it says it refuses", () => {
   refuses("a pack that states no rule", (p) => delete p.rule, "does not state the rule")
   refuses("a missing syncs list", (p) => delete p.syncs, "syncs is missing")
   refuses("a missing not_yet list", (p) => delete p.not_yet, "not_yet is missing")
-  refuses("a syncs row that is not an object", (p) => p.syncs.push(7), "syncs[3] is not an object")
-  refuses("a syncs row with no name", (p) => p.syncs.push({}), "syncs[3] has no name")
+  refuses(
+    "a syncs row that is not an object",
+    (p) => p.syncs.push(7),
+    "syncs[" + pack.syncs.length + "] is not an object"
+  )
+  refuses(
+    "a syncs row with no name",
+    (p) => p.syncs.push({}),
+    "syncs[" + pack.syncs.length + "] has no name"
+  )
   refuses(
     "a row with no natural key",
     (p) => (p.syncs[0].natural_key = []),
@@ -225,8 +233,16 @@ describe("the pack check refuses what it says it refuses", () => {
     (p) => delete p.syncs[0].basis,
     "does not say what asserts its natural key"
   )
-  refuses("a not_yet row that is not an object", (p) => p.not_yet.push(7), "not_yet[30] is not an object")
-  refuses("a not_yet row with no name", (p) => p.not_yet.push({ reason: "x" }), "not_yet[30] has no name")
+  refuses(
+    "a not_yet row that is not an object",
+    (p) => p.not_yet.push(7),
+    "not_yet[" + pack.not_yet.length + "] is not an object"
+  )
+  refuses(
+    "a not_yet row with no name",
+    (p) => p.not_yet.push({ reason: "x" }),
+    "not_yet[" + pack.not_yet.length + "] has no name"
+  )
   refuses(
     "a collection held back with no reason",
     (p) => (p.not_yet[0].reason = "   "),

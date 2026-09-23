@@ -309,7 +309,7 @@ describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", (
   const checks = require(join(hooksDir, "after_write_lib.js"))
 
   it("the catalog names the check on days (expected)", () => {
-    assert.equal(catalog.AFTER_WRITE.days, "assertDayAshore")
+    assert.deepEqual(catalog.AFTER_WRITE.days, ["assertDayAshore", "rebuildInTownWindows"])
   })
 
   it("the dispatch table holds the same function object (expected)", () => {

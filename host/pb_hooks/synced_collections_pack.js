@@ -33,6 +33,29 @@ module.exports = {
       "tombstones": true,
       "policy": "preserve-every-version",
       "basis": "idx_backup_targets_scope is a full unique index on scope: one row per scope by construction (TDD 6.8.7, C27/D26). Tombstones because a backup target that was deleted must stop being used, and an absence would read as never configured."
+    },
+    {
+      "name": "intown_windows",
+      "natural_key": [
+        "scope",
+        "place_name",
+        "country",
+        "first_date",
+        "last_date"
+      ],
+      "tombstones": false,
+      "policy": "preserve-every-version",
+      "basis": "idx_intown_windows_natural in host/pb_migrations/022_intown.js is a full unique index on scope, place_name, country, first_date and last_date. host/pb_hooks/intown_lib.js rebuildInTownWindows writes one window per that grain."
+    },
+    {
+      "name": "intown_votes",
+      "natural_key": [
+        "window",
+        "created_by"
+      ],
+      "tombstones": true,
+      "policy": "preserve-every-version",
+      "basis": "idx_intown_votes_author in host/pb_migrations/022_intown.js is a full unique index on window and created_by, so one traveler has one vote row per window. A deleted vote must not come back as an absence."
     }
   ],
   "not_yet": [
@@ -155,6 +178,26 @@ module.exports = {
     {
       "name": "album_exclusions",
       "reason": "Media plane, step 1.12 / 6.8.4. No client writer today."
+    },
+    {
+      "name": "taste_profiles",
+      "reason": "T4 personal answers. No screen pushes one, and no unique index names the row."
+    },
+    {
+      "name": "intown_interests",
+      "reason": "Personal interest marks for a trip. No unique index, and no client writer merges them."
+    },
+    {
+      "name": "intown_options",
+      "reason": "Derived beside a window by rebuildInTownWindows. No unique index, so two option rows are not one row to merge."
+    },
+    {
+      "name": "intown_itineraries",
+      "reason": "Written by POST /api/tp/intown/commit on the server. No unique index names one itinerary."
+    },
+    {
+      "name": "trip_items",
+      "reason": "The phone posts flight and hotel rows, and host/pb_migrations/023_trip_items.js has no unique index, so this pack cannot yet say which two rows are the same booking."
     }
   ]
 }
