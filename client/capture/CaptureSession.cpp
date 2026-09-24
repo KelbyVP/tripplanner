@@ -541,7 +541,8 @@ void CaptureSession::onCaptureTick()
         return;
     if (m_media && m_media->pendingStop()) {
         ++m_saveTicks;
-        if (m_saveTicks < 300)
+        const int limit = m_saveKind == kPhoto ? 60 : 300;
+        if (m_saveTicks < limit)
             return;
         m_media->abort();
         finishHarvest({});
@@ -607,6 +608,19 @@ void CaptureSession::openCamera()
 
 void CaptureSession::closeCamera()
 {
+    if (m_state == kSaving && m_saveKind == kPhoto) {
+        m_tick.stop();
+        m_saveTicks = 0;
+        if (m_media) {
+            m_media->abort();
+            m_media->setVideoOutput(nullptr);
+            m_media->stop(nullptr);
+        }
+        m_cameraOpen = false;
+        setState(kIdle);
+        setToast(QStringLiteral("Capture discarded"));
+        return;
+    }
     if (m_state == kSaving)
         return;
     // Viewfinder Close must dismiss even mid-clip. Voice (no camera) stays.

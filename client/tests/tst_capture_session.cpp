@@ -179,7 +179,8 @@ void TstCaptureSession::controllerLosesTickCommitAndRankBodies()
              "CaptureSession owns onCaptureTick");
     QVERIFY2(session.contains("bool CaptureSession::commitTake"),
              "CaptureSession owns commitTake");
-    QVERIFY2(session.contains("m_saveTicks < 300"), "harvest wait is 15 s (300 x 50 ms)");
+    QVERIFY2(session.contains("m_saveKind == kPhoto ? 60 : 300"),
+             "still harvest wait is 3 s (60 x 50 ms); voice/video keep 15 s");
     QVERIFY2(session.contains("sample()"), "clip remaining reads sample()");
     QVERIFY2(session.contains("m_media->setQuality"),
              "quality must reach the source before start(Video)");

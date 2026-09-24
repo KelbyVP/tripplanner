@@ -34,6 +34,19 @@ Item {
         Component.onDestruction: Capture.setVideoOutput(null)
     }
 
+    Text {
+        id: saving
+        objectName: "cameraSaving"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 12
+        text: "Saving..."
+        visible: Capture.state === "saving"
+        color: Skin.kraft
+        font.family: Skin.fontSans
+        font.pixelSize: Theme.sp(14)
+        font.weight: Font.DemiBold
+    }
+
     Item {
         id: topBar
         objectName: "cameraTopChrome"
