@@ -40,3 +40,14 @@ Memories → Photo / Video **opens** the capture surface, but Close does not dis
 ## Publish
 
 Bump past `0.6.11` on the channel (`https://pb.rock-my-retirement.com/updates-tripplanner/latest.json`). Dad2023: `git pull --rebase`, `tools/verify-ui.ps1` (and server gate if hooks touched — they were not), launch smoke, then `app/tools/publish-release.ps1 -NoUsb`.
+
+### Shipped 2026-09-24
+
+| Gate | Result |
+|---|---|
+| PR | #99 merged (`fb012d2`) |
+| Dad2023 `verify-ui` | `PASS tests 136/136 coverage line 99.02 floor 99` (`-QtPrefix D:\SDKs\Qt\6.11.1\msvc2022_64`) |
+| Launch smoke | `launch.ps1 -Page memories` → `SMOKE_OK` |
+| Channel | **0.6.12** / versionCode **612** / sha256 `dafb6ac6aee0280cd5a6f2178cd0200fd30a98516909e37b0d4ae9eb59bcbdde` / size 155111212 |
+
+Phone: open the app on Wi-Fi; it should offer 0.6.12. Then Memories → Take picture / Take video → shutter → Close.
