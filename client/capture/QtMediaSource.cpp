@@ -25,12 +25,31 @@
 #include <cmath>
 #include <memory>
 
+#ifdef Q_OS_ANDROID
+#include <QtCore/private/qandroidextras_p.h>
+#endif
+
 namespace {
 
 bool offscreen()
 {
     return QGuiApplication::platformName() == QLatin1String("offscreen");
 }
+
+#ifdef Q_OS_ANDROID
+bool androidPermissionGranted(const QString &perm)
+{
+    auto future = QtAndroidPrivate::checkPermission(perm);
+    future.waitForFinished();
+    return future.result() == QtAndroidPrivate::Authorized;
+}
+
+void androidRequestPermission(const QString &perm)
+{
+    auto future = QtAndroidPrivate::requestPermission(perm);
+    future.waitForFinished();
+}
+#endif
 
 class LevelSink : public QIODevice
 {
@@ -411,14 +430,42 @@ bool QtMediaSource::permitted(MediaKind kind) const
     if (offscreen())
         return false;
     if (kind == MediaKind::Voice) {
+#ifdef Q_OS_ANDROID
+        if (!androidPermissionGranted(QStringLiteral("android.permission.RECORD_AUDIO")))
+            return false;
+#endif
         QAudioInput input;
         return !input.device().isNull();
     }
     if (kind == MediaKind::Photo || kind == MediaKind::Video) {
+#ifdef Q_OS_ANDROID
+        if (!androidPermissionGranted(QStringLiteral("android.permission.CAMERA")))
+            return false;
+        if (kind == MediaKind::Video
+            && !androidPermissionGranted(QStringLiteral("android.permission.RECORD_AUDIO")))
+            return false;
+#endif
         QCamera camera;
         return !camera.cameraDevice().isNull();
     }
     return false;
+}
+
+bool QtMediaSource::requestPermission(MediaKind kind)
+{
+    if (offscreen())
+        return false;
+#ifdef Q_OS_ANDROID
+    if (kind == MediaKind::Voice) {
+        androidRequestPermission(QStringLiteral("android.permission.RECORD_AUDIO"));
+    } else if (kind == MediaKind::Photo) {
+        androidRequestPermission(QStringLiteral("android.permission.CAMERA"));
+    } else if (kind == MediaKind::Video) {
+        androidRequestPermission(QStringLiteral("android.permission.CAMERA"));
+        androidRequestPermission(QStringLiteral("android.permission.RECORD_AUDIO"));
+    }
+#endif
+    return permitted(kind);
 }
 
 void QtMediaSource::discardCaptureFiles()

@@ -156,13 +156,6 @@ Item {
 
             Loader {
                 anchors.fill: parent
-                z: 2
-                active: Capture.cameraOpen
-                sourceComponent: cameraViewPage
-            }
-
-            Loader {
-                anchors.fill: parent
                 z: 10
                 active: !Onboarding.isOnboarded
                 sourceComponent: onboardingOverlayPage
@@ -202,6 +195,15 @@ Item {
                 z: 20
                 active: Update.hasUpdate
                 sourceComponent: updateDialogPage
+            }
+
+            // Above onboarding (10) and update (20): a live viewfinder must
+            // never paint under a cover (v2 §2.1 / §4).
+            Loader {
+                anchors.fill: parent
+                z: 25
+                active: Capture.cameraOpen
+                sourceComponent: cameraViewPage
             }
 
             ColumnLayout {

@@ -481,6 +481,8 @@ void CaptureSession::startVoice()
     if (storageRefused(1))
         return;
     warnStorageIfNeeded();
+    if (m_media && !m_media->permitted(MediaKind::Voice))
+        m_media->requestPermission(MediaKind::Voice);
     if (!m_media || !m_media->permitted(MediaKind::Voice)
         || !m_media->start(MediaKind::Voice)) {
         setState(kDenied);
@@ -590,9 +592,12 @@ void CaptureSession::openCamera()
     if (m_state == kRecording || m_state == kSaving)
         return;
     if (m_media && !m_media->permitted(MediaKind::Photo)) {
-        setState(kDenied);
-        setToast(QStringLiteral("Need the camera"));
-        return;
+        if (!m_media->requestPermission(MediaKind::Photo)
+            || !m_media->permitted(MediaKind::Photo)) {
+            setState(kDenied);
+            setToast(QStringLiteral("Need the camera"));
+            return;
+        }
     }
     if (m_media)
         m_media->start(MediaKind::Photo);
@@ -602,8 +607,18 @@ void CaptureSession::openCamera()
 
 void CaptureSession::closeCamera()
 {
-    if (m_state == kRecording || m_state == kSaving)
+    if (m_state == kSaving)
         return;
+    // Viewfinder Close must dismiss even mid-clip. Voice (no camera) stays.
+    if (m_state == kRecording) {
+        if (!m_cameraOpen)
+            return;
+        if (m_media)
+            m_media->abort();
+        m_voiceLocked = false;
+        m_clipRemainS = 0;
+        emit clipRemainSChanged();
+    }
     if (m_media) {
         m_media->setVideoOutput(nullptr);
         m_media->stop(nullptr);
@@ -625,6 +640,8 @@ void CaptureSession::takePhoto()
     if (storageRefused(1))
         return;
     warnStorageIfNeeded();
+    if (m_media && !m_media->permitted(MediaKind::Photo))
+        m_media->requestPermission(MediaKind::Photo);
     if (!m_media || !m_media->permitted(MediaKind::Photo)) {
         setState(kDenied);
         setToast(QStringLiteral("Need the camera"));
@@ -662,6 +679,8 @@ void CaptureSession::startVideo()
     warnStorageIfNeeded();
     if (m_media)
         m_media->setQuality(m_quality);
+    if (m_media && !m_media->permitted(MediaKind::Video))
+        m_media->requestPermission(MediaKind::Video);
     if (!m_media || !m_media->permitted(MediaKind::Video)
         || !m_media->start(MediaKind::Video)) {
         setToast(QStringLiteral("Need the camera"));

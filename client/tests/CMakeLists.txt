@@ -189,6 +189,10 @@ target_sources(tst_qt_capture_sources PRIVATE
     "${CMAKE_SOURCE_DIR}/client/capture/QtMediaSource.cpp"
     "${CMAKE_SOURCE_DIR}/client/capture/QtScreenMedia.cpp")
 target_link_libraries(tst_qt_capture_sources PRIVATE Qt6::Multimedia)
+if(ANDROID)
+    find_package(Qt6 6.11 REQUIRED COMPONENTS CorePrivate)
+    target_link_libraries(tst_qt_capture_sources PRIVATE Qt6::CorePrivate)
+endif()
 
 tp_add_cpp_test(tst_ports_view_model tst_ports_view_model.cpp
     LIBRARIES TripPlannerPorts
