@@ -243,6 +243,12 @@ void TstQtCaptureSources::hardwarePinsDoNotFakeLevelOrPumpEvents()
              "start must fail closed when the recorder is unavailable");
     QVERIFY2(cpp.contains("device().isNull()"),
              "permitted must fail on an empty default device");
+    QVERIFY2(cpp.contains("requestPermission"),
+             "capture path must raise OS consent, not toast-only");
+    QVERIFY2(cpp.contains("android.permission.CAMERA"),
+             "CAMERA must be requested on Android");
+    QVERIFY2(cpp.contains("android.permission.RECORD_AUDIO"),
+             "RECORD_AUDIO must be requested on Android");
     QVERIFY2(cpp.contains("abortStart"),
              "start failure after open must delete the temp file");
     QVERIFY2(cpp.contains("RecordingState"),

@@ -59,8 +59,8 @@ Item {
                 anchors.fill: parent
                 anchors.margins: -8
                 onClicked: {
+                    Capture.mode = "video"
                     Capture.openCamera()
-                    Capture.startVideo()
                 }
             }
         }

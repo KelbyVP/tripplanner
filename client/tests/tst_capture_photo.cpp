@@ -79,6 +79,8 @@ private slots:
     void offsetSourceNeverExif();
     void locationCopiedWhenSetAndAbsentWhenUnset();
     void cameraDenyToastsNeedTheCamera();
+    void permissionPromptThenGrantOpensCamera();
+    void closeCameraWhileRecordingAbortsAndDismisses();
     void captureStillFailToastsNeedTheCamera();
     void pendingStillHarvestKeepsSaving();
     void pendingStillFromPreviewReturnsToPreview();
@@ -96,6 +98,12 @@ void TstCapturePhoto::cameraViewExistsAndPinsSource()
     QVERIFY2(!qml.isEmpty(), "CameraView.qml is empty");
     QVERIFY2(qml.contains("import QtMultimedia"), "CameraView must import QtMultimedia");
     QVERIFY2(qml.contains("VideoOutput"), "VideoOutput is paint only");
+    QVERIFY2(qml.contains("cameraTopChrome") || qml.contains("topChrome"),
+             "Close chrome must sit outside the native VideoOutput");
+    QVERIFY2(qml.contains("cameraBottomChrome") || qml.contains("bottomChrome"),
+             "Shutter chrome must sit outside the native VideoOutput");
+    QVERIFY2(qml.contains("enabled: false") || qml.contains("enabled:false"),
+             "VideoOutput must not take input (Android native surface)");
     QVERIFY2(qml.contains("takePhoto()"), "shutter tap calls Capture.takePhoto()");
     QVERIFY2(qml.contains("startVideo()"), "shutter hold calls Capture.startVideo()");
     QVERIFY2(qml.contains("stopVideo()"), "shutter release calls Capture.stopVideo()");
@@ -104,6 +112,8 @@ void TstCapturePhoto::cameraViewExistsAndPinsSource()
     const QByteArray frame = readRepo(QStringLiteral("app/qml/AppFrame.qml"));
     QVERIFY2(frame.contains("Capture.cameraOpen"),
              "CameraView Loader must follow cameraOpen so saving does not unmount it");
+    QVERIFY2(frame.contains("z: 25"),
+             "CameraView Loader must sit above onboarding/update covers");
     QVERIFY2(!frame.contains("Capture.state === \"preview\""),
              "Loader must not key only on preview");
     QVERIFY2(!qml.contains("http://"), "no http:// under qml/capture");
@@ -222,9 +232,38 @@ void TstCapturePhoto::cameraDenyToastsNeedTheCamera()
     QCOMPARE(h.cap.state(), QStringLiteral("denied"));
     QVERIFY(!h.cap.cameraOpen());
     QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.media.permissionRequests() >= 1);
     QVERIFY(h.index.listVisible().isEmpty());
     h.cap.takePhoto();
     QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.index.listVisible().isEmpty());
+}
+
+void TstCapturePhoto::permissionPromptThenGrantOpensCamera()
+{
+    Harness h;
+    h.media.setCameraDenied(true);
+    h.media.setGrantOnRequest(true);
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+    QVERIFY(h.cap.cameraOpen());
+    QVERIFY(h.media.permissionRequests() >= 1);
+    h.cap.takePhoto();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("photo"));
+}
+
+void TstCapturePhoto::closeCameraWhileRecordingAbortsAndDismisses()
+{
+    Harness h;
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+    h.cap.startVideo();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    QVERIFY(h.cap.cameraOpen());
+    h.cap.closeCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+    QVERIFY(!h.cap.cameraOpen());
     QVERIFY(h.index.listVisible().isEmpty());
 }
 

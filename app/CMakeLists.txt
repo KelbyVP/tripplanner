@@ -320,6 +320,8 @@ if(ANDROID)
         QT_ANDROID_MIN_SDK_VERSION 33
         QT_ANDROID_TARGET_SDK_VERSION 35)
     add_android_openssl_libraries(TripPlannerApp)
+    find_package(Qt6 6.11 REQUIRED COMPONENTS CorePrivate)
+    target_link_libraries(TripPlannerApp PRIVATE Qt6::CorePrivate)
 endif()
 
 if(ANDROID)

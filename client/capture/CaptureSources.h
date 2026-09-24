@@ -34,6 +34,9 @@ class MediaSource
 public:
     virtual ~MediaSource() = default;
     virtual bool permitted(MediaKind kind) const = 0;
+    /// Raise the OS consent dialog when needed. Default: re-check permitted().
+    /// Android capture path must override; a toast-only refusal is a defect.
+    virtual bool requestPermission(MediaKind kind) { return permitted(kind); }
     virtual bool start(MediaKind kind) = 0;
     virtual bool stop(MediaTake *take) = 0;
     virtual bool captureStill(MediaTake *take) = 0;
@@ -99,11 +102,13 @@ public:
 
     void setMicDenied(bool denied) { m_micDenied = denied; }
     void setCameraDenied(bool denied) { m_cameraDenied = denied; }
+    void setGrantOnRequest(bool grant) { m_grantOnRequest = grant; }
     void setClipCapped(bool capped) { m_clipCapped = capped; }
     void setCaptureStillFails(bool fails) { m_stillFails = fails; }
     void setLevel(double level) { m_level = level; }
     void setPendingStop(bool pending) { m_pendingStop = pending; }
     int startCount() const { return m_startCount; }
+    int permissionRequests() const { return m_permissionRequests; }
     void setQuality(const QString &quality) override { lastQuality = quality; }
 
     bool permitted(MediaKind kind) const override
@@ -111,6 +116,18 @@ public:
         if (kind == MediaKind::Voice)
             return !m_micDenied;
         return !m_cameraDenied;
+    }
+
+    bool requestPermission(MediaKind kind) override
+    {
+        ++m_permissionRequests;
+        if (m_grantOnRequest) {
+            if (kind == MediaKind::Voice)
+                m_micDenied = false;
+            else
+                m_cameraDenied = false;
+        }
+        return permitted(kind);
     }
 
     bool start(MediaKind kind) override
@@ -212,12 +229,14 @@ private:
 
     bool m_micDenied{false};
     bool m_cameraDenied{false};
+    bool m_grantOnRequest{false};
     bool m_clipCapped{false};
     bool m_stillFails{false};
     bool m_recording{false};
     bool m_pendingStop{false};
     MediaKind m_active{MediaKind::Voice};
     int m_startCount{0};
+    int m_permissionRequests{0};
     double m_level{0};
 };
 

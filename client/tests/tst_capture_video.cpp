@@ -119,6 +119,10 @@ void TstCaptureVideo::cameraViewExistsAndPinsHoldToVideo()
     QVERIFY2(qml.contains("startVideo()"), "shutter hold calls Capture.startVideo()");
     QVERIFY2(qml.contains("stopVideo()"), "shutter release calls Capture.stopVideo()");
     QVERIFY2(qml.contains("closeCamera()"), "close calls Capture.closeCamera()");
+    QVERIFY2(qml.contains("cameraTopChrome") || qml.contains("topChrome"),
+             "Close chrome sits outside VideoOutput");
+    QVERIFY2(qml.contains("cameraBottomChrome") || qml.contains("bottomChrome"),
+             "Shutter chrome sits outside VideoOutput");
     QVERIFY2(qml.contains("onPressAndHold"), "hold-to-video is press-and-hold");
     QVERIFY2(qml.contains("Smooth"), "Smooth strip stays");
     QVERIFY2(qml.contains("Standard"), "Standard strip stays");
@@ -331,6 +335,8 @@ void TstCaptureVideo::appFrameLoaderKeysOnCameraOpen()
     const QByteArray frame = readRepo(QStringLiteral("app/qml/AppFrame.qml"));
     QVERIFY2(frame.contains("Capture.cameraOpen"),
              "CameraView Loader must follow cameraOpen");
+    QVERIFY2(frame.contains("z: 25"),
+             "CameraView Loader must sit above onboarding/update");
     QVERIFY2(!frame.contains("Capture.state === \"preview\""),
              "Loader must not key only on preview");
 }

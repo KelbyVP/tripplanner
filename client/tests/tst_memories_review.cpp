@@ -141,10 +141,24 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
     const QByteArray screenQml = screen.readAll();
     QVERIFY2(screenQml.contains("Capture.openCamera()"),
              "Photo must call Capture.openCamera");
-    QVERIFY2(screenQml.contains("Capture.startVideo()"),
-             "Video must call Capture.startVideo");
+    QVERIFY2(screenQml.contains("Capture.mode = \"video\""),
+             "Video must set Capture.mode before openCamera");
     QVERIFY2(screenQml.contains("Capture.startVoice()"),
              "Voice must call Capture.startVoice");
+    // Take video opens the viewfinder in video mode; shutter starts the clip.
+    // Auto-startVideo from Memories left Close dead (closeCamera no-op while
+    // recording) and is rejected by v2 §6.1.
+    const int takeVideoTap = screenQml.indexOf("memoriesTakeVideoTap");
+    QVERIFY(takeVideoTap >= 0);
+    const int nextTap = screenQml.indexOf("objectName:", takeVideoTap + 1);
+    const QByteArray videoTapBlock = screenQml.mid(
+        takeVideoTap, (nextTap > takeVideoTap ? nextTap : screenQml.size()) - takeVideoTap);
+    QVERIFY2(videoTapBlock.contains("Capture.mode = \"video\""),
+             "Video tap must set mode=video");
+    QVERIFY2(videoTapBlock.contains("Capture.openCamera()"),
+             "Video tap must openCamera");
+    QVERIFY2(!videoTapBlock.contains("Capture.startVideo()"),
+             "Video tap must not auto-startVideo");
     QVERIFY2(screenQml.contains("objectName: \"memoriesTakeRow\""),
              "Memories must show a labeled take row, not enroll-empty alone");
     QVERIFY2(screenQml.contains("Memories.setKindFilter"),
