@@ -115,7 +115,7 @@ private:
     void onSpeechError(const QString &message);
     QString deviceId() const;
     void onCaptureTick();
-    void finishHarvest(const MediaTake &take);
+    void finishHarvest(const MediaTake &take, bool timedOut = false);
     void writeClockAnchor();
 
     CaptureRecentModel *m_recent{nullptr};

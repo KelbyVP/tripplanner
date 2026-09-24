@@ -38,7 +38,7 @@ Item {
         id: saving
         objectName: "cameraSaving"
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 12
+        y: 8
         text: "Saving..."
         visible: Capture.state === "saving"
         color: Skin.kraft

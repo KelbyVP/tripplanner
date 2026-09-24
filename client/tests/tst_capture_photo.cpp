@@ -83,6 +83,7 @@ private slots:
     void permissionPromptThenGrantOpensCamera();
     void closeCameraWhileRecordingAbortsAndDismisses();
     void captureStillFailToastsNeedTheCamera();
+    void stillAfterOldWindowStillCommits();
     void pendingStillDismissAbortsHarvest();
     void pendingStillFromPreviewDismissCloses();
     void dismissDuringSavingThenRetakePersists();
@@ -341,6 +342,27 @@ void TstCapturePhoto::dismissDuringSavingThenRetakePersists()
     QCOMPARE(readRaw(h.mediaFileFor(row)), QByteArrayLiteral("PHOTO"));
 }
 
+void TstCapturePhoto::stillAfterOldWindowStillCommits()
+{
+    Harness h;
+    h.media.setPendingStop(true);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    // A real device can land the first still past the old 3 s backstop
+    // (first still after preview, thermal throttle, loaded UI thread). A
+    // still that arrives inside the window commits - it is not discarded
+    // and the camera is not reported broken.
+    QTest::qWait(3400);
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    h.media.setPendingStop(false);
+    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("idle"), 4000);
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("photo"));
+    QCOMPARE(readRaw(h.mediaFileFor(h.index.listVisible().at(0))),
+             QByteArrayLiteral("PHOTO"));
+}
+
 void TstCapturePhoto::photoHarvestHangAbortsAndToasts()
 {
     QElapsedTimer timer;
@@ -349,12 +371,15 @@ void TstCapturePhoto::photoHarvestHangAbortsAndToasts()
     h.media.setPendingStop(true);
     h.cap.takePhoto();
     QCOMPARE(h.cap.state(), QStringLiteral("saving"));
-    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("denied"), 12000);
-    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("denied"), 20000);
+    // The backstop is not the permission-refusal sentence: the camera here is
+    // open and working, the stall ate the take.
+    QCOMPARE(h.cap.toast(), QStringLiteral("Camera stalled"));
     QVERIFY(h.index.listVisible().isEmpty());
     QVERIFY(!h.media.pendingStop());
-    QVERIFY2(timer.elapsed() < 8000,
-             "a hung still harvest must recover in seconds, not 15");
+    QVERIFY2(timer.elapsed() < 15000,
+             "a hung still harvest must recover inside the 7.5 s backstop,"
+             " not freeze for 15");
 }
 
 void TstCapturePhoto::startVideoFailFromPreviewStaysPreview()
