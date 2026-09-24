@@ -188,6 +188,7 @@ Invoke-Step -Name "cmake configure" -File $CMake -ArgList @(
     "-G", "Ninja",
     ("-DCMAKE_TOOLCHAIN_FILE={0}" -f $toolchain),
     ("-DQT_HOST_PATH={0}" -f $QtHost),
+    ("-DQT_HOST_PATH_CMAKE_DIR={0}" -f (Join-Path $QtHost "lib\cmake")),
     "-DCMAKE_BUILD_TYPE=Release",
     "-DTP_BUILD_TESTS=OFF",
     ("-DANDROID_SDK_ROOT={0}" -f $SdkRoot),
