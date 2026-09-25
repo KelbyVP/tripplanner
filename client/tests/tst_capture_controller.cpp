@@ -143,6 +143,7 @@ private slots:
     void openCameraDoesNotAbandonLockedVoice();
     void firstUseCappedVideoKeepsPrivacyToast();
     void importPhotosToastsFirstUseAndPhotoSaved();
+    void importPhotosToDayStampsThatDay();
     void importStorageFullAfterHitsStillRefreshes();
 };
 
@@ -862,6 +863,21 @@ void TstCaptureController::importPhotosToastsFirstUseAndPhotoSaved()
     QVERIFY(h.cap.toast() != QStringLiteral("Photo saved"));
     QVERIFY(h.cap.toast() != QStringLiteral("Already imported"));
     QCOMPARE(h.index.listVisible().size(), 1);
+}
+
+
+void TstCaptureController::importPhotosToDayStampsThatDay()
+{
+    Harness h;
+    FakePhotoPicker picker;
+    PickedPhoto shot;
+    shot.bytes = QByteArrayLiteral("\xFF\xD8\xFF\xD9") + QByteArrayLiteral("DAY");
+    shot.filename = QStringLiteral("day.jpg");
+    picker.photos = {shot};
+    h.cap.setPicker(&picker);
+    h.cap.importPhotosToDay(QStringLiteral("2026-09-20"));
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).dayDate, QStringLiteral("2026-09-20"));
 }
 
 void TstCaptureController::importStorageFullAfterHitsStillRefreshes()

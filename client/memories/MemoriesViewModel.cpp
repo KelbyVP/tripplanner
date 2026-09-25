@@ -299,6 +299,11 @@ QString MemoriesViewModel::photoLabel() const
     return QStringLiteral("Photo");
 }
 
+QString MemoriesViewModel::addPhotosLabel() const
+{
+    return QStringLiteral("Add photos");
+}
+
 QString MemoriesViewModel::videoLabel() const
 {
     return QStringLiteral("Video");
