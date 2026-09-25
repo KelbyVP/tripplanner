@@ -984,7 +984,7 @@ if (-not (Test-TpQtConfig $QtPrefix)) {
 }
 if (-not (Test-TpQtConfig $QtPrefix)) {
     # CI runners (and a bare desk) may have no Qt kit. Install the pinned
-    # 6.11.1 msvc2022_64 desktop archives plus multimedia/shadertools into
+    # 6.11.1 msvc2022_64 desktop archives plus multimedia/shadertools/imageformats into
     # C:\Qt so the default CMAKE_PREFIX_PATH matches Dad and docs.
     $qtOut = "C:\Qt"
     $QtPrefix = Join-Path $qtOut "6.11.1\msvc2022_64"
@@ -1056,7 +1056,7 @@ if (-not (Test-TpQtConfig $QtPrefix)) {
             "-m", "aqt", "install-qt",
             "windows", "desktop", "6.11.1", "win64_msvc2022_64",
             "-O", $qtOut,
-            "-m", "qtmultimedia", "qtshadertools"
+            "-m", "qtmultimedia", "qtshadertools", "qtimageformats"
         )
         if ($seven) { $aqtArgs += @("--external", $seven) }
         Write-Host ("Qt: aqt install-qt attempt " + $attempt + "/3")
