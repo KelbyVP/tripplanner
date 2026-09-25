@@ -10,6 +10,7 @@
 #include "capture/CaptureController.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureHash.h"
+#include "fake/CaptureLogSpy.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePlatformServices.h"
 
@@ -105,6 +106,11 @@ private slots:
     void emptyPosterSkipped();
     void posterWriteFailClearsPath();
     void inFlightPosterDoesNotReplaceVideoBytes();
+    void emptyPosterPayloadLaw();
+    void zeroDurationVideoWithValidFileCommits();
+    void videoTempRelocateFailureDeletesOrphanTemp();
+    void videoStalledTakeOneRescueThenBackstopAbort();
+    void videoStopRefusalEmitsRefusedMarker();
 };
 
 void TstCaptureVideo::cameraViewExistsAndPinsHoldToVideo()
@@ -629,6 +635,111 @@ void TstCaptureVideo::inFlightPosterDoesNotReplaceVideoBytes()
     QVERIFY(readRaw(h.mediaFileFor(row)) != QByteArrayLiteral("POSTERJPEG"));
     QVERIFY2(!row.poster.isEmpty(), "in-flight still fills poster");
     QCOMPARE(readRaw(h.posterFileFor(row)), QByteArrayLiteral("POSTERJPEG"));
+}
+
+void TstCaptureVideo::emptyPosterPayloadLaw()
+{
+    // Seam spec §2.6 row 3: an empty poster is allowed only when a media
+    // payload is present; an empty payload with nothing to place is a commit
+    // failure with its sentence, never a silent drop.
+    Harness emptyPoster;
+    emptyPoster.media.posterJpeg.clear();
+    // First commit in this fresh root is the first-use sentence, so spend it
+    // on a voice take and let the video leg pin the kind sentence.
+    emptyPoster.cap.startVoice();
+    emptyPoster.cap.stopVoice();
+    emptyPoster.cap.startVideo();
+    emptyPoster.cap.stopVideo();
+    QCOMPARE(emptyPoster.index.listVisible().size(), 2);
+    QVERIFY(emptyPoster.index.listVisible().last().poster.isEmpty());
+    QCOMPARE(emptyPoster.cap.toast(), QStringLiteral("Video saved"));
+
+    Harness emptyPayload;
+    CaptureLogSpy failSpy;
+    emptyPayload.cap.startVoice();
+    emptyPayload.cap.stopVoice();
+    emptyPayload.media.videoBytes.clear();
+    emptyPayload.cap.startVideo();
+    emptyPayload.cap.stopVideo();
+    QVERIFY(emptyPayload.index.listVisible().size() == 1);
+    QCOMPARE(emptyPayload.index.listVisible().last().kind, QStringLiteral("voice"));
+    QCOMPARE(emptyPayload.cap.toast(), QStringLiteral("Could not save"));
+    QVERIFY(failSpy.saw("capture commit failed kind=video"));
+}
+
+void TstCaptureVideo::zeroDurationVideoWithValidFileCommits()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    // Seam spec §2.6 row 4: durationMs == 0 on a video with a valid file
+    // still commits, and the clamp path must not invent a length. There is
+    // no client-side probe (the client target never links QtMultimedia), so
+    // the row's probe branch is a no-op here and the commit carries 0.
+    h.media.encodedDurationMs = 0;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QCOMPARE(h.index.listVisible().size(), 2);
+    QCOMPARE(h.index.listVisible().last().durationMs, 0);
+    QCOMPARE(h.cap.toast(), QStringLiteral("Video saved"));
+    QVERIFY(spy.saw("capture committed kind=video"));
+}
+
+void TstCaptureVideo::videoTempRelocateFailureDeletesOrphanTemp()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    // Seam spec §2.6 row 6, session-owned legs: a video take whose temp file
+    // fails the relocate pre-checks (here a 0-byte recorder file: size <= 0)
+    // fails the commit, gets its sentence, and the orphan temp is deleted
+    // best-effort - the take must not leave a stray recorder file behind.
+    // (The index-level failure legs keep the caller's file by landed law;
+    // the session's own pre-commitFile legs own the delete.)
+    h.media.posterJpeg.clear();
+    h.media.videoBytes.clear();
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QVERIFY(h.index.listVisible().isEmpty());
+    QCOMPARE(h.cap.toast(), QStringLiteral("Could not save"));
+    QVERIFY(spy.saw("capture commit failed kind=video"));
+    QVERIFY2(!h.media.lastTempPath().isEmpty(), "the fake must record the clip temp path");
+    QVERIFY2(!QFileInfo::exists(h.media.lastTempPath()),
+             "a failed relocate must not leave the orphan temp behind");
+}
+
+void TstCaptureVideo::videoStalledTakeOneRescueThenBackstopAbort()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    // P2 stalled-take pin, video leg: after the all-kind rescue ask, one
+    // accepted re-request that still never lands must abort at the backstop
+    // - no second re-request beyond the one-shot, row-2 marker and wording.
+    h.media.setPendingStop(true);
+    h.media.setRescueAllKinds(true);
+    h.media.setRescueStalls(1);
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("denied"), 40000);
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QCOMPARE(h.media.rescues(), 1);
+    QVERIFY(h.index.listVisible().isEmpty());
+    QVERIFY(spy.saw("capture take lost kind=video timedOut=1"));
+}
+
+void TstCaptureVideo::videoStopRefusalEmitsRefusedMarker()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    // Plain stop refusal on the video stop leg (drafts PR 3 P1): the refusal
+    // marker fires; the tip flow is kept this wave.
+    h.media.setStopRefusal(true);
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QVERIFY(h.index.listVisible().isEmpty());
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(spy.saw("capture take refused kind=video"));
 }
 
 QTEST_MAIN(TstCaptureVideo)

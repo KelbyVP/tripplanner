@@ -14,6 +14,7 @@
 
 #include "capture/CaptureController.h"
 #include "capture/CaptureClock.h"
+#include "fake/CaptureLogSpy.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePlatformServices.h"
 
@@ -95,6 +96,10 @@ private slots:
     void nullMediaWhileSavingToastsNeedTheMic();
     void cameraTapDuringHarvestKeepsSaving();
     void harvestHangToastsNeedTheMic();
+    void voiceCommitFailureToastsCouldNotSave();
+    void voiceTakeLostEmitsMarker();
+    void voiceStalledTakeOneRescueThenBackstopAbort();
+    void voiceStopRefusalEmitsRefusedMarker();
 };
 
 void TstCaptureVoice::deniedFakeNeedTheMicNoRow()
@@ -313,6 +318,86 @@ void TstCaptureVoice::clientDoesNotCompileQtMediaSource()
     const QByteArray app = readRepo(QStringLiteral("app/CMakeLists.txt"));
     QVERIFY2(!app.contains("voice-capture"),
              "K34: no voice-capture app target");
+}
+
+void TstCaptureVoice::voiceCommitFailureToastsCouldNotSave()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    h.index.failNextAppend = true;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    // Seam spec §4.3: "Could not save" on the common commit-failure legs for
+    // ALL kinds - this pin is the voice leg of that law (mutation-red per
+    // §6.2 step 1: making the failure toast photo-only must turn this red).
+    QVERIFY(h.index.listVisible().isEmpty());
+    // The voice back state is idle (no camera to return to); the sentence is
+    // the law under pin here.
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Could not save"));
+    QVERIFY(spy.saw("capture commit failed kind=voice"));
+}
+
+void TstCaptureVoice::voiceTakeLostEmitsMarker()
+{
+    // Empty-take legs must not vanish silently: the take-lost marker carries
+    // the kind and whether the backstop timed out (seam spec §2.6 row 2).
+    Harness empty;
+    CaptureLogSpy emptySpy;
+    empty.media.voiceBytes.clear();
+    empty.cap.startVoice();
+    empty.cap.stopVoice();
+    QCOMPARE(empty.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(empty.cap.toast(), QStringLiteral("Need the mic"));
+    QVERIFY(empty.index.listVisible().isEmpty());
+    QVERIFY(emptySpy.saw("capture take lost kind=voice timedOut=0"));
+
+    Harness hang;
+    CaptureLogSpy hangSpy;
+    hang.media.setPendingStop(true);
+    hang.cap.startVoice();
+    hang.cap.stopVoice();
+    QCOMPARE(hang.cap.state(), QStringLiteral("saving"));
+    QTRY_COMPARE_WITH_TIMEOUT(hang.cap.state(), QStringLiteral("denied"), 20000);
+    QCOMPARE(hang.cap.toast(), QStringLiteral("Need the mic"));
+    QVERIFY(hang.index.listVisible().isEmpty());
+    QVERIFY(hangSpy.saw("capture take lost kind=voice timedOut=1"));
+}
+
+void TstCaptureVoice::voiceStalledTakeOneRescueThenBackstopAbort()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    // After the L2 migration the session asks every kind once. The source
+    // here accepts the re-request for a non-photo kind (setRescueAllKinds)
+    // but the take still never lands - the one-shot must hold: no second
+    // re-request, abort at the backstop with the row-2 marker and wording.
+    h.media.setPendingStop(true);
+    h.media.setRescueAllKinds(true);
+    h.media.setRescueStalls(1);
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("denied"), 40000);
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the mic"));
+    QCOMPARE(h.media.rescues(), 1);
+    QVERIFY(h.index.listVisible().isEmpty());
+    QVERIFY(spy.saw("capture take lost kind=voice timedOut=1"));
+}
+
+void TstCaptureVoice::voiceStopRefusalEmitsRefusedMarker()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    // Plain stop refusal (parking outcome 3 on the stop legs, drafts PR 3
+    // P1): the refusal gets its marker; the tip flow (kSaving -> empty-take
+    // wording, no row) is kept this wave.
+    h.media.setStopRefusal(true);
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QVERIFY(h.index.listVisible().isEmpty());
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the mic"));
+    QVERIFY(spy.saw("capture take refused kind=voice"));
 }
 
 QTEST_MAIN(TstCaptureVoice)

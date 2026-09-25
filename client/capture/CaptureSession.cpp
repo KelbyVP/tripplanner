@@ -313,6 +313,13 @@ void CaptureSession::refreshRecent()
 
 bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
 {
+    // seam spec §2.6 row 5 (drafts PR 3): an EXIF splice failure must not
+    // vanish silently and must not drop the take. The take flag carries the
+    // source's failed splice; the session owns the audible marker and then
+    // commits the raw JPEG exactly as the success path does. Field-driven -
+    // no kind branch on the spine.
+    if (take.spliceFailed)
+        qWarning("capture exif splice failed; committing raw");
     // seam spec §3.2 L7: video path selection and duration/poster metadata are
     // driven by the filled MediaTake (tempPath carries the recorder file), not
     // by a raw kind == on the spine.
@@ -505,6 +512,12 @@ void CaptureSession::stopVoice()
     m_afterSave = kIdle;
     setState(kSaving);
     m_saveTicks = 0;
+    // Plain stop refusal (parking outcome 3, seam spec §2.1): the recorder
+    // never opened and nothing is parked. The take must not vanish silently;
+    // drafts PR 3 owns this marker. Tip flow (kSaving -> empty-take wording)
+    // is kept this wave.
+    if (!done && m_media && !m_media->pendingStop())
+        qWarning("capture take refused kind=%s", qPrintable(kVoice));
     if (!done && m_media && m_media->pendingStop())
         return;
     finishHarvest(take);
@@ -712,6 +725,10 @@ void CaptureSession::takePhoto()
             m_tick.start();
             return;
         }
+        // Park refusal outcome 3 (seam spec §2.1, §2.6 row 1): no saving, the
+        // tip-faithful kDenied state, the refusal sentence, and the refusal
+        // log marker - the take never enters saving silently.
+        qWarning("capture take refused kind=%s", qPrintable(kPhoto));
         setState(kDenied);
         setToast(QStringLiteral("Need the camera"));
         return;
@@ -766,6 +783,10 @@ void CaptureSession::stopVideo()
     m_saveTicks = 0;
     m_clipRemainS = 0;
     emit clipRemainSChanged();
+    // Plain stop refusal (parking outcome 3, seam spec §2.1): same law as the
+    // voice leg - the refusal gets its marker, the tip flow is kept.
+    if (!done && m_media && !m_media->pendingStop())
+        qWarning("capture take refused kind=%s", qPrintable(kVideo));
     if (!done && m_media && m_media->pendingStop())
         return;
     finishHarvest(take);

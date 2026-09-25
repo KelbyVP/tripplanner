@@ -11,6 +11,7 @@
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
 #include "capture/CaptureSession.h"
+#include "fake/CaptureLogSpy.h"
 #include "faces/FaceIndex.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakeFaceBackend.h"
@@ -93,6 +94,8 @@ private slots:
     void controllerLosesTickCommitAndRankBodies();
     void qmlCaptureTakeImportNamesUnchanged();
     void noVideoLibraryOrSpeechCaptureType();
+    void parkRefusalOutcomeThreeAtSessionLevel();
+    void takeLostMarkerEmitsAtSessionLevel();
 };
 
 void TstCaptureSession::bareSessionPublishesZeroRankedOffers()
@@ -230,6 +233,35 @@ void TstCaptureSession::noVideoLibraryOrSpeechCaptureType()
     QVERIFY2(!readRepo(QStringLiteral("client/capture/CaptureController.h"))
                   .contains("shortlistChips"),
              "Capture has no shortlistChips property");
+}
+
+void TstCaptureSession::parkRefusalOutcomeThreeAtSessionLevel()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    h.media.setCaptureStillFails(true);
+    h.session.takePhoto();
+    // Seam spec §2.6 row 1 at the session itself (no controller): plain park
+    // refusal lands tip kDenied with the refusal sentence and the refusal
+    // marker; the take never enters saving.
+    QCOMPARE(h.session.state(), QStringLiteral("denied"));
+    QCOMPARE(h.session.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    QVERIFY(spy.saw("capture take refused kind=photo"));
+}
+
+void TstCaptureSession::takeLostMarkerEmitsAtSessionLevel()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    h.media.setPendingStop(true);
+    h.session.startVoice();
+    h.session.stopVoice();
+    QCOMPARE(h.session.state(), QStringLiteral("saving"));
+    QTRY_COMPARE_WITH_TIMEOUT(h.session.state(), QStringLiteral("denied"), 20000);
+    QCOMPARE(h.session.toast(), QStringLiteral("Need the mic"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    QVERIFY(spy.saw("capture take lost kind=voice timedOut=1"));
 }
 
 QTEST_MAIN(TstCaptureSession)
