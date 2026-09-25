@@ -948,6 +948,95 @@ if (-not $NinjaDir) {
 }
 Write-Host ("Ninja: " + (Join-Path $NinjaDir "ninja.exe"))
 
+# Qt kit: default C:\Qt\6.11.1\msvc2022_64 matches Dad desk. GitHub
+# windows-2022 has no Qt tree. Prefer an existing kit (param, env, known
+# dirs), else aqtinstall into C:\Qt so CMAKE_PREFIX_PATH stays on the pin
+# without a workflow-scoped install step. aqtinstall 3.3.x cannot resolve
+# Qt 6.11 Windows archives (repo layout change); pin a known-good commit.
+function Test-TpQtConfig([string]$Prefix) {
+    if (-not $Prefix) { return $false }
+    $cfg = Join-Path $Prefix "lib\cmake\Qt6\Qt6Config.cmake"
+    return (Test-Path -LiteralPath $cfg)
+}
+$QtTried = [System.Collections.Generic.List[string]]::new()
+$QtTried.Add("param=$QtPrefix") | Out-Null
+if (-not (Test-TpQtConfig $QtPrefix)) {
+    foreach ($envName in @("CMAKE_PREFIX_PATH", "QT_ROOT", "QTDIR")) {
+        $hint = [Environment]::GetEnvironmentVariable($envName)
+        if (-not $hint) { continue }
+        foreach ($part in ($hint -split ';')) {
+            $part = $part.Trim().Trim('"')
+            if (-not $part) { continue }
+            $QtTried.Add("env:$envName=$part") | Out-Null
+            if (Test-TpQtConfig $part) { $QtPrefix = $part; break }
+        }
+        if (Test-TpQtConfig $QtPrefix) { break }
+    }
+}
+if (-not (Test-TpQtConfig $QtPrefix)) {
+    foreach ($cand in @(
+        "C:\Qt\6.11.1\msvc2022_64",
+        "D:\SDKs\Qt\6.11.1\msvc2022_64"
+    )) {
+        $QtTried.Add($cand) | Out-Null
+        if (Test-TpQtConfig $cand) { $QtPrefix = $cand; break }
+    }
+}
+if (-not (Test-TpQtConfig $QtPrefix)) {
+    # CI runners (and a bare desk) may have no Qt kit. Install the pinned
+    # 6.11.1 msvc2022_64 desktop archives plus multimedia/shadertools into
+    # C:\Qt so the default CMAKE_PREFIX_PATH matches Dad and docs.
+    $qtOut = "C:\Qt"
+    $QtPrefix = Join-Path $qtOut "6.11.1\msvc2022_64"
+    $QtTried.Add("aqt=$QtPrefix") | Out-Null
+    $aqtPin = "git+https://github.com/miurahr/aqtinstall.git@16db45a70b5905ad596941b223469bc86a56901e"
+    $py = $null
+    $cmdPy = Get-Command python -ErrorAction SilentlyContinue
+    if ($cmdPy -and $cmdPy.Source) { $py = $cmdPy.Source }
+    if (-not $py) {
+        $cmdPy3 = Get-Command py -ErrorAction SilentlyContinue
+        if ($cmdPy3 -and $cmdPy3.Source) { $py = $cmdPy3.Source }
+    }
+    if (-not $py) {
+        Write-Host "FAIL missing python (needed to aqtinstall Qt for CI)"
+        foreach ($cand in $QtTried) { Write-Host "  $cand" }
+        exit 1
+    }
+    Write-Host "Qt: downloading 6.11.1 win64_msvc2022_64 via aqt into $qtOut"
+    $pipArgs = @("-m", "pip", "install", "--upgrade", $aqtPin)
+    if ($py -like "*\py.exe" -or (Split-Path -Leaf $py) -ieq "py.exe") {
+        & $py -3 @pipArgs
+    } else {
+        & $py @pipArgs
+    }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "FAIL aqtinstall pip install"
+        exit 1
+    }
+    $aqtArgs = @(
+        "-m", "aqt", "install-qt",
+        "windows", "desktop", "6.11.1", "win64_msvc2022_64",
+        "-O", $qtOut,
+        "-m", "qtmultimedia", "qtshadertools"
+    )
+    if ($py -like "*\py.exe" -or (Split-Path -Leaf $py) -ieq "py.exe") {
+        & $py -3 @aqtArgs
+    } else {
+        & $py @aqtArgs
+    }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "FAIL aqt install-qt"
+        exit 1
+    }
+}
+if (-not (Test-TpQtConfig $QtPrefix)) {
+    Write-Host "FAIL missing Qt6Config.cmake (tried:)"
+    foreach ($cand in $QtTried) { Write-Host "  $cand" }
+    Write-Host "  (plus aqtinstall into C:\Qt\6.11.1\msvc2022_64 if reached)"
+    exit 1
+}
+Write-Host ("Qt kit resolved: " + $QtPrefix)
+
 $configure = @"
 call "$VsDev" -arch=amd64 -host_arch=amd64 >nul
 set PATH=$NinjaDir;%PATH%
