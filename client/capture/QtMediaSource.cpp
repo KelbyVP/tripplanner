@@ -22,6 +22,8 @@
 #include <QSize>
 #include <QTemporaryFile>
 #include <QUrl>
+#include <QVideoFrame>
+#include <QVideoSink>
 
 #include <cmath>
 #include <memory>
@@ -851,7 +853,7 @@ bool QtMediaSource::takePending(MediaTake *take)
     return ok;
 }
 
-bool QtMediaSource::captureStill(MediaTake *)
+bool QtMediaSource::captureStill(MediaTake *take)
 {
     if (!permitted(MediaKind::Photo))
         return false;
@@ -860,14 +862,29 @@ bool QtMediaSource::captureStill(MediaTake *)
     if (m_impl->pendingStop)
         return false;
     m_impl->kind = MediaKind::Photo;
-    m_impl->pendingStop = true;
-    m_impl->harvested = false;
     m_impl->failed = false;
     m_impl->stillRescueAttempts = 0;
-    m_impl->result.clear();
-    if (m_impl->camera->isActive())
-        m_impl->imageCapture->capture();
-    return false;
+    // QImageCapture::capture() is fatal on this phone. The Pixel 10 Pro XL
+    // (Android 17, Qt 6.11.1) disconnects the camera client as the still
+    // starts, then QtCamera2.finalizeStillPhoto calls createCaptureRequest
+    // on a null CameraDevice and the process dies (CameraBackground).
+    // The viewfinder is already producing frames. Encode the current one
+    // and hand it back so the session commits without that still routine.
+    QVideoSink *sink = m_impl->session.videoSink();
+    const QVideoFrame frame = sink ? sink->videoFrame() : QVideoFrame();
+    const QImage image = frame.isValid() ? frame.toImage() : QImage();
+    const QByteArray jpeg = encodeJpeg92(image);
+    if (jpeg.isEmpty() || !take) {
+        qWarning("viewfinder still unavailable valid=%d", frame.isValid() ? 1 : 0);
+        return false;
+    }
+    m_impl->result = jpeg;
+    m_impl->harvested = false;
+    m_impl->pendingStop = false;
+    take->bytes = jpeg;
+    qWarning("still from viewfinder bytes=%lld %dx%d",
+             static_cast<long long>(jpeg.size()), image.width(), image.height());
+    return true;
 }
 
 bool QtMediaSource::retryStill()

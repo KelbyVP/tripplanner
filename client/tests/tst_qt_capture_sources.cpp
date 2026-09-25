@@ -48,6 +48,7 @@ private slots:
     void hardwarePinsDoNotFakeLevelOrPumpEvents();
     void photoSourcePinsJpegOrientationNoClockExif();
     void stillRescueReRequestsOnTheLiveCamera();
+    void photoStillUsesViewfinderNotImageCapture();
     void videoHarvestLeavesTempAndDoesNotReadAll();
     void abortRemovesActualLocationAndKeepsPreviewCamera();
     void screenMediaReadsAFileAndDecodesNoFrameFromOne();
@@ -287,6 +288,24 @@ void TstQtCaptureSources::photoSourcePinsJpegOrientationNoClockExif()
     QVERIFY2(!hdr.contains("QImageCapture"), "header must not name QImageCapture");
     QVERIFY2(!hdr.contains("QMediaRecorder"), "header must not name QMediaRecorder");
     QVERIFY2(!hdr.contains("QAudioInput"), "header must not name QAudioInput");
+}
+
+void TstQtCaptureSources::photoStillUsesViewfinderNotImageCapture()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
+    const int at = cpp.indexOf("bool QtMediaSource::captureStill(");
+    QVERIFY2(at >= 0, "captureStill is missing");
+    const int next = cpp.indexOf("\nbool QtMediaSource::", at + 10);
+    QVERIFY(next > at);
+    const QByteArray body = cpp.mid(at, next - at);
+    QVERIFY2(body.contains("videoSink()"),
+             "a photo must come from the live viewfinder sink");
+    QVERIFY2(body.contains("toImage()"),
+             "the viewfinder frame must become an image before JPEG encode");
+    QVERIFY2(!body.contains("imageCapture->capture()"),
+             "QImageCapture::capture disconnects the Android camera and "
+             "finalizeStillPhoto NPEs on a null CameraDevice");
 }
 
 void TstQtCaptureSources::stillRescueReRequestsOnTheLiveCamera()
