@@ -96,7 +96,7 @@ private slots:
     void durationCappedAndFloored();
     void clipRemainFromSampleDuration();
     void videoCommitHashesTempBeforeRename();
-    void videoCommitFileFailLeavesHashedTemp();
+    void videoCommitFileFailDeletesOrphanTemp();
     void hangFromPreviewRestoresPreview();
     void emptyVideoTempRefusesCommit();
     void videoStorageRefuseRemovesTemp();
@@ -462,20 +462,26 @@ void TstCaptureVideo::videoCommitHashesTempBeforeRename()
              "video commitFile must pass srcPath");
 }
 
-void TstCaptureVideo::videoCommitFileFailLeavesHashedTemp()
+void TstCaptureVideo::videoCommitFileFailDeletesOrphanTemp()
 {
     Harness h;
+    CaptureLogSpy spy;
+    // Seam spec §2.6 row 6, commitFile-failure leg (06 nit 3, PR 6): when the
+    // relocate inside commitFile fails and the index rolls back, the session
+    // deletes its own orphan recorder temp best-effort - a failed video commit
+    // must not leave a stray temp behind. Index law untouched: commitFile
+    // still never deletes the caller's source; the session owns this delete
+    // after the failure returns.
     h.index.failNextAppend = true;
     h.cap.startVideo();
     h.cap.stopVideo();
     QVERIFY(h.index.listVisible().isEmpty());
+    QCOMPARE(h.cap.toast(), QStringLiteral("Could not save"));
+    QVERIFY(spy.saw("capture commit failed kind=video"));
     QVERIFY(!h.index.lastCommitSrcPath.isEmpty());
-    QVERIFY2(QFileInfo::exists(h.index.lastCommitSrcPath),
-             "commitFile restore must keep the hashed temp");
-    QCOMPARE(readRaw(h.index.lastCommitSrcPath), QByteArrayLiteral("VIDEO"));
-    QCOMPARE(sha256File(h.index.lastCommitSrcPath),
-             sha256Hex(QByteArrayLiteral("VIDEO")));
-    QFile::remove(h.index.lastCommitSrcPath);
+    QVERIFY2(!QFileInfo::exists(h.index.lastCommitSrcPath),
+             "a failed commitFile relocate must not leave the orphan temp behind");
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
 }
 
 void TstCaptureVideo::hangFromPreviewRestoresPreview()
