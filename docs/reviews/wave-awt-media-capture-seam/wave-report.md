@@ -88,3 +88,21 @@ None observed in the capture scope on this desk (full named sweep green at tip a
 `01-spec.md` untouched (hash `3d6a7a88…` verified before and after); PR #102 untouched (still draft, held, not merged/published); no Door jobs filed from this run; no `assigned_model` / `prefer=*`; no full video/voice adapters (seam stubs/hooks only, PRs 6/7 remain outlines); no second capture stack.
 
 FL_AWT_MEDIA_SEAM_WAVE_REPORT_DRAFT
+
+## 11. PR 6 video adapter — evidence (appended by `feat/awt-capture-seam-6-video-adapter`, this commit)
+
+Branch `feat/awt-capture-seam-6-video-adapter`, one commit stacked on PR 5 tip `644a298d` (§1's "PRs 6/7 stay outlines" note was written at PR 5; this section is the first follow-on landing, per the brief's step 3 order — video, then voice).
+
+**Scope landed (drafts §4 PR 6 + 06 nit 3):**
+
+- **Nit-3 carry — session-side orphan-temp delete after `commitFile` failure.** §2.6 row 6's letter ("best-effort delete orphan temp") now also holds on the commitFile-failure leg: `CaptureSession::commitTake` deletes its own `srcPath` temp best-effort after a `commitFile` failure returns. Field-driven (`srcPath` is non-empty only on the video commit path) — no `kind ==` on the spine, static check 1k PASS (Python mirror re-run on the edited file: clean PASS). Index law untouched: `FileCaptureIndex::commitFile` still rolls back and restores the caller's source and never deletes it (re-measured at `CaptureIndex.cpp` `commitFile` rollback branch); the delete is session-side, after the failure, exactly as 06 nit 3 scoped it.
+- **Test first + mutation-red:** `tst_capture_video::videoCommitFileFailLeavesHashedTemp` became `videoCommitFileFailDeletesOrphanTemp` and now asserts commit-failure sentence ("Could not save"), `capture commit failed kind=video` marker, and the temp gone after the failure. Pre-implementation run on the unmodified stacked tip: **1 failed / 32 passed** (the new pin red — the gap was real). Implementation → 33/33 green. Mutation (session-side delete dropped) → pin red again → revert → green. Index-level law pins (`tst_capture_index` rollback suite) untouched and green.
+- **No other video gaps qualified:** every video kind-table row landed in PR 2 (ext/mime/backstop 300/refusal/success/isCameraKind/stalled-empty); `QtMediaSource.{h,cpp}` untouched — re-traced the video impl end to end (recorder park until StoppedState, `tempPath`/poster/duration/clipCapped fill, in-flight-still poster, preview restore) and found no hole that a spec row already names; no new `MediaSource` verbs (entry rule: nothing needs one); no device-exposed rows yet (§8 device pass still pending Kelby).
+
+**§7 decision 2 (video Close-mid-recording sentence): NOT landed.** Kelby has not ruled in writing in these review docs — spec §7 lists it open, PR 5's §7 above records the silence as deliberate, and PR 4 pins the no-toast legs. Behavior stays exactly as landed (abort + discard, no sentence); PR 4's `recordingCloseLegsStaySilent` still guards it.
+
+**PR body notes (for the Windows-desk draft PR):** nit 1 disclosure per 06 — PR 2 reworded the harvest-stall log line (`"photo harvest stalled; re-requested the still"` → `"harvest stalled; re-requested the take kind=%s"`, justified by the L2 all-kind ask); PR 6 touched no harvest logs, disclosed here anyway for the PR 2 body.
+
+**Gates re-measured on this stacked tree (offscreen, Release, Qt 6.11.1/gcc_arm64):** §0.2 sweep 12/12 green on untouched `644a298d` **before** the edit; named sweep 12/12 green after; `all_qmllint` exit 0; static check 1k PASS. §6.1's device-pass checkbox remains open — no Kelby device pass claimed.
+
+FL_AWT_MEDIA_SEAM_VIDEO_ADAPTER_DONE

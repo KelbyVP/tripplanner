@@ -417,8 +417,16 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     obs.confidence = stamped.confidence;
     obs.source = stamped.source;
     obs.observedAt = row.wallAt;
-    if (!m_index->commitFile(row, bytes, poster, srcPath, obs))
+    if (!m_index->commitFile(row, bytes, poster, srcPath, obs)) {
+        // seam spec §2.6 row 6, commitFile-failure leg (06 nit 3): a failed
+        // relocate must not leave the orphan recorder temp behind. The index
+        // rolls the take back and restores the caller's source; the session
+        // then deletes its own temp best-effort. Index law untouched -
+        // commitFile still never deletes the caller's source.
+        if (!srcPath.isEmpty())
+            QFile::remove(srcPath);
         return false;
+    }
     qWarning("capture committed kind=%s id=%s path=%s bytes=%lld",
              qPrintable(kind), qPrintable(row.id),
              qPrintable(QDir(m_mediaRoot).filePath(row.path)),
