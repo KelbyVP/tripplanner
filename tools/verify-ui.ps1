@@ -1013,18 +1013,67 @@ if (-not (Test-TpQtConfig $QtPrefix)) {
         Write-Host "FAIL aqtinstall pip install"
         exit 1
     }
-    $aqtArgs = @(
-        "-m", "aqt", "install-qt",
-        "windows", "desktop", "6.11.1", "win64_msvc2022_64",
-        "-O", $qtOut,
-        "-m", "qtmultimedia", "qtshadertools"
-    )
-    if ($py -like "*\py.exe" -or (Split-Path -Leaf $py) -ieq "py.exe") {
-        & $py -3 @aqtArgs
-    } else {
-        & $py @aqtArgs
+    # py7zr races on some Qt 6.11 Windows archives (Bad7zFile include/QtSvg).
+    # Prefer an external 7-Zip extractor, then retry a few times with a clean
+    # destination so a partial kit does not poison the next attempt.
+    $seven = $null
+    foreach ($name7 in @("7z", "7za")) {
+        $cmd7 = Get-Command $name7 -ErrorAction SilentlyContinue
+        if ($cmd7 -and $cmd7.Source) { $seven = $cmd7.Source; break }
     }
-    if ($LASTEXITCODE -ne 0) {
+    if (-not $seven) {
+        $choco7 = Get-Command choco -ErrorAction SilentlyContinue
+        if ($choco7 -and $choco7.Source) {
+            Write-Host "Qt: installing 7zip.portable via chocolatey for aqt --external"
+            & $choco7.Source install 7zip.portable -y --no-progress
+            $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")
+            foreach ($name7 in @("7z", "7za")) {
+                $cmd7 = Get-Command $name7 -ErrorAction SilentlyContinue
+                if ($cmd7 -and $cmd7.Source) { $seven = $cmd7.Source; break }
+            }
+            if (-not $seven) {
+                foreach ($cand7 in @(
+                    "C:\ProgramData\chocolatey\bin\7z.exe",
+                    "C:\Program Files\7-Zip\7z.exe"
+                )) {
+                    if (Test-Path -LiteralPath $cand7) { $seven = $cand7; break }
+                }
+            }
+        }
+    }
+    if ($seven) {
+        Write-Host ("Qt: aqt --external " + $seven)
+    } else {
+        Write-Host "Qt: NOTE no 7z on PATH; aqt will use py7zr (flaky on 6.11)"
+    }
+    $aqtOk = $false
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        if (Test-Path -LiteralPath $QtPrefix) {
+            Write-Host ("Qt: clearing partial kit before attempt " + $attempt)
+            Remove-Item -LiteralPath $QtPrefix -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        $aqtArgs = @(
+            "-m", "aqt", "install-qt",
+            "windows", "desktop", "6.11.1", "win64_msvc2022_64",
+            "-O", $qtOut,
+            "-m", "qtmultimedia", "qtshadertools"
+        )
+        if ($seven) { $aqtArgs += @("--external", $seven) }
+        Write-Host ("Qt: aqt install-qt attempt " + $attempt + "/3")
+        if ($py -like "*\py.exe" -or (Split-Path -Leaf $py) -ieq "py.exe") {
+            & $py -3 @aqtArgs
+        } else {
+            & $py @aqtArgs
+        }
+        $aqtExit = $LASTEXITCODE
+        if ($aqtExit -eq 0 -and (Test-TpQtConfig $QtPrefix)) {
+            $aqtOk = $true
+            break
+        }
+        Write-Host ("NOTE aqt install-qt attempt " + $attempt + " failed (exit " + $aqtExit + ")")
+        Start-Sleep -Seconds 5
+    }
+    if (-not $aqtOk) {
         Write-Host "FAIL aqt install-qt"
         exit 1
     }
