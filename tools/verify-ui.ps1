@@ -867,19 +867,83 @@ if (-not $VsDev) {
 }
 Write-Host ("VsDevCmd: " + $VsDev)
 
-# Ninja used to live only under C:\Qt\Tools\Ninja. On Dad2023 that tree can be
-# an untrusted/empty mount while the working kit is D:\SDKs\Qt. Prefer the
-# first existing ninja.exe so cmake configure does not die with "no such file".
+# Ninja: Dad desk has D:\SDKs\Qt\Tools\Ninja (C:\Qt may be empty); GitHub
+# windows-2022 has neither Qt tree. Prefer NINJA/NINJA_EXE, then known dirs,
+# then PATH / where.exe so CI and local gates share one script.
 $NinjaDir = $null
-foreach ($cand in @(
-        "C:\Qt\Tools\Ninja",
-        "D:\SDKs\Qt\Tools\Ninja",
-        "C:\Program Files\CMake\bin"
-    )) {
-    if (Test-Path (Join-Path $cand "ninja.exe")) { $NinjaDir = $cand; break }
+$NinjaTried = [System.Collections.Generic.List[string]]::new()
+foreach ($envName in @("NINJA_EXE", "NINJA")) {
+    $hint = [Environment]::GetEnvironmentVariable($envName)
+    if (-not $hint) { continue }
+    $hint = $hint.Trim().Trim('"')
+    $NinjaTried.Add("env:$envName=$hint") | Out-Null
+    if ((Test-Path -LiteralPath $hint -PathType Leaf) -and ([IO.Path]::GetFileName($hint) -ieq "ninja.exe")) {
+        $NinjaDir = [IO.Path]::GetDirectoryName((Resolve-Path -LiteralPath $hint).Path)
+        break
+    }
+    $exe = Join-Path $hint "ninja.exe"
+    if (Test-Path -LiteralPath $exe) {
+        $NinjaDir = (Resolve-Path -LiteralPath $hint).Path
+        break
+    }
 }
 if (-not $NinjaDir) {
-    Write-Host "FAIL missing ninja.exe (looked in C:\Qt\Tools\Ninja and D:\SDKs\Qt\Tools\Ninja)"
+    $NinjaCandidates = @(
+        "C:\Qt\Tools\Ninja",
+        "D:\SDKs\Qt\Tools\Ninja",
+        "C:\Program Files\CMake\bin",
+        "C:\ProgramData\chocolatey\bin",
+        "C:\Program Files\Ninja",
+        "C:\Program Files (x86)\Ninja"
+    )
+    foreach ($cand in $NinjaCandidates) {
+        $NinjaTried.Add($cand) | Out-Null
+        if (Test-Path (Join-Path $cand "ninja.exe")) { $NinjaDir = $cand; break }
+    }
+}
+if (-not $NinjaDir) {
+    $cmd = Get-Command ninja -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source -and (Test-Path -LiteralPath $cmd.Source)) {
+        $NinjaTried.Add("Get-Command=$($cmd.Source)") | Out-Null
+        $NinjaDir = [IO.Path]::GetDirectoryName($cmd.Source)
+    }
+}
+if (-not $NinjaDir) {
+    $whereOut = & where.exe ninja 2>$null | Select-Object -First 1
+    if ($whereOut -and (Test-Path -LiteralPath $whereOut)) {
+        $NinjaTried.Add("where.exe=$whereOut") | Out-Null
+        $NinjaDir = [IO.Path]::GetDirectoryName($whereOut)
+    }
+}
+if (-not $NinjaDir) {
+    # CI runners (and a bare desk) may have no Qt/choco ninja. Fetch a pinned
+    # portable build into _work once so cmake -G Ninja can run without a
+    # workflow-scoped chocolatey install step.
+    $portableDir = Join-Path $RepoRoot "_work/tools/ninja"
+    $portableExe = Join-Path $portableDir "ninja.exe"
+    $NinjaTried.Add("portable=$portableExe") | Out-Null
+    if (-not (Test-Path -LiteralPath $portableExe)) {
+        $zipUrl = "https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-win.zip"
+        $zipPath = Join-Path $env:TEMP ("tp-ninja-win-" + [guid]::NewGuid().ToString("N").Substring(0, 8) + ".zip")
+        Write-Host "Ninja: downloading portable $zipUrl"
+        try {
+            Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing
+            New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+            Expand-Archive -Path $zipPath -DestinationPath $portableDir -Force
+        } catch {
+            Write-Host ("FAIL ninja portable download: " + $_.Exception.Message)
+        } finally {
+            if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    if (Test-Path -LiteralPath $portableExe) {
+        $NinjaDir = $portableDir
+    }
+}
+if (-not $NinjaDir) {
+    Write-Host "FAIL missing ninja.exe (tried:)"
+    foreach ($cand in $NinjaTried) { Write-Host "  $cand" }
+    Write-Host "  (plus Get-Command / where.exe if present)"
     exit 1
 }
 Write-Host ("Ninja: " + (Join-Path $NinjaDir "ninja.exe"))
