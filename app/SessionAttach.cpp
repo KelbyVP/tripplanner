@@ -23,6 +23,7 @@ QPointer<PackViewModel> g_pack;
 QPointer<MemoriesViewModel> g_memories;
 QPointer<FrameViewModel> g_frame;
 QMetaObject::Connection g_memoriesConn;
+QMetaObject::Connection g_memoriesRecentConn;
 
 void pointLeaveByAt(ArtworkSession *session)
 {
@@ -66,6 +67,8 @@ void pointMemoriesAt(ArtworkSession *session)
     if (!session) {
         if (g_memoriesConn)
             QObject::disconnect(g_memoriesConn);
+        if (g_memoriesRecentConn)
+            QObject::disconnect(g_memoriesRecentConn);
         g_memories->setIndex(nullptr);
         g_memories->setCapture(nullptr);
         return;
@@ -75,6 +78,18 @@ void pointMemoriesAt(ArtworkSession *session)
     g_memories->setIndex(cap->index());
     g_memories->setFaceIndex(cap->faceIndex());
     g_memories->setCapture(cap);
+    // A capture commit must land in the memories list with no tab switch and
+    // no restart. The QML Connections block in AppFrame.qml only exists while
+    // the memories page delegate is instantiated; this direct connection is
+    // the one that does not depend on which page is alive.
+    if (g_memoriesRecentConn)
+        QObject::disconnect(g_memoriesRecentConn);
+    g_memoriesRecentConn = QObject::connect(
+        cap, &CaptureController::recentChanged, g_memories, []() {
+            if (!g_memories)
+                return;
+            g_memories->refresh();
+        });
     AssetChannel *ch = session->channel(kMemoriesDescriptor);
     if (!ch)
         return;

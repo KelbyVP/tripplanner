@@ -14,11 +14,13 @@
 #include "ITripRepository.h"
 #include "LeaveByViewModel.h"
 #include "PackViewModel.h"
+#include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
 #include "FrameViewModel.h"
 #include "memories/MemoriesViewModel.h"
 #include "screening/ScreeningViewModel.h"
 #include "capture/CaptureIndex.h"
+#include "fake/FakePlatformServices.h"
 #include "platform/IPlatformServices.h"
 #include "PackingDescriptor.h"
 #include "MemoriesDescriptor.h"
@@ -46,6 +48,7 @@ private slots:
     void bothAttachOrdersHandMemoriesTheIndex();
     void memoriesWithoutASessionStaysEmpty();
     void memoriesReattachDisconnectsAndIdleRefreshGuards();
+    void memoriesRefreshesOnRecentChangedWithoutQml();
     void screeningTakesTheIndexWithNoSessionAndNoNull();
     void bothAttachOrdersHandTheFrameTheOneRepository();
     void theFrameWithoutASessionPaintsTheFixtureTrip();
@@ -411,6 +414,65 @@ void TstSessionAttach::memoriesReattachDisconnectsAndIdleRefreshGuards()
     AssetChannel *ch = session->channel(kMemoriesDescriptor);
     QVERIFY(ch);
     ch->refreshMemories();
+    CaptureController::setProductionRootForTest(QString());
+}
+
+void TstSessionAttach::memoriesRefreshesOnRecentChangedWithoutQml()
+{
+    // The binding repro: shutter auto-save commits, Memories stays empty until
+    // a restart. At 0.6.13 the refresh depended on the memories page delegate's
+    // QML Connections block - instantiated only because the camera opens from
+    // Memories. SessionAttach now holds the direct C++ connection, so a commit
+    // reaches the list with no tab switch and no QML delegate alive.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+    auto *cap = CaptureController::instance();
+    // The production wiring is one-shot for the process, so this test points
+    // the controller at its own index instead of depending on whether an
+    // earlier case already spent it.
+    FakePlatformServices platform;
+    FileCaptureIndex idx(QDir(tmp.path()).filePath(QStringLiteral("captures")),
+                         platform);
+    cap->setPlatform(&platform);
+    cap->setIndex(&idx);
+    cap->setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
+    cap->setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    FakeMediaSource media;
+    FakeClockSource clock;
+    FakeLocationSource location;
+    FakeStorageSource storage;
+    cap->setSources(&media, &clock, &location, &storage);
+    DayIdentityRow day;
+    day.date = QDate(2026, 9, 28);
+    day.id = QStringLiteral("day_02");
+    day.portName = QStringLiteral("Halifax");
+    day.segmentTimeOffsetMin = 0;
+    cap->setDayStamp(dayStampFrom(&day));
+
+    MemoriesViewModel memories(nullptr);
+    ArtworkSession::attachTo(&memories);
+    QVERIFY(memories.index() != nullptr);
+
+    QVERIFY(!memories.hasItems());
+    QCOMPARE(memories.emptyLine(), QStringLiteral("Nothing captured."));
+
+    // Shutter auto-save: CaptureSession commits the take, refreshRecent fires,
+    // and the direct connection rebuilds the memories list.
+    cap->takePhoto();
+    QVERIFY(memories.hasItems());
+    QCOMPARE(memories.count(), 1);
+    QVERIFY(memories.emptyLine().isEmpty());
+
+    QFile src(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/app/SessionAttach.cpp"));
+    QVERIFY(src.open(QIODevice::ReadOnly | QIODevice::Text));
+    QVERIFY(QString::fromUtf8(src.readAll())
+                .contains(QStringLiteral("CaptureController::recentChanged")));
+
+    cap->setIndex(nullptr);
     CaptureController::setProductionRootForTest(QString());
 }
 

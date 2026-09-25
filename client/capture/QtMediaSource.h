@@ -29,6 +29,7 @@ public:
     void setQuality(const QString &quality) override;
     MediaTake sample() const override;
     void abort() override;
+    bool retryStill() override;
 
 private:
     bool abortStart();

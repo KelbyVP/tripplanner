@@ -89,4 +89,26 @@ TestCase {
         tap.clicked(null)
         compare(Capture.state, "denied")
     }
+
+    function test_toast_label_renders_capture_sentences() {
+        // The capture sentences were write-only before cameraToast: every
+        // terminal outcome on the device looked identical.
+        var w = createTemporaryObject(hosted, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        Capture.openCamera()
+        // This engine has no media source: openCamera previews, and the
+        // shutter's refusal is the one sentence it can produce for real.
+        compare(Capture.state, "preview")
+        Capture.takePhoto()
+        compare(Capture.state, "denied")
+        compare(Capture.toast, "Need the camera")
+        var toast = findNamed(w, "cameraToast")
+        verify(toast)
+        verify(toast.visible)
+        compare(toast.text, "Need the camera")
+        // The toast is sticky until the controller replaces it; the label must
+        // track the property either way, so an empty toast hides the label.
+        compare(toast.visible, Capture.toast.length > 0)
+    }
 }

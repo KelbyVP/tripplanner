@@ -181,6 +181,10 @@ void TstCaptureSession::controllerLosesTickCommitAndRankBodies()
              "CaptureSession owns commitTake");
     QVERIFY2(session.contains("m_saveKind == kPhoto ? 150 : 300"),
              "still harvest wait is 7.5 s (150 x 50 ms); voice/video keep 15 s");
+    QVERIFY2(session.contains("retryStill()"),
+             "the photo backstop must try one bounded re-request before it discards the take");
+    QVERIFY2(session.contains("m_stillRetried"),
+             "the re-request is one-shot; a second stall aborts as before");
     QVERIFY2(session.contains("sample()"), "clip remaining reads sample()");
     QVERIFY2(session.contains("m_media->setQuality"),
              "quality must reach the source before start(Video)");

@@ -2,6 +2,7 @@
 
 #include <QtTest>
 #include <QDate>
+#include <QDir>
 #include <QFile>
 #include <QQmlEngine>
 #include <QTemporaryDir>
@@ -13,6 +14,7 @@
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakeFaceBackend.h"
 #include "fake/FakeFaceIndex.h"
+#include "fake/FakePlatformServices.h"
 #include "fake/FakeScreenBackend.h"
 #include "memories/MemoriesViewModel.h"
 #include "screening/NullScreenBackend.h"
@@ -26,6 +28,7 @@ private slots:
     void createCallsAttachOnce();
     void nullIndexIsEmptyTwoWords();
     void mixedSourcesAreOneList();
+    void commitThenRefreshShowsRowWithoutTabSwitch();
     void sourceHasNoForbiddenIncludes();
     void noApproveAllOrTagFace();
     void shareDayStaysShutWithNoScreeningService();
@@ -99,6 +102,43 @@ void TstMemoriesViewModel::mixedSourcesAreOneList()
     QCOMPARE(vm.count(), 2);
     QVERIFY(vm.emptyLine().isEmpty());
     QCOMPARE(vm.items()->rowCount(), 3); // header + two
+}
+
+void TstMemoriesViewModel::commitThenRefreshShowsRowWithoutTabSwitch()
+{
+    // The binding repro's classification seam: if the write lands, the same
+    // index instance Memories reads must hand the row back on the
+    // AppFrame-equivalent refresh - no restart, no tab switch, empty plate
+    // clears. (A committed row that still paints "Nothing captured." would be
+    // a reload bug; this pins that there is no such bug.)
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(QDir(tmp.path()).filePath(QStringLiteral("captures")),
+                         platform);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&idx);
+    QVERIFY(!vm.hasItems());
+    QCOMPARE(vm.emptyLine(), QStringLiteral("Nothing captured."));
+
+    CaptureRecord row;
+    row.id = QStringLiteral("11111111-2222-4333-8444-555555555555");
+    row.kind = QStringLiteral("photo");
+    row.source = QStringLiteral("app_capture");
+    row.mime = QStringLiteral("image/jpeg");
+    row.path = QStringLiteral("2026-09-28/11111111-2222-4333-8444-555555555555.jpg");
+    row.wallAt = QStringLiteral("2026-09-28T17:03:11Z");
+    row.dayDate = QStringLiteral("2026-09-28");
+    ClockObservation obs;
+    obs.id = QStringLiteral("obs-1");
+    obs.entryId = row.id;
+    QVERIFY(idx.commitFile(row, QByteArrayLiteral("PHOTO"), {}, {}, obs));
+
+    vm.refresh();
+    QVERIFY(vm.hasItems());
+    QCOMPARE(vm.count(), 1);
+    QVERIFY(vm.emptyLine().isEmpty());
+    QCOMPARE(vm.items()->rowCount(), 2); // day header + the photo
 }
 
 void TstMemoriesViewModel::sourceHasNoForbiddenIncludes()

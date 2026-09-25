@@ -547,10 +547,14 @@ bool FileCaptureIndex::commitFile(CaptureRecord row,
                                   const ClockObservation &clock)
 {
     ensureLoaded();
-    if (m_blocked || m_root.isEmpty())
+    if (m_blocked || m_root.isEmpty()) {
+        qWarning("commitFile refused: index blocked or root empty");
         return false;
-    if (bytes.isEmpty() && srcPath.isEmpty())
+    }
+    if (bytes.isEmpty() && srcPath.isEmpty()) {
+        qWarning("commitFile refused: empty payload");
         return false;
+    }
 
     CaptureRecord stored = row;
     if (stored.id.isEmpty())
@@ -565,14 +569,17 @@ bool FileCaptureIndex::commitFile(CaptureRecord row,
     QString posterAbs;
     if (!poster.isEmpty() && !stored.poster.isEmpty()) {
         posterAbs = mediaAbsolute(stored.poster);
-        if (!JsonFileStore::writeBytes(posterAbs, poster))
+        if (!JsonFileStore::writeBytes(posterAbs, poster)) {
+            qWarning("commitFile failed: poster write %s", qPrintable(posterAbs));
             return false;
+        }
     }
 
     bool placed = false;
     if (!srcPath.isEmpty()) {
         const QString parent = QFileInfo(mediaAbs).absolutePath();
         if (!QDir(parent).exists() && !QDir().mkpath(parent)) {
+            qWarning("commitFile failed: media dir %s", qPrintable(parent));
             if (!posterAbs.isEmpty())
                 QFile::remove(posterAbs);
             return false;
@@ -582,6 +589,7 @@ bool FileCaptureIndex::commitFile(CaptureRecord row,
         placed = JsonFileStore::writeBytes(mediaAbs, bytes);
     }
     if (!placed) {
+        qWarning("commitFile failed: media write %s", qPrintable(mediaAbs));
         if (!posterAbs.isEmpty())
             QFile::remove(posterAbs);
         return false;

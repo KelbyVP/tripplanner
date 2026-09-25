@@ -47,6 +47,7 @@ private slots:
     void sourceLivesUnderClientCaptureWithoutNetwork();
     void hardwarePinsDoNotFakeLevelOrPumpEvents();
     void photoSourcePinsJpegOrientationNoClockExif();
+    void stillRescueReRequestsOnTheLiveCamera();
     void videoHarvestLeavesTempAndDoesNotReadAll();
     void abortRemovesActualLocationAndKeepsPreviewCamera();
     void screenMediaReadsAFileAndDecodesNoFrameFromOne();
@@ -278,6 +279,29 @@ void TstQtCaptureSources::photoSourcePinsJpegOrientationNoClockExif()
     QVERIFY2(!hdr.contains("QImageCapture"), "header must not name QImageCapture");
     QVERIFY2(!hdr.contains("QMediaRecorder"), "header must not name QMediaRecorder");
     QVERIFY2(!hdr.contains("QAudioInput"), "header must not name QAudioInput");
+}
+
+void TstQtCaptureSources::stillRescueReRequestsOnTheLiveCamera()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
+    QVERIFY2(cpp.contains("bool QtMediaSource::retryStill()"),
+             "the stall rescue seam is QtMediaSource::retryStill");
+    const int at = cpp.indexOf("bool QtMediaSource::retryStill()");
+    const int next = cpp.indexOf("\nbool QtMediaSource::", at + 10);
+    const int end = next > 0 ? next : cpp.indexOf("\ndouble QtMediaSource::", at + 10);
+    QVERIFY(end > at);
+    const QByteArray body = cpp.mid(at, end - at);
+    QVERIFY2(body.contains("imageCapture->capture()"),
+             "the rescue re-requests the still on the live camera");
+    QVERIFY2(body.contains("pendingStop") && body.contains("harvested"),
+             "the rescue only runs while a take is parked and nothing harvested");
+    QVERIFY2(!body.contains("abort()"),
+             "the rescue must keep the parked take alive, not discard it");
+    QVERIFY2(!body.contains("harvestStill"),
+             "the rescue must not harvest an empty take");
+    QVERIFY2(body.contains("isActive()"),
+             "a rescue on a dead camera answers false so the session aborts");
 }
 
 void TstQtCaptureSources::videoHarvestLeavesTempAndDoesNotReadAll()

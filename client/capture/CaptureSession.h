@@ -142,6 +142,7 @@ private:
     QTimer m_tick;
     double m_emittedLevel{0};
     int m_saveTicks{0};
+    bool m_stillRetried{false};
     QString m_saveKind;
     QString m_afterSave;
 };

@@ -419,6 +419,10 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     obs.observedAt = row.wallAt;
     if (!m_index->commitFile(row, bytes, poster, srcPath, obs))
         return false;
+    qWarning("capture committed kind=%s id=%s path=%s bytes=%lld",
+             qPrintable(kind), qPrintable(row.id),
+             qPrintable(QDir(m_mediaRoot).filePath(row.path)),
+             static_cast<long long>(size));
     writeClockAnchor();
 
     const bool first = !firstUseDone();
@@ -548,6 +552,17 @@ void CaptureSession::onCaptureTick()
         const int limit = m_saveKind == kPhoto ? 150 : 300;
         if (m_saveTicks < limit)
             return;
+        // The stall the binding repro lost photos to: the source parks the
+        // take and no callback ever fires. Before the backstop discards the
+        // take, re-request the still once on the camera that is still active.
+        // One shot only - a second stall is the abort below.
+        if (m_saveKind == kPhoto && !m_stillRetried && m_media
+            && m_media->retryStill()) {
+            m_stillRetried = true;
+            m_saveTicks = 0;
+            qWarning("photo harvest stalled; re-requested the still");
+            return;
+        }
         m_media->abort();
         finishHarvest({}, true);
         return;
@@ -566,6 +581,8 @@ void CaptureSession::finishHarvest(const MediaTake &take, bool timedOut)
     const QString back = cameraKind ? m_afterSave : kIdle;
     const bool empty = take.bytes.isEmpty() && take.tempPath.isEmpty();
     if (empty) {
+        qWarning("capture take lost kind=%s timedOut=%d", qPrintable(kind),
+                 timedOut ? 1 : 0);
         if (cameraKind && m_cameraOpen)
             setState(kPreview);
         else
@@ -581,6 +598,13 @@ void CaptureSession::finishHarvest(const MediaTake &take, bool timedOut)
         return;
     }
     if (!commitTake(kind, take)) {
+        qWarning("capture commit failed kind=%s bytes=%lld", qPrintable(kind),
+                 static_cast<long long>(take.bytes.size()));
+        // A silent return to preview read as "Saving..." then nothing - the
+        // empty-Memories repro with no sentence anywhere. Storage-full already
+        // spoke (and set its own state); every other refusal is this one.
+        if (m_state != kFull)
+            setToast(QStringLiteral("Could not save"));
         if (m_state == kSaving)
             setState(back.isEmpty() ? kIdle : back);
         return;
@@ -621,6 +645,7 @@ void CaptureSession::closeCamera()
     if (m_state == kSaving && m_saveKind == kPhoto) {
         m_tick.stop();
         m_saveTicks = 0;
+        m_stillRetried = false;
         m_saveKind.clear();
         m_afterSave.clear();
         if (m_media) {
@@ -675,6 +700,7 @@ void CaptureSession::takePhoto()
     }
     m_saveKind = kPhoto;
     m_afterSave = m_state == kPreview ? kPreview : kIdle;
+    m_stillRetried = false;
     MediaTake take;
     if (!m_media->captureStill(&take)) {
         if (m_media->pendingStop()) {
@@ -689,6 +715,10 @@ void CaptureSession::takePhoto()
     }
     setState(kSaving);
     if (!commitTake(kPhoto, take)) {
+        qWarning("capture commit failed kind=%s bytes=%lld", qPrintable(kPhoto),
+                 static_cast<long long>(take.bytes.size()));
+        if (m_state != kFull)
+            setToast(QStringLiteral("Could not save"));
         if (m_state == kSaving)
             setState(m_afterSave.isEmpty() ? kIdle : m_afterSave);
         return;

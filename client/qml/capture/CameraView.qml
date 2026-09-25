@@ -47,6 +47,22 @@ Item {
         font.weight: Font.DemiBold
     }
 
+    // Capture's toast sentences were write-only before this label: setToast
+    // emitted with no QML consumer, so every terminal outcome on the device
+    // looked identical.
+    Text {
+        id: cameraToast
+        objectName: "cameraToast"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: saving.visible ? 32 : 8
+        text: Capture.toast
+        visible: Capture.toast.length > 0
+        color: Skin.kraft
+        font.family: Skin.fontSans
+        font.pixelSize: Theme.sp(14)
+        font.weight: Font.DemiBold
+    }
+
     Item {
         id: topBar
         objectName: "cameraTopChrome"

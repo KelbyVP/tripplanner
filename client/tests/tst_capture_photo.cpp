@@ -88,6 +88,10 @@ private slots:
     void pendingStillFromPreviewDismissCloses();
     void dismissDuringSavingThenRetakePersists();
     void photoHarvestHangAbortsAndToasts();
+    void stalledStillRescueReRequestsAndCommits();
+    void stalledStillRescueStallsAgainAborts();
+    void photoCommitFailureToastsCouldNotSave();
+    void photoCommitFailureFromPreviewToastsCouldNotSave();
     void startVideoFailFromPreviewStaysPreview();
     void verifyUiAllowsClientCmakeMultimedia();
 };
@@ -115,6 +119,10 @@ void TstCapturePhoto::cameraViewExistsAndPinsSource()
              "CameraView must surface the saving state so a pending still is never a silent freeze");
     QVERIFY2(qml.contains("cameraSaving"),
              "CameraView saving indicator must carry objectName cameraSaving");
+    QVERIFY2(qml.contains("Capture.toast"),
+             "the capture toast sentences are write-only unless CameraView renders them");
+    QVERIFY2(qml.contains("cameraToast"),
+             "CameraView toast label must carry objectName cameraToast");
 
     const QByteArray frame = readRepo(QStringLiteral("app/qml/AppFrame.qml"));
     QVERIFY2(frame.contains("Capture.cameraOpen"),
@@ -380,6 +388,73 @@ void TstCapturePhoto::photoHarvestHangAbortsAndToasts()
     QVERIFY2(timer.elapsed() < 15000,
              "a hung still harvest must recover inside the 7.5 s backstop,"
              " not freeze for 15");
+}
+
+void TstCapturePhoto::stalledStillRescueReRequestsAndCommits()
+{
+    Harness h;
+    h.media.setPendingStop(true);
+    h.media.setRescueDelivers(true);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    // The device stalls the first still request: no imageCaptured, no
+    // errorOccurred. The backstop must re-request the take once on the still
+    // active camera instead of discarding it at 7.5 s - the photo the binding
+    // repro lost is this one.
+    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("idle"), 15000);
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+    QCOMPARE(h.media.rescues(), 1);
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.kind, QStringLiteral("photo"));
+    QCOMPARE(readRaw(h.mediaFileFor(row)), QByteArrayLiteral("PHOTO"));
+}
+
+void TstCapturePhoto::stalledStillRescueStallsAgainAborts()
+{
+    QElapsedTimer timer;
+    timer.start();
+    Harness h;
+    h.media.setPendingStop(true);
+    // The rescue is one-shot: the re-request is accepted, but the take still
+    // never lands, so the second window aborts as the old backstop did.
+    h.media.setRescueStalls(1);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("denied"), 25000);
+    QCOMPARE(h.cap.toast(), QStringLiteral("Camera stalled"));
+    QCOMPARE(h.media.rescues(), 1);
+    QVERIFY(h.index.listVisible().isEmpty());
+    QVERIFY(!h.media.pendingStop());
+    QVERIFY2(timer.elapsed() < 24000,
+             "stall + failed rescue must recover inside the second 7.5 s window,"
+             " not hang past 24 s");
+}
+
+void TstCapturePhoto::photoCommitFailureToastsCouldNotSave()
+{
+    Harness h;
+    h.index.failNextAppend = true;
+    h.cap.takePhoto();
+    // A silent return to preview read as "Saving..." then nothing: the binding
+    // repro's empty Memories with no sentence anywhere. The failure must be
+    // distinguishable from success and from a stall.
+    QVERIFY(h.index.listVisible().isEmpty());
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Could not save"));
+}
+
+void TstCapturePhoto::photoCommitFailureFromPreviewToastsCouldNotSave()
+{
+    Harness h;
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+    h.index.failNextAppend = true;
+    h.cap.takePhoto();
+    QVERIFY(h.index.listVisible().isEmpty());
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Could not save"));
+    QVERIFY(h.cap.cameraOpen());
 }
 
 void TstCapturePhoto::startVideoFailFromPreviewStaysPreview()

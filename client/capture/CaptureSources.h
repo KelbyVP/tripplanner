@@ -47,6 +47,9 @@ public:
     virtual void setQuality(const QString &) {}
     virtual MediaTake sample() const { return {}; }
     virtual void abort() {}
+    /// Re-request a still that never landed, on the still-active camera.
+    /// Default: no rescue capability (the session then aborts the take).
+    virtual bool retryStill() { return false; }
 };
 
 class ClockSource
@@ -107,6 +110,12 @@ public:
     void setCaptureStillFails(bool fails) { m_stillFails = fails; }
     void setLevel(double level) { m_level = level; }
     void setPendingStop(bool pending) { m_pendingStop = pending; }
+    /// Rescue knobs for the still backstop. setRescueDelivers: the re-request
+    /// lands the take (pendingStop clears). setRescueStalls: each re-request
+    /// is accepted but the take still never arrives.
+    void setRescueDelivers(bool deliver) { m_rescueDeliver = deliver; }
+    void setRescueStalls(int stalls) { m_rescueStalls = stalls; }
+    int rescues() const { return m_rescues; }
     int startCount() const { return m_startCount; }
     int permissionRequests() const { return m_permissionRequests; }
     void setQuality(const QString &quality) override { lastQuality = quality; }
@@ -195,6 +204,21 @@ public:
         m_recording = false;
     }
 
+    bool retryStill() override
+    {
+        if (!m_pendingStop || m_active != MediaKind::Photo)
+            return false;
+        ++m_rescues;
+        if (m_rescueStalls > 0) {
+            --m_rescueStalls;
+            return true;
+        }
+        if (!m_rescueDeliver)
+            return false;
+        m_pendingStop = false;
+        return true;
+    }
+
 private:
     QString writeClipTemp(const QByteArray &bytes) const
     {
@@ -234,6 +258,9 @@ private:
     bool m_stillFails{false};
     bool m_recording{false};
     bool m_pendingStop{false};
+    bool m_rescueDeliver{false};
+    int m_rescueStalls{0};
+    int m_rescues{0};
     MediaKind m_active{MediaKind::Voice};
     int m_startCount{0};
     int m_permissionRequests{0};

@@ -815,6 +815,21 @@ bool QtMediaSource::captureStill(MediaTake *)
     return false;
 }
 
+bool QtMediaSource::retryStill()
+{
+    if (!m_impl || m_impl->kind != MediaKind::Photo || !m_impl->pendingStop
+        || m_impl->harvested || !m_impl->imageCapture || !m_impl->camera)
+        return false;
+    if (!m_impl->camera->isActive())
+        return false;
+    // The parked take stays parked; this only asks the still-active camera for
+    // the frame again. imageCaptured/errorOccurred land on the same impl and
+    // the session's tick harvests whatever arrives.
+    m_impl->failed = false;
+    m_impl->imageCapture->capture();
+    return true;
+}
+
 double QtMediaSource::level() const
 {
     return m_impl ? m_impl->level : 0;
