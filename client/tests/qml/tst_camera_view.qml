@@ -17,6 +17,7 @@ TestCase {
     function cleanup() {
         Capture.closeCamera()
         Capture.mode = "photo"
+        Capture.facing = "rear"
     }
 
     function findNamed(root, name) {
@@ -110,5 +111,37 @@ TestCase {
         // The toast is sticky until the controller replaces it; the label must
         // track the property either way, so an empty toast hides the label.
         compare(toast.visible, Capture.toast.length > 0)
+    }
+
+    function test_front_and_rear_switch_the_lens() {
+        var w = createTemporaryObject(hosted, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        Capture.openCamera()
+        compare(Capture.facing, "rear")
+        var front = findNamed(w, "cameraFacingFront")
+        var rear = findNamed(w, "cameraFacingRear")
+        verify(front)
+        verify(rear)
+        compare(front.text, "Front")
+        compare(rear.text, "Rear")
+        var taps = front.children
+        var area = null
+        for (var i = 0; i < taps.length; ++i) {
+            if (taps[i].clicked !== undefined)
+                area = taps[i]
+        }
+        verify(area)
+        area.clicked(null)
+        compare(Capture.facing, "front")
+        var rearTaps = rear.children
+        var rearArea = null
+        for (var j = 0; j < rearTaps.length; ++j) {
+            if (rearTaps[j].clicked !== undefined)
+                rearArea = rearTaps[j]
+        }
+        verify(rearArea)
+        rearArea.clicked(null)
+        compare(Capture.facing, "rear")
     }
 }

@@ -24,6 +24,9 @@ class CaptureController : public QObject
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY qualityChanged)
+    Q_PROPERTY(QString facing READ facing WRITE setFacing NOTIFY facingChanged)
+    Q_PROPERTY(QString frontLabel READ frontLabel CONSTANT)
+    Q_PROPERTY(QString rearLabel READ rearLabel CONSTANT)
     Q_PROPERTY(bool voiceLocked READ voiceLocked NOTIFY stateChanged)
     Q_PROPERTY(bool cameraOpen READ cameraOpen NOTIFY stateChanged)
     Q_PROPERTY(int clipRemainS READ clipRemainS NOTIFY clipRemainSChanged)
@@ -49,6 +52,10 @@ public:
     void setMode(const QString &mode);
     QString quality() const;
     void setQuality(const QString &quality);
+    QString facing() const;
+    void setFacing(const QString &facing);
+    QString frontLabel() const;
+    QString rearLabel() const;
     bool voiceLocked() const;
     bool cameraOpen() const;
     int clipRemainS() const;
@@ -102,6 +109,7 @@ signals:
     void stateChanged();
     void modeChanged();
     void qualityChanged();
+    void facingChanged();
     void clipRemainSChanged();
     void levelChanged();
     void importOpenChanged();

@@ -93,6 +93,8 @@ private slots:
     void photoCommitFailureToastsCouldNotSave();
     void photoCommitFailureFromPreviewToastsCouldNotSave();
     void startVideoFailFromPreviewStaysPreview();
+    void facingDefaultsToRearAndReachesTheSource();
+    void savingIgnoresAFacingChange();
     void verifyUiAllowsClientCmakeMultimedia();
 };
 
@@ -123,6 +125,14 @@ void TstCapturePhoto::cameraViewExistsAndPinsSource()
              "the capture toast sentences are write-only unless CameraView renders them");
     QVERIFY2(qml.contains("cameraToast"),
              "CameraView toast label must carry objectName cameraToast");
+    QVERIFY2(qml.contains("cameraFacingFront"),
+             "CameraView must offer the front lens");
+    QVERIFY2(qml.contains("cameraFacingRear"),
+             "CameraView must offer the rear lens");
+    QVERIFY2(qml.contains("Capture.facing = \"front\""),
+             "the front control writes Capture.facing");
+    QVERIFY2(qml.contains("Capture.facing = \"rear\""),
+             "the rear control writes Capture.facing");
 
     const QByteArray frame = readRepo(QStringLiteral("app/qml/AppFrame.qml"));
     QVERIFY2(frame.contains("Capture.cameraOpen"),
@@ -455,6 +465,33 @@ void TstCapturePhoto::photoCommitFailureFromPreviewToastsCouldNotSave()
     QCOMPARE(h.cap.state(), QStringLiteral("preview"));
     QCOMPARE(h.cap.toast(), QStringLiteral("Could not save"));
     QVERIFY(h.cap.cameraOpen());
+}
+
+void TstCapturePhoto::facingDefaultsToRearAndReachesTheSource()
+{
+    Harness h;
+    QCOMPARE(h.cap.facing(), QStringLiteral("rear"));
+    QCOMPARE(h.cap.frontLabel(), QStringLiteral("Front"));
+    QCOMPARE(h.cap.rearLabel(), QStringLiteral("Rear"));
+    h.cap.openCamera();
+    h.cap.setFacing(QStringLiteral("front"));
+    QCOMPARE(h.cap.facing(), QStringLiteral("front"));
+    QCOMPARE(h.media.facingSeen, QStringLiteral("front"));
+    h.cap.setFacing(QStringLiteral("side"));
+    QCOMPARE(h.cap.facing(), QStringLiteral("front"));
+    QCOMPARE(h.media.facingSeen, QStringLiteral("front"));
+}
+
+void TstCapturePhoto::savingIgnoresAFacingChange()
+{
+    Harness h;
+    h.cap.openCamera();
+    h.media.setPendingStop(true);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    h.cap.setFacing(QStringLiteral("front"));
+    QCOMPARE(h.cap.facing(), QStringLiteral("rear"));
+    QCOMPARE(h.media.facingSeen, QStringLiteral("rear"));
 }
 
 void TstCapturePhoto::startVideoFailFromPreviewStaysPreview()

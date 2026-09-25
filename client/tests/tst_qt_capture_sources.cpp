@@ -49,6 +49,7 @@ private slots:
     void photoSourcePinsJpegOrientationNoClockExif();
     void stillRescueReRequestsOnTheLiveCamera();
     void photoStillUsesViewfinderNotImageCapture();
+    void facingSelectsFrontOrRearCamera();
     void videoHarvestLeavesTempAndDoesNotReadAll();
     void abortRemovesActualLocationAndKeepsPreviewCamera();
     void screenMediaReadsAFileAndDecodesNoFrameFromOne();
@@ -121,7 +122,10 @@ void TstQtCaptureSources::videoSourcePinsEncodeAndFailClosed()
     QVERIFY2(!cpp.contains("processEvents"), "stop must not pump events");
     QVERIFY2(!cpp.contains("OffsetTimeOriginal"),
              "must not write OffsetTimeOriginal");
-    QVERIFY2(!cpp.contains("videoInputs"),
+    const int probeAt = cpp.indexOf("bool QtMediaSource::probe()");
+    const int probeNext = cpp.indexOf("\nbool QtMediaSource::", probeAt + 8);
+    QVERIFY2(probeAt >= 0 && probeNext > probeAt, "probe() is missing");
+    QVERIFY2(!cpp.mid(probeAt, probeNext - probeAt).contains("videoInputs"),
              "probe must not key on videoInputs()");
 }
 
@@ -282,7 +286,10 @@ void TstQtCaptureSources::photoSourcePinsJpegOrientationNoClockExif()
              "must not write OffsetTimeOriginal");
     QVERIFY2(!cpp.contains("processEvents"), "captureStill must not pump events");
     QVERIFY2(!cpp.contains("QEventLoop"), "QEventLoop is a verify-ui FAIL");
-    QVERIFY2(!cpp.contains("videoInputs"),
+    const int probeAt = cpp.indexOf("bool QtMediaSource::probe()");
+    const int probeNext = cpp.indexOf("\nbool QtMediaSource::", probeAt + 8);
+    QVERIFY2(probeAt >= 0 && probeNext > probeAt, "probe() is missing");
+    QVERIFY2(!cpp.mid(probeAt, probeNext - probeAt).contains("videoInputs"),
              "probe must not key on videoInputs()");
     QVERIFY2(!hdr.contains("QCamera"), "header must not name QCamera");
     QVERIFY2(!hdr.contains("QImageCapture"), "header must not name QImageCapture");
@@ -306,6 +313,27 @@ void TstQtCaptureSources::photoStillUsesViewfinderNotImageCapture()
     QVERIFY2(!body.contains("imageCapture->capture()"),
              "QImageCapture::capture disconnects the Android camera and "
              "finalizeStillPhoto NPEs on a null CameraDevice");
+}
+
+void TstQtCaptureSources::facingSelectsFrontOrRearCamera()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    QVERIFY2(cpp.contains("QCameraDevice::FrontFace"),
+             "front selects the front-facing camera");
+    QVERIFY2(cpp.contains("QCameraDevice::BackFace"),
+             "rear selects the back-facing camera");
+    QVERIFY2(cpp.contains("setCameraDevice"),
+             "a live preview switches lenses with setCameraDevice");
+    QVERIFY2(cpp.contains("videoInputs"),
+             "the lens list is QMediaDevices::videoInputs");
+    const int at = cpp.indexOf("void QtMediaSource::setFacing(");
+    const int next = cpp.indexOf("\nMediaTake QtMediaSource::", at + 8);
+    QVERIFY2(at >= 0 && next > at, "setFacing is missing");
+    const QByteArray body = cpp.mid(at, next - at);
+    QVERIFY2(body.contains("setCameraDevice"),
+             "a live preview switches lenses with setCameraDevice");
+    QVERIFY2(!body.contains("imageCapture->capture()"),
+             "switching lenses must not start the still-capture crash path");
 }
 
 void TstQtCaptureSources::stillRescueReRequestsOnTheLiveCamera()

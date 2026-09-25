@@ -45,6 +45,9 @@ public:
     virtual bool takePending(MediaTake *take) = 0;
     virtual void setVideoOutput(QObject *) {}
     virtual void setQuality(const QString &) {}
+    /// "front" or "rear". Default keeps the current lens. A source with one
+    /// camera ignores a facing it does not have.
+    virtual void setFacing(const QString &) {}
     virtual MediaTake sample() const { return {}; }
     virtual void abort() {}
     /// Re-request a still that never landed, on the still-active camera.
@@ -102,6 +105,7 @@ public:
     int requestedFps{0};
     bool audioTrack{false};
     QString lastQuality;
+    QString facingSeen{QStringLiteral("rear")};
 
     void setMicDenied(bool denied) { m_micDenied = denied; }
     void setCameraDenied(bool denied) { m_cameraDenied = denied; }
@@ -119,6 +123,7 @@ public:
     int startCount() const { return m_startCount; }
     int permissionRequests() const { return m_permissionRequests; }
     void setQuality(const QString &quality) override { lastQuality = quality; }
+    void setFacing(const QString &facing) override { facingSeen = facing; }
 
     bool permitted(MediaKind kind) const override
     {

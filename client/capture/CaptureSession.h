@@ -54,6 +54,8 @@ public:
     void setMode(const QString &mode);
     QString quality() const;
     void setQuality(const QString &quality);
+    QString facing() const;
+    void setFacing(const QString &facing);
     bool voiceLocked() const;
     bool cameraOpen() const;
     int clipRemainS() const;
@@ -102,6 +104,7 @@ signals:
     void stateChanged();
     void modeChanged();
     void qualityChanged();
+    void facingChanged();
     void clipRemainSChanged();
     void levelChanged();
 
@@ -135,6 +138,7 @@ private:
     QString m_state{QStringLiteral("idle")};
     QString m_mode{QStringLiteral("photo")};
     QString m_quality{QStringLiteral("smooth")};
+    QString m_facing{QStringLiteral("rear")};
     bool m_voiceLocked{false};
     bool m_cameraOpen{false};
     int m_clipRemainS{0};

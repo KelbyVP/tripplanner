@@ -15,7 +15,9 @@
 #include <QImageCapture>
 #include <QImageWriter>
 #include <QIODevice>
+#include <QCameraDevice>
 #include <QMediaCaptureSession>
+#include <QMediaDevices>
 #include <QMediaFormat>
 #include <QMediaRecorder>
 #include <QObject>
@@ -37,6 +39,19 @@ namespace {
 bool offscreen()
 {
     return QGuiApplication::platformName() == QLatin1String("offscreen");
+}
+
+QCameraDevice deviceForFacing(const QString &facing)
+{
+    const QCameraDevice::Position want = facing == QLatin1String("front")
+        ? QCameraDevice::FrontFace
+        : QCameraDevice::BackFace;
+    const QList<QCameraDevice> inputs = QMediaDevices::videoInputs();
+    for (const QCameraDevice &dev : inputs) {
+        if (dev.position() == want)
+            return dev;
+    }
+    return QMediaDevices::defaultVideoInput();
 }
 
 #ifdef Q_OS_ANDROID
@@ -248,10 +263,12 @@ struct QtMediaSource::Impl : QObject {
                 });
     }
 
-    void setupPhoto()
+    void setupPhoto(const QCameraDevice &preferred)
     {
         kind = MediaKind::Photo;
-        camera = std::make_unique<QCamera>();
+        camera = preferred.isNull()
+            ? std::make_unique<QCamera>()
+            : std::make_unique<QCamera>(preferred);
         imageCapture = std::make_unique<QImageCapture>();
         session.setCamera(camera.get());
         session.setImageCapture(imageCapture.get());
@@ -652,7 +669,7 @@ bool QtMediaSource::startPhoto()
     if (m_impl && (m_impl->recording || m_impl->pendingStop))
         return false;
     m_impl = std::make_unique<Impl>();
-    m_impl->setupPhoto();
+    m_impl->setupPhoto(deviceForFacing(m_facing));
     if (m_impl->camera->cameraDevice().isNull())
         return abortStart();
     if (m_videoOutput)
@@ -679,7 +696,7 @@ bool QtMediaSource::startVideo()
         && !m_impl->recording && !m_impl->pendingStop;
     if (!keep) {
         m_impl = std::make_unique<Impl>();
-        m_impl->setupPhoto();
+        m_impl->setupPhoto(deviceForFacing(m_facing));
         if (m_impl->camera->cameraDevice().isNull())
             return abortStart();
         if (m_videoOutput)
@@ -911,6 +928,24 @@ void QtMediaSource::setQuality(const QString &quality)
 {
     if (quality == QLatin1String("smooth") || quality == QLatin1String("standard"))
         m_quality = quality;
+}
+
+void QtMediaSource::setFacing(const QString &facing)
+{
+    if (facing != QLatin1String("front") && facing != QLatin1String("rear"))
+        return;
+    m_facing = facing;
+    if (!m_impl || !m_impl->camera || m_impl->recording || m_impl->pendingStop)
+        return;
+    const QCameraDevice dev = deviceForFacing(m_facing);
+    if (dev.isNull())
+        return;
+    if (dev.id() == m_impl->camera->cameraDevice().id())
+        return;
+    // Restarts the active camera on the other lens. The still-capture
+    // request is what disconnects the Android camera, so this only
+    // changes the device.
+    m_impl->camera->setCameraDevice(dev);
 }
 
 MediaTake QtMediaSource::sample() const

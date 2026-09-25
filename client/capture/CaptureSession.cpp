@@ -108,6 +108,7 @@ QString CaptureSession::toast() const { return m_toast; }
 QString CaptureSession::state() const { return m_state; }
 QString CaptureSession::mode() const { return m_mode; }
 QString CaptureSession::quality() const { return m_quality; }
+QString CaptureSession::facing() const { return m_facing; }
 bool CaptureSession::voiceLocked() const { return m_voiceLocked; }
 bool CaptureSession::cameraOpen() const { return m_cameraOpen; }
 int CaptureSession::clipRemainS() const { return m_clipRemainS; }
@@ -150,6 +151,20 @@ void CaptureSession::setQuality(const QString &quality)
     if (m_media)
         m_media->setQuality(m_quality);
     emit qualityChanged();
+}
+
+void CaptureSession::setFacing(const QString &facing)
+{
+    if (facing != QLatin1String("front") && facing != QLatin1String("rear"))
+        return;
+    if (m_state == kRecording || m_state == kSaving)
+        return;
+    if (m_facing == facing)
+        return;
+    m_facing = facing;
+    if (m_media)
+        m_media->setFacing(m_facing);
+    emit facingChanged();
 }
 
 void CaptureSession::setDayStamp(const DayStamp &stamp)
@@ -634,8 +649,10 @@ void CaptureSession::openCamera()
             return;
         }
     }
-    if (m_media)
+    if (m_media) {
+        m_media->setFacing(m_facing);
         m_media->start(MediaKind::Photo);
+    }
     m_cameraOpen = true;
     setState(kPreview);
 }

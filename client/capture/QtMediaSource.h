@@ -27,6 +27,7 @@ public:
     bool takePending(MediaTake *take) override;
     void setVideoOutput(QObject *output) override;
     void setQuality(const QString &quality) override;
+    void setFacing(const QString &facing) override;
     MediaTake sample() const override;
     void abort() override;
     bool retryStill() override;
@@ -43,4 +44,5 @@ private:
     std::unique_ptr<Impl> m_impl;
     QObject *m_videoOutput{nullptr};
     QString m_quality{QStringLiteral("smooth")};
+    QString m_facing{QStringLiteral("rear")};
 };

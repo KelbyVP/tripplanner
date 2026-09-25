@@ -24,6 +24,7 @@ CaptureController::CaptureController(QObject *parent)
     connect(&m_session, &CaptureSession::stateChanged, this, &CaptureController::stateChanged);
     connect(&m_session, &CaptureSession::modeChanged, this, &CaptureController::modeChanged);
     connect(&m_session, &CaptureSession::qualityChanged, this, &CaptureController::qualityChanged);
+    connect(&m_session, &CaptureSession::facingChanged, this, &CaptureController::facingChanged);
     connect(&m_session, &CaptureSession::clipRemainSChanged, this,
             &CaptureController::clipRemainSChanged);
     connect(&m_session, &CaptureSession::levelChanged, this, &CaptureController::levelChanged);
@@ -115,6 +116,26 @@ void CaptureController::setMode(const QString &mode)
 void CaptureController::setQuality(const QString &quality)
 {
     m_session.setQuality(quality);
+}
+
+QString CaptureController::facing() const
+{
+    return m_session.facing();
+}
+
+void CaptureController::setFacing(const QString &facing)
+{
+    m_session.setFacing(facing);
+}
+
+QString CaptureController::frontLabel() const
+{
+    return QStringLiteral("Front");
+}
+
+QString CaptureController::rearLabel() const
+{
+    return QStringLiteral("Rear");
 }
 
 void CaptureController::setDayStamp(const DayStamp &stamp)

@@ -131,6 +131,39 @@ Item {
         anchors.bottom: parent.bottom
         height: cameraView.bottomChrome
 
+        Column {
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.pageInset
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+            Text {
+                objectName: "cameraFacingRear"
+                text: Capture.rearLabel
+                color: Capture.facing === "rear" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(14)
+                font.weight: Font.DemiBold
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -8
+                    onClicked: Capture.facing = "rear"
+                }
+            }
+            Text {
+                objectName: "cameraFacingFront"
+                text: Capture.frontLabel
+                color: Capture.facing === "front" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(14)
+                font.weight: Font.DemiBold
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -8
+                    onClicked: Capture.facing = "front"
+                }
+            }
+        }
+
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: shutter.top
