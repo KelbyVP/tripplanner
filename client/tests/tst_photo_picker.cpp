@@ -73,6 +73,10 @@ void TstPhotoPicker::androidPickerLaunchesSystemPhotoPicker()
              "Android picker may be #ifdef Q_OS_ANDROID");
     QVERIFY2(android.contains("android.provider.action.PICK_IMAGES"),
              "Android pick must launch the system photo picker");
+    QVERIFY2(android.contains("image/*") && android.contains("video/*"),
+             "Android pick must allow image/* and video/* (gallery Add photos)");
+    QVERIFY2(android.contains("android.intent.extra.MIME_TYPES"),
+             "Android pick must pass EXTRA_MIME_TYPES for image+video");
     QVERIFY2(android.contains("startActivity"),
              "Android pick must start the picker activity");
     QVERIFY2(!android.contains("QEventLoop"), "no QEventLoop under client/");

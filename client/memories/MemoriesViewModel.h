@@ -103,6 +103,7 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString restoreLabel READ restoreLabel CONSTANT)
     Q_PROPERTY(QString captionLabel READ captionLabel CONSTANT)
     Q_PROPERTY(QString photoLabel READ photoLabel CONSTANT)
+    Q_PROPERTY(QString addPhotosLabel READ addPhotosLabel CONSTANT)
     Q_PROPERTY(QString videoLabel READ videoLabel CONSTANT)
     Q_PROPERTY(QString voiceLabel READ voiceLabel CONSTANT)
     Q_PROPERTY(QString noteLabel READ noteLabel CONSTANT)
@@ -174,6 +175,7 @@ public:
     QString restoreLabel() const;
     QString captionLabel() const;
     QString photoLabel() const;
+    QString addPhotosLabel() const;
     QString videoLabel() const;
     QString voiceLabel() const;
     QString noteLabel() const;

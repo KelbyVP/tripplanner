@@ -30,11 +30,12 @@ Item {
         anchors.rightMargin: Theme.pageInset
         anchors.topMargin: 8
         spacing: 16
-        visible: !Memories.trashOpen && Platform.hasCamera
+        visible: !Memories.trashOpen
         z: 2
 
         Text {
             objectName: "memoriesTakePhoto"
+            visible: Platform.hasCamera
             text: Memories.photoLabel
             color: Skin.ink
             font.family: Skin.fontSans
@@ -49,6 +50,7 @@ Item {
         }
         Text {
             objectName: "memoriesTakeVideo"
+            visible: Platform.hasCamera
             text: Memories.videoLabel
             color: Skin.ink
             font.family: Skin.fontSans
@@ -81,6 +83,21 @@ Item {
                     else
                         Capture.startVoice()
                 }
+            }
+        }
+        Text {
+            objectName: "memoriesAddPhotos"
+            text: Memories.addPhotosLabel
+            color: Skin.ink
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(16)
+            font.weight: Font.DemiBold
+            MouseArea {
+                objectName: "memoriesAddPhotosTap"
+                anchors.fill: parent
+                anchors.margins: -8
+                // System/gallery picker (not in-app camera). Multi-select → Memory.
+                onClicked: Capture.importPhotos()
             }
         }
     }

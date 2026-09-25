@@ -325,8 +325,11 @@ void CaptureController::importPhotos()
 
 void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
 {
-    if (photos.isEmpty())
+    // Gallery cancel / empty selection — dismiss ImportSheet if it was open.
+    if (photos.isEmpty()) {
+        closeImport();
         return;
+    }
     MediaImport importer;
     importer.setIndex(m_session.index());
     importer.setStorage(m_session.storage());
@@ -340,6 +343,7 @@ void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
     if (result.storageFull) {
         m_session.setState(QStringLiteral("full"));
         m_session.setToast(QStringLiteral("Storage is low"));
+        closeImport();
         return;
     }
     if (result.added == 0) {
@@ -347,6 +351,7 @@ void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
             m_session.setToast(QStringLiteral("Already imported"));
         else if (result.trashDuplicates > 0)
             m_session.setToast(QString());
+        closeImport();
         return;
     }
     const bool first = !m_session.firstUseDone();
@@ -355,4 +360,5 @@ void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
         m_session.setToast(QStringLiteral("Saved to you only."));
     else
         m_session.setToast(QStringLiteral("Photo saved"));
+    closeImport();
 }

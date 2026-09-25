@@ -306,6 +306,7 @@ void TstMemoriesViewModel::remainingSlotsCoverChromeAndTray()
     vm.setToday(QDate(2026, 10, 1));
     vm.setLibraryAccess(LibraryAccess::Partial);
     QCOMPARE(vm.photoLabel(), QStringLiteral("Photo"));
+    QCOMPARE(vm.addPhotosLabel(), QStringLiteral("Add photos"));
     QCOMPARE(vm.videoLabel(), QStringLiteral("Video"));
     QCOMPARE(vm.voiceLabel(), QStringLiteral("Voice"));
     vm.select(QStringLiteral("v"));
