@@ -541,10 +541,15 @@ void CaptureSession::onCaptureTick()
         return;
     if (m_media && m_media->pendingStop()) {
         ++m_saveTicks;
-        if (m_saveTicks < 300)
+        // A real device can land the first still past 3 s (first still after
+        // preview, thermal throttle); the backstop exists for the take that
+        // never lands, so photo waits 150 ticks (7.5 s) and voice/video keep
+        // the 15 s recorder-finalization window.
+        const int limit = m_saveKind == kPhoto ? 150 : 300;
+        if (m_saveTicks < limit)
             return;
         m_media->abort();
-        finishHarvest({});
+        finishHarvest({}, true);
         return;
     }
     MediaTake take;
@@ -553,7 +558,7 @@ void CaptureSession::onCaptureTick()
     finishHarvest(take);
 }
 
-void CaptureSession::finishHarvest(const MediaTake &take)
+void CaptureSession::finishHarvest(const MediaTake &take, bool timedOut)
 {
     m_tick.stop();
     const QString kind = m_saveKind.isEmpty() ? kVoice : m_saveKind;
@@ -565,8 +570,14 @@ void CaptureSession::finishHarvest(const MediaTake &take)
             setState(kPreview);
         else
             setState(kDenied);
-        setToast(cameraKind ? QStringLiteral("Need the camera")
-                            : QStringLiteral("Need the mic"));
+        // The backstop fires while the camera is open and working, so the
+        // permission-refusal sentence would read as a broken camera. The
+        // take was lost to the stall; the camera was not.
+        if (timedOut && kind == kPhoto)
+            setToast(QStringLiteral("Camera stalled"));
+        else
+            setToast(cameraKind ? QStringLiteral("Need the camera")
+                                : QStringLiteral("Need the mic"));
         return;
     }
     if (!commitTake(kind, take)) {
@@ -607,6 +618,21 @@ void CaptureSession::openCamera()
 
 void CaptureSession::closeCamera()
 {
+    if (m_state == kSaving && m_saveKind == kPhoto) {
+        m_tick.stop();
+        m_saveTicks = 0;
+        m_saveKind.clear();
+        m_afterSave.clear();
+        if (m_media) {
+            m_media->abort();
+            m_media->setVideoOutput(nullptr);
+            m_media->stop(nullptr);
+        }
+        m_cameraOpen = false;
+        setState(kIdle);
+        setToast(QStringLiteral("Capture discarded"));
+        return;
+    }
     if (m_state == kSaving)
         return;
     // Viewfinder Close must dismiss even mid-clip. Voice (no camera) stays.

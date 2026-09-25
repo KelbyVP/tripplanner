@@ -82,6 +82,7 @@ class TstCaptureVoice : public QObject
 
 private slots:
     void deniedFakeNeedTheMicNoRow();
+    void closeDuringVoiceRecordingKeepsRecording();
     void screenOffDoesNotFinalize();
     void levelTracksSourceWhileRecording();
     void lockSlideHoldsUntilStopVoice();
@@ -104,6 +105,20 @@ void TstCaptureVoice::deniedFakeNeedTheMicNoRow()
     QCOMPARE(h.cap.state(), QStringLiteral("denied"));
     QCOMPARE(h.cap.toast(), QStringLiteral("Need the mic"));
     QVERIFY(h.index.listVisible().isEmpty());
+}
+
+void TstCaptureVoice::closeDuringVoiceRecordingKeepsRecording()
+{
+    // The mid-clip Close abort is scoped to the camera: voice has no Close,
+    // its stop is the release/lock-slide, and the take keeps recording.
+    Harness h;
+    h.cap.startVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    h.cap.closeCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    h.cap.stopVoice();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("voice"));
 }
 
 void TstCaptureVoice::screenOffDoesNotFinalize()
