@@ -129,6 +129,29 @@ private slots:
                  QStringLiteral("Cloister Building, Irish Town"));
     }
 
+    void testRemainingPortCountriesAndCategoryNoop()
+    {
+        PortEmergencyViewModel vm;
+        vm.selectPort(QStringLiteral("Sydney NS"));
+        QCOMPARE(vm.countryName(), QStringLiteral("Canada"));
+        vm.selectPort(QStringLiteral("Madeira"));
+        QCOMPARE(vm.countryName(), QStringLiteral("Portugal"));
+        vm.selectPort(QStringLiteral("Motril"));
+        QCOMPARE(vm.countryName(), QStringLiteral("Spain"));
+        vm.selectPort(QStringLiteral("Melilla"));
+        QCOMPARE(vm.countryName(), QStringLiteral("Spain"));
+        vm.selectPort(QStringLiteral("Ibiza"));
+        QCOMPARE(vm.countryName(), QStringLiteral("Spain"));
+        vm.selectPort(QStringLiteral("Palma de Mallorca"));
+        QCOMPARE(vm.countryName(), QStringLiteral("Spain"));
+
+        QSignalSpy categorySpy(&vm, &PortEmergencyViewModel::categoryChanged);
+        vm.setSelectedCategory(QStringLiteral("Dining"));
+        QCOMPARE(categorySpy.count(), 1);
+        vm.setSelectedCategory(QStringLiteral("Dining"));
+        QCOMPARE(categorySpy.count(), 1);
+    }
+
     // "Sea Day" is not an itinerary port: Ship Guest Services answers, the
     // phrasebook is empty, and nothing crashes.
     void testUnknownPortFallback()
