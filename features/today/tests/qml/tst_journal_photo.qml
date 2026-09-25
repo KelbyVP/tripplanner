@@ -43,10 +43,43 @@ TestCase {
         tryCompare(img, "status", Image.Ready, 3000)
     }
 
-    function test_injected_cache_file_is_the_image_source() {
+    function halifaxFileCacheUrl() {
         // Real WebP on disk so Image.Ready can fire. Injected as file://,
-        // the same form ArtworkChannel writes for a cache hit.
-        var cacheUrl = "file:///D:/projects/tripplanner/client/assets/artwork/day4-halifax.830fb332.webp"
+        // the same form ArtworkChannel writes for a cache hit. Probe known
+        // checkout roots (Dad desk + GitHub windows-2022) instead of a
+        // single hard-coded path that only exists on one machine.
+        var rel = "/client/assets/artwork/day4-halifax.830fb332.webp"
+        var roots = [
+            "D:/a/tripplanner/tripplanner",
+            "D:/projects/tripplanner",
+            "D:/Projects/TripPlanner",
+            "D:/Projects/TripPlanner-wt-pr102"
+        ]
+        var probe = Qt.createQmlObject(
+                    "import QtQuick; Image { asynchronous: false }",
+                    suite, "halifaxProbe")
+        var hit = ""
+        for (var i = 0; i < roots.length; ++i) {
+            var u = "file:///" + roots[i] + rel
+            probe.source = u
+            var spins = 0
+            while (probe.status === Image.Loading && spins < 100) {
+                wait(20)
+                spins++
+            }
+            if (probe.status === Image.Ready) {
+                hit = u
+                break
+            }
+        }
+        probe.destroy()
+        return hit
+    }
+
+    function test_injected_cache_file_is_the_image_source() {
+        var cacheUrl = halifaxFileCacheUrl()
+        verify(cacheUrl.length > 0,
+               "need on-disk halifax webp under a known checkout root")
         var photo = createTemporaryObject(photoComponent, suite, {
             heroUrl: cacheUrl
         })
