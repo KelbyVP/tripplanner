@@ -123,6 +123,7 @@ private slots:
     void emptyRootSetTranscriptFails();
     void staleRecognizedDoesNotWriteTranscript();
     void secondVoiceTakeWhileListeningDoesNotRetarget();
+    void errorLegReleasesAcquireAndNextTakeStillTranscribes();
 };
 
 void TstCaptureTranscript::successfulFakeTranscriptKeepsAudio()
@@ -372,6 +373,42 @@ void TstCaptureTranscript::emptyRootSetTranscriptFails()
     FakePlatformServices platform;
     FileCaptureIndex empty(QString(), platform);
     QVERIFY(!empty.setTranscript(QStringLiteral("missing"), QStringLiteral("x")));
+}
+
+void TstCaptureTranscript::errorLegReleasesAcquireAndNextTakeStillTranscribes()
+{
+    // Transcript error-path pin (drafts §4 PR 7): an error leg must release
+    // the capture owner and clear the pending id (onSpeechError), otherwise
+    // every later voice take is silently dropped by requestTranscript's
+    // listening/pending guards. Failures keep audio - and must not wedge
+    // the next take.
+    Harness h;
+    h.consumeFirstUse();
+    h.speech.setAvailable(true);
+    h.speech.setNextError(QStringLiteral("Speech recognition denied."));
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Voice saved"));
+    const CaptureRecord first = h.index.listVisible().last();
+    QVERIFY(first.transcript.isEmpty());
+    QVERIFY(QFileInfo::exists(h.mediaFileFor(first)));
+    QCOMPARE(readRaw(h.mediaFileFor(first)), QByteArrayLiteral("VOICE"));
+    QVERIFY(h.speech.startCount >= 1);
+    QVERIFY(h.speech.releaseCount >= 1);
+    QVERIFY(!h.speech.listening());
+    QCOMPARE(h.speech.currentOwner(), QString());
+    const int startsAfterError = h.speech.startCount;
+
+    h.speech.setNext(QStringLiteral("harbour tour"));
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Voice saved"));
+    const CaptureRecord second = h.index.listVisible().last();
+    QVERIFY(second.id != first.id);
+    QCOMPARE(second.transcript, QStringLiteral("harbour tour"));
+    QVERIFY(h.speech.startCount > startsAfterError);
+    QCOMPARE(h.speech.startedAtId, second.id);
+    QVERIFY(QFileInfo::exists(h.mediaFileFor(second)));
 }
 
 QTEST_MAIN(TstCaptureTranscript)

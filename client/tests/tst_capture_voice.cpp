@@ -17,6 +17,7 @@
 #include "fake/CaptureLogSpy.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePlatformServices.h"
+#include "fake/FakeSpeechController.h"
 
 namespace {
 
@@ -44,6 +45,7 @@ struct Harness {
     FakeClockSource clock;
     FakeLocationSource location;
     FakeStorageSource storage;
+    FakeSpeechController speech;
     CaptureController cap{nullptr};
 
     Harness()
@@ -54,12 +56,25 @@ struct Harness {
         index.root = QDir(tmp.path()).filePath(QStringLiteral("captures"));
         cap.setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
         cap.setSources(&media, &clock, &location, &storage);
+        speech.setAvailable(false);
+        speech.rowGate = &index;
+        cap.setSpeech(&speech);
         DayIdentityRow day;
         day.date = QDate(2026, 9, 28);
         day.id = QStringLiteral("day_02");
         day.portName = QStringLiteral("Halifax");
         day.segmentTimeOffsetMin = 0;
         cap.setDayStamp(dayStampFrom(&day));
+    }
+
+    ~Harness()
+    {
+        cap.setSpeech(nullptr);
+        cap.setIndex(nullptr);
+        cap.setSources(nullptr, nullptr, nullptr, nullptr);
+        cap.setPlatform(nullptr);
+        cap.setAppStatePath(QString());
+        cap.setMediaRoot(QString());
     }
 
     QString mediaFileFor(const CaptureRecord &row) const
@@ -100,6 +115,7 @@ private slots:
     void voiceTakeLostEmitsMarker();
     void voiceStalledTakeOneRescueThenBackstopAbort();
     void voiceStopRefusalEmitsRefusedMarker();
+    void voiceCommitFailureNeverStartsTranscript();
 };
 
 void TstCaptureVoice::deniedFakeNeedTheMicNoRow()
@@ -398,6 +414,29 @@ void TstCaptureVoice::voiceStopRefusalEmitsRefusedMarker()
     QVERIFY(h.index.listVisible().isEmpty());
     QCOMPARE(h.cap.toast(), QStringLiteral("Need the mic"));
     QVERIFY(spy.saw("capture take refused kind=voice"));
+}
+
+void TstCaptureVoice::voiceCommitFailureNeverStartsTranscript()
+{
+    Harness h;
+    h.speech.setAvailable(true);
+    CaptureLogSpy spy;
+    // L4 (seam spec §3.2, Brief 15 K11) is the explicit voice POST-commit
+    // leg: the recognizer is pointed at a committed row. A commit failure
+    // has no row - the take must not vanish into a listener pointed at a
+    // file that was never written (drafts §4 PR 7 transcript/error-path
+    // pin; §4.3's "Could not save" stays the only voice commit-failure
+    // outcome).
+    h.index.failNextAppend = true;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QVERIFY(h.index.listVisible().isEmpty());
+    QCOMPARE(h.cap.toast(), QStringLiteral("Could not save"));
+    QVERIFY(spy.saw("capture commit failed kind=voice"));
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+    QCOMPARE(h.speech.startCount, 0);
+    QCOMPARE(h.speech.acquireCount, 0);
+    QVERIFY(!h.speech.listening());
 }
 
 QTEST_MAIN(TstCaptureVoice)
