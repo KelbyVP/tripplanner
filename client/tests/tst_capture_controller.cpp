@@ -145,6 +145,9 @@ private slots:
     void importPhotosToastsFirstUseAndPhotoSaved();
     void importPhotosToDayStampsThatDay();
     void importStorageFullAfterHitsStillRefreshes();
+    void toastSentencesWalkTheOutcomeTable();
+    void recordingCloseLegsStaySilent();
+    void qmlCarriesNoToastLiterals();
 };
 
 void TstCaptureController::firstVoiceTakeToastsFirstUseAndWritesBytes()
@@ -901,6 +904,184 @@ void TstCaptureController::importStorageFullAfterHitsStillRefreshes()
     QCOMPARE(h.cap.state(), QStringLiteral("full"));
     QCOMPARE(h.index.listVisible().size(), 2);
     QCOMPARE(h.cap.recentModel()->rowCount(), 2);
+}
+
+void TstCaptureController::toastSentencesWalkTheOutcomeTable()
+{
+    // Seam spec §2.5 outcome sentences, walked per kind at the controller so
+    // the toast coverage is auditable as one table. Every sentence is
+    // authored in C++ (QML carries no literals - qmlCarriesNoToastLiterals).
+    struct FailVideo : FakeMediaSource {
+        bool permitted(MediaKind kind) const override
+        {
+            if (kind == MediaKind::Video)
+                return false;
+            return FakeMediaSource::permitted(kind);
+        }
+    };
+
+    // Photo: refusal, stall, discard, saved, could-not-save.
+    {
+        Harness h;
+        h.media.setCameraDenied(true);
+        h.cap.takePhoto();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    }
+    {
+        Harness h;
+        h.media.setPendingStop(true);
+        h.cap.takePhoto();
+        QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("denied"), 20000);
+        QCOMPARE(h.cap.toast(), QStringLiteral("Camera stalled"));
+    }
+    {
+        Harness h;
+        h.media.setPendingStop(true);
+        h.cap.takePhoto();
+        QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+        h.cap.closeCamera();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Capture discarded"));
+    }
+    {
+        Harness h;
+        h.cap.takePhoto();
+        h.cap.takePhoto();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Photo saved"));
+    }
+    {
+        Harness h;
+        h.index.failNextAppend = true;
+        h.cap.takePhoto();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Could not save"));
+    }
+
+    // Video: refusal, saved, clip limit, could-not-save.
+    {
+        Harness h;
+        FailVideo videoBlind;
+        h.cap.setSources(&videoBlind, &h.clock, &h.location, &h.storage);
+        h.cap.startVideo();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    }
+    {
+        Harness h;
+        h.cap.startVoice();
+        h.cap.stopVoice();
+        h.cap.startVideo();
+        h.cap.stopVideo();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Video saved"));
+    }
+    {
+        Harness h;
+        h.cap.startVoice();
+        h.cap.stopVoice();
+        h.media.setClipCapped(true);
+        h.cap.startVideo();
+        h.cap.stopVideo();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Clip limit 3 min"));
+    }
+    {
+        Harness h;
+        h.cap.startVoice();
+        h.cap.stopVoice();
+        h.index.failNextAppend = true;
+        h.cap.startVideo();
+        h.cap.stopVideo();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Could not save"));
+    }
+
+    // Voice: refusal, saved, could-not-save. The stalled leg ("Need the mic"
+    // at the backstop) is pinned by tst_capture_voice voiceTakeLost marker.
+    {
+        Harness h;
+        h.media.setMicDenied(true);
+        h.cap.startVoice();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Need the mic"));
+    }
+    {
+        Harness h;
+        h.cap.startVoice();
+        h.cap.stopVoice();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+        h.cap.startVoice();
+        h.cap.stopVoice();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Voice saved"));
+    }
+    {
+        Harness h;
+        h.index.failNextAppend = true;
+        h.cap.startVoice();
+        h.cap.stopVoice();
+        QCOMPARE(h.cap.toast(), QStringLiteral("Could not save"));
+    }
+}
+
+void TstCaptureController::recordingCloseLegsStaySilent()
+{
+    // Seam spec §2.5 / §4.7 recording-Close asymmetries are deliberate until
+    // §7 rules: video mid-clip Close aborts and discards with NO sentence;
+    // voice mid-recording Close refuses silently. These asserts make a
+    // future sentence addition a visible diff, not a silent omit.
+    {
+        Harness h;
+        h.cap.startVoice();
+        h.cap.stopVoice();
+        const QString before = h.cap.toast();
+        QVERIFY(!before.isEmpty());
+        h.cap.openCamera();
+        h.cap.startVideo();
+        QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+        h.cap.closeCamera();
+        QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+        QVERIFY(!h.cap.cameraOpen());
+        QCOMPARE(h.cap.toast(), before);
+        QVERIFY(h.index.listVisible().size() == 1);
+    }
+    {
+        Harness h;
+        h.cap.startVoice();
+        QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+        const QString before = h.cap.toast();
+        h.cap.closeCamera();
+        QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+        QCOMPARE(h.cap.toast(), before);
+        QVERIFY(h.index.listVisible().isEmpty());
+        h.cap.stopVoice();
+        QCOMPARE(h.index.listVisible().size(), 1);
+    }
+}
+
+void TstCaptureController::qmlCarriesNoToastLiterals()
+{
+    // Seam spec §4.1: every toast sentence is authored in C++ only; QML reads
+    // Capture.toast (cameraToast) and renders it. The sweep walks the QML
+    // trees for the §2.5 sentences; "Recording" is omitted on purpose - it
+    // is too generic to grep for.
+    static const char *kSentences[] = {
+        "Photo saved", "Voice saved", "Video saved", "Clip limit 3 min",
+        "Could not save", "Camera stalled", "Capture discarded",
+        "Need the camera", "Need the mic", "Saved to you only.",
+        "Storage is low",
+    };
+    const QString roots[] = {
+        QDir(QStringLiteral(TP_REPO_ROOT)).filePath(QStringLiteral("client/qml")),
+        QDir(QStringLiteral(TP_REPO_ROOT)).filePath(QStringLiteral("app/qml")),
+        QDir(QStringLiteral(TP_REPO_ROOT)).filePath(QStringLiteral("features")),
+    };
+    for (const QString &root : roots) {
+        QDirIterator it(root, QStringList() << QStringLiteral("*.qml"),
+                        QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next();
+            if (path.contains(QStringLiteral("/tests/")))
+                continue;
+            const QByteArray qml = readRaw(path);
+            for (const char *sentence : kSentences)
+                QVERIFY2(!qml.contains(sentence),
+                         qPrintable(QStringLiteral("toast literal in QML: %1: %2")
+                                        .arg(path, QString::fromUtf8(sentence))));
+        }
+    }
 }
 
 QTEST_MAIN(TstCaptureController)
