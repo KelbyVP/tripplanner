@@ -242,9 +242,11 @@ Item {
                 required property bool isHeader
                 required property string durationLine
                 required property string trashLeaveLine
+                required property string whenLine
+                required property string placeLine
 
                 width: list.width
-                height: row.isHeader ? 48 : Theme.diaryRowHeight
+                height: row.isHeader ? 48 : 84
 
                 Text {
                     id: dayHeader
@@ -306,20 +308,78 @@ Item {
                     font.pixelSize: Theme.sp(11)
                 }
 
-                Text {
-                    visible: !row.isHeader
+                Image {
+                    id: thumb
+                    objectName: "memoriesRowThumb"
+                    visible: !row.isHeader && row.poster.length > 0
+                    anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width
-                    text: row.trashLeaveLine.length > 0 ? row.trashLeaveLine : row.caption
-                    color: Skin.ink
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(16)
-                    elide: Text.ElideRight
+                    width: 64
+                    height: 64
+                    source: row.poster
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    Rectangle {
+                        anchors.fill: parent
+                        color: "transparent"
+                        border.color: Skin.navy
+                        border.width: 1
+                    }
+                }
+
+                Column {
+                    visible: !row.isHeader
+                    anchors.left: thumb.visible ? thumb.right : parent.left
+                    anchors.leftMargin: thumb.visible ? 12 : 0
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    Text {
+                        width: parent.width
+                        visible: row.trashLeaveLine.length > 0
+                            || (row.caption.length > 0 && row.caption !== row.kindLabel)
+                        text: row.trashLeaveLine.length > 0 ? row.trashLeaveLine : row.caption
+                        color: Skin.ink
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(16)
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        width: parent.width
+                        visible: row.whenLine.length > 0
+                        text: row.whenLine
+                        color: Skin.ink
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(14)
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        width: parent.width
+                        visible: row.placeLine.length > 0
+                        text: row.placeLine
+                        color: Skin.muted
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(12)
+                        elide: Text.ElideRight
+                    }
                 }
 
                 MouseArea {
                     anchors.fill: parent
                     enabled: !row.isHeader
+                    onClicked: Memories.select(row.id)
+                }
+
+                // The thumbnail itself is the tap target for that shot: it
+                // sits above the row-wide area so a picture tap always opens
+                // the picture, never just the row.
+                MouseArea {
+                    objectName: "memoriesThumbTap"
+                    anchors.left: thumb.left
+                    anchors.top: thumb.top
+                    width: thumb.width
+                    height: thumb.height
+                    enabled: thumb.visible
                     onClicked: Memories.select(row.id)
                 }
 

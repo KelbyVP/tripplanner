@@ -310,10 +310,11 @@ Item {
                         frame.captureOpen = false
                         frame.closeScreening()
                         frame.closeInTown()
-                        // The numeral badge is otherwise a dead badge: tapping
-                        // Memories with a pending scan must open import review.
-                        if (tab === "memories" && Memories.pendingCount > 0)
-                            Memories.openTray()
+                        // A pending library scan stays on the Today banner.
+                        // Opening the review tray on every return covered the
+                        // photos with "Cannot tell" rows.
+                        if (tab !== "memories")
+                            Memories.closeTray()
                     }
                 }
             }

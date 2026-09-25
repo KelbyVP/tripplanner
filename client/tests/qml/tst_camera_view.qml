@@ -119,14 +119,10 @@ TestCase {
         waitForRendering(w.contentItem)
         Capture.openCamera()
         compare(Capture.facing, "rear")
-        var front = findNamed(w, "cameraFacingFront")
-        var rear = findNamed(w, "cameraFacingRear")
-        verify(front)
-        verify(rear)
-        compare(front.text, "Front")
-        compare(rear.text, "Rear")
-        var taps = front.children
+        var flip = findNamed(w, "cameraFlip")
+        verify(flip)
         var area = null
+        var taps = flip.children
         for (var i = 0; i < taps.length; ++i) {
             if (taps[i].clicked !== undefined)
                 area = taps[i]
@@ -134,14 +130,53 @@ TestCase {
         verify(area)
         area.clicked(null)
         compare(Capture.facing, "front")
-        var rearTaps = rear.children
-        var rearArea = null
-        for (var j = 0; j < rearTaps.length; ++j) {
-            if (rearTaps[j].clicked !== undefined)
-                rearArea = rearTaps[j]
-        }
-        verify(rearArea)
-        rearArea.clicked(null)
+        area.clicked(null)
         compare(Capture.facing, "rear")
+    }
+
+    function test_flash_and_last_still_wait_for_a_saved_photo() {
+        // After the shutter something visible must happen: a saved still
+        // flashes the viewfinder and parks its own thumbnail on the chrome.
+        // A refused shutter is not a saved still - neither may happen.
+        var w = createTemporaryObject(hosted, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        Capture.openCamera()
+        compare(Capture.state, "preview")
+        var flash = findNamed(w, "shutterFlash")
+        verify(flash)
+        compare(flash.opacity, 0)
+        var last = findNamed(w, "cameraLastStill")
+        verify(last)
+        compare(last.visible, false)
+        compare(last.source, Capture.lastStillUrl)
+        Capture.takePhoto()
+        compare(Capture.state, "denied")
+        compare(flash.opacity, 0)
+        compare(last.visible, Capture.lastStillUrl.length > 0)
+        compare(last.visible, false)
+    }
+
+    function test_flip_is_the_standard_glyph_without_a_word() {
+        var w = createTemporaryObject(hosted, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        Capture.openCamera()
+        var flip = findNamed(w, "cameraFlip")
+        verify(flip)
+        verify(flip.visible)
+        // The Android camera-switch control: two arrows circling, no text.
+        var texts = 0
+        var scan = function(node) {
+            if (!node)
+                return
+            if (node.text !== undefined && node.text.length > 0)
+                ++texts
+            var kids = node.children
+            for (var i = 0; i < kids.length; ++i)
+                scan(kids[i])
+        }
+        scan(flip)
+        compare(texts, 0)
     }
 }

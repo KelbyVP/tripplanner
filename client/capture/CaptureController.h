@@ -27,8 +27,7 @@ class CaptureController : public QObject
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY qualityChanged)
     Q_PROPERTY(QString facing READ facing WRITE setFacing NOTIFY facingChanged)
-    Q_PROPERTY(QString frontLabel READ frontLabel CONSTANT)
-    Q_PROPERTY(QString rearLabel READ rearLabel CONSTANT)
+    Q_PROPERTY(QString lastStillUrl READ lastStillUrl NOTIFY lastStillUrlChanged)
     Q_PROPERTY(bool voiceLocked READ voiceLocked NOTIFY stateChanged)
     Q_PROPERTY(bool cameraOpen READ cameraOpen NOTIFY stateChanged)
     Q_PROPERTY(int clipRemainS READ clipRemainS NOTIFY clipRemainSChanged)
@@ -56,8 +55,7 @@ public:
     void setQuality(const QString &quality);
     QString facing() const;
     void setFacing(const QString &facing);
-    QString frontLabel() const;
-    QString rearLabel() const;
+    QString lastStillUrl() const;
     bool voiceLocked() const;
     bool cameraOpen() const;
     int clipRemainS() const;
@@ -115,6 +113,8 @@ signals:
     void modeChanged();
     void qualityChanged();
     void facingChanged();
+    void lastStillUrlChanged();
+    void stillSaved();
     void clipRemainSChanged();
     void levelChanged();
     void importOpenChanged();
@@ -130,6 +130,7 @@ private:
 
     CaptureRecentModel m_recent;
     CaptureSession m_session;
+    QString m_lastStillUrl;
     ScanSession *m_scan{nullptr};
     PhotoPicker *m_picker{nullptr};
     MediaSource *m_productionMedia{nullptr};

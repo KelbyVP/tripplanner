@@ -116,6 +116,7 @@ signals:
     void modeChanged();
     void qualityChanged();
     void facingChanged();
+    void stillSaved(const QString &url);
     void clipRemainSChanged();
     void levelChanged();
 

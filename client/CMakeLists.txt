@@ -167,6 +167,7 @@ qt_add_qml_module(TripPlannerClient
     VERSION 1.0
     DEPENDENCIES
         QtQuick
+        QtQuick.Shapes
         QtMultimedia
     QML_FILES
         qml/Theme.qml

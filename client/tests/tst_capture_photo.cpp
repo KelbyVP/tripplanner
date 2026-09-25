@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QUrl>
 
 #include "capture/CaptureController.h"
 #include "capture/CaptureClock.h"
@@ -98,6 +99,8 @@ private slots:
     void defaultFalseRetryStillAbortsIdentically();
     void startVideoFailFromPreviewStaysPreview();
     void facingDefaultsToRearAndReachesTheSource();
+    void stillSavedCarriesTheShotToTheChrome();
+    void stillSavedStaysSilentWhenNothingIsSaved();
     void savingIgnoresAFacingChange();
     void verifyUiAllowsClientCmakeMultimedia();
 };
@@ -129,14 +132,23 @@ void TstCapturePhoto::cameraViewExistsAndPinsSource()
              "the capture toast sentences are write-only unless CameraView renders them");
     QVERIFY2(qml.contains("cameraToast"),
              "CameraView toast label must carry objectName cameraToast");
-    QVERIFY2(qml.contains("cameraFacingFront"),
-             "CameraView must offer the front lens");
-    QVERIFY2(qml.contains("cameraFacingRear"),
-             "CameraView must offer the rear lens");
-    QVERIFY2(qml.contains("Capture.facing = \"front\""),
-             "the front control writes Capture.facing");
-    QVERIFY2(qml.contains("Capture.facing = \"rear\""),
-             "the rear control writes Capture.facing");
+    QVERIFY2(qml.contains("cameraFlip"),
+             "CameraView must use the Android flip control");
+    QVERIFY2(qml.contains("cameraLastStill"),
+             "a taken photo must leave a thumbnail on the camera");
+    QVERIFY2(qml.contains("onStillSaved"),
+             "the shutter must flash when a photo is saved");
+    QVERIFY2(!qml.contains("Capture.rearLabel"),
+             "the lens control must not invent a Rear label");
+    QVERIFY2(!qml.contains("Capture.frontLabel"),
+             "the lens control must not invent a Front label");
+    QVERIFY2(!qml.contains("Canvas"),
+             "the lens flip must be the standard glyph, not a hand-drawn Canvas");
+    QVERIFY2(qml.contains("import QtQuick.Shapes") && qml.contains("PathArc"),
+             "the flip must draw the Android camera-switch glyph: two arrows circling");
+    QVERIFY2(!qml.contains("\"Rear\"") && !qml.contains("\"Front\"")
+                 && !qml.contains("\"Back\""),
+             "the lens control must not say Rear, Front, or Back - Back is the navigation word");
 
     const QByteArray frame = readRepo(QStringLiteral("app/qml/AppFrame.qml"));
     QVERIFY2(frame.contains("Capture.cameraOpen"),
@@ -475,8 +487,6 @@ void TstCapturePhoto::facingDefaultsToRearAndReachesTheSource()
 {
     Harness h;
     QCOMPARE(h.cap.facing(), QStringLiteral("rear"));
-    QCOMPARE(h.cap.frontLabel(), QStringLiteral("Front"));
-    QCOMPARE(h.cap.rearLabel(), QStringLiteral("Rear"));
     h.cap.openCamera();
     h.cap.setFacing(QStringLiteral("front"));
     QCOMPARE(h.cap.facing(), QStringLiteral("front"));
@@ -484,6 +494,39 @@ void TstCapturePhoto::facingDefaultsToRearAndReachesTheSource()
     h.cap.setFacing(QStringLiteral("side"));
     QCOMPARE(h.cap.facing(), QStringLiteral("front"));
     QCOMPARE(h.media.facingSeen, QStringLiteral("front"));
+}
+
+void TstCapturePhoto::stillSavedCarriesTheShotToTheChrome()
+{
+    // "After the shutter, something visible must happen": the thumbnail on
+    // the camera chrome is that shot's file, not a stale or made-up url.
+    Harness h;
+    QSignalSpy saved(&h.cap, &CaptureController::stillSaved);
+    h.cap.takePhoto();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(h.cap.lastStillUrl(), QUrl::fromLocalFile(h.mediaFileFor(row)).toString());
+    QCOMPARE(saved.count(), 1);
+    QVERIFY2(QFileInfo::exists(QUrl(h.cap.lastStillUrl()).toLocalFile()),
+             "the last-still thumbnail must point at the file that just committed");
+
+    // The next shutter replaces it: the chrome shows the latest shot.
+    h.cap.takePhoto();
+    const CaptureRecord newer = h.index.listVisible().last();
+    QCOMPARE(h.cap.lastStillUrl(), QUrl::fromLocalFile(h.mediaFileFor(newer)).toString());
+    QCOMPARE(saved.count(), 2);
+}
+
+void TstCapturePhoto::stillSavedStaysSilentWhenNothingIsSaved()
+{
+    Harness h;
+    QSignalSpy saved(&h.cap, &CaptureController::stillSaved);
+    h.media.setCaptureStillFails(true);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("denied"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    QCOMPARE(saved.count(), 0);
+    QVERIFY(h.cap.lastStillUrl().isEmpty());
 }
 
 void TstCapturePhoto::savingIgnoresAFacingChange()

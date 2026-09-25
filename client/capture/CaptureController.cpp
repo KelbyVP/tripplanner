@@ -26,6 +26,11 @@ CaptureController::CaptureController(QObject *parent)
     connect(&m_session, &CaptureSession::modeChanged, this, &CaptureController::modeChanged);
     connect(&m_session, &CaptureSession::qualityChanged, this, &CaptureController::qualityChanged);
     connect(&m_session, &CaptureSession::facingChanged, this, &CaptureController::facingChanged);
+    connect(&m_session, &CaptureSession::stillSaved, this, [this](const QString &url) {
+        m_lastStillUrl = url;
+        emit lastStillUrlChanged();
+        emit stillSaved();
+    });
     connect(&m_session, &CaptureSession::clipRemainSChanged, this,
             &CaptureController::clipRemainSChanged);
     connect(&m_session, &CaptureSession::levelChanged, this, &CaptureController::levelChanged);
@@ -129,14 +134,9 @@ void CaptureController::setFacing(const QString &facing)
     m_session.setFacing(facing);
 }
 
-QString CaptureController::frontLabel() const
+QString CaptureController::lastStillUrl() const
 {
-    return QStringLiteral("Front");
-}
-
-QString CaptureController::rearLabel() const
-{
-    return QStringLiteral("Rear");
+    return m_lastStillUrl;
 }
 
 void CaptureController::setDayStamp(const DayStamp &stamp)

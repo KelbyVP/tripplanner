@@ -11,8 +11,19 @@ Item {
         anchors.fill: parent
         color: Skin.kraft
         MouseArea {
+            objectName: "memoryDetailBackdrop"
             anchors.fill: parent
-            onClicked: Memories.clearSelection()
+            // Tapping beside the picture closes the detail. A tap on the
+            // picture - and the release at the end of a pinch or drag - must
+            // not: a gallery does not close itself when you let go of the
+            // zoom.
+            onClicked: function(mouse) {
+                const p = mapToItem(memoryStillFrame, mouse.x, mouse.y)
+                if (p.x >= 0 && p.x <= memoryStillFrame.width
+                        && p.y >= 0 && p.y <= memoryStillFrame.height)
+                    return
+                Memories.clearSelection()
+            }
         }
     }
 
@@ -30,19 +41,64 @@ Item {
         }
 
         // Brief 18 K17 / TP-21 §5.4: paint poster or still via Image only —
-        // never Qt Multimedia on the Memories path.
-        Image {
-            objectName: "memoryStill"
+        // never Qt Multimedia on the Memories path. Pinch scales the still
+        // the way a phone gallery does.
+        Item {
+            id: memoryStillFrame
+            objectName: "memoryStillFrame"
             width: parent.width
-            height: Math.min(parent.width * 0.75, 280)
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            visible: source.toString().length > 0
-            source: {
-                if (Memories.selectedPoster.length > 0)
-                    return Memories.selectedPoster
-                return Memories.selectedSource
+            height: Math.min(parent.width, 420)
+            clip: true
+            Image {
+                id: memoryStill
+                objectName: "memoryStill"
+                anchors.centerIn: parent
+                width: parent.width
+                height: parent.height
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                visible: source.toString().length > 0
+                source: {
+                    if (Memories.selectedPoster.length > 0)
+                        return Memories.selectedPoster
+                    return Memories.selectedSource
+                }
+                onSourceChanged: {
+                    scale = 1
+                    x = 0
+                    y = 0
+                }
+                PinchHandler {
+                    objectName: "memoryStillPinch"
+                    target: memoryStill
+                    minimumScale: 1
+                    maximumScale: 5
+                }
+                DragHandler {
+                    objectName: "memoryStillDrag"
+                    target: memoryStill
+                    xAxis.enabled: memoryStill.scale > 1.01
+                    yAxis.enabled: memoryStill.scale > 1.01
+                }
             }
+        }
+
+        Text {
+            width: parent.width
+            text: Memories.selectedWhen
+            color: Skin.ink
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
+            visible: Memories.selectedWhen.length > 0
+        }
+
+        Text {
+            width: parent.width
+            text: Memories.selectedWhere
+            color: Skin.muted
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
+            visible: Memories.selectedWhere.length > 0
         }
 
         Text {
@@ -69,6 +125,7 @@ Item {
             color: Skin.ink
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(16)
+            wrapMode: TextInput.Wrap
             onEditingFinished: Memories.setSelectedCaption(text)
         }
 

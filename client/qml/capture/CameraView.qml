@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
 import QtMultimedia
 import TripPlanner.Skin
 
@@ -32,6 +33,28 @@ Item {
         enabled: false
         Component.onCompleted: Capture.setVideoOutput(viewfinder)
         Component.onDestruction: Capture.setVideoOutput(null)
+    }
+
+    Rectangle {
+        id: shutterFlash
+        objectName: "shutterFlash"
+        anchors.fill: viewfinder
+        color: "white"
+        opacity: 0
+        z: 2
+        NumberAnimation {
+            id: flashFade
+            target: shutterFlash
+            property: "opacity"
+            from: 0.92
+            to: 0
+            duration: 320
+        }
+    }
+
+    Connections {
+        target: Capture
+        function onStillSaved() { flashFade.restart() }
     }
 
     Text {
@@ -131,36 +154,86 @@ Item {
         anchors.bottom: parent.bottom
         height: cameraView.bottomChrome
 
-        Column {
+        // The standard Android camera-flip control: two arrows chasing each
+        // other around a circle (Material cameraswitch), drawn as vectors.
+        // No lens word here - Back is already the navigation label.
+        Item {
+            objectName: "cameraFlip"
             anchors.left: parent.left
             anchors.leftMargin: Theme.pageInset
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
-            Text {
-                objectName: "cameraFacingRear"
-                text: Capture.rearLabel
-                color: Capture.facing === "rear" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(14)
-                font.weight: Font.DemiBold
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -8
-                    onClicked: Capture.facing = "rear"
+            width: 48
+            height: 48
+            Shape {
+                anchors.centerIn: parent
+                width: 28
+                height: 28
+                antialiasing: true
+                ShapePath {
+                    strokeColor: Skin.kraft
+                    strokeWidth: 2
+                    fillColor: "transparent"
+                    PathMove { x: 5.54; y: 10.92 }
+                    PathArc {
+                        x: 22.46; y: 10.92
+                        radiusX: 9; radiusY: 9
+                        useLargeArc: false
+                        direction: ArcPath.Clockwise
+                    }
+                }
+                ShapePath {
+                    fillColor: Skin.kraft
+                    strokeColor: "transparent"
+                    strokeWidth: 0
+                    PathMove { x: 24.0; y: 15.15 }
+                    PathLine { x: 19.61; y: 10.68 }
+                    PathLine { x: 24.49; y: 8.90 }
+                    PathLine { x: 24.0; y: 15.15 }
+                }
+                ShapePath {
+                    strokeColor: Skin.kraft
+                    strokeWidth: 2
+                    fillColor: "transparent"
+                    PathMove { x: 22.46; y: 17.08 }
+                    PathArc {
+                        x: 5.54; y: 17.08
+                        radiusX: 9; radiusY: 9
+                        useLargeArc: false
+                        direction: ArcPath.Clockwise
+                    }
+                }
+                ShapePath {
+                    fillColor: Skin.kraft
+                    strokeColor: "transparent"
+                    strokeWidth: 0
+                    PathMove { x: 4.0; y: 12.85 }
+                    PathLine { x: 8.39; y: 17.32 }
+                    PathLine { x: 3.51; y: 19.10 }
+                    PathLine { x: 4.0; y: 12.85 }
                 }
             }
-            Text {
-                objectName: "cameraFacingFront"
-                text: Capture.frontLabel
-                color: Capture.facing === "front" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(14)
-                font.weight: Font.DemiBold
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -8
-                    onClicked: Capture.facing = "front"
-                }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: Capture.facing = Capture.facing === "front" ? "rear" : "front"
+            }
+        }
+
+        Image {
+            objectName: "cameraLastStill"
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.pageInset
+            anchors.verticalCenter: parent.verticalCenter
+            width: 48
+            height: 48
+            visible: Capture.lastStillUrl.length > 0
+            source: Capture.lastStillUrl
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            Rectangle {
+                anchors.fill: parent
+                color: "transparent"
+                border.color: Skin.kraft
+                border.width: 1
             }
         }
 
