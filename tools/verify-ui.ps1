@@ -1148,13 +1148,85 @@ if ($LASTEXITCODE -ne 0) { Write-Fail "text-scale" }
 # coverage tool, so a test failure and a coverage shortfall stay distinguishable.
 if (-not (Test-Path $CTestExe)) { Write-Fail "missing ctest at $CTestExe" }
 if ($CoverageExe -eq "") {
-    foreach ($cand in @(
+    # OpenCppCoverage: Dad desk has Program Files; GitHub windows-2022 has none.
+    # Prefer param, known dirs, PATH, then chocolatey (runners ship choco and
+    # are admin), then a silent NSIS install of the pinned 0.9.9.0 release.
+    # Keeps the fix in tools/ so the gate works without workflow scope.
+    $occCandidates = @(
         "C:\Program Files\OpenCppCoverage\OpenCppCoverage.exe",
-        "C:\Users\kelby\Tools\OpenCppCoverage\OpenCppCoverage.exe")) {
-        if (Test-Path $cand) { $CoverageExe = $cand; break }
+        "C:\Users\kelby\Tools\OpenCppCoverage\OpenCppCoverage.exe",
+        (Join-Path $RepoRoot "_work\tools\OpenCppCoverage\OpenCppCoverage.exe")
+    )
+    foreach ($cand in $occCandidates) {
+        if ($cand -and (Test-Path -LiteralPath $cand)) { $CoverageExe = $cand; break }
+    }
+    if ($CoverageExe -eq "") {
+        $cmdOcc = Get-Command OpenCppCoverage -ErrorAction SilentlyContinue
+        if ($cmdOcc -and $cmdOcc.Source -and (Test-Path -LiteralPath $cmdOcc.Source)) {
+            $CoverageExe = $cmdOcc.Source
+        }
+    }
+    if ($CoverageExe -eq "" -or -not (Test-Path -LiteralPath $CoverageExe)) {
+        $choco = Get-Command choco -ErrorAction SilentlyContinue
+        if ($choco -and $choco.Source) {
+            Write-Host "OpenCppCoverage: installing via chocolatey (opencppcoverage 0.9.9)"
+            & $choco.Source install opencppcoverage --version 0.9.9 -y --no-progress
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host ("NOTE choco install opencppcoverage exit " + $LASTEXITCODE)
+            }
+            foreach ($cand in $occCandidates) {
+                if ($cand -and (Test-Path -LiteralPath $cand)) { $CoverageExe = $cand; break }
+            }
+            if ($CoverageExe -eq "") {
+                $cmdOcc = Get-Command OpenCppCoverage -ErrorAction SilentlyContinue
+                if ($cmdOcc -and $cmdOcc.Source -and (Test-Path -LiteralPath $cmdOcc.Source)) {
+                    $CoverageExe = $cmdOcc.Source
+                }
+            }
+        }
+    }
+    if ($CoverageExe -eq "" -or -not (Test-Path -LiteralPath $CoverageExe)) {
+        $occUrl = "https://github.com/OpenCppCoverage/OpenCppCoverage/releases/download/release-0.9.9.0/OpenCppCoverageSetup-x64-0.9.9.0.exe"
+        $occSetup = Join-Path $env:TEMP ("tp-occ-setup-" + [guid]::NewGuid().ToString("N").Substring(0, 8) + ".exe")
+        $occDir = Join-Path $RepoRoot "_work\tools\OpenCppCoverage"
+        Write-Host "OpenCppCoverage: downloading $occUrl"
+        try {
+            Invoke-WebRequest -Uri $occUrl -OutFile $occSetup -UseBasicParsing
+            New-Item -ItemType Directory -Force -Path $occDir | Out-Null
+            # Same silentArgs as the chocolatey package; /DIR pins a repo-local tree.
+            $pOcc = Start-Process -FilePath $occSetup -ArgumentList @(
+                "/VERYSILENT",
+                "/SUPPRESSMSGBOXES",
+                "/NORESTART",
+                "/SP-",
+                ("/DIR=" + $occDir)
+            ) -Wait -PassThru
+            if ($pOcc.ExitCode -ne 0) {
+                Write-Host ("NOTE OpenCppCoverage NSIS exit " + $pOcc.ExitCode + "; trying default Program Files install")
+                $pOcc2 = Start-Process -FilePath $occSetup -ArgumentList @(
+                    "/VERYSILENT",
+                    "/SUPPRESSMSGBOXES",
+                    "/NORESTART",
+                    "/SP-"
+                ) -Wait -PassThru
+                if ($pOcc2.ExitCode -ne 0) {
+                    Write-Host ("NOTE OpenCppCoverage default NSIS exit " + $pOcc2.ExitCode)
+                }
+            }
+        } catch {
+            Write-Host ("NOTE OpenCppCoverage download/install: " + $_.Exception.Message)
+        } finally {
+            if (Test-Path -LiteralPath $occSetup) { Remove-Item -LiteralPath $occSetup -Force -ErrorAction SilentlyContinue }
+        }
+        foreach ($cand in @(
+            (Join-Path $occDir "OpenCppCoverage.exe"),
+            "C:\Program Files\OpenCppCoverage\OpenCppCoverage.exe"
+        )) {
+            if (Test-Path -LiteralPath $cand) { $CoverageExe = $cand; break }
+        }
     }
 }
-if ($CoverageExe -eq "" -or -not (Test-Path $CoverageExe)) {
+if ($CoverageExe -eq "" -or -not (Test-Path -LiteralPath $CoverageExe)) {
     Write-Fail "missing OpenCppCoverage - install it or pass -CoverageExe"
 }
 if ($MinBranchCoverage -gt 0) {
