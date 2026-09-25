@@ -168,6 +168,10 @@ CHROME = {
     # `Capture` was not a name BIND_RE knew, so a rename here failed nothing.
     "Capture.backLabel",
     "Capture.emptyLine",
+    # AWT add-photos / capture toast. Toast empty at rest (transient).
+    # addPhotosLabel is day-header chrome; listed so a rename fails here.
+    "Capture.toast",
+    "Memories.addPhotosLabel",
     # Brief 21 K8. Cash envelope empty copy.
     "Money.emptyLine",
     # Brief 22 K9. Prepare readiness empty copy.
