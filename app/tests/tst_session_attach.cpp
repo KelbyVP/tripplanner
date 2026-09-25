@@ -46,6 +46,7 @@ private slots:
     void packWithoutASessionStaysEmpty();
     void bothAttachOrdersHandPrepareTheOneRepository();
     void prepareWithoutASessionStaysEmpty();
+    void destroyingTheSessionLeavesNoDanglingRepositoryInPrepare();
     void packingEnvWiresASeparateIdentity();
     void memoriesEnvWiresASeparateIdentity();
     void bothAttachOrdersHandMemoriesTheIndex();
@@ -365,6 +366,22 @@ void TstSessionAttach::prepareWithoutASessionStaysEmpty()
     ArtworkSession::attachTo(&prepare);
     QCOMPARE(prepare.tripRepository(), nullptr);
     ArtworkSession::attachTo(static_cast<PrepareViewModel *>(nullptr));
+}
+
+
+void TstSessionAttach::destroyingTheSessionLeavesNoDanglingRepositoryInPrepare()
+{
+    PrepareViewModel prepare;
+
+    auto *today = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(today);
+    auto *session = today->findChild<ArtworkSession *>();
+    QVERIFY(session);
+    ArtworkSession::attachTo(&prepare);
+    QCOMPARE(prepare.tripRepository(), session->tripRepository());
+
+    delete today;
+    QCOMPARE(prepare.tripRepository(), nullptr);
 }
 
 void TstSessionAttach::packingEnvWiresASeparateIdentity()

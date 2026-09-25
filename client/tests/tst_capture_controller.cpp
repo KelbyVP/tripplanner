@@ -144,6 +144,7 @@ private slots:
     void firstUseCappedVideoKeepsPrivacyToast();
     void importPhotosToastsFirstUseAndPhotoSaved();
     void importPhotosToDayStampsThatDay();
+    void importPhotosToDayGuardsEmptyAndBusy();
     void importStorageFullAfterHitsStillRefreshes();
     void toastSentencesWalkTheOutcomeTable();
     void recordingCloseLegsStaySilent();
@@ -882,6 +883,38 @@ void TstCaptureController::importPhotosToDayStampsThatDay()
     QCOMPARE(h.index.listVisible().size(), 1);
     QCOMPARE(h.index.listVisible().at(0).dayDate, QStringLiteral("2026-09-20"));
 }
+
+
+void TstCaptureController::importPhotosToDayGuardsEmptyAndBusy()
+{
+    Harness h;
+    h.cap.importPhotosToDay(QString());
+    QCOMPARE(h.index.listVisible().size(), 0);
+
+    h.cap.importPhotosToDay(QStringLiteral("   "));
+    QCOMPARE(h.index.listVisible().size(), 0);
+
+    // No picker: early return, no ingest.
+    h.cap.setPicker(nullptr);
+    const QString before = h.cap.toast();
+    h.cap.importPhotosToDay(QStringLiteral("2026-09-20"));
+    QCOMPARE(h.cap.toast(), before);
+    QCOMPARE(h.index.listVisible().size(), 0);
+
+    // Busy recording: importPhotosToDay refuses without calling pick.
+    FakePhotoPicker picker;
+    PickedPhoto shot;
+    shot.bytes = QByteArrayLiteral("\xFF\xD8\xFF\xD9") + QByteArrayLiteral("BUSY");
+    shot.filename = QStringLiteral("busy.jpg");
+    picker.photos = {shot};
+    h.cap.setPicker(&picker);
+    h.cap.startVoice();
+    h.cap.importPhotosToDay(QStringLiteral("2026-09-20"));
+    QCOMPARE(picker.pickCount, 0);
+    QCOMPARE(h.index.listVisible().size(), 0);
+    h.cap.stopVoice();
+}
+
 
 void TstCaptureController::importStorageFullAfterHitsStillRefreshes()
 {
