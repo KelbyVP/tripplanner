@@ -1,0 +1,245 @@
+# Memories capture on 0.6.11 — product+client spec (v2, measured gap)
+
+This spec rewrites the Memories-capture contract for what Kelby measured on phone build 0.6.11: two rows that say nearly the same thing (filter chips All/Photo/Video/Voice and a take row Photo/Video/Voice sharing the same labels), taps on those rows that do nothing from inside Memories, and an empty state that still reads "Nothing captured." even though Brief 15 Capture exists in the tree. The cleared TP-21 spec names none of that measured gap, so this document opens with a **What we already have** inventory (briefs, cleared spec, product/app specs, access-control contract, shipped PRs, storage decisions measured from code), then re-pins the product contract: one capture entry — take picture / take video / talk — opening Brief 15 Capture with real shutter and permissions, takes stamped and appearing as Memories thumbnails via the existing CaptureIndex, filters kept and visually distinct from capture verbs, and Brief 18/19 open/share fail-closed behavior unchanged. Spec only: this job writes no code, opens no PR, and publishes nothing.
+
+---
+
+## 1. What we already have
+
+Everything below was measured on disk today, not recalled. Where a document is silent, this section says silent. Where two documents disagree, both are quoted and the conflict is named; it is settled only where a later dated Kelby ruling settles it.
+
+### 1.1 How this inventory was measured, and what this sandbox cannot measure
+
+- `gh` is not installed in the sandbox that wrote this document, and `git fetch origin` answers `Repository not found` — GitHub is not reachable from here.
+- Local refs tip at `master` `b41449e9` (2026-09-20) and branch `tp-2-emergency-sheet` `c2c51289` (2026-09-21). No local ref carries a version bump past **0.6.3** (`29cf0310`, 2026-09-20); the working tree pins `QT_ANDROID_VERSION_NAME "0.6.6"` (`app/CMakeLists.txt:314`).
+- So PRs **#90–#94** and the 0.6.7–0.6.11 build lineage exist only on GitHub and on Kelby's phone. Every PR row below says **not measurable here** instead of a guessed state. `HANDOFF.md:13–14` already rules this way: "Do not read a commit count or a PR state out of this file... Measure them." This page obeys; the measurement attempt is the result.
+- Kelby's phone build 0.6.11 measurement (§2, his words) is the product evidence for this wave. The code sections below name the seams the 0.6.11 build wired to — those seams are in this tree and are cited file:line.
+
+### 1.2 Documents
+
+| Source | What it covers for Memories | Decision / status (quoted or "silent") |
+|---|---|---|
+| `docs/design-brief-15-capture.md` | The capture host and the disk ledger. Status line: "Locked. **Built, 2026-09-02.**" Seam lock (line 23): "one `CaptureIndex` at `client/capture/CaptureIndex.h`. No second type under `client/memories/`." **K17** `--page capture` is a stack overlay; **K18** two Today controls (hold-to-talk mic; camera viewfinder, tap shutter = photo, hold = video); **K27** Qt Multimedia only under `client/capture/` and `client/qml/capture/`; **K1** "A toast is not a write." | Decided and built. |
+| `docs/design-brief-18-memories.md` | Memories tab: list, caption, confirm-trash, review tray, person search. **K10** empty chrome is `"Nothing captured."`; **K14** one `CaptureIndex` consume, no `client/memories/CaptureIndex.h`; **K17** no Qt Multimedia — video paints `poster`, `duration_ms`; **K6/K7** optional `memories` descriptor on the one `AssetChannel`, GET-only; **K20** "Memories does not host capture." | Decided and built ("Built, on origin, 2026-09-02", `c121f4c`). **Conflict with the 0.6.11 ask — quoted and settled in §1.2-bis.** |
+| `docs/design-brief-19-screening.md` | Screening owner; share gate. **K3** null backend holds everything back; **K4** `Share this day with the trip` enables only when `IScreenBackend::ready()`; PRs 1–6 built (`c4d5419` the gate). | Decided and built. Share stays fail-closed. |
+| `docs/reviews/wave-memories-capture-spec/01-spec.md` | Cleared TP-21 spec (capture/browse/share end to end). Names the six flows and the seams, **but no 0.6.11 device gap** — it predates Kelby's phone measurement and does not mention dual rows, no-op taps, or thumbnails. | Cleared (adversarial Open:0 at r3). Aligned, not rubber-stamped: §2–§11 of this doc rewrite it for the measured gap. |
+| Siblings under `docs/reviews/wave-memories-capture-spec/` | On disk: `02-spec-review-r1.md`, `02-spec-review-r2.md`, `02-spec-review-r3.md`, `02-spec-fix-r1.md`, `02-spec-fix-r1-apply.md` — the adversarial rounds that cleared TP-21. | Present. No other `wave-memories*` folder exists on disk; none is invented. |
+| `docs/product-spec.md` | §14.6 offsite backup (see §1.5 below); §10.7 "Sensitive media and share consent" — default-deny; line 984: sharing a passported day "may be the highest-value check in the whole feature." | Decided. Share law stands. |
+| `docs/app-spec.md` | §3.5 "The backup offer, straight after redemption" (lines 651–698): two controls **Connect Google Drive** / **Not now**; the app "then writes the `backup_targets` row for their home scope"; the space report "is information, not a gate"; and the Drive-backup vs photo-import table (Drive writes out, Photos is read only through the picker). | Decided 2026-08-15. |
+| `docs/access-control-contract.md` | `memories` T4 author-only (line 328); `published_media` T1 — "Approval writes the copy here" (line 329); `backup_targets` T3 owner-only, `provider` (`google_drive`), `token_ref` never the token, "A scope with no row is reported as unbacked" (line 340). Migration `020` added `published_media` and `backup_targets` (lines 361–363). | Decided. Schema exists; the Drive exporter is unbuilt. |
+| `docs/HANDOFF.md` | Storage separation, quoted in §1.5. Also the method law (lines 13–14, measure PR states) and **K-8** (line 121): the one open hardware item — attach a physical `arm64-v8a` phone — is "a shipping check rather than a design question." | Decided; K-8 open to Kelby. |
+| `docs/awt-memories-about-fix.md` | Named by this wave's prompt as a fix note that walked Memories UX. | **Absent on disk.** The tree is silent under this name; nothing is quoted from it, and nothing is invented for it. |
+| `docs/SESSION-HANDOFF-*.md` | Eight files exist (2026-08-23, 24, 25, 27, 30, 31, 09-03, 09-06). **08-27** is the Brief 15 PR 1 stamp: `CaptureIndex` + `CaptureClock`, ledger "tmp-then-rename". **08-30** points at 08-27 as that stamp and lists `client/capture/` incl. `QtMediaSource` not on the Client library. **08-31** records Memories at `client/memories/` + `client/qml/MemoriesScreen.qml`, `page: "memories"`. | Present. **None stamps a Memories take row, a filter row, or a 0.6.9+ build** — the 0.6.9–0.6.11 ship notes Kelby's phone shows are not in this tree. |
+| `docs/design-brief-27-voyage-stats-memories.md` | Voyage statistics card anchored at the top of the Memories tab. Its overview (line 27) records: "`MemoriesScreen.qml` currently renders only a list of local captures (`MemoryRowView`) and the trash management view." | On disk. Its line 27 corroborates §2.1: the in-tree Memories screen has no capture row at all. |
+
+### 1.2-bis The one conflict found, quoted both ways and settled
+
+Brief 18 non-goals (line 127): "Hosting `CaptureBar` or `CaptureScreen` on the Memories tab." Its **K20** says: "Memories does not host capture, and it does not host the import picker. ... **The import picker lives on the Brief 15 capture overlay (Brief 15 PR 8), not on this tab.** This tab reads imported rows; it never creates one." Rationale (line 154): "One host for every write keeps one write path."
+
+Kelby, 2026-09-23, measured on phone build 0.6.11 (this wave's prompt, his words): "One clear capture entry: take picture / take video / talk → opens Brief 15 Capture."
+
+**Settled by the later dated Kelby statement, and the two documents are compatible once "host" is read precisely.** K20's law is *one write path*: no second capture stack, no capture implementation on the tab. Kelby's ask is an *entry* on Memories that opens the one Brief 15 host. This spec keeps K20's law whole — the host stays `CameraView` / `CaptureScreen` / the `Capture` singleton (Brief 15 **K4/K16/K17**) — and adds the entry that routes to it. The 0.6.9+ build violated neither half of the correct reading and still failed him: it gave him rows to tap and no reachable host. The failure was placement plus wiring, not the one-host law.
+
+### 1.3 PRs #90–#94 — measured attempt, honest result
+
+`gh pr view` cannot run (no `gh` in this sandbox) and `git fetch origin` is refused (`Repository not found`). No local commit mentions any of #90–#94 (`git log --all --grep` and `-S` sweeps return nothing). Per `HANDOFF.md:13–14` these states are **not measurable here**, so each row says so instead of inventing MERGED/DRAFT/CLOSED:
+
+| PR | Title as given by the wave | State measured here |
+|---|---|---|
+| #90 | TP-21 Capture from Memories / paint stills | **Not measurable in this sandbox.** If merged on GitHub, its code is not in any local ref: `client/qml/MemoriesScreen.qml` in every reachable ref has no take row (§1.4). |
+| #91 | Memories take/browse/share + AWT About + 0.6.9 | **Not measurable here.** No local ref carries a 0.6.9 version bump; `app/CMakeLists.txt:314` pins 0.6.6. |
+| #92 | Memories filters opacity | **Not measurable here.** No filter row exists in any local ref of `MemoriesScreen.qml`. |
+| #93 | Wave review-stack / unrelated? | **Not measurable here.** What #93 actually is cannot be measured from this sandbox; this spec does not guess. |
+| #94 | AppFrame Memories page comment / CameraView naming | **Not measurable here.** The in-tree `AppFrame.qml` (441 lines) and `client/qml/capture/CameraView.qml` are measured in §4 as they stand. |
+| #25–#33 | Early `execute-plan/*` drafts (incl. early CaptureIndex stacks) | **Closed** — `HANDOFF.md:119` (K-6, closed 2026-09-10): "All nine stale draft PRs closed with comments." Historical; absorbed by Briefs 15/18. |
+
+The implement slice that takes this spec must re-measure #90–#94 from a sandbox that reaches GitHub, and must treat the 0.6.11 phone build — not the local tree — as the artifact Kelby judged.
+
+### 1.4 Storage decisions — measured
+
+1. **On-device ledger: one `CaptureIndex`. Confirmed, brief + code.** Brief 15 seam lock (line 23) and **K33**: one `CaptureIndex`, one ledger `AppDataLocation + "/captures/index.json"`, no sidecar. Brief 18 **K14** consumes it and forbids `client/memories/CaptureIndex.h`. Code: `CaptureController::wireProduction` builds one `FileCaptureIndex` and hands it out (`client/capture/CaptureController.cpp:275–276`); the composition root points Memories at that same instance (`app/SessionAttach.cpp:73–75`: `cap->ensureProduction(); g_memories->setIndex(cap->index())`); the consume ABI is `listVisible` / `listTrash` / `setCaption` / `confirmTrash` / `restore` / `purgeExpired` / `ingestRemote` / `canPromote` (`client/capture/CaptureIndex.h:103–124`).
+2. **Host memories list channel: descriptor on the one `AssetChannel`. Confirmed, brief + code.** Brief 18 **K6** (no `MemoriesChannel` class; a descriptor registered in a file under `host/`) and **K7** (GET only; no new verbs). Code: `app/SessionAttach.cpp:78` fetches `session->channel(kMemoriesDescriptor)` and pipes `AssetChannelSignals::changed` into the ViewModel; `tp_forbid_network` guards the core libraries (`kit/CMakeLists.txt:31,40,53,66`).
+3. **`backup_targets` / `published_media` — what the schema says they are for.** `backup_targets` is T3, owner-only, one row per scope, provider `google_drive`, `token_ref` never the token, and "A scope with no row is reported as unbacked, never defaulted" (`docs/access-control-contract.md:340`). `published_media` is T1, "the published surface of the media plane"; approval writes the copy there; `memories` stays T4 (line 329). Both landed in migration `020` (lines 361–363; also `docs/design-brief-26-server-prod-readiness.md:68`).
+4. **Google Drive — decided, yes; implemented in the client, no; Memories capture does not depend on it.** Product-spec §14.6: "Google Drive is the standard destination (Kelby, 2026-08-15)" (`docs/product-spec.md:1340`), and the Drive/Photos split: "Google Drive and Google Photos are two different products" (`:1345–1350`) — the camera roll is Google **Photos**; the backup destination is Google **Drive**. App-spec §3.5 repeats the decision and names the UI (`docs/app-spec.md:653–659`). Kelby's shortfall ruling stands: "If they don't have room on Google Drive, then they just have to rely on their phone" (`docs/product-spec.md:1452`). **Implemented in the client today: no.** The TDD gap register records "The exporter that reads it is unbuilt" (`docs/design-brief-15-capture.md` rev table, 1.11 row); there is no Drive/OAuth code under `client/`. **Memories capture/browse on 0.6.11 does not depend on Drive:** every take is `backup = "local_only"` (Brief 15 **K13**; the schema section: "This brief writes `local_only` only"), the ledger is a local JSON file (Brief 15 **K3**), and radio-off is the happy path (Brief 15 **K2**). `CaptureIndex` never calls PocketBase, and the optional memories list channel is GET-only ingest into existing local rows (Brief 18 **K7**, **K22**).
+5. **OneDrive / `E:\OneDrive` — machine inventory, not a product destination. Quoted separation.** `docs/HANDOFF.md:277–278`: "`E:\OneDrive` is machine inventory only; backup destinations are Google Drive (product-spec §14.6)." Product-spec §14.6: "The personal OneDrive at `E:\OneDrive` ... is **superseded on 2026-08-15**" (`docs/product-spec.md:1362–1364`). The only other HANDOFF mention of `E:\OneDrive` is **B-3** (line 140): W1 measured grouping thresholds on 413 photographs "off Kelby's own camera roll" there — a measurement source, not a backup target. **No live doc proposes OneDrive as the product destination.**
+
+### 1.5 Storage spine
+
+One sentence per hop, each with its status: **CaptureIndex (device) → Memories UI** — decided and built (Brief 15 seam lock; Brief 18 **K14**; `app/SessionAttach.cpp:73–75`). **Optional host memories descriptor** — decided, GET-only, present in the tree (`app/SessionAttach.cpp:78`); ingest into existing local rows only (Brief 18 **K22**). **`backup_targets` / Google Drive** — destination decided 2026-08-15 (product-spec §14.6; app-spec §3.5), schema exists (migration `020`), **client implementation not started** (exporter unbuilt), and **out of this gap-fix** — nothing in the 0.6.11 failure touches it. **`published_media` / promotion copy** — decided (T1 copy, access-control-contract §7.4), gated fail-closed on `ScreeningService::ready()`, and a named follow-on, not this wave (TP-21 spec §9 follow-on).
+
+---
+
+## 2. Problem / why now (the 0.6.11 measured gap)
+
+Kelby on phone build 0.6.11, his words:
+
+1. "Two rows that say nearly the same thing: filter chips All / Photo / Video / Voice AND an action row Photo / Video / Voice — confusing duplication."
+2. "Tapping any of them does nothing — he cannot take a picture / video / voice from inside the app."
+3. Empty state still "Nothing captured." Captures must use the device camera, land in `CaptureIndex`, and show as thumbnails in Memories.
+
+The cleared TP-21 spec contracts the six flows but never names this device gap — it was written before the 0.6.9–0.6.11 builds shipped the Memories surface Kelby is holding. This wave rewrites the contract for that gap so an implement slice can ship without re-deriving. Why now: the sailing is **2026-09-26** (`HANDOFF.md:303`), and "media never captured is gone" (Brief 15 overview) — every session Kelby cannot capture from inside the app is media that does not exist.
+
+### 2.1 Diagnosis — root-cause classes, not patches
+
+The 0.6.11 UI Kelby tapped is not in any ref reachable from this sandbox (§1.1), but every seam it could have wired to is in this tree. Measured:
+
+**UX defect (duplicate labels).** The in-tree screen has neither row — `client/qml/MemoriesScreen.qml` (153 lines) paints only an empty line (`memoriesEmpty`, lines 20–30, bound to `Memories.emptyLine`), an enroll link, a trash label, and a text list with no thumbnails. So the dual rows were added by the 0.6.9+ GitHub work outside this mirror, and the defect is structural: both rows drew their labels from the same ViewModel strings — `MemoriesViewModel::photoLabel()` / `videoLabel()` / `voiceLabel()` return plain `"Photo"` / `"Video"` / `"Voice"` (`client/memories/MemoriesViewModel.cpp:296–300+`) — so a filter chip and a take action rendered as identical words with nothing but position to tell them apart. A filter answers "what is shown"; a capture verb answers "what to do". Same word, two questions — that is the duplication Kelby measured, and it is why he tapped filters expecting a camera.
+
+**Wiring defect (no camera UI / no index write).** Why a take tap can no-op on device, by seam:
+
+- **The capture overlay is launch-arg-only.** `frame.captureOpen` is bound once, `frame.initialPage === "capture"` (`app/qml/AppFrame.qml:32`), and every other write in the file sets it `false` (lines 50, 65, 130, 284, 314, 372). No in-app path opens `CaptureScreen`. A take tap that routed to the overlay from inside Memories had nothing to route to.
+- **The viewfinder hides behind higher overlays.** `CameraView` loads on `active: Capture.cameraOpen` at **z: 2** (`app/qml/AppFrame.qml:156–161`) — above the pages (z 0) but **under** the onboarding overlay (z: 10, lines 163–168) and the update dialog (z: 20, lines 170–175). On a phone mid-onboarding or mid-update, a camera that opened paints behind the cover and reads as "nothing happened".
+- **Permission refusal is toast-only.** `CaptureSession::openCamera` refuses while recording/saving, then requires `m_media->permitted(MediaKind::Photo)`; on refusal it sets state `denied` and a toast `"Need the camera"` and never opens (`client/capture/CaptureSession.cpp:588–602`). `QtMediaSource::permitted` returns whether a camera/audio device exists (`client/capture/QtMediaSource.cpp:409–425`) — **no OS permission prompt is ever raised from this path.** The `PermissionController` Brief 15 planned to adopt from the Health Tracker (Brief 15, "What TripPlanner takes from the Health Tracker" table) never landed: no `PermissionController` exists under `client/`. On a device where Android has not yet granted CAMERA/RECORD_AUDIO, the first tap answers with a 1.5-second toast (`features/today/qml/CaptureBar.qml:123–127`) and nothing else — indistinguishable from a dead button.
+- **The list does not repaint after a take.** Memories refreshes on tab activation only (`app/qml/AppFrame.qml:219–220`). Closing the camera or the capture overlay runs no `Memories.refresh()`, so a take that did land still does not appear until the traveler leaves the tab and returns.
+- **Filters mistaken for capture.** With no take row, the only Photo/Video/Voice tappable things on 0.6.11 were the filter chips; tapping them filtered an empty list, which looks exactly like nothing happening.
+
+Root-cause classes, named: (a) **one-write-path law vs entry placement** — Brief 18 **K20** kept capture off Memories and the tree implemented that literally (no entry at all), while Kelby's ask is an entry that opens the one host; (b) **capability check without consent flow** — `permitted()` probes but never requests; (c) **z-order layering** — the viewfinder can open and still not be visible; (d) **stale list** — refresh is keyed to navigation, not to writes.
+
+---
+
+## 3. Non-goals
+
+- **No second `CaptureIndex`.** One store, Brief 15 seam lock / **K33**, Brief 18 **K14**. No `client/memories/CaptureIndex.h`, no sidecar, no second ledger file.
+- **No Network on Client.** No new channel class, no new transport verbs; the memories list stays a descriptor on the one `AssetChannel` (Brief 18 **K6/K7**; `tp_forbid_network`). No Drive/OAuth code anywhere in this gap-fix.
+- **No implement in this job.** This document is the contract; §11 is plans only.
+- **No albums / print book / share links / retrospective** (product-spec §10.4–§10.5; Brief 18 **K1**).
+- **No Drive backup implementation.** The destination was decided 2026-08-15 (product-spec §14.6), the schema exists (`backup_targets`, migration `020`), and the exporter is unbuilt elsewhere. The 0.6.11 failure is a local-capture failure; §1.4 item 4 shows capture/browse does not depend on Drive. This gap-fix must not re-open storage policy that product-spec already settled.
+- **No second capture stack.** The entry lives on Memories; the host stays Brief 15's `CameraView` / `CaptureScreen` and the `Capture` singleton (Brief 15 **K4/K16/K17**, Brief 18 **K20**).
+- **No screening change.** Brief 19's gate, verdicts, and gallery are untouched (§8).
+- **No photo playback / video player on Memories.** Poster + `duration_ms` remain the paint path (Brief 18 **K17**).
+
+---
+
+## 4. Done-when checklist (testable)
+
+Each item is verifiable from the tree, a test, or a build — not from intent.
+
+- [ ] Memories shows **one** capture entry with three distinct verbs — take picture / take video / talk — visually distinct from the filter chips (no shared label strings between the two rows; the take verbs do not reuse `photoLabel`/`videoLabel`/`voiceLabel`).
+- [ ] Tapping take picture opens the **one** Brief 15 camera surface (`Capture.cameraOpen` → the `CameraView` loader, `app/qml/AppFrame.qml:156–161`) over the Memories tab; back returns to Memories.
+- [ ] Tapping talk starts the voice take (`Capture.startVoice`, hold-to-talk per Brief 15 **K18**); take video reaches the shutter in video mode (`Capture.mode = "video"` then shutter).
+- [ ] On a device where CAMERA / RECORD_AUDIO is not yet granted, the first take tap raises the **OS permission prompt** (not a toast-only refusal); after grant the same tap completes; after a hard refusal the app states the named refusal and the take does not silently vanish.
+- [ ] The viewfinder is never obscured: when `Capture.cameraOpen` is true the camera surface sits above page content, onboarding, and the update dialog (z-order measured, `app/qml/AppFrame.qml:156–175`).
+- [ ] A completed take lands in the one `CaptureIndex` (existing `FileCaptureIndex` path, `client/capture/CaptureController.cpp:275–276`) with stamp fields per Brief 15 **K7/K8/K22**.
+- [ ] After the take closes, Memories shows the take — a **thumbnail** row for photo (and video poster), grouped under its `day_date` — without requiring the traveler to switch tabs (refresh wired to the take-close path, not only to tab activation at `app/qml/AppFrame.qml:219–220`).
+- [ ] Tapping a thumbnail opens the existing detail sheet (`MemoryDetail`, `app/qml/AppFrame.qml:349–351`); open/share/caption/trash behavior unchanged from Brief 18.
+- [ ] Filters keep working and stay bounded (day headers, kind, person, trash, review state — TP-21 spec §5.5); no source badge/filter (Brief 18 **K28**).
+- [ ] Share stays fail-closed: `ScreeningService::ready()` is the only author of `shareDayEnabled`; not-ready still reads `"Screening is not ready."` (Brief 19 **K4**).
+- [ ] Word budget holds: `client/tools/word_budget_check.py` passes with the new verbs bound on the ViewModel, not as QML literals (§9).
+- [ ] `tst_shell.qml` / `tst_memories_view_model.cpp` / capture tests cover the new entry: entry visibility gating on `Platform.hasCamera` (`client/platform/PlatformCapabilities.h:33`), permission-prompt path, take→thumbnail round trip.
+
+---
+
+## 5. Touch points (existing types only)
+
+| Area | Existing type / file (measured) | Role in this gap-fix |
+|---|---|---|
+| Capture entry | `client/qml/MemoriesScreen.qml` | Gains the one take row (three verbs). No capture logic in QML — taps call the `Capture` singleton only. |
+| Labels | `client/memories/MemoriesViewModel.h:105–108` (+ `.cpp` `photoLabel`/`videoLabel`/`voiceLabel`) | Take verbs get their own ViewModel strings; the filter chips keep the existing kind labels. One string, one row — never shared. |
+| Camera surface | `client/qml/capture/CameraView.qml` (z: 2 loader, `app/qml/AppFrame.qml:156–161`) | The one viewfinder. Fix = z-order + entry reach, not a new surface. |
+| Capture overlay | `client/qml/CaptureScreen.qml` (`app/qml/AppFrame.qml:250–254`, component :369–374) | Reachable in-app after this fix (not launch-arg-only). Still the recent-takes list + Import. |
+| Capture singleton | `client/capture/CaptureController.h` (`QML_SINGLETON Capture`, :20–21; `openCamera/closeCamera/takePhoto/startVideo/stopVideo/startVoice/stopVoice/lockVoice` :62–73) | Single write entry (Brief 15 **K16**). |
+| Session / permissions | `client/capture/CaptureSession.cpp:588–602` (`openCamera`), `:478–494` (`startVoice`), `client/capture/QtMediaSource.cpp:409–425` (`permitted`) | Gains a request-consent step before the refusal toast; refusal stays a named state (`denied`), never silent. |
+| Device capability | `client/platform/PlatformCapabilities.h:33` (`Platform.hasCamera`), used at `features/today/qml/TodayScreen.qml:37` | Gates the take row's camera verbs on Memories, same predicate as Today. |
+| Disk ledger | `client/capture/CaptureIndex.h:103–124` (consume ABI) + `FileCaptureIndex` (`CaptureController.cpp:275–276`) | Unchanged. Takes append; Memories reads. |
+| Memories consume | `client/memories/MemoriesViewModel.h:151` (`setIndex`), `:212` (`Q_INVOKABLE refresh()`), `client/memories/MemoriesViewModel.cpp:262–265` (`emptyLine` = `"Nothing captured."`) | Unchanged ABI. Refresh gains a take-close trigger; thumbnails come from existing `poster`/`fileUrl` derivation (`posterUrlOf`/`fileUrlOf`, `.h:280–281`). |
+| Shell | `app/qml/AppFrame.qml` (memories page :343–360 with `MemoryDetail`/`PersonSearch`/`ReviewTray`; refresh :219–220; share routing :427–432) | Wires take-close → `Memories.refresh()`; camera overlay z-order; capture-open routing for the Memories entry. |
+| Screening gate | `client/screening/ScreeningService.h`; `MemoriesViewModel::shareDayEnabled` (`MemoriesViewModel.h:131,200`) | Untouched. `ready()` stays the only author. |
+| Word budget | `client/tools/word_budget_check.py` (`CHROME_BUDGET = 24`) | New verbs are binds, not literals; see §9. |
+| Today entry (unchanged) | `features/today/qml/CaptureBar.qml:100` (`Capture.openCamera()`), `features/today/qml/TodayScreen.qml:37` (`Loader active: Platform.hasCamera`) | Keeps working as-is; proof the `Capture` wiring works in-tree. |
+
+---
+
+## 6. User flows: take → stamp → list → open → filter → share
+
+Memories reaches **one** Brief 15 host. There is no second capture stack (Brief 18 **K20**, kept; §1.2-bis settles the entry question).
+
+**6.1 Take (from Memories).** Memories shows one capture entry with three verbs: **Take picture**, **Take video**, **Talk**. Take picture → `Capture.openCamera()` — the `CameraView` viewfinder opens over the tab; tap the shutter. Take video → the same viewfinder with `Capture.mode = "video"`; shutter starts/stops the clip (Brief 15 **K5** settings untouched). Talk → `Capture.startVoice()` hold-to-talk, lock-slide keeps the take (Brief 15 **K18/K19**). If CAMERA/RECORD_AUDIO is not granted, the **OS prompt** runs first; a denied grant leaves a stated refusal (state `denied` + the existing wording), never a silent no-op. From Today, `CaptureBar` keeps its existing two-control shape — the Memories entry does not replace it, it is the second way in to the same host.
+
+**6.2 Stamp (unchanged contract).** Every write goes through `CaptureSession` → `commitTake` → the one `CaptureIndex`: `ship_at = utc_now + shipOffsetMin` (Brief 15 **K22**), offset read order locked (**K9**), `day_date`/`day_id` from the visible `DayIdentityRow`, one `DeviceClock` observation in `clocks[]` (**K7**), `coords` only when fresh and permitted (**K23**), `scope_kind = "personal"` (**K6**), `backup = "local_only"` (**K13**). This wave changes none of it; it only makes the host reachable from Memories.
+
+**6.3 List (thumbnails).** After the take's overlay closes, the shell triggers `Memories.refresh()` (today that runs only on tab activation, `app/qml/AppFrame.qml:219–220` — the fix keys it to the take-close path too). Rows paint from the existing roles: photo binds its `fileUrl`, video its `posterUrl` (`MemoriesViewModel.h:280–281`), grouped under `day_date` headers, newest first — the existing grouping/sort, now with image cells instead of text-only rows (Brief 18 **K17** paint path; no Qt Multimedia is added). The empty line stays `"Nothing captured."` (`MemoriesViewModel.cpp:24–27,262–265`) and now actually clears after a take.
+
+**6.4 Open.** Tap a thumbnail → `MemoryDetail` (already mounted on the memories page, `app/qml/AppFrame.qml:349–351`), unchanged: caption via `setSelectedCaption` → `setCaption` (max 500), confirm-trash/restore, poster + `durationLine` for video/voice, `file://` sources only (Brief 18 **K24**).
+
+**6.5 Filter.** The filter chips stay: All / Photo / Video / Voice (plus the day headers, person search, trash — TP-21 spec §5.5). They filter the list; they never take. Visually distinct from the take row (§7). No source filter, no badge (Brief 18 **K28**).
+
+**6.6 Share.** Unchanged and fail-closed: `Share this day with the trip` on a day header → `shareDay(dayDate)` (`MemoriesViewModel.h:241`) refuses unless `ScreeningService::ready()`; the shell opens the gallery (`onShareDayRequested` → `openScreening`, `app/qml/AppFrame.qml:427–432` → :61–67); Proposed / Held back; default-deny; promotion copy is the named follow-on (TP-21 spec §9).
+
+---
+
+## 7. Explicit UX — one capture entry, distinct verbs, distinct filters
+
+- **One entry, one row, three verbs.** `Take picture` / `Take video` / `Talk` — three words, each an action, each ≤ 2 words, each bound from `MemoriesViewModel` (new strings; not the kind labels). The row sits with the list, before it, and is the only place on the tab that starts a capture.
+- **Filters remain a separate row with visibly different shape.** Filter chips are selection state (All / Photo / Video / Voice); take verbs are actions. Different affordance (chips vs buttons), different position, and — the hard rule — **no label string shared between the two rows.** If a chip and a verb must ever look similar, that is a defect this checklist's first item fails.
+- **Entry visibility.** Camera/video verbs gate on `Platform.hasCamera` (`client/platform/PlatformCapabilities.h:33`) exactly as Today's capture bar does (`features/today/qml/TodayScreen.qml:37`). Talk stays available (mic differs from camera; the permission flow in §6.1 covers refusal). Windows shows the same list; takes arrive there via Today/capture overlay and import, per Brief 18 **K20**'s Windows note.
+- **The verb's promise is kept.** A tap that promises a camera must show a camera or say plainly why not (permission prompt → refusal sentence). A toast-only 1.5 s flash with no visible change is the 0.6.11 failure and is rejected here.
+- **Empty state stays honest.** "Nothing captured." remains the zero-rows sentence (Brief 18 **K10**); it clears the moment a take lands and repaints without a tab switch.
+
+---
+
+## 8. Access / screening fail-closed (unchanged law)
+
+1. **`ScreeningService::ready()` is the only author of `shareDayEnabled`.** The composition-root installer (`setProductionScreening`, `MemoriesViewModel.h:256`, wired in `app/main.cpp:216`) is not a second opinion (Brief 19 **K4**; TP-21 spec §6 rule 2). The 0.6.11 gap-fix touches none of this.
+2. **Default-deny everywhere.** Takes stay `scope_kind = "personal"` (Brief 15 **K6**); Memories never writes trip/couple scope and never POST-creates (Brief 18 **K3**); promotion remains a gated copy into `published_media` (T1) — the follow-on, not this wave.
+3. **Screening never runs on the capture path** (Brief 19 **K11**). The new entry adds zero classifier calls; `unscreened` never means clean (Brief 15 **K10**).
+4. **No new network surface.** The memories list channel stays GET-only ingest (`app/SessionAttach.cpp:78`; Brief 18 **K6/K7/K22**); `tp_forbid_network` keeps holding (`kit/CMakeLists.txt:31,40,53,66`).
+5. **Labels never sync.** Screening verdicts and `screened`/`screen_state` drop on ingest (Brief 18 **K5**; Brief 19 **K10**).
+6. **One store, one id.** One `CaptureIndex` (§1.4 item 1); one `device_local_id` from `IPlatformServices` (Brief 15 **K21**).
+
+---
+
+## 9. Word-budget / chrome notes
+
+- `CHROME_BUDGET = 24` in `client/tools/word_budget_check.py` (line 25, measured); the script counts QML literals + nav + `stubLine`, and `BIND_RE` is `Today|LeaveBy|Ports|Pack|Memories|Screening|Chrome` (line 13). Every new word is a **bind** on `MemoriesViewModel`, never a QML literal.
+- New chrome: three take verbs, e.g. `Take picture` (2), `Take video` (2), `Talk` (1) — 5 words. Titles ≤ 3, buttons ≤ 2 holds. The existing budget already carries `Nothing captured.` (2), `Trash`, `Keep`, `Confirm`, `Restore`, `Note`, `Photo`/`Video`/`Voice`/`Note`, `Screening is not ready.` (4), and the tray strings (Brief 18 **K10**; TP-21 spec §7).
+- The filter chips keep the existing kind-label binds; the take verbs get new strings so the two rows cannot render identical words (§7).
+- Thumbnails, badges, and `+N` chips are CONTENT, not chrome (Brief 18 **K29**). No percentage ever reaches the screen.
+- Do not raise `CHROME_BUDGET` unless a literal is unavoidable; if one is, the PR that adds it says why in its report.
+
+---
+
+## 10. Risks and open Kelby decisions
+
+| Risk | Severity | Control | Open to Kelby? |
+|---|---|---|---|
+| The implement slice re-measures PRs #90–#94 and finds the 0.6.9+ take row already half-built elsewhere | Medium | §1.1/§1.3 record what is measurable here; the slice reconciles against GitHub before writing code and absorbs, not forks | No — measure first |
+| Permission prompt refactor touches capture timing | High | Only adds a consent step before the existing refusal; refusal state and wording unchanged; tests pin `denied` path | No |
+| Camera overlay z-order change regresses onboarding/update covers | Medium | Order is explicit in the checklist (§4 item 5); `app/tests/qml/tst_shell.qml` already drives overlay states | No |
+| Thumbnail cells break the word budget or the list perf | Low | Binds not literals (§9); `Image` on `file://` only (Brief 18 **K24**); no decode work — posters already exist (Brief 15 **K8**) | No |
+| Share gate accidentally loosened while touching Memories | High | §8 law; `ready()` single-author test untouched | No — locked |
+| Duplicate labels reintroduced by a later skin/plate pass | Medium | §4 item 1 checklist + a test asserting take-verb strings ≠ filter strings | No |
+| Storage policy re-opened by implementers "fixing" backup | Medium | §3 non-goal; product-spec §14.6 stands; exporter is separate unbuilt work | No — settled 2026-08-15 |
+
+**Open Kelby decisions — only where policy is truly open:**
+
+1. **Verb naming.** `Take picture` / `Take video` / `Talk` is this spec's proposal; the words are chrome and his to rename. The contract is three distinct verbs that are not the filter labels — the strings themselves are open.
+2. **Entry shape on Windows.** This spec routes Windows Memories through the same entry, which per Brief 18 **K20** lists without hosting capture. If Kelby wants the take row phone-only (`Theme.phoneChrome`), that is one line either way — his call, not a derivation.
+
+Everything storage-related is **not** open: Drive destination (2026-08-15), OneDrive demotion (2026-08-15), local-only takes, one index, GET-only channel — all decided with citations in §1.4.
+
+---
+
+## 11. Suggested later PR breakdown (plans only — closes the 0.6.11 gap first)
+
+Ordered so the device gap closes before anything decorative. Each row is plans only; no code in this job. Re-measure PRs #90–#94 from a GitHub-reachable sandbox before PR 1, and absorb what already landed rather than forking it.
+
+| PR | Focus | Closes |
+|---|---|---|
+| 1 | **Permission consent on the capture path.** Before `CaptureSession::openCamera`/`startVoice` answer `permitted() == false` with the refusal toast, raise the OS permission request (the Brief 15 `PermissionController` plan item, never landed). `denied` state and wording stay; tests pin prompt-then-grant and prompt-then-refuse. | Failure 2's deepest half — taps stop being toast-only. |
+| 2 | **Camera visibility.** Re-order the `CameraView` loader against onboarding/update (`app/qml/AppFrame.qml:156–175`) and give `CaptureScreen` an in-app open path so the overlay is no longer launch-arg-only. `tst_shell.qml` cases for each overlay stack. | The "camera opened but nothing showed" class. |
+| 3 | **One take row on Memories.** Three distinct verbs bound on `MemoriesViewModel` (§7), gated on `Platform.hasCamera`, calling the `Capture` singleton only; filter chips untouched and label-sharing forbidden by test. | Failure 1 (dual rows) and the Memories-side half of failure 2. |
+| 4 | **Take → thumbnail round trip.** Take-close triggers `Memories.refresh()`; photo/poster cells in the list from existing `fileUrl`/`posterUrl` derivation; empty line clears on first take. ViewModel/QML tests pin refresh-after-take and thumbnail roles. | Failure 3 (empty state stuck) and the index-write half of failure 2. |
+| 5 | **Detail + filter polish on the new cells.** Thumbnail → `MemoryDetail` open, kind filters over image rows, trash/restores visually consistent; share gate untouched and re-pinned. | The browse half of Kelby's ask, Brief 18 flows intact. |
+| 6 | **Device pass (K-8 hardware).** On the physical `arm64-v8a` phone: grant/deny flows, z-order over onboarding + update dialog, take→thumbnail without tab switch, word-budget gate. This is the proof Kelby's 0.6.11 repro is closed — the same build path he measured. | The measured gap, verified on the device it was measured on. |
+
+PRs 1–2 are the wiring defects; PR 3 is the UX defect; PR 4 makes the promise visible. Share work stays behind the Brief 19 gate throughout; the promotion copy remains the TP-21 §9 follow-on, not a row here.
+
+---
+
+## 12. Coverage of the wave's must-cover items
+
+1. **Inventory + storage spine with citations; evidence-based Drive/backup claim** — §1 (§1.4 item 4 for Drive).
+2. **0.6.11 dual-row + no-op + empty-state failures named as the problem** — §2, his words, with root-cause classes §2.1.
+3. **One capture entry pinned into Brief 15 Capture; filters not mistaken for capture** — §6.1, §7; the conflict with Brief 18 **K20** quoted and settled in §1.2-bis (Kelby's later dated ask routes to the one host; no second stack).
+4. **CaptureIndex → Memories thumbnails after take** — §6.3; checklist §4 item 7.
+5. **No implement in this job** — §3; §11 is plans only.
