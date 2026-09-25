@@ -1,0 +1,90 @@
+# wave-awt-media-capture-seam — wave report (PR 5)
+
+Status: implement complete on the stacked branches; **device pass pending (Kelby, §6.2 step 3)**. This report is the §6.1 asymmetry-record owner (drafts PR 5). It records the §4.6 and §4.7 asymmetries as deliberate and holds the device-pass checklist; it closes nothing else (§8 guard rail).
+
+## 1. What landed
+
+| PR | Branch | Head | Content |
+|---|---|---|---|
+| 1 | `feat/awt-capture-seam-1-phases` | `60d4340b` | `CaptureSources.h` three-phase table (arm / capture-record / harvest), three-outcome parking contract, new-verb entry rule, commit-never-on-source; `CaptureSession.h/.cpp` spine-ownership comments. Docs only, zero behavior change. |
+| 2 | `feat/awt-capture-seam-2-kind-table` | `e2520488` | New `client/capture/CaptureKindTable.h` (ext/mime/backstop/refusal/stalled/success/isCameraKind). Migrations L2 (all-kind `retryStill()` ask, one-shot kept), L3 (clip-limit toast by filled fields), L5 (backstop from table, numbers unchanged), L6 (refusal wording via table, byte-identical), L7 (`videoPath` + duration/poster by filled `MediaTake`), L8 (success chain via table), L9 (`isCameraKind`), L1 folded into the table. L4 + L10 remain with `// seam-inventory L4` / `// seam-inventory L10` markers. Same-commit pin moves in `tst_capture_session.cpp` (:182 ternary → kind-table expression; :184–185 message now all-kind) and `tst_capture_video.cpp` (:576). New `verify-ui.ps1` step 1k `capture-kind-table`: fails on any raw spine `kind ==` outside the blessed `seam-inventory` markers (L4 / L10 / L1-folded). |
+| 3 | `feat/awt-capture-seam-3-failure-pins` | `8b5381c5` | §2.6 failure-truth-table pins (rows 1–7 mapped below, named tests per drafts), P1 refusal-marker emission (`capture take refused kind=%s` on the photo outcome-3 leg and the voice/video stop-refusal legs, tip `kDenied` + flow kept), P3 EXIF-splice session-side path (take-flag variant — see §3), P2 fake knobs (`setRescueAllKinds`, `setStopRefusal`, `setUnsplicableExif`, `lastTempPath`) + named video/voice stalled-take and stop-refusal tests. |
+| 4 | `feat/awt-capture-seam-4-toast-refresh-pins` | `71835722` | `tst_capture_controller` §2.5 outcome walk per kind (refusal / stalled / discarded / saved / could-not-save), explicit **no-toast** asserts on the recording-Close legs, QML toast-literal sweep; `tst_session_attach` voice-commit Memories refresh pin. `CameraView.qml` and `SessionAttach.cpp` zero-diff, as the drafts predicted. |
+| 5 | `feat/awt-capture-seam-5-device-report` | this commit | This report. |
+
+PRs 6/7 (video/voice adapters) stay filed-only outlines per the drafts; nothing here pre-lands their scope.
+
+## 2. Rebase re-measure (§0.2 / §6.1 item 1)
+
+Stack basis `feat/awt-memories-post-save-empty` @ `5ab15c3f`. Landed capture sweep re-run green on the untouched tip **before** any seam edit: `tst_capture_session, tst_capture_photo, tst_capture_video, tst_capture_voice, tst_capture_index, tst_capture_index_import, tst_capture_storage, tst_capture_controller, tst_capture_transcript, tst_qt_capture_sources` — 10/10 (Qt 6.11.1/gcc_arm64, offscreen, Release, Linux). Every PR above re-ran the named sweep green on its own stacked tree.
+
+## 3. Decisions taken once (drafts-carry)
+
+- **nit-1 (04-pr-review-r3): splice-detection = take-flag variant.** `MediaTake` gains `bool spliceFailed{false}` (one flag on the one struct, spec-clean per §2.2 K37). The fake fabricates the failing input (`setUnsplicableExif`); the session owns the audible marker `capture exif splice failed; committing raw` and commits the raw JPEG exactly as the success path. No session-side bytes-prefix scan (that would have duplicated source-side JPEG-shape knowledge on the spine); no raw spine `kind ==` (static check stays green).
+- **P1 (drafts pin): outcome-3 state stays tip `kDenied`** — "restore prior state" wording deferred this wave, as pinned.
+- **Index law respected on §2.6 row 6:** `FileCaptureIndex::commitFile` keeps the caller's source file on every index-level failure (landed pin `commitFileRefusesEmptyMediaAndFillsClockIds`). Row 6's "best-effort delete orphan temp" is therefore pinned on the session-owned pre-`commitFile` legs (0-byte/missing temp → `QFile::remove(tempPath)` + `capture commit failed kind=video` + "Could not save"), which already landed on post-save-empty; the new named test `videoTempRelocateFailureDeletesOrphanTemp` pins sentence + marker + orphan delete there. An index-side delete was tried and rejected: it broke the landed keep-src pin, and the drafts' PR 3 touch list never included the index files.
+
+## 4. §2.6 failure-truth-table → named-test map (auditable, §6.1 item 5)
+
+| §2.6 row | Named test home | Verdict |
+|---|---|---|
+| 1 Park refusal (outcome 3) | `tst_capture_photo::parkRefusalOutcomeThreeNeverSaves`, `tst_capture_session::parkRefusalOutcomeThreeAtSessionLevel`, `tst_capture_voice::voiceStopRefusalEmitsRefusedMarker`, `tst_capture_video::videoStopRefusalEmitsRefusedMarker` | green |
+| 2 `takePending` empty / stalled | landed photo stall pins (`photoHarvestHangAbortsAndToasts`, `stalledStillRescueStallsAgainAborts`) + `tst_capture_video::videoStalledTakeOneRescueThenBackstopAbort` + `tst_capture_voice::voiceStalledTakeOneRescueThenBackstopAbort` + `tst_capture_voice::voiceTakeLostEmitsMarker` + `tst_capture_session::takeLostMarkerEmitsAtSessionLevel` | green |
+| 3 Empty video poster | `tst_capture_video::emptyPosterPayloadLaw` (both halves) + landed `emptyPosterSkipped` | green |
+| 4 `durationMs == 0` | `tst_capture_video::zeroDurationVideoWithValidFileCommits` (no client-side probe — the client target never links QtMultimedia; clamp path runs, nothing invented) | green |
+| 5 EXIF splice failure | `tst_capture_photo::exifSpliceFailureCommitsRawWithMarker` (marker half + raw-commit half, both owned by PR 3) | green |
+| 6 `tempPath` relocate failure | `tst_capture_video::videoTempRelocateFailureDeletesOrphanTemp` (session-owned legs; see §3) | green |
+| 7 `commitFile` partial | landed `tst_capture_index` rollback suite (`fakeCommitFileFailNextAppendRollsBack`, `commitFileRefusesEmptyMediaAndFillsClockIds`) + session "Could not save" pins (`photoCommitFailureToastsCouldNotSave`, `voiceCommitFailureToastsCouldNotSave`, `emptyPosterPayloadLaw` failure half) | green |
+
+## 5. Mutation-red evidence (§6.2 step 1)
+
+Each pin was deliberately mutated red on production, then reverted (runs on the stacked tree, offscreen):
+
+| Mutation | Pin that went red | Observed |
+|---|---|---|
+| Commit-failure toast made photo-only | `tst_capture_voice::voiceCommitFailureToastsCouldNotSave` | FAIL (toast mismatch) |
+| Rescue branch ignores default-false | `tst_capture_photo::defaultFalseRetryStillAbortsIdentically` | FAIL at 15.0 s (`timer < 12000` — burned a second window) |
+| Photo refusal `qWarning` dropped | `tst_capture_photo::parkRefusalOutcomeThreeNeverSaves` | FAIL (`spy.saw("capture take refused kind=photo")`) |
+| One-shot broken (`m_stillRetried` never set) | `tst_capture_voice::voiceStalledTakeOneRescueThenBackstopAbort` | FAIL (rescues 2 ≠ 1, 30 s run) |
+| EXIF-splice `qWarning` dropped | `tst_capture_photo::exifSpliceFailureCommitsRawWithMarker` | FAIL (`spy.saw("capture exif splice failed; committing raw")`) |
+
+All pins green again after each revert. Per the drafts these pins are not required to fail against unmodified feat (the behaviors already exist except the new markers, which are new owned work).
+
+## 6. Static gates measured here
+
+- `verify-ui.ps1` itself runs on Dad (Windows PowerShell 5.1 + MSVC + coverage) per drafts §0; no PowerShell on this Linux box, so step 1k's logic was validated with a byte-faithful Python mirror (`kind|Kind == k{Voice,Photo,Video}` regex, `//`-comment strip, blessed `seam-inventory` markers): clean spine → PASS; seeded fake legs (`if (kind == kPhoto) { … }` inserted at two spine sites) → FAIL listing both lines; reverted → PASS. Dad runs the real gate on every PR.
+- `all_qmllint` target: exit 0 on the stacked tip; output byte-identical to the untouched post-save-empty base build (no new findings).
+- QML toast-literal sweep: new controller test walks `client/qml`, `app/qml`, `features` for §2.5 sentences — green.
+
+## 7. §4.6 / §4.7 asymmetries — recorded as deliberate (this report is the owner)
+
+- **§4.6 Dismiss during saving (photo-only discard):** photo while `saving` → tick stopped, take aborted, "Capture discarded", back to idle. Video/voice while `saving` → Close refuses (no state change, no sentence). Deliberate per spec §4.6; any change is Kelby's §7 decision 1.
+- **§4.7 Close during recording:** video mid-clip → `abort()`, discard, idle, **no sentence** (deliberate silence today); voice mid-recording → silent refuse (Close without camera returns, recording continues). Deliberate per spec §4.7; §7 decisions 2–3 hold any change. `tst_capture_controller::recordingCloseLegsStaySilent` pins the silence so a future sentence lands as a visible diff.
+
+## 8. Device pass (§6.2 step 3) — PENDING KELBY
+
+No device is attached to this Linux desk; the checklist below is prepared and awaits the device run. Each step names the logcat marker that must (or must not) appear.
+
+| Step | Expectation | Logcat verdict |
+|---|---|---|
+| Photo shutter (preview open) | row lands, "Photo saved" (first: "Saved to you only."), back to preview | `capture committed kind=photo` |
+| Video start/stop | row + poster, "Video saved"; 180 s cap → "Clip limit 3 min" | `capture committed kind=video` |
+| Hold-to-talk voice | row lands, "Voice saved" / first-use sentence, transcript requested | `capture committed kind=voice` |
+| Close during saving (photo) | "Capture discarded", no row | none (abort path) |
+| Close during saving (video/voice) | Close refuses, saving continues to its outcome | `capture committed …` or `capture commit failed …` |
+| Close during recording (video) | silent abort + discard, no sentence | none |
+| Close during recording (voice) | silent refuse, recording continues | none |
+| Stalled still (airplane-mode camera abuse if reproducible) | "Camera stalled" after one bounded re-request | `capture take lost kind=photo timedOut=1` |
+| Storage-low commit failure | "Could not save", no row | `capture commit failed kind=…` |
+
+Verdicts get appended to §8 by the device pass; until then §6.1's device-pass checkbox stays open and this wave does not claim it.
+
+## 9. Known base failures
+
+None observed in the capture scope on this desk (full named sweep green at tip and on every stacked PR). The repo-wide offscreen ctest baseline on this box was not re-measured in full for this wave; Dad's verify-ui remains the full-gate owner.
+
+## 10. Hard locks respected
+
+`01-spec.md` untouched (hash `3d6a7a88…` verified before and after); PR #102 untouched (still draft, held, not merged/published); no Door jobs filed from this run; no `assigned_model` / `prefer=*`; no full video/voice adapters (seam stubs/hooks only, PRs 6/7 remain outlines); no second capture stack.
+
+FL_AWT_MEDIA_SEAM_WAVE_REPORT_DRAFT
