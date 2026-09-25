@@ -26,6 +26,8 @@ QVariant RequirementListModel::data(const QModelIndex &index, int role) const
         return req.requirementType;
     case StatusRole:
         return req.status;
+    case ChipRole:
+        return req.chip;
     case DeadlineDateRole:
         return req.deadlineDate;
     case DetailsRole:
@@ -40,6 +42,7 @@ QHash<int, QByteArray> RequirementListModel::roleNames() const
         {CountryRole, "country"},
         {RequirementTypeRole, "requirementType"},
         {StatusRole, "status"},
+        {ChipRole, "chip"},
         {DeadlineDateRole, "deadlineDate"},
         {DetailsRole, "details"}
     };
@@ -52,6 +55,47 @@ void RequirementListModel::setRequirements(const QVector<EntryRequirement> &reqs
     endResetModel();
 }
 
+PortListModel::PortListModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+}
+
+int PortListModel::rowCount(const QModelIndex &parent) const
+{
+    if (parent.isValid())
+        return 0;
+    return m_names.size();
+}
+
+QVariant PortListModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_names.size())
+        return QVariant();
+    switch (role) {
+    case PortNameRole:
+        return m_names.at(index.row());
+    case CountryRole:
+        return m_countries.at(index.row());
+    }
+    return QVariant();
+}
+
+QHash<int, QByteArray> PortListModel::roleNames() const
+{
+    return {
+        {PortNameRole, "portName"},
+        {CountryRole, "country"}
+    };
+}
+
+void PortListModel::setPorts(const QStringList &names, const QStringList &countries)
+{
+    beginResetModel();
+    m_names = names;
+    m_countries = countries;
+    endResetModel();
+}
+
 namespace {
 PrepareViewModel::CreateAttach g_prepareAttach = nullptr;
 }
@@ -60,6 +104,7 @@ PrepareViewModel::PrepareViewModel(QObject *parent)
     : QObject(parent)
     , m_repository(nullptr)
     , m_model(new RequirementListModel(this))
+    , m_ports(new PortListModel(this))
     , m_nationality("US")
 {
 }
@@ -68,6 +113,7 @@ PrepareViewModel::PrepareViewModel(ITripRepository *repository, QObject *parent)
     : QObject(parent)
     , m_repository(repository)
     , m_model(new RequirementListModel(this))
+    , m_ports(new PortListModel(this))
     , m_nationality("US")
 {
     if (m_repository) {
@@ -79,9 +125,13 @@ PrepareViewModel::PrepareViewModel(ITripRepository *repository, QObject *parent)
 
 PrepareViewModel *PrepareViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
+    // One instance for every engine, on C++ ownership, matching Ports and
+    // Memories: parenting to the first engine would let its destructor
+    // delete the instance and leave this static dangling.
+    Q_UNUSED(engine)
     static PrepareViewModel *instance = nullptr;
     if (!instance) {
-        instance = new PrepareViewModel(engine);
+        instance = new PrepareViewModel(static_cast<QObject *>(nullptr));
         if (g_prepareAttach) {
             g_prepareAttach(instance);
         }
@@ -114,6 +164,11 @@ RequirementListModel *PrepareViewModel::requirementModel() const
     return m_model;
 }
 
+PortListModel *PrepareViewModel::portModel() const
+{
+    return m_ports;
+}
+
 bool PrepareViewModel::isEmpty() const
 {
     return !m_model || m_model->rowCount() == 0;
@@ -143,12 +198,17 @@ void PrepareViewModel::evaluate()
             m_model->setRequirements({});
             emit requirementsChanged();
         }
+        if (m_ports && m_ports->rowCount() > 0) {
+            m_ports->setPorts({}, {});
+            emit requirementsChanged();
+        }
         return;
     }
 
     QVector<DayRow> days = m_repository->days();
     if (days.isEmpty()) {
         m_model->setRequirements({});
+        m_ports->setPorts({}, {});
         emit requirementsChanged();
         return;
     }
@@ -170,6 +230,8 @@ void PrepareViewModel::evaluate()
     }
 
     QVector<EntryRequirement> reqs;
+    QStringList portNames;
+    QStringList portCountries;
 
     // Passport validity check (6 months after trip end date)
     QDate requiredPassportExpiry = tripEnd.addMonths(6);
@@ -182,6 +244,7 @@ void PrepareViewModel::evaluate()
         "Multiple",
         "Passport",
         passportStatus,
+        "6-month rule",
         tripStart,
         QString("Passport must be valid until %1 (6 months after trip end)").arg(requiredPassportExpiry.toString(Qt::ISODate))
     });
@@ -190,18 +253,23 @@ void PrepareViewModel::evaluate()
     for (const QString &country : visitedCountries) {
         QString status = "action_needed";
         QString details = "";
+        QString chip = "Check entry";
         QString reqType = "Visa/ETA";
-        
+
         if (country == "Canada") {
             if (m_nationality == "US") {
                 status = "exempt";
+                chip = "eTA exempt";
                 details = "US citizens are exempt from Canada eTA. Confirm on official IRCC pages.";
             } else {
+                chip = "eTA needed";
                 details = "Check Canada entry documents (eTA).";
             }
         } else if (country == "Portugal" || country == "Spain") {
+            chip = "90/180 rule";
             details = "Schengen area. Check 90/180 rule and ETIAS (if applicable).";
         } else if (country == "UK territory" || country == "Gibraltar") {
+            chip = "UK border";
             details = "Gibraltar entry rules (not Schengen). Verify current rules.";
         } else {
             details = "Verify entry requirements.";
@@ -211,11 +279,24 @@ void PrepareViewModel::evaluate()
             country,
             reqType,
             status,
+            chip,
             tripStart, // Approximation
             details
         });
     }
 
+    // Brief 22 K6. Port calls for the climate rail: port and disembark days
+    // with a named port, deduplicated, in itinerary order.
+    for (const auto &day : days) {
+        const bool portCall = (day.kind == "port" || day.kind == "disembark")
+            && !day.portName.trimmed().isEmpty();
+        if (!portCall || portNames.contains(day.portName))
+            continue;
+        portNames.append(day.portName);
+        portCountries.append(day.country);
+    }
+
     m_model->setRequirements(reqs);
+    m_ports->setPorts(portNames, portCountries);
     emit requirementsChanged();
 }

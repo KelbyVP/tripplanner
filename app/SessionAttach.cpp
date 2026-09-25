@@ -9,6 +9,7 @@
 #include "TodayViewModel.h"
 #include "capture/CaptureController.h"
 #include "memories/MemoriesViewModel.h"
+#include "prepare/PrepareViewModel.h"
 #include "screening/ScreeningViewModel.h"
 
 #include <QObject>
@@ -20,6 +21,7 @@ QPointer<ArtworkSession> g_session;
 QPointer<LeaveByViewModel> g_leaveBy;
 QPointer<PortsViewModel> g_ports;
 QPointer<PackViewModel> g_pack;
+QPointer<PrepareViewModel> g_prepare;
 QPointer<MemoriesViewModel> g_memories;
 QPointer<FrameViewModel> g_frame;
 QMetaObject::Connection g_memoriesConn;
@@ -60,10 +62,24 @@ void pointPackAt(ArtworkSession *session)
     g_pack->setTripRepository(session ? session->tripRepository() : nullptr);
 }
 
+void pointPrepareAt(ArtworkSession *session)
+{
+    if (!g_prepare)
+        return;
+    // Brief 22. Readiness reads the same repository Pack reads: the trip the
+    // screens paint, and no fixture on the miss path.
+    g_prepare->setTripRepository(session ? session->tripRepository() : nullptr);
+}
+
 void pointMemoriesAt(ArtworkSession *session)
 {
     if (!g_memories)
         return;
+    // Brief 27 K4. The voyage retrospective reads the trip the screens paint,
+    // so it resolves like the frame and Leave-by: the session's repository
+    // while a session lives, the design fixture when none does.
+    g_memories->setTripRepository(session ? session->tripRepository()
+                                          : FixtureRepository::instance());
     if (!session) {
         if (g_memoriesConn)
             QObject::disconnect(g_memoriesConn);
@@ -114,6 +130,7 @@ void onSessionWillDestroy(ArtworkSession *session)
         pointLeaveByAt(nullptr);
         pointPortsAt(nullptr);
         pointPackAt(nullptr);
+        pointPrepareAt(nullptr);
         pointMemoriesAt(nullptr);
     }
 }
@@ -142,6 +159,7 @@ void ArtworkSession::attachTo(TodayViewModel *viewModel)
     pointLeaveByAt(session);
     pointPortsAt(session);
     pointPackAt(session);
+    pointPrepareAt(session);
     pointMemoriesAt(session);
     pointFrameAt(session);
 }
@@ -172,6 +190,15 @@ void ArtworkSession::attachTo(PackViewModel *viewModel)
     setWillDestroyHook(&onSessionWillDestroy);
     g_pack = viewModel;
     pointPackAt(g_session);
+}
+
+void ArtworkSession::attachTo(PrepareViewModel *viewModel)
+{
+    if (!viewModel)
+        return;
+    setWillDestroyHook(&onSessionWillDestroy);
+    g_prepare = viewModel;
+    pointPrepareAt(g_session);
 }
 
 void ArtworkSession::attachTo(MemoriesViewModel *viewModel)
