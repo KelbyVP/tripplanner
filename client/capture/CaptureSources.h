@@ -21,11 +21,16 @@ enum class MediaKind { Voice, Photo, Video };
 
 /// One harvested take. Video fills tempPath and leaves the recorder file
 /// on disk; voice/photo fill bytes. sample() is non-consuming.
+/// spliceFailed: the source could not splice EXIF orientation into a JPEG
+/// payload (seam spec §2.6 row 5). One flag on the one take struct (K37);
+/// the session owns the audible marker and commits the raw bytes anyway -
+/// the take is never dropped over a failed splice.
 struct MediaTake {
     QByteArray bytes;
     QByteArray poster;
     int durationMs{0};
     bool clipCapped{false};
+    bool spliceFailed{false};
     QString tempPath;
 };
 
@@ -135,9 +140,23 @@ public:
     void setPendingStop(bool pending) { m_pendingStop = pending; }
     /// Rescue knobs for the still backstop. setRescueDelivers: the re-request
     /// lands the take (pendingStop clears). setRescueStalls: each re-request
-    /// is accepted but the take still never arrives.
+    /// is accepted but the take still never arrives. setRescueAllKinds: the
+    /// capability answers for a non-photo kind too (the session asks every
+    /// kind; sources that do not opt in keep the default photo-only gate).
     void setRescueDelivers(bool deliver) { m_rescueDeliver = deliver; }
     void setRescueStalls(int stalls) { m_rescueStalls = stalls; }
+    void setRescueAllKinds(bool all) { m_rescueAllKinds = all; }
+    /// Plain stop refusal (parking outcome 3 on the stop legs): recording,
+    /// but the recorder never opens; pendingStop stays false. The session
+    /// must emit "capture take refused kind=..." and never save.
+    void setStopRefusal(bool refusal) { m_stopRefusal = refusal; }
+    /// Fabricates the failing INPUT for seam spec §2.6 row 5: the take's
+    /// bytes could not be EXIF-spliced. The fake only sets the payload flag;
+    /// the session owns the "capture exif splice failed; committing raw"
+    /// marker and the raw commit - the fake never emits it.
+    void setUnsplicableExif(bool unsplicable) { m_unsplicableExif = unsplicable; }
+    /// The temp path handed to the last video take, for orphan-temp pins.
+    QString lastTempPath() const { return m_lastTempPath; }
     int rescues() const { return m_rescues; }
     int startCount() const { return m_startCount; }
     int permissionRequests() const { return m_permissionRequests; }
@@ -182,6 +201,8 @@ public:
     bool stop(MediaTake *take) override
     {
         if (!m_recording)
+            return false;
+        if (m_stopRefusal)
             return false;
         m_recording = false;
         if (m_pendingStop)
@@ -229,7 +250,7 @@ public:
 
     bool retryStill() override
     {
-        if (!m_pendingStop || m_active != MediaKind::Photo)
+        if (!m_pendingStop || (!m_rescueAllKinds && m_active != MediaKind::Photo))
             return false;
         ++m_rescues;
         if (m_rescueStalls > 0) {
@@ -243,7 +264,7 @@ public:
     }
 
 private:
-    QString writeClipTemp(const QByteArray &bytes) const
+    QString writeClipTemp(const QByteArray &bytes)
     {
         const QString path = QDir::temp().filePath(
             QLatin1String("tp-fake-")
@@ -253,10 +274,11 @@ private:
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
             return {};
         file.write(bytes);
+        m_lastTempPath = path;
         return path;
     }
 
-    void fillTake(MediaTake *take) const
+    void fillTake(MediaTake *take)
     {
         if (!take)
             return;
@@ -264,6 +286,7 @@ private:
         take->poster = posterJpeg;
         take->durationMs = encodedDurationMs;
         take->clipCapped = m_clipCapped;
+        take->spliceFailed = m_unsplicableExif;
         if (m_active == MediaKind::Voice)
             take->bytes = voiceBytes;
         else if (m_active == MediaKind::Photo)
@@ -282,12 +305,16 @@ private:
     bool m_recording{false};
     bool m_pendingStop{false};
     bool m_rescueDeliver{false};
+    bool m_rescueAllKinds{false};
+    bool m_stopRefusal{false};
+    bool m_unsplicableExif{false};
     int m_rescueStalls{0};
     int m_rescues{0};
     MediaKind m_active{MediaKind::Voice};
     int m_startCount{0};
     int m_permissionRequests{0};
     double m_level{0};
+    mutable QString m_lastTempPath;
 };
 
 class FakeClockSource : public ClockSource
