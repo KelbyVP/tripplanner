@@ -835,11 +835,37 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 5) Configure + build
 $BuildDir = Join-Path $RepoRoot "_work/build"
-$VsDev = "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat"
-if (-not (Test-Path $VsDev)) {
-    Write-Host "FAIL missing VsDevCmd at $VsDev"
+# VsDevCmd: Dad desk has VS 18 Community; GitHub windows-2022 runners ship
+# VS 2022 Enterprise/BuildTools. Prefer the first existing path so CI and
+# local gates share one script without weakening the missing-tool FAIL.
+$VsDevCandidates = @(
+    "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat",
+    "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat",
+    "C:\Program Files\Microsoft Visual Studio\2022\Professional\Common7\Tools\VsDevCmd.bat",
+    "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat",
+    "C:\Program Files\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\VsDevCmd.bat"
+)
+$VsDev = $null
+foreach ($cand in $VsDevCandidates) {
+    if (Test-Path $cand) { $VsDev = $cand; break }
+}
+if (-not $VsDev) {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path $vswhere) {
+        $installPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
+        if ($installPath) {
+            $cand = Join-Path $installPath.Trim() "Common7\Tools\VsDevCmd.bat"
+            if (Test-Path $cand) { $VsDev = $cand }
+        }
+    }
+}
+if (-not $VsDev) {
+    Write-Host "FAIL missing VsDevCmd (tried:)"
+    foreach ($cand in $VsDevCandidates) { Write-Host "  $cand" }
+    Write-Host "  (plus vswhere if present)"
     exit 1
 }
+Write-Host ("VsDevCmd: " + $VsDev)
 
 # Ninja used to live only under C:\Qt\Tools\Ninja. On Dad2023 that tree can be
 # an untrusted/empty mount while the working kit is D:\SDKs\Qt. Prefer the
