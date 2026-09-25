@@ -29,6 +29,29 @@ struct MediaTake {
     QString tempPath;
 };
 
+/// The one sensor seam (Brief 15 K4/K20/K34). Picture, video, and voice are all
+/// adapters behind this one contract - there is no second capture stack and no
+/// per-kind source class. A fourth kind adds MediaKind + kind-table rows and,
+/// only if its capture shape needs one, new default-false verbs per the entry
+/// rule below (retryStill precedent); it never adds a parallel target.
+///
+/// Lifecycle is three phases, and the grouping is law, not only a comment:
+///
+/// | Phase            | Methods | Contract |
+/// |------------------|---------|----------|
+/// | arm              | permitted(kind), requestPermission(kind), start(kind), setVideoOutput, setQuality | start() arms hardware for the kind. Camera kinds share one preview impl. Voice arms fresh per take. requestPermission raises the OS consent dialog when needed. |
+/// | capture / record | captureStill(take) (photo), stop(take) (voice/video), level(), sample() | Parking contract, three outcomes: (1) return true - finished synchronously (rare); (2) return false and pendingStop() == true - parked, the session waits on the tick; (3) return false and pendingStop() == false - plain refusal (recorder never opened, camera died before park). The session MUST distinguish (2) from (3) via pendingStop(), never by the return value alone. Outcome (3): tip-faithful kDenied state, a C++ toast sentence, a "capture take refused kind=..." log marker - the take never enters saving. |
+/// | harvest          | pendingStop(), takePending(take), abort(), retryStill() | takePending() pulls the finished MediaTake and clears the park. abort() discards. retryStill() is the optional rescue capability, default false; the session asks the source whether a rescue exists before it aborts. |
+///
+/// New-verb entry rule: a new MediaSource method must declare its phase in this
+/// comment and land with a default that preserves prior behavior for kinds that
+/// do not implement it (default-false / no-op). retryStill() is the capability
+/// precedent (spec M6). Methods never land outside the three phases.
+///
+/// commit has no MediaSource method and must never gain one. Commit belongs to
+/// CaptureSession -> CaptureIndex: commitTake is the only CaptureRecord builder
+/// and FileCaptureIndex::commitFile is the only writer of media bytes + index
+/// row + clock observation.
 class MediaSource
 {
 public:
