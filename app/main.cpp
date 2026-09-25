@@ -94,6 +94,13 @@ int main(int argc, char *argv[])
     StartupClock::instance().start();
     StartupClock::instance().mark(QStringLiteral("main_start"));
 
+    // Prefer Basic on Android. All Controls style plugins still ship in the
+    // APK: QtLoader loads every native lib named in the deployment list, so deleting
+    // Fusion/Material/etc after androiddeployqt is a hard fatal (0.6.10).
+#ifdef Q_OS_ANDROID
+    qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
+#endif
+
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("TripPlanner"));
     app.setApplicationName(QStringLiteral("Are We There Yet"));

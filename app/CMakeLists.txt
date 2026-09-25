@@ -211,6 +211,20 @@ if(TP_HAS_ORT_RUNTIME AND EXISTS "${TP_SCREEN_MODEL}" AND EXISTS "${TP_SCREEN_PR
     endif()
 endif()
 
+# Android phone updates download the whole APK. clip_vision_int8.onnx is ~89 MB
+# and made 0.6.7-0.6.9 sit at ~148 MiB. Trip use (Today / Leave-by / Capture /
+# Memories) keeps yunet/sface/ocec; screening share stays fail-closed until a
+# later OTA model path. Desktop builds may still embed the weights.
+if(ANDROID)
+    if(TP_HAS_SCREEN_MODEL)
+        message(STATUS
+            "Android package: omitting clip_vision_int8.onnx (~89 MB). "
+            "ScreeningService stays not-ready; share stays fail-closed.")
+    endif()
+    set(TP_HAS_SCREEN_MODEL OFF)
+    set(TP_SCREEN_RESOURCES "assets/models/screen_prompts.json")
+endif()
+
 qt_add_qml_module(TripPlannerCore
     URI TripPlanner
     VERSION 1.0

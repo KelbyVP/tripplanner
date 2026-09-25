@@ -230,6 +230,12 @@ Invoke-Step -Name "androiddeployqt" -File $androiddeployqt -ArgList @(
     "--verbose"
 )
 
+# Do NOT delete style / QtTest .so files after androiddeployqt. QtLoader on
+# Android loads every native lib named in the deployment list; removing the
+# file while leaving the name in that list is a hard fatal
+# ("Loading Qt native libraries failed") before QML starts - that was 0.6.10.
+# Size win stays with CLIP omit at CMake configure (ANDROID).
+
 $gradlew = Join-Path $androidBuild "gradlew.bat"
 if (-not (Test-Path -LiteralPath $gradlew)) {
     Write-Fail "gradlew.bat missing after androiddeployqt"
@@ -303,6 +309,44 @@ try {
         if (-not $found[$n]) {
             Write-Fail ("{0} missing from package" -f $n)
         }
+    }
+
+    # Shrink gates: CLIP stays out of the phone APK. Do not ban style plugins —
+    # QtLoader requires every .so named in the deployment list (0.6.10 fatal).
+    # OnnxScreenBackend.cpp keeps an ASCII filename literal even when the
+    # weights are absent - only Qt RCC stores the alias as UTF-16, so that is
+    # the embedding signal.
+    $clipRcc = $false
+    $appSoUncomp = [int64]0
+    foreach ($entry in $zip.Entries) {
+        $path = $entry.FullName.Replace("\", "/")
+        if ($path -notmatch 'libTripPlannerApp.*\.so$') { continue }
+        $appSoUncomp = [int64]$entry.Length
+        $stream = $entry.Open()
+        try {
+            $ms = New-Object System.IO.MemoryStream
+            $stream.CopyTo($ms)
+            $bytes = $ms.ToArray()
+            $utf16le = [System.Text.Encoding]::Unicode.GetString($bytes)
+            if ($utf16le.Contains("clip_vision_int8.onnx")) {
+                $clipRcc = $true
+            }
+        } finally {
+            $stream.Dispose()
+        }
+    }
+    if ($clipRcc) {
+        Write-Fail "clip_vision_int8.onnx is RCC-embedded in libTripPlannerApp (Android must omit it)"
+    }
+    # With CLIP omitted, app .so should be ~sface(37)+code, not the old ~133 MiB.
+    if ($appSoUncomp -ge 80MB) {
+        Write-Fail ("libTripPlannerApp still {0:N0} bytes uncompressed (CLIP likely still embedded)" -f $appSoUncomp)
+    }
+
+    # 0.6.7-0.6.9 were ~148 MiB. CLIP omit alone should land well under 100 MiB.
+    $maxApk = 100MB
+    if ($pkgSize -ge $maxApk) {
+        Write-Fail ("package {0:N0} bytes exceeds shrink budget {1:N0}" -f $pkgSize, $maxApk)
     }
 } finally {
     $zip.Dispose()
