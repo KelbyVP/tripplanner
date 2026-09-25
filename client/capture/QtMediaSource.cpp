@@ -7,6 +7,7 @@
 #include <QBuffer>
 #include <QCamera>
 #include <QCameraFormat>
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
@@ -153,13 +154,21 @@ QByteArray encodeJpeg92(const QImage &image)
 {
     if (image.isNull())
         return {};
+    // Android stills often arrive as YUV / RGBA8888; QImageWriter("jpeg")
+    // rejects those and returned {} — harvestStill then finished an empty
+    // take and the session toasted "Need the camera" with the camera open.
+    const QImage rgb = (image.format() == QImage::Format_RGB32)
+        ? image
+        : image.convertToFormat(QImage::Format_RGB32);
+    if (rgb.isNull())
+        return {};
     QByteArray jpeg;
     QBuffer buf(&jpeg);
     if (!buf.open(QIODevice::WriteOnly))
         return {};
     QImageWriter writer(&buf, "jpeg");
     writer.setQuality(92);
-    if (!writer.write(image))
+    if (!writer.write(rgb))
         return {};
     buf.close();
     return appendExifOrientation(jpeg);
@@ -182,6 +191,10 @@ struct QtMediaSource::Impl : QObject {
     bool pendingStop{false};
     bool harvested{false};
     bool failed{false};
+    // Bounded in-flight still rescues (error / empty encode). Session still
+    // owns the 7.5 s backstop via retryStill(); this only covers the fast path
+    // that previously finished an empty take and skipped that backstop.
+    int stillRescueAttempts{0};
     bool previewing{false};
     bool clipCapped{false};
     MediaKind kind{MediaKind::Voice};
@@ -243,21 +256,30 @@ struct QtMediaSource::Impl : QObject {
         connect(imageCapture.get(), &QImageCapture::imageCaptured, this,
                 [this](int, const QImage &image) { finishStill(image); });
         connect(imageCapture.get(), &QImageCapture::errorOccurred, this,
-                [this](int, QImageCapture::Error, const QString &) {
+                [this](int, QImageCapture::Error, const QString &msg) {
                     failed = true;
                     if (kind == MediaKind::Video)
                         return;
-                    if (pendingStop)
-                        harvestStill({});
+                    // Keep the take parked. Finishing with empty bytes used to clear
+                    // pendingStop with empty bytes so CaptureSession toasted
+                    // "Need the camera" ~3 s in and never reached retryStill.
+                    if (!pendingStop || harvested)
+                        return;
+                    qWarning("still imageCapture error: %s; keeping take parked",
+                             qPrintable(msg));
+                    requestStillRescue();
                 });
         connect(camera.get(), &QCamera::errorOccurred, this,
-                [this](QCamera::Error, const QString &) {
+                [this](QCamera::Error, const QString &msg) {
                     failed = true;
                     recording = false;
                     if (kind == MediaKind::Video)
                         return;
-                    if (pendingStop)
-                        harvestStill({});
+                    if (!pendingStop || harvested)
+                        return;
+                    qWarning("still camera error: %s; keeping take parked",
+                             qPrintable(msg));
+                    requestStillRescue();
                 });
         connect(camera.get(), &QCamera::activeChanged, this, [this](bool active) {
             if (active && pendingStop && !harvested && imageCapture
@@ -373,16 +395,47 @@ struct QtMediaSource::Impl : QObject {
     {
         if (harvested)
             return;
+        // Never finish an empty still: that is the "Need the camera" empty
+        // harvest path with the camera still open. Leave pendingStop set so
+        // requestStillRescue / session retryStill can land a real frame.
+        if (jpeg.isEmpty()) {
+            qWarning("harvestStill refused empty jpeg; take stays parked");
+            return;
+        }
         harvested = true;
         pendingStop = false;
         result = jpeg;
     }
 
+    void requestStillRescue()
+    {
+        if (!pendingStop || harvested || kind != MediaKind::Photo)
+            return;
+        if (stillRescueAttempts >= 1)
+            return;
+        if (!camera || !camera->isActive() || !imageCapture)
+            return;
+        ++stillRescueAttempts;
+        failed = false;
+        qWarning("still rescue re-request attempt=%d", stillRescueAttempts);
+        imageCapture->capture();
+    }
+
     void finishStill(const QImage &image)
     {
-        const QByteArray jpeg = encodeJpeg92(image);
         if (kind == MediaKind::Video) {
-            poster = jpeg;
+            poster = encodeJpeg92(image);
+            return;
+        }
+        if (image.isNull()) {
+            qWarning("still imageCaptured null frame; keeping take parked");
+            requestStillRescue();
+            return;
+        }
+        const QByteArray jpeg = encodeJpeg92(image);
+        if (jpeg.isEmpty()) {
+            qWarning("still JPEG encode failed; keeping take parked");
+            requestStillRescue();
             return;
         }
         harvestStill(jpeg);
@@ -515,6 +568,7 @@ void QtMediaSource::abort()
         m_impl->recording = false;
         m_impl->harvested = false;
         m_impl->failed = false;
+        m_impl->stillRescueAttempts = 0;
         m_impl->result.clear();
         m_impl->kind = MediaKind::Photo;
         return;
@@ -809,6 +863,7 @@ bool QtMediaSource::captureStill(MediaTake *)
     m_impl->pendingStop = true;
     m_impl->harvested = false;
     m_impl->failed = false;
+    m_impl->stillRescueAttempts = 0;
     m_impl->result.clear();
     if (m_impl->camera->isActive())
         m_impl->imageCapture->capture();

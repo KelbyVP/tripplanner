@@ -146,6 +146,14 @@ void TstQtCaptureSources::videoStillDoesNotStealRecorderPayload()
                        "kind == MediaKind::Video"));
     QVERIFY2(cameraErr.match(text).hasMatch(),
              "camera errors must not harvestStill for Video");
+    // Phone hotfix 0.6.15: empty harvestStill({}) on photo error was the
+    // "Need the camera" ~3 s empty-take path (skipped retryStill).
+    QVERIFY2(!cpp.contains("harvestStill({})"),
+             "photo still errors must not finish an empty take");
+    QVERIFY2(cpp.contains("requestStillRescue()"),
+             "photo still errors/empty encode must re-request via requestStillRescue");
+    QVERIFY2(cpp.contains("convertToFormat(QImage::Format_RGB32)"),
+             "JPEG encode must convert Android YUV/RGBA frames to RGB32");
 }
 
 void TstQtCaptureSources::verifyUiExemptsExactMediaSourceFile()
