@@ -15,6 +15,13 @@
 
 #include <algorithm>
 
+// CaptureSession is the shared spine for photo / video / voice (seam spec §2.3,
+// §3.1): one state machine, one tick, one finishHarvest, one commit path, one
+// index. Kind legs on this file are only the ones inventoried in
+// docs/reviews/wave-awt-media-capture-seam/01-spec.md §3.2. The MediaSource
+// lifecycle phases and the three-outcome parking contract are law on
+// CaptureSources.h; commit is never a MediaSource method.
+
 namespace {
 
 const QString kIdle = QStringLiteral("idle");
