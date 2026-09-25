@@ -467,6 +467,12 @@ void TstSessionAttach::memoriesRefreshesOnRecentChangedWithoutQml()
     QCOMPARE(memories.count(), 1);
     QVERIFY(memories.emptyLine().isEmpty());
 
+    // Voice rides the same direct C++ wire (seam spec §4.4): hold-to-talk
+    // commits must reach Memories with no QML Connections alive either.
+    cap->startVoice();
+    cap->stopVoice();
+    QTRY_COMPARE(memories.count(), 2);
+
     QFile src(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/app/SessionAttach.cpp"));
     QVERIFY(src.open(QIODevice::ReadOnly | QIODevice::Text));
     QVERIFY(QString::fromUtf8(src.readAll())

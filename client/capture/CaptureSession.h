@@ -40,7 +40,18 @@ private:
     QVector<CaptureRecord> m_rows;
 };
 
-/// Recording state machine. Capture QML forwards take/toast onto this.
+/// Owns the shared capture spine (seam spec §3.1): the one state machine and
+/// every setState transition, the saving tick loop and backstop accounting,
+/// finishHarvest (empty-take handling, commit call, state restore), commitTake
+/// (record build, storage gate, sha256, commitFile, clock anchor, first-use
+/// toast, refreshRecent), the one FileCaptureIndex/index.json, toast authoring
+/// (C++ only), the refresh wire (recentChanged -> SessionAttach, kind-agnostic),
+/// log markers parameterized by %s kind rather than branched, and the
+/// retry-policy hook (the session asks the source whether a rescue exists
+/// before aborting). Kind legs on this spine are only the ones inventoried in
+/// docs/reviews/wave-awt-media-capture-seam/01-spec.md §3.2 (L1-L10); a new
+/// undeclared kind branch here is a defect, and new MediaSource verbs land only
+/// via the entry rule on CaptureSources.h.
 class CaptureSession : public QObject
 {
     Q_OBJECT

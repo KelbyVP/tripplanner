@@ -504,6 +504,44 @@ if ($monoHits.Count -gt 0) {
 }
 Write-Host "PASS capture-monotonic"
 
+# 1k) Capture kind-table check (seam spec 3.2, drafts PR 2). The shared spine
+# in CaptureSession.cpp must not gain NEW raw kind == legs. The blessed set is
+# the post-PR-2 inventory: L4 (voice post-commit transcript) and L10 (the
+# deliberate photo-only saving-dismiss), each marked with a seam-inventory
+# comment on the leg line itself; L1-folded is accepted as a marker token
+# should a folded stall-wording leg ever leave a residual compare. Any other
+# raw kind compare on the spine - marked or unmarked - fails closed. Per seam
+# spec 3.2 a new undeclared kind branch is a defect: add a CaptureKindTable
+# row or amend the inventory by wave amend first. ASCII ONLY in this file.
+$spinePath = Join-Path $RepoRoot "client\capture\CaptureSession.cpp"
+if (-not (Test-Path $spinePath)) {
+    Write-Host "FAIL capture-kind-table"
+    Write-Host "  client\capture\CaptureSession.cpp is missing"
+    exit 1
+}
+$blessedMarkers = @("seam-inventory L4", "seam-inventory L10", "seam-inventory L1-folded")
+$kindPattern = '(kind|Kind)\s*==\s*k(Voice|Photo|Video)\b|k(Voice|Photo|Video)\b\s*==\s*(kind|Kind)\b'
+$kindHits = @()
+$spineLines = Get-Content $spinePath
+for ($i = 0; $i -lt $spineLines.Count; $i++) {
+    $line = $spineLines[$i]
+    $blessed = $false
+    foreach ($b in $blessedMarkers) { if ($line.Contains($b)) { $blessed = $true; break } }
+    if ($blessed) { continue }
+    $code = $line -replace '//.*$', ''
+    if ($code -match $kindPattern) {
+        $kindHits += ("{0}: {1}" -f ($i + 1), $line.Trim())
+    }
+}
+if ($kindHits.Count -gt 0) {
+    Write-Host "FAIL capture-kind-table"
+    Write-Host "  New raw kind == on the CaptureSession spine outside the"
+    Write-Host "  seam-inventory blessed set (L4 / L10 / L1-folded)."
+    $kindHits | ForEach-Object { Write-Host "  $_" }
+    exit 1
+}
+Write-Host "PASS capture-kind-table"
+
 # 1a) Module path pin unit test. It runs in its own process and contaminates its
 # own PSModulePath before pinning, so it reproduces the fault for real rather
 # than inheriting the value this script has already pinned.
