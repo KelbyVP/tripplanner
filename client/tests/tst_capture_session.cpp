@@ -179,12 +179,22 @@ void TstCaptureSession::controllerLosesTickCommitAndRankBodies()
              "CaptureSession owns onCaptureTick");
     QVERIFY2(session.contains("bool CaptureSession::commitTake"),
              "CaptureSession owns commitTake");
-    QVERIFY2(session.contains("m_saveKind == kPhoto ? 150 : 300"),
-             "still harvest wait is 7.5 s (150 x 50 ms); voice/video keep 15 s");
+    QVERIFY2(session.contains("CaptureKindTable::backstopTicks(m_saveKind)"),
+             "the backstop limit is a kind-table row (photo 150 x 50 ms;"
+             " voice/video keep 300 x 50 ms - numbers unchanged)");
+    const QByteArray kindTable =
+        readRepo(QStringLiteral("client/capture/CaptureKindTable.h"));
+    QVERIFY2(kindTable.contains("return 150;") && kindTable.contains("return 300;"),
+             "the kind table owns the 7.5 s / 15 s backstop numbers");
     QVERIFY2(session.contains("retryStill()"),
-             "the photo backstop must try one bounded re-request before it discards the take");
+             "the session asks every kind once before the backstop discards;"
+             " non-photo sources answer default-false and abort identically");
     QVERIFY2(session.contains("m_stillRetried"),
              "the re-request is one-shot; a second stall aborts as before");
+    QVERIFY2(session.contains("// seam-inventory L4")
+                 && session.contains("// seam-inventory L10"),
+             "the static kind-check's blessed spine legs keep their"
+             " seam-inventory markers (L4 transcript, L10 saving-dismiss)");
     QVERIFY2(session.contains("sample()"), "clip remaining reads sample()");
     QVERIFY2(session.contains("m_media->setQuality"),
              "quality must reach the source before start(Video)");

@@ -573,8 +573,9 @@ void TstCaptureVideo::noWallClockOrVideoSource()
     QVERIFY2(!blob.contains("m_clipStart"), "clip remaining is not a wall start");
     QVERIFY2(!blob.contains("posterBytes"), "poster lives on MediaTake");
     const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
-    QVERIFY2(ctrl.contains("m_saveKind == kPhoto ? 150 : 300"),
-             "still harvest wait is 7.5 s (150 x 50 ms); voice/video keep 15 s");
+    QVERIFY2(ctrl.contains("CaptureKindTable::backstopTicks(m_saveKind)"),
+             "the backstop limit is a kind-table row (photo 150 x 50 ms;"
+             " voice/video keep 15 s - numbers unchanged)");
     QVERIFY2(!ctrl.contains("m_saveTicks < 20"), "1 s harvest hang is gone");
     QVERIFY2(ctrl.contains("sample()"), "clip remaining reads sample()");
     QVERIFY2(!ctrl.contains("secsTo"), "clip remaining is not wall secsTo");
