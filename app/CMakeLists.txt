@@ -70,12 +70,10 @@ set(TP_ORT_IMPORT_LIB "")
 set(TP_ORT_SHARED_LIB "")
 # Spelled by system name rather than with the short platform variables, and
 # the short spellings are kept out of these comments too. app/tests/
-# tst_android_cmake.cpp locates the deployment block further down by plain
-# substring search on those two conditions, takes the first hit in the file,
-# and requires them to be adjacent - so a discovery block written the ordinary
-# way, or merely a comment mentioning one, silently becomes the block that test
-# reads, and five assertions about packaging start describing a model runtime
-# instead. Same conditions, a spelling that cannot be mistaken for those.
+# tst_android_cmake.cpp locates the packaging if(ANDROID) by
+# QT_ANDROID_PACKAGE_NAME (an earlier if(ANDROID) may omit CLIP from the phone
+# APK). Discovery still uses this long spelling so a comment or this block
+# cannot be mistaken for the packaging neighbour of if(WIN32).
 if(CMAKE_SYSTEM_NAME STREQUAL "Android")
     # Headers only. The device links nothing: libonnxruntime.so is dlopen'd at
     # run time, which is what ORT_API_MANUAL_INIT below is the contract for.

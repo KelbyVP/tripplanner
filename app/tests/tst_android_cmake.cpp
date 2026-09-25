@@ -23,6 +23,7 @@ private slots:
     void cmakeSetsAbiArm64V8aOnly();
     void cmakeSetsDeploymentSettings();
     void androidBlockOmitsOnnxAndVersionLiteral();
+    void androidOmitsClipScreenModel();
     void androidConfigureSucceeds();
 
 private:
@@ -53,13 +54,12 @@ QByteArray TstAndroidCmake::readCmake()
 
 /// Every line CMake would act on, with the comments removed.
 ///
-/// The five assertions below locate the deployment block by searching for its
-/// condition as plain text, and take the first hit in the file. That made a
-/// COMMENT mentioning the condition enough to move all five onto some other
-/// stretch of the file - which is how a paragraph explaining ONNX Runtime
-/// discovery, added a hundred lines above, turned "the Android block sets
-/// QT_ANDROID_PACKAGE_NAME" into a failure about a model runtime. The
-/// searches now read code, so a comment can say anything it likes.
+/// The deployment assertions below locate the packaging if(ANDROID) by the
+/// QT_ANDROID_PACKAGE_NAME property (not the first if(ANDROID) in the file).
+/// An earlier if(ANDROID) may omit CLIP from the phone APK. Comments are still
+/// stripped first: a COMMENT that merely mentions if(ANDROID) must not become
+/// the block under test - which is how a paragraph explaining ONNX Runtime
+/// discovery once turned packaging asserts into failures about a model runtime.
 QByteArray TstAndroidCmake::codeOnly(const QByteArray &text)
 {
     QByteArray out;
@@ -76,7 +76,14 @@ QByteArray TstAndroidCmake::codeOnly(const QByteArray &text)
 
 QByteArray TstAndroidCmake::androidBlock(const QByteArray &text)
 {
-    const int start = text.indexOf("if(ANDROID)");
+    // Packaging contract: the if(ANDROID) that sets QT_ANDROID_PACKAGE_*.
+    // An earlier if(ANDROID) may omit CLIP (~89 MB) from the phone APK; that
+    // block is not what the deployment assertions describe. Locate by the
+    // package-name property, then take the enclosing if(ANDROID).
+    const int marker = text.indexOf("QT_ANDROID_PACKAGE_NAME");
+    if (marker < 0)
+        return {};
+    const int start = text.lastIndexOf("if(ANDROID)", marker);
     if (start < 0)
         return {};
     const int end = text.indexOf("endif()", start);
@@ -103,8 +110,8 @@ void TstAndroidCmake::aCommentCannotMoveTheAndroidBlock()
     QVERIFY(androidBlock(code).contains("QT_ANDROID_PACKAGE_NAME"));
     QVERIFY(code.indexOf("if(ANDROID)") > code.indexOf("if(WIN32)"));
     // And the real file's block is the deployment one, named rather than
-    // assumed: five assertions keyed on position deserve one that says what
-    // they think they found.
+    // assumed: packaging assertions keyed on QT_ANDROID_PACKAGE_NAME deserve
+    // one check that says what they think they found.
     QVERIFY(androidBlock(readCmake()).contains("QT_ANDROID_PACKAGE_NAME"));
 }
 
@@ -118,9 +125,13 @@ void TstAndroidCmake::cmakeHasAndroidBlockBesideWin32()
     const QByteArray text = readCmake();
     const int win32 = text.indexOf("if(WIN32)");
     QVERIFY2(win32 >= 0, "if(WIN32) is missing");
-    const int android = text.indexOf("if(ANDROID)");
-    QVERIFY2(android >= 0, "if(ANDROID) is missing");
-    QVERIFY2(android > win32, "if(ANDROID) must sit beside if(WIN32)");
+    // Packaging if(ANDROID) sits beside if(WIN32). An earlier if(ANDROID) may
+    // omit CLIP from the APK and is not the packaging neighbour.
+    const int package = text.indexOf("QT_ANDROID_PACKAGE_NAME");
+    QVERIFY2(package >= 0, "QT_ANDROID_PACKAGE_NAME is missing");
+    const int android = text.lastIndexOf("if(ANDROID)", package);
+    QVERIFY2(android >= 0, "packaging if(ANDROID) is missing");
+    QVERIFY2(android > win32, "packaging if(ANDROID) must sit beside if(WIN32)");
     const int endif = text.indexOf("endif()", win32);
     QVERIFY(endif >= 0);
     QVERIFY(android > endif);
@@ -130,7 +141,7 @@ void TstAndroidCmake::cmakeHasAndroidBlockBesideWin32()
         line = line.trimmed();
         if (line.isEmpty() || line.startsWith('#'))
             continue;
-        QVERIFY2(false, "if(ANDROID) must sit beside the if(WIN32) block");
+        QVERIFY2(false, "packaging if(ANDROID) must sit beside the if(WIN32) block");
     }
 }
 
@@ -176,6 +187,33 @@ void TstAndroidCmake::androidBlockOmitsOnnxAndVersionLiteral()
     QVERIFY(!block.contains("1.21.0"));
     QVERIFY(!block.contains("ONNX"));
     QVERIFY(!block.contains("onnx"));
+}
+
+void TstAndroidCmake::androidOmitsClipScreenModel()
+{
+    // Intentional apk-shrink layout: phone ANDROID builds force screening
+    // weights out (share stays fail-closed) while desktop may still embed them.
+    // QtLoader style plugins stay; that contract lives in build-android.ps1.
+    const QByteArray text = readCmake();
+    QVERIFY2(!text.isEmpty(), "app/CMakeLists.txt is missing");
+    const int package = text.indexOf("QT_ANDROID_PACKAGE_NAME");
+    QVERIFY2(package >= 0, "QT_ANDROID_PACKAGE_NAME is missing");
+    // Anchor on the omit STATUS (not the default OFF before discovery): an
+    // earlier set(TP_HAS_SCREEN_MODEL OFF) is the unset baseline, not the shrink.
+    const int omitMsg = text.indexOf("omitting clip_vision_int8.onnx");
+    QVERIFY2(omitMsg >= 0, "Android omit STATUS must name clip_vision_int8.onnx");
+    QVERIFY2(omitMsg < package, "CLIP omit must come before packaging");
+    const int omitAndroid = text.lastIndexOf("if(ANDROID)", omitMsg);
+    QVERIFY2(omitAndroid >= 0, "CLIP omit if(ANDROID) is missing");
+    QVERIFY2(omitAndroid < package, "CLIP omit if(ANDROID) must precede packaging");
+    const int forceOff = text.indexOf("set(TP_HAS_SCREEN_MODEL OFF)", omitAndroid);
+    QVERIFY2(forceOff >= 0 && forceOff < package,
+             "Android omit arm must force TP_HAS_SCREEN_MODEL OFF");
+    const int promptsOnly = text.indexOf(
+        "set(TP_SCREEN_RESOURCES \"assets/models/screen_prompts.json\")",
+        omitAndroid);
+    QVERIFY2(promptsOnly >= 0 && promptsOnly < package,
+             "Android must keep screen_prompts.json only (no CLIP resource)");
 }
 
 void TstAndroidCmake::androidConfigureSucceeds()

@@ -311,7 +311,7 @@ try {
         }
     }
 
-    # Shrink gates: CLIP stays out of the phone APK. Do not ban style plugins —
+    # Shrink gates: CLIP stays out of the phone APK. Do not ban style plugins -
     # QtLoader requires every .so named in the deployment list (0.6.10 fatal).
     # OnnxScreenBackend.cpp keeps an ASCII filename literal even when the
     # weights are absent - only Qt RCC stores the alias as UTF-16, so that is
