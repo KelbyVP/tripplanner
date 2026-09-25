@@ -2,6 +2,7 @@
 
 #include "JsonFileStore.h"
 #include "capture/CaptureHash.h"
+#include "capture/CaptureKindTable.h"
 #include "capture/ClockAnchor.h"
 #include "faces/FaceIndex.h"
 #include "speech/ISpeechController.h"
@@ -15,6 +16,13 @@
 
 #include <algorithm>
 
+// CaptureSession is the shared spine for photo / video / voice (seam spec §2.3,
+// §3.1): one state machine, one tick, one finishHarvest, one commit path, one
+// index. Kind legs on this file are only the ones inventoried in
+// docs/reviews/wave-awt-media-capture-seam/01-spec.md §3.2. The MediaSource
+// lifecycle phases and the three-outcome parking contract are law on
+// CaptureSources.h; commit is never a MediaSource method.
+
 namespace {
 
 const QString kIdle = QStringLiteral("idle");
@@ -26,24 +34,6 @@ const QString kFull = QStringLiteral("full");
 const QString kVoice = QStringLiteral("voice");
 const QString kPhoto = QStringLiteral("photo");
 const QString kVideo = QStringLiteral("video");
-
-QString extFor(const QString &kind)
-{
-    if (kind == kVoice)
-        return QStringLiteral(".m4a");
-    if (kind == kVideo)
-        return QStringLiteral(".mp4");
-    return QStringLiteral(".jpg");
-}
-
-QString mimeFor(const QString &kind)
-{
-    if (kind == kVoice)
-        return QStringLiteral("audio/mp4");
-    if (kind == kVideo)
-        return QStringLiteral("video/mp4");
-    return QStringLiteral("image/jpeg");
-}
 
 } // namespace
 
@@ -338,7 +328,17 @@ void CaptureSession::refreshRecent()
 
 bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
 {
-    const bool videoPath = kind == kVideo && !take.tempPath.isEmpty();
+    // seam spec §2.6 row 5 (drafts PR 3): an EXIF splice failure must not
+    // vanish silently and must not drop the take. The take flag carries the
+    // source's failed splice; the session owns the audible marker and then
+    // commits the raw JPEG exactly as the success path does. Field-driven -
+    // no kind branch on the spine.
+    if (take.spliceFailed)
+        qWarning("capture exif splice failed; committing raw");
+    // seam spec §3.2 L7: video path selection and duration/poster metadata are
+    // driven by the filled MediaTake (tempPath carries the recorder file), not
+    // by a raw kind == on the spine.
+    const bool videoPath = !take.tempPath.isEmpty();
     if ((!videoPath && take.bytes.isEmpty()) || !m_index || m_mediaRoot.isEmpty())
         return false;
 
@@ -380,7 +380,7 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     row.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     row.kind = kind;
     row.source = QStringLiteral("app_capture");
-    row.mime = mimeFor(kind);
+    row.mime = CaptureKindTable::mimeFor(kind);
     row.bytes = size;
     row.sha256 = sha;
     row.wallAt = wall.toString(Qt::ISODate);
@@ -408,9 +408,9 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
         folder = wall.isValid() ? wall.date().toString(Qt::ISODate)
                                 : QStringLiteral("undated");
     }
-    row.path = folder + QLatin1Char('/') + row.id + extFor(kind);
+    row.path = folder + QLatin1Char('/') + row.id + CaptureKindTable::extFor(kind);
     QByteArray poster;
-    if (kind == kVideo) {
+    if (videoPath) {
         row.durationMs = take.durationMs;
         if (row.durationMs > 180000)
             row.durationMs = 180000;
@@ -432,8 +432,16 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     obs.confidence = stamped.confidence;
     obs.source = stamped.source;
     obs.observedAt = row.wallAt;
-    if (!m_index->commitFile(row, bytes, poster, srcPath, obs))
+    if (!m_index->commitFile(row, bytes, poster, srcPath, obs)) {
+        // seam spec §2.6 row 6, commitFile-failure leg (06 nit 3): a failed
+        // relocate must not leave the orphan recorder temp behind. The index
+        // rolls the take back and restores the caller's source; the session
+        // then deletes its own temp best-effort. Index law untouched -
+        // commitFile still never deletes the caller's source.
+        if (!srcPath.isEmpty())
+            QFile::remove(srcPath);
         return false;
+    }
     qWarning("capture committed kind=%s id=%s path=%s bytes=%lld",
              qPrintable(kind), qPrintable(row.id),
              qPrintable(QDir(m_mediaRoot).filePath(row.path)),
@@ -444,17 +452,16 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     persistFirstUse();
     if (first)
         setToast(QStringLiteral("Saved to you only."));
-    else if (kind == kVideo && (take.clipCapped || m_clipAutoStopped))
+    // seam spec §3.2 L3: the clip-limit toast selects by the filled video
+    // fields (tempPath) plus the cap/auto-stop flags - toast scope only, not
+    // the whole video commit selection.
+    else if (!take.tempPath.isEmpty() && (take.clipCapped || m_clipAutoStopped))
         setToast(QStringLiteral("Clip limit 3 min"));
-    else if (kind == kVoice)
-        setToast(QStringLiteral("Voice saved"));
-    else if (kind == kPhoto)
-        setToast(QStringLiteral("Photo saved"));
     else
-        setToast(QStringLiteral("Video saved"));
+        setToast(CaptureKindTable::successSentence(kind)); // seam-inventory L8 (kind-sentence table)
 
     refreshRecent();
-    if (kind == kVoice)
+    if (kind == kVoice) // seam-inventory L4: voice post-commit transcript (Brief 15 K11)
         requestTranscript(row.id, row.path);
     return true;
 }
@@ -528,6 +535,12 @@ void CaptureSession::stopVoice()
     m_afterSave = kIdle;
     setState(kSaving);
     m_saveTicks = 0;
+    // Plain stop refusal (parking outcome 3, seam spec §2.1): the recorder
+    // never opened and nothing is parked. The take must not vanish silently;
+    // drafts PR 3 owns this marker. Tip flow (kSaving -> empty-take wording)
+    // is kept this wave.
+    if (!done && m_media && !m_media->pendingStop())
+        qWarning("capture take refused kind=%s", qPrintable(kVoice));
     if (!done && m_media && m_media->pendingStop())
         return;
     finishHarvest(take);
@@ -563,19 +576,22 @@ void CaptureSession::onCaptureTick()
         // A real device can land the first still past 3 s (first still after
         // preview, thermal throttle); the backstop exists for the take that
         // never lands, so photo waits 150 ticks (7.5 s) and voice/video keep
-        // the 15 s recorder-finalization window.
-        const int limit = m_saveKind == kPhoto ? 150 : 300;
+        // the 15 s recorder-finalization window. seam spec §3.2 L5: the limit
+        // is a kind-table row now; the numbers are unchanged.
+        const int limit = CaptureKindTable::backstopTicks(m_saveKind);
         if (m_saveTicks < limit)
             return;
         // The stall the binding repro lost photos to: the source parks the
         // take and no callback ever fires. Before the backstop discards the
         // take, re-request the still once on the camera that is still active.
-        // One shot only - a second stall is the abort below.
-        if (m_saveKind == kPhoto && !m_stillRetried && m_media
-            && m_media->retryStill()) {
+        // One shot only - a second stall is the abort below. seam spec §3.2
+        // L2: the session asks every kind; the capability itself stays
+        // photo-only on sources that do not opt in (default-false).
+        if (!m_stillRetried && m_media && m_media->retryStill()) {
             m_stillRetried = true;
             m_saveTicks = 0;
-            qWarning("photo harvest stalled; re-requested the still");
+            qWarning("harvest stalled; re-requested the take kind=%s",
+                     qPrintable(m_saveKind));
             return;
         }
         m_media->abort();
@@ -592,7 +608,9 @@ void CaptureSession::finishHarvest(const MediaTake &take, bool timedOut)
 {
     m_tick.stop();
     const QString kind = m_saveKind.isEmpty() ? kVoice : m_saveKind;
-    const bool cameraKind = kind == kPhoto || kind == kVideo;
+    // seam spec §3.2 L9: camera-kind comes from the kind table (state restore
+    // and empty-take UI); L6 owns refusal wording only.
+    const bool cameraKind = CaptureKindTable::isCameraKind(kind);
     const QString back = cameraKind ? m_afterSave : kIdle;
     const bool empty = take.bytes.isEmpty() && take.tempPath.isEmpty();
     if (empty) {
@@ -604,12 +622,15 @@ void CaptureSession::finishHarvest(const MediaTake &take, bool timedOut)
             setState(kDenied);
         // The backstop fires while the camera is open and working, so the
         // permission-refusal sentence would read as a broken camera. The
-        // take was lost to the stall; the camera was not.
-        if (timedOut && kind == kPhoto)
-            setToast(QStringLiteral("Camera stalled"));
+        // take was lost to the stall; the camera was not. seam spec §3.2 L1
+        // is folded into the kind-sentence table: only the photo names the
+        // stall, every kind keeps byte-identical refusal wording (L6).
+        const QString stalled = timedOut ? CaptureKindTable::stalledSentence(kind)
+                                         : QString();
+        if (!stalled.isEmpty())
+            setToast(stalled);
         else
-            setToast(cameraKind ? QStringLiteral("Need the camera")
-                                : QStringLiteral("Need the mic"));
+            setToast(CaptureKindTable::refusalSentence(kind));
         return;
     }
     if (!commitTake(kind, take)) {
@@ -659,7 +680,10 @@ void CaptureSession::openCamera()
 
 void CaptureSession::closeCamera()
 {
-    if (m_state == kSaving && m_saveKind == kPhoto) {
+    // seam-inventory L10: deliberate photo-only saving-dismiss asymmetry
+    // (seam spec §4.6 / §2.5); video and voice refuse close while finalizing.
+    // §7 holds any change Kelby rules later.
+    if (m_state == kSaving && m_saveKind == kPhoto) { // seam-inventory L10
         m_tick.stop();
         m_saveTicks = 0;
         m_stillRetried = false;
@@ -726,6 +750,10 @@ void CaptureSession::takePhoto()
             m_tick.start();
             return;
         }
+        // Park refusal outcome 3 (seam spec §2.1, §2.6 row 1): no saving, the
+        // tip-faithful kDenied state, the refusal sentence, and the refusal
+        // log marker - the take never enters saving silently.
+        qWarning("capture take refused kind=%s", qPrintable(kPhoto));
         setState(kDenied);
         setToast(QStringLiteral("Need the camera"));
         return;
@@ -780,6 +808,10 @@ void CaptureSession::stopVideo()
     m_saveTicks = 0;
     m_clipRemainS = 0;
     emit clipRemainSChanged();
+    // Plain stop refusal (parking outcome 3, seam spec §2.1): same law as the
+    // voice leg - the refusal gets its marker, the tip flow is kept.
+    if (!done && m_media && !m_media->pendingStop())
+        qWarning("capture take refused kind=%s", qPrintable(kVideo));
     if (!done && m_media && m_media->pendingStop())
         return;
     finishHarvest(take);

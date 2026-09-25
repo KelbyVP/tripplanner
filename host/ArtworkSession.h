@@ -9,6 +9,7 @@ class PackViewModel;
 class PortsViewModel;
 class FrameViewModel;
 class MemoriesViewModel;
+class PrepareViewModel;
 class ScreeningViewModel;
 class TodayViewModel;
 struct AssetDescriptor;
@@ -46,6 +47,7 @@ public:
     static void attachTo(LeaveByViewModel *viewModel);
     static void attachTo(PortsViewModel *viewModel);
     static void attachTo(PackViewModel *viewModel);
+    static void attachTo(PrepareViewModel *viewModel);
     static void attachTo(MemoriesViewModel *viewModel);
     static void attachTo(FrameViewModel *viewModel);
     /// Brief 19 PR 5. Screening reads this device's capture index and

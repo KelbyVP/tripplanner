@@ -24,6 +24,9 @@ QString mimeOf(const QByteArray &bytes, const QString &filename)
     if (bytes.size() >= 12 && bytes.mid(4, 4) == QByteArrayLiteral("ftyp")
         && bytes.mid(8, 4).startsWith("hei"))
         return QStringLiteral("image/heic");
+    // ISO BMFF / MP4 (ftyp) that is not HEIC — gallery videos.
+    if (bytes.size() >= 8 && bytes.mid(4, 4) == QByteArrayLiteral("ftyp"))
+        return QStringLiteral("video/mp4");
     const QString ext = QFileInfo(filename).suffix().toLower();
     if (ext == QLatin1String("png"))
         return QStringLiteral("image/png");

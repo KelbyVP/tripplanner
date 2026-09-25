@@ -5,22 +5,37 @@ PortPhrasebookService::PortPhrasebookService(QObject *parent)
 {
 }
 
+QString PortPhrasebookService::languageForPort(const QString &portName) const
+{
+    // Brief 23 K11. All ten Escape ports resolve here; anything else is an
+    // English-speaking or unknown port, which carries no foreign phrase table.
+    if (portName.contains("Barcelona", Qt::CaseInsensitive) ||
+        portName.contains("Spain", Qt::CaseInsensitive) ||
+        portName.contains("Motril", Qt::CaseInsensitive) ||
+        portName.contains("Melilla", Qt::CaseInsensitive) ||
+        portName.contains("Ibiza", Qt::CaseInsensitive) ||
+        portName.contains("Palma", Qt::CaseInsensitive)) {
+        return "es";
+    }
+    if (portName.contains("Ponta Delgada", Qt::CaseInsensitive) ||
+        portName.contains("Portugal", Qt::CaseInsensitive) ||
+        portName.contains("Madeira", Qt::CaseInsensitive) ||
+        portName.contains("Funchal", Qt::CaseInsensitive)) {
+        return "pt";
+    }
+    if (portName.contains("Canada", Qt::CaseInsensitive) ||
+        portName.contains("Quebec", Qt::CaseInsensitive) ||
+        portName.contains("Halifax", Qt::CaseInsensitive) ||
+        portName.contains("Sydney NS", Qt::CaseInsensitive) ||
+        portName.contains("Nova Scotia", Qt::CaseInsensitive)) {
+        return "fr";
+    }
+    return "en";
+}
+
 QList<PhraseEntry> PortPhrasebookService::phrasesForPort(const QString &portName, const QString &category) const
 {
-    QString lang = "en"; // Default
-
-    // Infer language from portName
-    if (portName.contains("Barcelona", Qt::CaseInsensitive) || 
-        portName.contains("Spain", Qt::CaseInsensitive)) {
-        lang = "es";
-    } else if (portName.contains("Ponta Delgada", Qt::CaseInsensitive) || 
-               portName.contains("Portugal", Qt::CaseInsensitive)) {
-        lang = "pt";
-    } else if (portName.contains("Canada", Qt::CaseInsensitive) || 
-               portName.contains("Quebec", Qt::CaseInsensitive) ||
-               portName.contains("Halifax", Qt::CaseInsensitive)) {
-        lang = "fr";
-    }
+    const QString lang = languageForPort(portName);
 
     QList<PhraseEntry> allPhrases;
 

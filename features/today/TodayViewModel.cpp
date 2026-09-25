@@ -760,6 +760,26 @@ bool TodayViewModel::hasAshoreRange() const
     return !ashoreRange().isEmpty();
 }
 
+// Brief 23 K4. The same land-day rule the Ports list filters by: a valid date
+// on a named port call of kind port, embark, or disembark. A sea day - and a
+// day with no row at all - is not a land day.
+bool TodayViewModel::isLandDay() const
+{
+    const DayRow *day = visibleDayRow();
+    if (!day || !day->date.isValid())
+        return false;
+    if (day->portName.trimmed().isEmpty())
+        return false;
+    return day->kind == QLatin1String("port")
+        || day->kind == QLatin1String("embark")
+        || day->kind == QLatin1String("disembark");
+}
+
+QString TodayViewModel::portName() const
+{
+    return visiblePortName();
+}
+
 QAbstractItemModel *TodayViewModel::occasions() const
 {
     return const_cast<OccasionModel *>(&m_occasions);

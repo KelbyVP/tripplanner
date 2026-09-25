@@ -10,6 +10,7 @@
 
 #include "capture/CaptureController.h"
 #include "capture/CaptureClock.h"
+#include "fake/CaptureLogSpy.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePlatformServices.h"
 
@@ -92,6 +93,9 @@ private slots:
     void stalledStillRescueStallsAgainAborts();
     void photoCommitFailureToastsCouldNotSave();
     void photoCommitFailureFromPreviewToastsCouldNotSave();
+    void parkRefusalOutcomeThreeNeverSaves();
+    void exifSpliceFailureCommitsRawWithMarker();
+    void defaultFalseRetryStillAbortsIdentically();
     void startVideoFailFromPreviewStaysPreview();
     void facingDefaultsToRearAndReachesTheSource();
     void savingIgnoresAFacingChange();
@@ -492,6 +496,70 @@ void TstCapturePhoto::savingIgnoresAFacingChange()
     h.cap.setFacing(QStringLiteral("front"));
     QCOMPARE(h.cap.facing(), QStringLiteral("rear"));
     QCOMPARE(h.media.facingSeen, QStringLiteral("rear"));
+}
+
+void TstCapturePhoto::parkRefusalOutcomeThreeNeverSaves()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    h.media.setCaptureStillFails(true);
+    h.cap.takePhoto();
+    // Parking outcome 3 (plain refusal, seam spec §2.1 / §2.6 row 1): the
+    // take never enters saving - tip kDenied state, the refusal sentence,
+    // and the refusal log marker, never a silent drop.
+    QCOMPARE(h.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    QVERIFY(spy.saw("capture take refused kind=photo"));
+}
+
+void TstCapturePhoto::exifSpliceFailureCommitsRawWithMarker()
+{
+    Harness h;
+    CaptureLogSpy spy;
+    h.media.setUnsplicableExif(true);
+    h.cap.takePhoto();
+    // Seam spec §2.6 row 5 (drafts PR 3): the take is never dropped over a
+    // failed EXIF splice - the raw JPEG commits exactly as the success path,
+    // with the audible marker and a success sentence, never silence.
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.kind, QStringLiteral("photo"));
+    QCOMPARE(readRaw(h.mediaFileFor(row)), QByteArrayLiteral("PHOTO"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+    QVERIFY(spy.saw("capture exif splice failed; committing raw"));
+    QVERIFY(spy.saw("capture committed kind=photo"));
+}
+
+void TstCapturePhoto::defaultFalseRetryStillAbortsIdentically()
+{
+    struct ParkedSource : MediaSource {
+        bool permitted(MediaKind) const override { return true; }
+        bool start(MediaKind) override { return true; }
+        bool stop(MediaTake *) override { return false; }
+        bool captureStill(MediaTake *) override { return false; }
+        double level() const override { return 0; }
+        bool pendingStop() const override { return true; }
+        bool takePending(MediaTake *) override { return false; }
+    } parked;
+    QElapsedTimer timer;
+    timer.start();
+    Harness h;
+    CaptureLogSpy spy;
+    h.cap.setSources(&parked, &h.clock, &h.location, &h.storage);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    // Seam spec §4.2: a source with no rescue capability (the interface
+    // default answers false) aborts identically at the photo backstop - the
+    // session asks once, the default says no, the take is discarded with the
+    // stall sentence. A parked take is outcome 2, never a refusal.
+    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("denied"), 20000);
+    QCOMPARE(h.cap.toast(), QStringLiteral("Camera stalled"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    QVERIFY(!spy.saw("capture take refused"));
+    QVERIFY2(timer.elapsed() < 12000,
+             "a default-false rescue must abort inside the first 7.5 s"
+             " window, not burn a second one");
 }
 
 void TstCapturePhoto::startVideoFailFromPreviewStaysPreview()

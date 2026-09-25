@@ -11,6 +11,8 @@
 #include <QTimer>
 #include <QVector>
 
+#include <optional>
+
 class FaceIndex;
 class ISpeechController;
 
@@ -78,6 +80,9 @@ public:
     Q_INVOKABLE void openImport();
     Q_INVOKABLE void closeImport();
     Q_INVOKABLE void importPhotos();
+    /// Gallery pick stamped to a Memories day (ISO date). Does not
+    /// rewrite the Today-owned session day stamp.
+    Q_INVOKABLE void importPhotosToDay(const QString &dayDate);
     void drain(); // no-op unless traveler session; never from save
     void setDayStamp(const DayStamp &stamp);
     void setSources(MediaSource *, ClockSource *,
@@ -131,5 +136,7 @@ private:
     LocationSource *m_productionLocation{nullptr};
     QTimer m_faceIdle;
     bool m_importOpen{false};
+    /// One-shot stamp for importPhotosToDay → async Android deliver.
+    std::optional<DayStamp> m_importStampOverride;
     bool m_wired{false};
 };

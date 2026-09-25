@@ -14,6 +14,7 @@
 #include "ITripRepository.h"
 #include "LeaveByViewModel.h"
 #include "PackViewModel.h"
+#include "prepare/PrepareViewModel.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
 #include "FrameViewModel.h"
@@ -43,6 +44,8 @@ private slots:
     void portsWithoutASessionStaysEmpty();
     void bothAttachOrdersHandPackTheOneRepository();
     void packWithoutASessionStaysEmpty();
+    void bothAttachOrdersHandPrepareTheOneRepository();
+    void prepareWithoutASessionStaysEmpty();
     void packingEnvWiresASeparateIdentity();
     void memoriesEnvWiresASeparateIdentity();
     void bothAttachOrdersHandMemoriesTheIndex();
@@ -194,6 +197,7 @@ void TstSessionAttach::attachingANullViewModelOfEitherKindIsANoOp()
     ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<PortsViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<PackViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<PrepareViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<MemoriesViewModel *>(nullptr));
 
     TodayViewModel today(nullptr);
@@ -209,6 +213,7 @@ void TstSessionAttach::attachingANullViewModelOfEitherKindIsANoOp()
     ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<PortsViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<PackViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<PrepareViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<MemoriesViewModel *>(nullptr));
     QCOMPARE(today.findChildren<ArtworkSession *>().size(), qsizetype(1));
     QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
@@ -325,6 +330,41 @@ void TstSessionAttach::packWithoutASessionStaysEmpty()
     ArtworkSession::attachTo(&pack);
     QCOMPARE(pack.tripRepository(), nullptr);
     QVERIFY(pack.isEmpty());
+}
+
+void TstSessionAttach::bothAttachOrdersHandPrepareTheOneRepository()
+{
+    {
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+
+        PrepareViewModel prepare;
+        ArtworkSession::attachTo(&prepare);
+        QCOMPARE(prepare.tripRepository(), session->tripRepository());
+        QVERIFY(prepare.tripRepository() != FixtureRepository::instance());
+    }
+
+    {
+        PrepareViewModel prepare;
+        ArtworkSession::attachTo(&prepare);
+        QCOMPARE(prepare.tripRepository(), nullptr);
+
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+        QCOMPARE(prepare.tripRepository(), session->tripRepository());
+    }
+}
+
+void TstSessionAttach::prepareWithoutASessionStaysEmpty()
+{
+    PrepareViewModel prepare;
+    ArtworkSession::attachTo(&prepare);
+    QCOMPARE(prepare.tripRepository(), nullptr);
+    ArtworkSession::attachTo(static_cast<PrepareViewModel *>(nullptr));
 }
 
 void TstSessionAttach::packingEnvWiresASeparateIdentity()
@@ -466,6 +506,12 @@ void TstSessionAttach::memoriesRefreshesOnRecentChangedWithoutQml()
     QVERIFY(memories.hasItems());
     QCOMPARE(memories.count(), 1);
     QVERIFY(memories.emptyLine().isEmpty());
+
+    // Voice rides the same direct C++ wire (seam spec §4.4): hold-to-talk
+    // commits must reach Memories with no QML Connections alive either.
+    cap->startVoice();
+    cap->stopVoice();
+    QTRY_COMPARE(memories.count(), 2);
 
     QFile src(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/app/SessionAttach.cpp"));
     QVERIFY(src.open(QIODevice::ReadOnly | QIODevice::Text));

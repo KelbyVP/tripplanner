@@ -218,6 +218,33 @@ function isJsonField(record, field) {
 }
 
 /**
+ * The names of the fields a collection declares, in declaration order.
+ *
+ * `fields.get(i)` does not exist on the live `FieldsList` (collection_rules
+ * measured that), but indexing the list and reading `fields[i].name` does -
+ * the same reading `after_write_lib.collectionFieldNames` has made against the
+ * live JSVM on every boot and every save since it shipped. This is that shape
+ * named once, so the second reader of it delegates instead of copying.
+ *
+ * A stand-in collection with no fields list answers [], and a caller that
+ * projects a row with it answers a row with no values - which is the honest
+ * answer for a collection it cannot read the shape of.
+ */
+function collectionFieldNames(col) {
+  if (!col) return []
+  if (Array.isArray(col.fieldNames)) return col.fieldNames.slice()
+  var names = []
+  var fields = col.fields
+  var n = fields && fields.length
+  if (!n) return names
+  for (var i = 0; i < n; i++) {
+    var name = fields[i] && fields[i].name
+    if (name) names.push(name)
+  }
+  return names
+}
+
+/**
  * The per-trip packing states (TDD step 1.20, gap S12).
  *
  * These were `items.state`, a select column that said ONE thing for every trip:
@@ -260,6 +287,7 @@ module.exports = {
   normalizeJson: normalizeJson,
   recordValue: recordValue,
   isJsonField: isJsonField,
+  collectionFieldNames: collectionFieldNames,
   PACKING_ITEM_STATES: PACKING_ITEM_STATES,
   decideItemStates: decideItemStates,
   requirePack: requirePack,

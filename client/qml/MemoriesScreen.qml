@@ -30,11 +30,12 @@ Item {
         anchors.rightMargin: Theme.pageInset
         anchors.topMargin: 8
         spacing: 16
-        visible: !Memories.trashOpen && Platform.hasCamera
+        visible: !Memories.trashOpen
         z: 2
 
         Text {
             objectName: "memoriesTakePhoto"
+            visible: Platform.hasCamera
             text: Memories.photoLabel
             color: Skin.ink
             font.family: Skin.fontSans
@@ -49,6 +50,7 @@ Item {
         }
         Text {
             objectName: "memoriesTakeVideo"
+            visible: Platform.hasCamera
             text: Memories.videoLabel
             color: Skin.ink
             font.family: Skin.fontSans
@@ -253,6 +255,27 @@ Item {
                     font.pixelSize: Theme.sp(12)
                 }
 
+
+                Text {
+                    objectName: "memoriesDayAdd"
+                    visible: row.isHeader && !Memories.trashOpen
+                    anchors.left: dayHeader.right
+                    anchors.leftMargin: 12
+                    anchors.top: parent.top
+                    text: Memories.addPhotosLabel
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                    font.weight: Font.DemiBold
+                    MouseArea {
+                        objectName: "memoriesDayAddTap"
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        // System/gallery picker into THIS day — not in-app camera.
+                        onClicked: Capture.importPhotosToDay(row.dayDate)
+                    }
+                }
+
                 // Share on the day header (fail-closed via shareDayEnabled).
                 Text {
                     objectName: "memoriesShareDay"
@@ -321,5 +344,19 @@ Item {
                 }
             }
         }
+    }
+
+    Text {
+        objectName: "memoriesCaptureToast"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        z: 5
+        visible: Capture.toast.length > 0
+        text: Capture.toast
+        color: Skin.ink
+        font.family: Skin.fontSans
+        font.pixelSize: Theme.sp(14)
+        font.weight: Font.DemiBold
     }
 }

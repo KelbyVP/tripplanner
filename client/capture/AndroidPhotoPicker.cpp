@@ -67,6 +67,23 @@ QString displayNameOf(const QJniObject &uri)
     return name;
 }
 
+
+QString mimeOf(const QJniObject &uri)
+{
+    QJniObject activity = QtAndroidPrivate::activity();
+    if (!activity.isValid())
+        return {};
+    QJniObject resolver = activity.callObjectMethod(
+        "getContentResolver", "()Landroid/content/ContentResolver;");
+    if (!resolver.isValid())
+        return {};
+    QJniObject mime = resolver.callObjectMethod(
+        "getType", "(Landroid/net/Uri;)Ljava/lang/String;", uri.object());
+    if (!mime.isValid())
+        return {};
+    return mime.toString();
+}
+
 PickedPhoto readContentUri(const QJniObject &uri)
 {
     PickedPhoto photo;
@@ -78,6 +95,7 @@ PickedPhoto readContentUri(const QJniObject &uri)
         return photo;
     photo.bytes = file.readAll();
     photo.filename = importedFilenameFromDisplayName(displayNameOf(uri));
+    photo.mime = mimeOf(uri);
     return photo;
 }
 
@@ -116,9 +134,24 @@ QVector<PickedPhoto> AndroidPhotoPicker::pick()
         QStringLiteral("android.provider.action.PICK_IMAGES"));
     QJniObject intent("android/content/Intent", "(Ljava/lang/String;)V",
                       action.object<jstring>());
-    QJniObject mime = QJniObject::fromString(QStringLiteral("image/*"));
+    // Image + video (system gallery / photo picker). image/* alone hid videos.
+    QJniObject mime = QJniObject::fromString(QStringLiteral("*/*"));
     intent.callObjectMethod("setType", "(Ljava/lang/String;)Landroid/content/Intent;",
                             mime.object<jstring>());
+    QJniEnvironment env;
+    jclass stringClass = env.findClass("java/lang/String");
+    jobjectArray mimeTypes = env->NewObjectArray(
+        2, stringClass,
+        QJniObject::fromString(QStringLiteral("image/*")).object<jstring>());
+    env->SetObjectArrayElement(
+        mimeTypes, 1,
+        QJniObject::fromString(QStringLiteral("video/*")).object<jstring>());
+    QJniObject extraMime = QJniObject::fromString(QStringLiteral("android.intent.extra.MIME_TYPES"));
+    intent.callObjectMethod(
+        "putExtra",
+        "(Ljava/lang/String;[Ljava/lang/String;)Landroid/content/Intent;",
+        extraMime.object<jstring>(), mimeTypes);
+    env->DeleteLocalRef(mimeTypes);
     QJniObject extraMax = QJniObject::fromString(
         QStringLiteral("android.provider.extra.PICK_IMAGES_MAX"));
     intent.callObjectMethod("putExtra", "(Ljava/lang/String;I)Landroid/content/Intent;",

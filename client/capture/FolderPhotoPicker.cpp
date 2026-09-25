@@ -29,7 +29,8 @@ QStringList FolderPhotoPicker::listImages(const QString &folder) const
         {QStringLiteral("*.jpg"), QStringLiteral("*.jpeg"), QStringLiteral("*.png"),
          QStringLiteral("*.heic"), QStringLiteral("*.webp"), QStringLiteral("*.JPG"),
          QStringLiteral("*.JPEG"), QStringLiteral("*.PNG"), QStringLiteral("*.HEIC"),
-         QStringLiteral("*.WEBP")},
+         QStringLiteral("*.WEBP"), QStringLiteral("*.mp4"),
+         QStringLiteral("*.MP4")},
         QDir::Files, QDir::Name);
     QSet<QString> unique;
     for (const QString &name : raw)

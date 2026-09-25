@@ -5,6 +5,7 @@
 #include "faces/EnrollmentPhoto.h"
 #include "faces/FaceIndex.h"
 #include "memories/BannerPolicy.h"
+#include "memories/VoyageStatsService.h"
 
 #include <QAbstractListModel>
 #include <QDate>
@@ -103,6 +104,7 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString restoreLabel READ restoreLabel CONSTANT)
     Q_PROPERTY(QString captionLabel READ captionLabel CONSTANT)
     Q_PROPERTY(QString photoLabel READ photoLabel CONSTANT)
+    Q_PROPERTY(QString addPhotosLabel READ addPhotosLabel CONSTANT)
     Q_PROPERTY(QString videoLabel READ videoLabel CONSTANT)
     Q_PROPERTY(QString voiceLabel READ voiceLabel CONSTANT)
     Q_PROPERTY(QString noteLabel READ noteLabel CONSTANT)
@@ -141,6 +143,19 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(int groupExtraCount READ groupExtraCount NOTIFY selectionChanged)
     Q_PROPERTY(bool trayOpen READ trayOpen NOTIFY trayOpenChanged)
     Q_PROPERTY(bool searchOpen READ searchOpen NOTIFY searchOpenChanged)
+    // Brief 27 K2/K6/K7. The voyage retrospective reads the repository and
+    // answers in finished display strings; QML computes nothing.
+    Q_PROPERTY(bool voyageStatsAvailable READ voyageStatsAvailable NOTIFY voyageStatsChanged)
+    Q_PROPERTY(QString voyageDistanceLine READ voyageDistanceLine NOTIFY voyageStatsChanged)
+    Q_PROPERTY(QString voyageCountriesLine READ voyageCountriesLine NOTIFY voyageStatsChanged)
+    Q_PROPERTY(QString voyageDurationLine READ voyageDurationLine NOTIFY voyageStatsChanged)
+    Q_PROPERTY(QString voyagePortSeaLine READ voyagePortSeaLine NOTIFY voyageStatsChanged)
+    Q_PROPERTY(QString voyageSpanLine READ voyageSpanLine NOTIFY voyageStatsChanged)
+    Q_PROPERTY(QString voyageHeaderTitle READ voyageHeaderTitle CONSTANT)
+    Q_PROPERTY(QString metricSailedLabel READ metricSailedLabel CONSTANT)
+    Q_PROPERTY(QString metricCountriesLabel READ metricCountriesLabel CONSTANT)
+    Q_PROPERTY(QString metricDaysLabel READ metricDaysLabel CONSTANT)
+    Q_PROPERTY(QString metricPortsLabel READ metricPortsLabel CONSTANT)
 
 public:
     explicit MemoriesViewModel(QObject *parent);
@@ -159,6 +174,11 @@ public:
     void setLibraryAccess(LibraryAccess access);
     void setToday(const QDate &today);
 
+    /// Brief 27 K4. The repository the stats read, installed by the Brief 14
+    /// K26 cross-attach seam (`pointMemoriesAt`). A refresh on the repository
+    /// recalculates; no repo, or days it cannot answer with, means no stats.
+    void setTripRepository(ITripRepository *repo);
+
     QAbstractItemModel *items() const;
     QAbstractItemModel *trashItems() const;
     QAbstractItemModel *matches() const;
@@ -174,6 +194,7 @@ public:
     QString restoreLabel() const;
     QString captionLabel() const;
     QString photoLabel() const;
+    QString addPhotosLabel() const;
     QString videoLabel() const;
     QString voiceLabel() const;
     QString noteLabel() const;
@@ -212,6 +233,17 @@ public:
     int groupExtraCount() const { return m_groupExtraCount; }
     bool trayOpen() const { return m_trayOpen; }
     bool searchOpen() const { return m_searchOpen; }
+    bool voyageStatsAvailable() const { return m_voyageStatsAvailable; }
+    QString voyageDistanceLine() const { return m_voyageDistanceLine; }
+    QString voyageCountriesLine() const { return m_voyageCountriesLine; }
+    QString voyageDurationLine() const { return m_voyageDurationLine; }
+    QString voyagePortSeaLine() const { return m_voyagePortSeaLine; }
+    QString voyageSpanLine() const { return m_voyageSpanLine; }
+    QString voyageHeaderTitle() const;
+    QString metricSailedLabel() const;
+    QString metricCountriesLabel() const;
+    QString metricDaysLabel() const;
+    QString metricPortsLabel() const;
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void select(const QString &id);
@@ -276,10 +308,14 @@ signals:
     void bannerChanged();
     void trayOpenChanged();
     void searchOpenChanged();
+    /// Brief 27 K1. One signal behind every voyage line: the card is visible
+    /// when voyageStatsAvailable turns true and nothing else changes shape.
+    void voyageStatsChanged();
 
 private:
     void rebuild();
     void rebuildTray();
+    void updateVoyageStats();
     void paintSelection(const CaptureRecord &row);
     QString kindLabelOf(const QString &kind) const;
     QString durationLineOf(int durationMs, const QString &kind) const;
@@ -327,4 +363,15 @@ private:
     QString m_scopeName;
     QString m_findUserId;
     QString m_kindFilter;
+    // Brief 27 PR 1. The repository behind the voyage retrospective and the
+    // display strings it last answered with. Empty lines + available false is
+    // the honest answer whenever the repository cannot name the voyage.
+    ITripRepository *m_repo{nullptr};
+    VoyageStatsService m_statsService;
+    bool m_voyageStatsAvailable{false};
+    QString m_voyageDistanceLine;
+    QString m_voyageCountriesLine;
+    QString m_voyageDurationLine;
+    QString m_voyagePortSeaLine;
+    QString m_voyageSpanLine;
 };
