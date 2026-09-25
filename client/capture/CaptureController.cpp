@@ -2,6 +2,7 @@
 
 #include "capture/CaptureStorage.h"
 #include "capture/ScanState.h"
+#include "capture/DayBinder.h"
 
 #include <QDir>
 #include <QQmlEngine>
@@ -320,13 +321,39 @@ void CaptureController::importPhotos()
         return;
     if (!m_picker)
         return;
+    m_importStampOverride.reset();
+    applyImport(m_picker->pick());
+}
+
+void CaptureController::importPhotosToDay(const QString &dayDate)
+{
+    if (m_session.state() == QLatin1String("recording")
+        || m_session.state() == QLatin1String("saving"))
+        return;
+    if (!m_picker)
+        return;
+    const QString day = dayDate.trimmed();
+    if (day.isEmpty())
+        return;
+    DayStamp stamp;
+    stamp.date = day;
+    for (const BinderDay &bd : m_scan->tripWindow().days) {
+        if (bd.date.toString(Qt::ISODate) == day) {
+            stamp.dayId = bd.id;
+            stamp.shipOffsetMin = bd.shipOffsetMin;
+            stamp.offsetSource = QStringLiteral("day_field");
+            break;
+        }
+    }
+    m_importStampOverride = stamp;
     applyImport(m_picker->pick());
 }
 
 void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
 {
-    // Gallery cancel / empty selection — dismiss ImportSheet if it was open.
+    // Gallery cancel / empty selection - dismiss ImportSheet if it was open.
     if (photos.isEmpty()) {
+        m_importStampOverride.reset();
         closeImport();
         return;
     }
@@ -336,7 +363,9 @@ void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
     importer.setClock(m_session.clock());
     importer.setPlatform(m_session.platform());
     importer.setMediaRoot(m_session.mediaRoot());
-    importer.setDayStamp(m_session.dayStamp());
+    const DayStamp stamp = m_importStampOverride.value_or(m_session.dayStamp());
+    m_importStampOverride.reset();
+    importer.setDayStamp(stamp);
     const ImportResult result = importer.ingest(photos);
     if (result.added > 0 || result.duplicates > 0)
         m_session.refreshRecent();

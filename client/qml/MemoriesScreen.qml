@@ -85,21 +85,6 @@ Item {
                 }
             }
         }
-        Text {
-            objectName: "memoriesAddPhotos"
-            text: Memories.addPhotosLabel
-            color: Skin.ink
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(16)
-            font.weight: Font.DemiBold
-            MouseArea {
-                objectName: "memoriesAddPhotosTap"
-                anchors.fill: parent
-                anchors.margins: -8
-                // System/gallery picker (not in-app camera). Multi-select → Memory.
-                onClicked: Capture.importPhotos()
-            }
-        }
     }
 
     // Kind filter on the same page (Brief 18 K26 / TP-21 §5.5).
@@ -270,6 +255,27 @@ Item {
                     font.pixelSize: Theme.sp(12)
                 }
 
+
+                Text {
+                    objectName: "memoriesDayAdd"
+                    visible: row.isHeader && !Memories.trashOpen
+                    anchors.left: dayHeader.right
+                    anchors.leftMargin: 12
+                    anchors.top: parent.top
+                    text: Memories.addPhotosLabel
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                    font.weight: Font.DemiBold
+                    MouseArea {
+                        objectName: "memoriesDayAddTap"
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        // System/gallery picker into THIS day — not in-app camera.
+                        onClicked: Capture.importPhotosToDay(row.dayDate)
+                    }
+                }
+
                 // Share on the day header (fail-closed via shareDayEnabled).
                 Text {
                     objectName: "memoriesShareDay"
@@ -338,5 +344,19 @@ Item {
                 }
             }
         }
+    }
+
+    Text {
+        objectName: "memoriesCaptureToast"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        z: 5
+        visible: Capture.toast.length > 0
+        text: Capture.toast
+        color: Skin.ink
+        font.family: Skin.fontSans
+        font.pixelSize: Theme.sp(14)
+        font.weight: Font.DemiBold
     }
 }

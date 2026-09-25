@@ -77,6 +77,8 @@ void TstPhotoPicker::androidPickerLaunchesSystemPhotoPicker()
              "Android pick must allow image/* and video/* (gallery Add photos)");
     QVERIFY2(android.contains("android.intent.extra.MIME_TYPES"),
              "Android pick must pass EXTRA_MIME_TYPES for image+video");
+    QVERIFY2(android.contains("getType"),
+             "Android pick must query ContentResolver.getType for video MIME");
     QVERIFY2(android.contains("startActivity"),
              "Android pick must start the picker activity");
     QVERIFY2(!android.contains("QEventLoop"), "no QEventLoop under client/");

@@ -161,10 +161,12 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
              "Video tap must not auto-startVideo");
     QVERIFY2(screenQml.contains("objectName: \"memoriesTakeRow\""),
              "Memories must show a labeled take row, not enroll-empty alone");
-    QVERIFY2(screenQml.contains("objectName: \"memoriesAddPhotos\""),
-             "Memories must expose Add photos (gallery picker, not camera)");
-    QVERIFY2(screenQml.contains("Capture.importPhotos()"),
-             "Add photos must call Capture.importPhotos (system picker)");
+    QVERIFY2(screenQml.contains("objectName: \"memoriesDayAdd\""),
+             "Memories day header must expose Add photos (gallery picker)");
+    QVERIFY2(screenQml.contains("Capture.importPhotosToDay("),
+             "Day Add photos must call Capture.importPhotosToDay(dayDate)");
+    QVERIFY2(!screenQml.contains("memoriesAddPhotos"),
+             "Add photos lives on day headers, not the take row");
     QVERIFY2(screenQml.contains("Memories.setKindFilter"),
              "kind filter must live on the Memories page");
     QVERIFY2(screenQml.contains("Memories.shareDay("),

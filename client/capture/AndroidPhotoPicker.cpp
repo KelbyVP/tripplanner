@@ -67,6 +67,23 @@ QString displayNameOf(const QJniObject &uri)
     return name;
 }
 
+
+QString mimeOf(const QJniObject &uri)
+{
+    QJniObject activity = QtAndroidPrivate::activity();
+    if (!activity.isValid())
+        return {};
+    QJniObject resolver = activity.callObjectMethod(
+        "getContentResolver", "()Landroid/content/ContentResolver;");
+    if (!resolver.isValid())
+        return {};
+    QJniObject mime = resolver.callObjectMethod(
+        "getType", "(Landroid/net/Uri;)Ljava/lang/String;", uri.object());
+    if (!mime.isValid())
+        return {};
+    return mime.toString();
+}
+
 PickedPhoto readContentUri(const QJniObject &uri)
 {
     PickedPhoto photo;
@@ -78,6 +95,7 @@ PickedPhoto readContentUri(const QJniObject &uri)
         return photo;
     photo.bytes = file.readAll();
     photo.filename = importedFilenameFromDisplayName(displayNameOf(uri));
+    photo.mime = mimeOf(uri);
     return photo;
 }
 
