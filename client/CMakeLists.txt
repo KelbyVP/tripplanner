@@ -34,6 +34,7 @@ qt_add_library(TripPlannerClient STATIC
     sync/SyncedCollections.cpp
     sync/WriteProject.cpp
     sync/WriteQueue.cpp
+    conflict/ContestedSheetModel.cpp
     capture/CaptureIndex.cpp
     capture/CaptureHash.cpp
     capture/CaptureClock.cpp
@@ -172,6 +173,7 @@ qt_add_qml_module(TripPlannerClient
     QML_FILES
         qml/Theme.qml
         qml/JournalGrain.qml
+        qml/conflict/ContestedFieldSheet.qml
         qml/CaptureScreen.qml
         qml/capture/CameraView.qml
         qml/capture/ImportSheet.qml
