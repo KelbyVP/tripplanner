@@ -52,7 +52,11 @@ Item {
             Image {
                 id: memoryStill
                 objectName: "memoryStill"
-                anchors.centerIn: parent
+                // No anchors on the still: a DragHandler pans by writing x/y,
+                // and an anchored item reasserts its anchor on every write,
+                // which would make the pan a no-op (review B1). The still is
+                // frame-sized, so at rest x=0/y=0 is the centered pose, and
+                // onSourceChanged resets it there on every new selection.
                 width: parent.width
                 height: parent.height
                 fillMode: Image.PreserveAspectFit

@@ -88,6 +88,38 @@ TestCase {
         compare(selectionSpy.count, 1)
     }
 
+    // B1 review replica: a pan is only real if the still actually moves.
+    // Scale is a transform, so it works even on an anchored item; position
+    // writes do not. Drive a real drag at zoom and assert the image moved.
+    function test_pan_zoomed_still_actually_moves_the_image() {
+        var w = createTemporaryObject(hostedDetail, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        Memories.select("shot_1")
+        item.visible = true
+        var still = findNamed(item, "memoryStill")
+        verify(still)
+        // This engine has no photo file behind the selection, so make the
+        // still event-visible directly: what is under test is the pan, not
+        // the data path.
+        still.visible = true
+        still.scale = 2
+        compare(still.x, 0)
+        compare(still.y, 0)
+        var frame = findNamed(item, "memoryStillFrame")
+        var p = frame.mapToItem(item, frame.width / 2, frame.height / 2)
+        mousePress(item, p.x, p.y)
+        for (var i = 1; i <= 8; ++i)
+            mouseMove(item, p.x + i * 8, p.y + i * 6)
+        mouseRelease(item, p.x + 64, p.y + 48)
+        // The release stays inside the frame, so this drag must not be read
+        // as a dismissal (no source change, no position reset).
+        verify(still.x > 10)
+        verify(still.y > 10)
+    }
+
     function test_still_carries_pinch_and_drag_handlers() {
         var item = createTemporaryObject(detail, this)
         verify(item)
