@@ -17,6 +17,9 @@
 
 #include <algorithm>
 
+QString whenStamp(const QString &iso, const QString &pattern);
+QString whereLine(const CaptureRecord &rec);
+
 namespace {
 
 MemoriesViewModel::CreateAttach g_createAttach = nullptr;
@@ -99,6 +102,10 @@ QVariant MemoryListModel::data(const QModelIndex &index, int role) const
         return row.dayChips;
     case PlainDaysRole:
         return row.plainDays;
+    case WhenLineRole:
+        return row.whenLine;
+    case PlaceLineRole:
+        return row.placeLine;
     default:
         return {};
     }
@@ -128,6 +135,8 @@ QHash<int, QByteArray> MemoryListModel::roleNames() const
         {ReasonLineRole, "reasonLine"},
         {DayChipsRole, "dayChips"},
         {PlainDaysRole, "plainDays"},
+        {WhenLineRole, "whenLine"},
+        {PlaceLineRole, "placeLine"},
     };
 }
 
@@ -375,7 +384,7 @@ QString MemoriesViewModel::restoreLabel() const
 
 QString MemoriesViewModel::captionLabel() const
 {
-    return QStringLiteral("Note");
+    return QStringLiteral("Label");
 }
 
 QString MemoriesViewModel::photoLabel() const
@@ -865,6 +874,9 @@ void MemoriesViewModel::rebuild()
         row.shipTime = rec.shipAt;
         row.kindLabel = kindLabelOf(rec.kind);
         row.durationLine = durationLineOf(rec.durationMs, rec.kind);
+        row.whenLine = whenStamp(rec.wallAt.isEmpty() ? rec.shipAt : rec.wallAt,
+                                 QStringLiteral("h:mm AP"));
+        row.placeLine = whereLine(rec);
         if (row.caption.isEmpty())
             row.caption = row.kindLabel;
         painted.append(row);
@@ -978,6 +990,9 @@ void MemoriesViewModel::paintSelection(const CaptureRecord &row)
         m_selectedSource.clear();
     m_selectedPoster = posterUrlOf(row);
     m_selectedDay = row.dayDate;
+    m_selectedWhen = whenStamp(row.wallAt.isEmpty() ? row.shipAt : row.wallAt,
+                               QStringLiteral("d MMM yyyy, h:mm AP"));
+    m_selectedWhere = whereLine(row);
     m_durationLine = durationLineOf(row.durationMs, row.kind);
     m_trashLeaveLine = leaveLineOf(row.trashAfter);
     m_confidenceWord.clear();
@@ -1020,6 +1035,25 @@ QString MemoriesViewModel::durationLineOf(int durationMs, const QString &kind) c
         return QString::number(secs) + QLatin1Char('s');
     return QString::number(mins) + QLatin1Char('m')
         + QString::number(rem).rightJustified(2, QLatin1Char('0'));
+}
+
+QString whenStamp(const QString &iso, const QString &pattern)
+{
+    const QDateTime at = QDateTime::fromString(iso, Qt::ISODate);
+    if (!at.isValid())
+        return {};
+    return QLocale::system().toString(at.toLocalTime(), pattern);
+}
+
+QString whereLine(const CaptureRecord &rec)
+{
+    const QString place = rec.placeName.trimmed();
+    if (!place.isEmpty())
+        return place;
+    if (!rec.coords.has_value())
+        return {};
+    return QString::number(rec.coords->lat, 'f', 2) + QStringLiteral(", ")
+        + QString::number(rec.coords->lon, 'f', 2);
 }
 
 QString MemoriesViewModel::fileUrlOf(const CaptureRecord &row) const

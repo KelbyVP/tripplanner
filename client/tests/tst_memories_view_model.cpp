@@ -2,8 +2,10 @@
 
 #include <QtTest>
 #include <QDate>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QLocale>
 #include <QQmlEngine>
 #include <QTemporaryDir>
 #include <QAbstractItemModel>
@@ -44,6 +46,9 @@ private slots:
     void coversPaintApproveAndPoster();
     void coversRolesApproveFindAndToggle();
     void kindFilterNarrowsAndRejectsJunk();
+    void rowsCarryPosterWhenAndPlace();
+    void selectionCarriesWhenAndWhere();
+    void memoriesScreenPaintsThumbnailsNotKindWords();
 };
 
 namespace {
@@ -420,7 +425,7 @@ void TstMemoriesViewModel::enrollFindAndTrashChrome()
     QCOMPARE(vm.useForNextLabel(), QStringLiteral("Use for the next 7 items"));
     QCOMPARE(vm.scopeLabel(), QStringLiteral("Scope"));
     QCOMPARE(vm.restoreLabel(), QStringLiteral("Restore"));
-    QCOMPARE(vm.captionLabel(), QStringLiteral("Note"));
+    QCOMPARE(vm.captionLabel(), QStringLiteral("Label"));
     QCOMPARE(vm.approveDayLabel(), QStringLiteral("Approve day"));
     QCOMPARE(vm.chooseDayLabel(), QStringLiteral("Choose a day"));
     QCOMPARE(vm.needsDayLabel(), QStringLiteral("Needs a day"));
@@ -648,6 +653,126 @@ void TstMemoriesViewModel::kindFilterNarrowsAndRejectsJunk()
     vm.setKindFilter(QStringLiteral("  "));
     QCOMPARE(vm.kindFilter(), QString());
     QCOMPARE(vm.count(), 2);
+}
+
+void TstMemoriesViewModel::rowsCarryPosterWhenAndPlace()
+{
+    // K "not Photo, Photo, Photo": every row carries a thumbnail url, the
+    // time it was taken, and where - so the list paints pictures, not words.
+    FakeCaptureIndex fake;
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    fake.root = tmp.path();
+    CaptureRecord here = photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                               QStringLiteral("2026-10-01"));
+    here.wallAt = QStringLiteral("2026-10-01T10:00:00Z");
+    here.placeName = QStringLiteral("Halifax");
+    here.path = QStringLiteral("2026-10-01/a.jpg");
+    here.poster = QStringLiteral("2026-10-01/a.poster.jpg");
+    fake.append(here);
+    CaptureRecord bare = photo(QStringLiteral("b"), QStringLiteral("imported"),
+                               QStringLiteral("2026-10-01"));
+    bare.shipAt = QStringLiteral("2026-10-01T18:30:00Z");
+    bare.coords = CaptureCoords{44.65, -63.57};
+    fake.append(bare);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    vm.setToday(QDate(2026, 10, 1));
+    QAbstractItemModel *model = vm.items();
+    QCOMPARE(model->rowCount(), 3); // header + two photos
+    const QHash<int, QByteArray> names = model->roleNames();
+    QVERIFY2(names.values().contains("whenLine"), "rows must carry a when line");
+    QVERIFY2(names.values().contains("placeLine"), "rows must carry a place line");
+
+    bool sawA = false;
+    bool sawB = false;
+    for (int i = 0; i < model->rowCount(); ++i) {
+        const QModelIndex idx = model->index(i, 0);
+        if (model->data(idx, MemoryListModel::IsHeaderRole).toBool())
+            continue;
+        const QString id = model->data(idx, MemoryListModel::IdRole).toString();
+        if (id == QLatin1String("a")) {
+            sawA = true;
+            const QDateTime at = QDateTime::fromString(
+                QStringLiteral("2026-10-01T10:00:00Z"), Qt::ISODate);
+            QCOMPARE(model->data(idx, names.key("whenLine")).toString(),
+                     QLocale::system().toString(at.toLocalTime(),
+                                                QStringLiteral("h:mm AP")));
+            QCOMPARE(model->data(idx, names.key("placeLine")).toString(),
+                     QStringLiteral("Halifax"));
+            QVERIFY(model->data(idx, names.key("poster")).toString()
+                        .startsWith(QLatin1String("file:")));
+        } else if (id == QLatin1String("b")) {
+            sawB = true;
+            const QDateTime at = QDateTime::fromString(
+                QStringLiteral("2026-10-01T18:30:00Z"), Qt::ISODate);
+            QCOMPARE(model->data(idx, names.key("whenLine")).toString(),
+                     QLocale::system().toString(at.toLocalTime(),
+                                                QStringLiteral("h:mm AP")));
+            QCOMPARE(model->data(idx, names.key("placeLine")).toString(),
+                     QStringLiteral("44.65, -63.57"));
+            QCOMPARE(model->data(idx, names.key("poster")).toString(), QString());
+        }
+    }
+    QVERIFY(sawA);
+    QVERIFY(sawB);
+}
+
+void TstMemoriesViewModel::selectionCarriesWhenAndWhere()
+{
+    // The opened photo must say where and when it was taken.
+    FakeCaptureIndex fake;
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    fake.root = tmp.path();
+    CaptureRecord here = photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                               QStringLiteral("2026-09-28"));
+    here.wallAt = QStringLiteral("2026-09-28T17:03:11Z");
+    here.placeName = QStringLiteral("Sydney");
+    fake.append(here);
+    CaptureRecord bare = photo(QStringLiteral("b"), QStringLiteral("imported"),
+                               QStringLiteral("2026-09-28"));
+    bare.shipAt = QStringLiteral("2026-09-28T09:15:00Z");
+    bare.coords = CaptureCoords{44.65, -63.57};
+    fake.append(bare);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+
+    vm.select(QStringLiteral("a"));
+    const QDateTime at = QDateTime::fromString(
+        QStringLiteral("2026-09-28T17:03:11Z"), Qt::ISODate);
+    QCOMPARE(vm.selectedWhen(),
+             QLocale::system().toString(at.toLocalTime(),
+                                        QStringLiteral("d MMM yyyy, h:mm AP")));
+    QCOMPARE(vm.selectedWhere(), QStringLiteral("Sydney"));
+
+    vm.select(QStringLiteral("b"));
+    const QDateTime ship = QDateTime::fromString(
+        QStringLiteral("2026-09-28T09:15:00Z"), Qt::ISODate);
+    QCOMPARE(vm.selectedWhen(),
+             QLocale::system().toString(ship.toLocalTime(),
+                                        QStringLiteral("d MMM yyyy, h:mm AP")));
+    QCOMPARE(vm.selectedWhere(), QStringLiteral("44.65, -63.57"));
+}
+
+void TstMemoriesViewModel::memoriesScreenPaintsThumbnailsNotKindWords()
+{
+    QFile screen(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/qml/MemoriesScreen.qml"));
+    QVERIFY(screen.open(QIODevice::ReadOnly));
+    const QByteArray qml = screen.readAll();
+    QVERIFY2(qml.contains("objectName: \"memoriesRowThumb\""),
+             "every list row needs a thumbnail, not the word Photo");
+    const int tapAt = qml.indexOf("objectName: \"memoriesThumbTap\"");
+    QVERIFY2(tapAt >= 0, "the thumbnail must be a named, tappable control");
+    const int blockEnd = qml.indexOf('}', tapAt);
+    QVERIFY(blockEnd > tapAt);
+    QVERIFY2(qml.mid(tapAt, blockEnd - tapAt).contains("Memories.select(row.id)"),
+             "tapping the thumbnail must open that photo");
+    QVERIFY2(qml.contains("row.caption !== row.kindLabel"),
+             "the row must not paint the kind word as its caption");
+    QVERIFY2(qml.contains("row.whenLine"), "rows must paint when they were taken");
+    QVERIFY2(qml.contains("row.placeLine"), "rows must paint where they were taken");
 }
 
 QTEST_MAIN(TstMemoriesViewModel)

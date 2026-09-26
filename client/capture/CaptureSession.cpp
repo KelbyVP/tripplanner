@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonObject>
+#include <QUrl>
 #include <QUuid>
 
 #include <algorithm>
@@ -442,10 +443,13 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
             QFile::remove(srcPath);
         return false;
     }
+    const QString absPath = QDir(m_mediaRoot).filePath(row.path);
     qWarning("capture committed kind=%s id=%s path=%s bytes=%lld",
              qPrintable(kind), qPrintable(row.id),
-             qPrintable(QDir(m_mediaRoot).filePath(row.path)),
+             qPrintable(absPath),
              static_cast<long long>(size));
+    if (kind == kPhoto)
+        emit stillSaved(QUrl::fromLocalFile(absPath).toString());
     writeClockAnchor();
 
     const bool first = !firstUseDone();

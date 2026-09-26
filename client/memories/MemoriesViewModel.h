@@ -41,6 +41,8 @@ struct MemoryRowView {
     QString reasonLine;
     QStringList dayChips;
     QStringList plainDays;
+    QString whenLine;
+    QString placeLine;
 };
 
 class MemoryListModel : public QAbstractListModel
@@ -68,7 +70,9 @@ public:
         ConfidenceWordRole,
         ReasonLineRole,
         DayChipsRole,
-        PlainDaysRole
+        PlainDaysRole,
+        WhenLineRole,
+        PlaceLineRole
     };
     explicit MemoryListModel(QObject *parent = nullptr);
     void setRows(const QVector<MemoryRowView> &rows);
@@ -115,6 +119,8 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString selectedSource READ selectedSource NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedPoster READ selectedPoster NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedDay READ selectedDay NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectedWhen READ selectedWhen NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectedWhere READ selectedWhere NOTIFY selectionChanged)
     Q_PROPERTY(QString durationLine READ durationLine NOTIFY selectionChanged)
     Q_PROPERTY(QString trashLeaveLine READ trashLeaveLine NOTIFY selectionChanged)
     Q_PROPERTY(bool trashOpen READ trashOpen NOTIFY trashOpenChanged)
@@ -205,6 +211,8 @@ public:
     QString selectedSource() const { return m_selectedSource; }
     QString selectedPoster() const { return m_selectedPoster; }
     QString selectedDay() const { return m_selectedDay; }
+    QString selectedWhen() const { return m_selectedWhen; }
+    QString selectedWhere() const { return m_selectedWhere; }
     QString durationLine() const { return m_durationLine; }
     QString trashLeaveLine() const { return m_trashLeaveLine; }
     bool trashOpen() const { return m_trashOpen; }
@@ -350,6 +358,8 @@ private:
     QString m_selectedSource;
     QString m_selectedPoster;
     QString m_selectedDay;
+    QString m_selectedWhen;
+    QString m_selectedWhere;
     QString m_durationLine;
     QString m_trashLeaveLine;
     QString m_confidenceWord;

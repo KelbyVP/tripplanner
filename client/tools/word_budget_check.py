@@ -137,9 +137,7 @@ CHROME = {
     "Memories.enrollPromptLine",
     "Memories.confirmMatchLabel",
     "Memories.bannerLine",
-    # Camera lens. Bound, so the words are not at-rest literals.
-    "Capture.frontLabel",
-    "Capture.rearLabel",
+
     "Memories.approveDayLabel",
     "Memories.shareDayLabel",
     "Memories.chooseDayLabel",
@@ -218,6 +216,8 @@ CONTENT = {
     "Pack.whyLead",
     "Pack.whyRest",
     "Memories.selectedCaption",
+    "Memories.selectedWhen",
+    "Memories.selectedWhere",
     "Memories.selectedKind",
     "Memories.durationLine",
     "Memories.trashLeaveLine",

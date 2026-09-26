@@ -143,10 +143,10 @@ void TstReviewTray::bannerAndMemoriesTabOpenTheTray()
                 + QStringLiteral("/app/qml/AppFrame.qml"));
     QVERIFY(frame.open(QIODevice::ReadOnly));
     const QByteArray frameQml = frame.readAll();
-    QVERIFY2(frameQml.contains("Memories.pendingCount > 0"),
-             "the Memories tab must ask pendingCount before opening the tray");
-    QVERIFY2(frameQml.contains("Memories.openTray()"),
-             "the Memories tab must open the tray when the count is pending");
+    QVERIFY2(!frameQml.contains("Memories.pendingCount > 0"),
+             "the Memories tab must not open the review tray over the photos");
+    QVERIFY2(frameQml.contains("Memories.closeTray()"),
+             "leaving Memories closes the review tray");
     QVERIFY2(frameQml.contains("parent: todayScreen.bannerSlot"),
              "the banner must live in Today's slot, not as an overlay sibling");
 }
