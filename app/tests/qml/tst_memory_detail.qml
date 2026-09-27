@@ -83,8 +83,9 @@ TestCase {
         var p = stage.mapToItem(item, stage.width / 2, stage.height / 2)
         mouseClick(item, p.x, p.y)
         compare(selectionSpy.count, 0)
-        // A tap beside the picture still closes the detail on purpose.
-        mouseClick(item, item.width / 2, item.height - 6)
+        var back = findNamed(item, "memoryBackTap")
+        verify(back)
+        back.clicked(null)
         compare(selectionSpy.count, 1)
     }
 

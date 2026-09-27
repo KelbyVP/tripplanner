@@ -2,8 +2,14 @@
 
 #include "capture/CaptureSources.h"
 
+#include <QImage>
 #include <QObject>
+#include <QtMultimedia/qtvideo.h>
 #include <memory>
+
+/// Pixels the traveler saw. QVideoFrame::toImage() does not apply rotation(),
+/// so a landscape hold was saved on its side. Degrees are clockwise.
+QImage uprightViewfinderFrame(const QImage &image, QtVideo::Rotation rotation);
 
 class QtMediaSource : public MediaSource
 {

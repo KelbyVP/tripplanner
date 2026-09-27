@@ -269,6 +269,7 @@ public:
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void select(const QString &id);
+    Q_INVOKABLE void selectNeighbor(int delta);
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void setKindFilter(const QString &kind);
     Q_INVOKABLE bool setSelectedCaption(const QString &text);

@@ -48,6 +48,7 @@ private slots:
     void kindFilterNarrowsAndRejectsJunk();
     void rowsCarryPosterWhenAndPlace();
     void selectionCarriesWhenAndWhere();
+    void selectNeighborWalksVisiblePhotos();
     void memoriesScreenPaintsThumbnailsNotKindWords();
 };
 
@@ -434,7 +435,7 @@ void TstMemoriesViewModel::enrollFindAndTrashChrome()
     QCOMPARE(vm.useForNextLabel(), QStringLiteral("Use for the next 7 items"));
     QCOMPARE(vm.scopeLabel(), QStringLiteral("Scope"));
     QCOMPARE(vm.restoreLabel(), QStringLiteral("Restore"));
-    QCOMPARE(vm.captionLabel(), QStringLiteral("Label"));
+    QCOMPARE(vm.captionLabel(), QStringLiteral("Add a label"));
     QCOMPARE(vm.approveDayLabel(), QStringLiteral("Approve day"));
     QCOMPARE(vm.chooseDayLabel(), QStringLiteral("Choose a day"));
     QCOMPARE(vm.needsDayLabel(), QStringLiteral("Needs a day"));
@@ -764,6 +765,35 @@ void TstMemoriesViewModel::selectionCarriesWhenAndWhere()
     QCOMPARE(vm.selectedWhere(), QStringLiteral("44.65, -63.57"));
 }
 
+void TstMemoriesViewModel::selectNeighborWalksVisiblePhotos()
+{
+    FakeCaptureIndex fake;
+    CaptureRecord first = photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                                QStringLiteral("2026-10-02"));
+    first.caption = QStringLiteral("one");
+    CaptureRecord second = photo(QStringLiteral("b"), QStringLiteral("app_capture"),
+                                 QStringLiteral("2026-10-02"));
+    second.caption = QStringLiteral("two");
+    CaptureRecord third = photo(QStringLiteral("c"), QStringLiteral("app_capture"),
+                                QStringLiteral("2026-10-01"));
+    third.caption = QStringLiteral("three");
+    fake.append(first);
+    fake.append(second);
+    fake.append(third);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    // Same day sorts by id descending, then the older day. Order is b, a, c.
+    vm.select(QStringLiteral("b"));
+    vm.selectNeighbor(-1);
+    QCOMPARE(vm.selectedCaption(), QStringLiteral("two"));
+    vm.selectNeighbor(1);
+    QCOMPARE(vm.selectedCaption(), QStringLiteral("one"));
+    vm.selectNeighbor(1);
+    QCOMPARE(vm.selectedCaption(), QStringLiteral("three"));
+    vm.selectNeighbor(1);
+    QCOMPARE(vm.selectedCaption(), QStringLiteral("three"));
+}
+
 void TstMemoriesViewModel::memoriesScreenPaintsThumbnailsNotKindWords()
 {
     QFile screen(QStringLiteral(TP_REPO_ROOT)
@@ -786,8 +816,10 @@ void TstMemoriesViewModel::memoriesScreenPaintsThumbnailsNotKindWords()
              "a tile does not spend a line on the place");
     QVERIFY2(qml.contains("Memories.takePhotoLabel"),
              "take photo must not reuse the filter word");
-    QVERIFY2(qml.contains("Memories.libraryLabel"),
-             "the filter row is the library, not a second take row");
+    QVERIFY2(!qml.contains("Memories.libraryLabel"),
+             "the filter row is not a second title");
+    QVERIFY2(!qml.contains("shareDayBlockedLine"),
+             "the grid must not explain screening");
 }
 
 QTEST_MAIN(TstMemoriesViewModel)

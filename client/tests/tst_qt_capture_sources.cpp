@@ -49,6 +49,7 @@ private slots:
     void photoSourcePinsJpegOrientationNoClockExif();
     void stillRescueReRequestsOnTheLiveCamera();
     void photoStillUsesViewfinderNotImageCapture();
+    void viewfinderRotationBecomesPixels();
     void facingSelectsFrontOrRearCamera();
     void videoHarvestLeavesTempAndDoesNotReadAll();
     void abortRemovesActualLocationAndKeepsPreviewCamera();
@@ -310,9 +311,29 @@ void TstQtCaptureSources::photoStillUsesViewfinderNotImageCapture()
              "a photo must come from the live viewfinder sink");
     QVERIFY2(body.contains("toImage()"),
              "the viewfinder frame must become an image before JPEG encode");
+    QVERIFY2(body.contains("frame.rotation()"),
+             "a landscape hold must be baked into the pixels");
+    QVERIFY2(body.contains("uprightViewfinderFrame"),
+             "captureStill must turn the frame upright before encode");
     QVERIFY2(!body.contains("imageCapture->capture()"),
              "QImageCapture::capture disconnects the Android camera and "
              "finalizeStillPhoto NPEs on a null CameraDevice");
+}
+
+void TstQtCaptureSources::viewfinderRotationBecomesPixels()
+{
+    QImage src(2, 1, QImage::Format_RGB32);
+    src.setPixel(0, 0, qRgb(255, 0, 0));
+    src.setPixel(1, 0, qRgb(0, 0, 255));
+    const QImage same = uprightViewfinderFrame(src, QtVideo::Rotation::None);
+    QCOMPARE(same.size(), src.size());
+    QCOMPARE(same.pixel(0, 0), qRgb(255, 0, 0));
+    const QImage flip = uprightViewfinderFrame(src, QtVideo::Rotation::Clockwise180);
+    QCOMPARE(flip.size(), QSize(2, 1));
+    QCOMPARE(flip.pixel(0, 0), qRgb(0, 0, 255));
+    QCOMPARE(flip.pixel(1, 0), qRgb(255, 0, 0));
+    const QImage side = uprightViewfinderFrame(src, QtVideo::Rotation::Clockwise90);
+    QCOMPARE(side.size(), QSize(1, 2));
 }
 
 void TstQtCaptureSources::facingSelectsFrontOrRearCamera()

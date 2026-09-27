@@ -14,6 +14,7 @@
 #include <QImage>
 #include <QImageCapture>
 #include <QImageWriter>
+#include <QTransform>
 #include <QIODevice>
 #include <QCameraDevice>
 #include <QMediaCaptureSession>
@@ -29,6 +30,27 @@
 
 #include <cmath>
 #include <memory>
+
+QImage uprightViewfinderFrame(const QImage &image, QtVideo::Rotation rotation)
+{
+    if (image.isNull() || rotation == QtVideo::Rotation::None)
+        return image;
+    QTransform turn;
+    switch (rotation) {
+    case QtVideo::Rotation::Clockwise90:
+        turn.rotate(90);
+        break;
+    case QtVideo::Rotation::Clockwise180:
+        turn.rotate(180);
+        break;
+    case QtVideo::Rotation::Clockwise270:
+        turn.rotate(270);
+        break;
+    case QtVideo::Rotation::None:
+        break;
+    }
+    return image.transformed(turn);
+}
 
 #ifdef Q_OS_ANDROID
 #include <QtCore/private/qandroidextras_p.h>
@@ -889,7 +911,8 @@ bool QtMediaSource::captureStill(MediaTake *take)
     // and hand it back so the session commits without that still routine.
     QVideoSink *sink = m_impl->session.videoSink();
     const QVideoFrame frame = sink ? sink->videoFrame() : QVideoFrame();
-    const QImage image = frame.isValid() ? frame.toImage() : QImage();
+    const QImage raw = frame.isValid() ? frame.toImage() : QImage();
+    const QImage image = uprightViewfinderFrame(raw, frame.rotation());
     const QByteArray jpeg = encodeJpeg92(image);
     if (jpeg.isEmpty() || !take) {
         qWarning("viewfinder still unavailable valid=%d", frame.isValid() ? 1 : 0);

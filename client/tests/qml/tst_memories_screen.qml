@@ -68,9 +68,9 @@ TestCase {
         verify(photo.text !== Memories.photoLabel)
         verify(video.text !== Memories.videoLabel)
         verify(voice.text !== Memories.voiceLabel)
-        var library = findNamed(item, "memoriesLibraryLabel")
-        verify(library)
-        compare(library.text, Memories.libraryLabel)
+        var filters = findNamed(item, "memoriesFilterRow")
+        verify(filters)
+        compare(filters.visible, false)
     }
 
     function test_filter_row_sets_kind_filter() {

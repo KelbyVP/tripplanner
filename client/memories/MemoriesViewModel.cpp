@@ -384,7 +384,7 @@ QString MemoriesViewModel::restoreLabel() const
 
 QString MemoriesViewModel::captionLabel() const
 {
-    return QStringLiteral("Label");
+    return QStringLiteral("Add a label");
 }
 
 QString MemoriesViewModel::photoLabel() const
@@ -563,6 +563,25 @@ void MemoriesViewModel::refresh()
     if (m_capture)
         setOffers(m_capture->rankedOffers());
     rebuild();
+}
+
+void MemoriesViewModel::selectNeighbor(int delta)
+{
+    if (delta == 0)
+        return;
+    const int step = delta > 0 ? 1 : -1;
+    QStringList ids;
+    for (const MemoryRowView &row : m_items.rows()) {
+        if (!row.isHeader && !row.id.isEmpty())
+            ids.append(row.id);
+    }
+    const int at = ids.indexOf(m_selectedId);
+    if (at < 0)
+        return;
+    const int next = at + step;
+    if (next < 0 || next >= ids.size())
+        return;
+    select(ids.at(next));
 }
 
 void MemoriesViewModel::select(const QString &id)

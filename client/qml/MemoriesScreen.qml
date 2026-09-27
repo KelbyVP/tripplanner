@@ -37,16 +37,14 @@ Item {
             visible: Platform.hasCamera
             implicitWidth: takePhotoText.implicitWidth + 20
             implicitHeight: takePhotoText.implicitHeight + 12
-            color: "transparent"
+            color: Skin.navy
             radius: 4
-            border.color: Skin.navy
-            border.width: 1
             Text {
                 id: takePhotoText
                 objectName: "memoriesTakePhoto"
                 anchors.centerIn: parent
                 text: Memories.takePhotoLabel
-                color: Skin.ink
+                color: Skin.kraft
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(15)
                 font.weight: Font.DemiBold
@@ -61,16 +59,14 @@ Item {
             visible: Platform.hasCamera
             implicitWidth: takeVideoText.implicitWidth + 20
             implicitHeight: takeVideoText.implicitHeight + 12
-            color: "transparent"
+            color: Skin.navy
             radius: 4
-            border.color: Skin.navy
-            border.width: 1
             Text {
                 id: takeVideoText
                 objectName: "memoriesTakeVideo"
                 anchors.centerIn: parent
                 text: Memories.takeVideoLabel
-                color: Skin.ink
+                color: Skin.kraft
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(15)
                 font.weight: Font.DemiBold
@@ -87,16 +83,14 @@ Item {
         Rectangle {
             implicitWidth: takeVoiceText.implicitWidth + 20
             implicitHeight: takeVoiceText.implicitHeight + 12
-            color: "transparent"
+            color: Skin.navy
             radius: 4
-            border.color: Skin.navy
-            border.width: 1
             Text {
                 id: takeVoiceText
                 objectName: "memoriesTakeVoice"
                 anchors.centerIn: parent
                 text: Memories.takeVoiceLabel
-                color: Skin.ink
+                color: Skin.kraft
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(15)
                 font.weight: Font.DemiBold
@@ -125,17 +119,9 @@ Item {
         anchors.rightMargin: Theme.pageInset
         anchors.topMargin: takeRow.visible ? 10 : 8
         spacing: 12
-        visible: !Memories.trashOpen
+        visible: !Memories.trashOpen && Memories.hasItems
         z: 2
 
-        Text {
-            objectName: "memoriesLibraryLabel"
-            text: Memories.libraryLabel
-            color: Skin.muted
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(13)
-            font.weight: Font.DemiBold
-        }
         Text {
             objectName: "memoriesFilterAll"
             text: Memories.allLabel
@@ -198,7 +184,7 @@ Item {
         anchors.top: filterRow.visible ? filterRow.bottom : parent.top
         anchors.topMargin: filterRow.visible ? 8 : 8
         z: 1
-        visible: Memories.hasItems || Memories.searchOpen
+        visible: false
         text: Memories.enrollLabel
         color: Skin.ink
         font.family: Skin.fontSans
@@ -324,7 +310,7 @@ Item {
                 // Share on the day header (fail-closed via shareDayEnabled).
                 Text {
                     objectName: "memoriesShareDay"
-                    visible: row.isHeader && !Memories.trashOpen
+                    visible: row.isHeader && !Memories.trashOpen && Memories.shareDayEnabled
                     anchors.right: parent.right
                     anchors.top: parent.top
                     text: Memories.shareDayLabel
@@ -338,17 +324,6 @@ Item {
                         anchors.margins: -4
                         onClicked: Memories.shareDay(row.dayDate)
                     }
-                }
-
-                Text {
-                    visible: row.isHeader && !Memories.trashOpen && !Memories.shareDayEnabled
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.topMargin: 18
-                    text: Memories.shareDayBlockedLine
-                    color: Skin.muted
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(11)
                 }
 
                 Image {
