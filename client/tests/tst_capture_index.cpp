@@ -272,6 +272,7 @@ private slots:
     void setCaptionRefusesFiveHundredOne();
     void setCaptionEmptyIsLegal();
     void widePhotoIsTurnedOnce();
+    void uprightPortraitIsNotTurned();
     void tallUnmarkedPortraitStaysTall();
     void uprightPortraitBeforeHoldBakeStaysTall();
     void rewrittenTallCaptureIsLeftAlone();
@@ -1989,6 +1990,33 @@ void TstCaptureIndex::widePhotoIsTurnedOnce()
     QVERIFY(!turned.isNull());
     QVERIFY(turned.height() > turned.width());
     QCOMPARE(again.get(kPhotoId).pixelsUpright, true);
+}
+
+void TstCaptureIndex::uprightPortraitIsNotTurned()
+{
+    // Guard: an upright portrait is a tall buffer whose stored bytes and
+    // ledger state are identical to a portrait-shaped sideways landscape, and
+    // it must never be rotated onto its side. No byte or ledger signal
+    // separates the two, so the honest repair does not turn every tall JPEG.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    const QByteArray jpeg = jpegOf(tallProbe());
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        QVERIFY(idx.commitFile(samplePhoto(), jpeg, QByteArray(), QString(),
+                               sampleClock()));
+    }
+    QJsonObject fields;
+    fields.insert(QStringLiteral("pixels_upright"), false);
+    fields.insert(QStringLiteral("hold_baked"), false);
+    QVERIFY(patchFirstEntry(tmp.path(), fields));
+
+    FileCaptureIndex again(tmp.path(), platform);
+    QCOMPARE(again.repairSidewaysLandscapes(), 0);
+    const QImage stayed(QDir(tmp.path()).filePath(samplePhoto().path));
+    QVERIFY(!stayed.isNull());
+    QVERIFY(stayed.height() > stayed.width());
 }
 
 void TstCaptureIndex::tallUnmarkedPortraitStaysTall()

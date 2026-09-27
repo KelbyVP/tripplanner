@@ -448,7 +448,7 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
              qPrintable(kind), qPrintable(row.id),
              qPrintable(absPath),
              static_cast<long long>(size));
-    if (kind == kPhoto)
+    if (kind == kPhoto) // seam-inventory L10: photo-only still-saved signal
         emit stillSaved(QUrl::fromLocalFile(absPath).toString());
     writeClockAnchor();
 
