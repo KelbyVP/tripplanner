@@ -45,6 +45,9 @@ struct CaptureRecord {
     /// Pixels already match how the phone was held. Missing on older rows,
     /// which is what the landscape repair looks for.
     bool pixelsUpright{false};
+    /// This build encoded the hold, or the repair has already decided.
+    /// The 0.6.25 pass set pixelsUpright on portrait buffers it did not turn.
+    bool holdBaked{false};
     std::optional<int> shipOffsetMin;
     double clockConfidence{0};
     QString offsetSource;
@@ -107,7 +110,7 @@ public:
     virtual QVector<CaptureRecord> listTrash() const = 0;
     virtual CaptureRecord get(const QString &id) const = 0;
     virtual bool setCaption(const QString &id, const QString &text) = 0;
-    /// Turn wide photos that were saved on their side. Returns how many files changed.
+    /// Turn photos saved on their side. Returns how many files changed.
     virtual int repairSidewaysLandscapes() { return 0; }
     /// Photos with no fix take this GPS place. Returns how many rows changed.
     virtual int fillEmptyPlaces(double lat, double lon, const QString &place) { return 0; }

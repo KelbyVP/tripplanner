@@ -72,6 +72,7 @@ QStringList entryKeys()
         QStringLiteral("fix_accuracy_m"),
         QStringLiteral("place_name"),
         QStringLiteral("pixels_upright"),
+        QStringLiteral("hold_baked"),
         QStringLiteral("ship_offset_min"),
         QStringLiteral("clock_confidence"),
         QStringLiteral("offset_source"),
@@ -165,6 +166,72 @@ QString indexPath(const QString &root)
     return QDir(root).filePath(QStringLiteral("index.json"));
 }
 
+QByteArray jpegOf(const QImage &image)
+{
+    QByteArray jpeg;
+    QBuffer buf(&jpeg);
+    if (!buf.open(QIODevice::WriteOnly))
+        return {};
+    if (!image.save(&buf, "JPEG", 92))
+        return {};
+    buf.close();
+    return jpeg;
+}
+
+// The still encoder inserts this APP1. QImageWriter does not, so a file that
+// still carries it was never rewritten by the wide-only repair.
+QByteArray withCaptureExif(QByteArray jpeg)
+{
+    if (jpeg.size() < 2)
+        return {};
+    QByteArray payload;
+    payload.append("Exif");
+    payload.append(char(0));
+    payload.append(char(0));
+    QByteArray app1;
+    app1.append(char(0xFF));
+    app1.append(char(0xE1));
+    const int len = payload.size() + 2;
+    app1.append(char((len >> 8) & 0xFF));
+    app1.append(char(len & 0xFF));
+    app1.append(payload);
+    QByteArray out;
+    out.append(jpeg.left(2));
+    out.append(app1);
+    out.append(jpeg.mid(2));
+    return out;
+}
+
+bool patchFirstEntry(const QString &root, const QJsonObject &fields)
+{
+    const QString path = indexPath(root);
+    QFile indexFile(path);
+    if (!indexFile.open(QIODevice::ReadOnly))
+        return false;
+    QJsonObject body = QJsonDocument::fromJson(indexFile.readAll()).object();
+    indexFile.close();
+    QJsonArray entries = body.value(QStringLiteral("entries")).toArray();
+    if (entries.isEmpty())
+        return false;
+    QJsonObject entry = entries.at(0).toObject();
+    for (auto it = fields.begin(); it != fields.end(); ++it)
+        entry.insert(it.key(), it.value());
+    entries.replace(0, entry);
+    body.insert(QStringLiteral("entries"), entries);
+    if (!indexFile.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    indexFile.write(QJsonDocument(body).toJson(QJsonDocument::Compact));
+    return true;
+}
+
+QImage tallProbe()
+{
+    QImage tall(2, 4, QImage::Format_RGB32);
+    tall.fill(Qt::red);
+    tall.setPixel(1, 3, qRgb(0, 0, 255));
+    return tall;
+}
+
 QStringList sourcesUnder(const QString &relative)
 {
     const QString root =
@@ -205,6 +272,10 @@ private slots:
     void setCaptionRefusesFiveHundredOne();
     void setCaptionEmptyIsLegal();
     void widePhotoIsTurnedOnce();
+    void tallUnmarkedPhotoIsTurnedOnce();
+    void markedTallCaptureBeforeHoldBakeIsTurned();
+    void rewrittenTallCaptureIsLeftAlone();
+    void portraitCommittedAfterHoldBakeStaysTall();
     void emptyPlaceTakesTheGpsFix();
     void getMissReturnsEmptyId();
     void confirmTrashAndRestore();
@@ -1904,6 +1975,7 @@ void TstCaptureIndex::widePhotoIsTurnedOnce()
     QVERIFY(!entries.isEmpty());
     QJsonObject entry = entries.at(0).toObject();
     entry.insert(QStringLiteral("pixels_upright"), false);
+    entry.insert(QStringLiteral("hold_baked"), false);
     entries.replace(0, entry);
     body.insert(QStringLiteral("entries"), entries);
     QVERIFY(indexFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
@@ -1917,6 +1989,104 @@ void TstCaptureIndex::widePhotoIsTurnedOnce()
     QVERIFY(!turned.isNull());
     QVERIFY(turned.height() > turned.width());
     QCOMPARE(again.get(kPhotoId).pixelsUpright, true);
+}
+
+void TstCaptureIndex::tallUnmarkedPhotoIsTurnedOnce()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    const QByteArray jpeg = jpegOf(tallProbe());
+    QVERIFY(!jpeg.isEmpty());
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        QVERIFY(idx.commitFile(samplePhoto(), jpeg, QByteArray(), QString(), sampleClock()));
+    }
+    QJsonObject fields;
+    fields.insert(QStringLiteral("pixels_upright"), false);
+    fields.insert(QStringLiteral("hold_baked"), false);
+    QVERIFY(patchFirstEntry(tmp.path(), fields));
+
+    FileCaptureIndex again(tmp.path(), platform);
+    QCOMPARE(again.repairSidewaysLandscapes(), 1);
+    QCOMPARE(again.repairSidewaysLandscapes(), 0);
+    const QImage turned(QDir(tmp.path()).filePath(samplePhoto().path));
+    QVERIFY(!turned.isNull());
+    QVERIFY(turned.width() > turned.height());
+    QCOMPARE(again.get(kPhotoId).pixelsUpright, true);
+}
+
+void TstCaptureIndex::markedTallCaptureBeforeHoldBakeIsTurned()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    const QByteArray jpeg = withCaptureExif(jpegOf(tallProbe()));
+    QVERIFY(jpeg.contains("Exif"));
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        CaptureRecord row = samplePhoto();
+        row.wallAt = QStringLiteral("2026-09-26T12:00:00-04:00");
+        QVERIFY(idx.commitFile(row, jpeg, QByteArray(), QString(), sampleClock()));
+    }
+    QJsonObject fields;
+    fields.insert(QStringLiteral("pixels_upright"), true);
+    fields.insert(QStringLiteral("hold_baked"), false);
+    fields.insert(QStringLiteral("wall_at"), QStringLiteral("2026-09-26T12:00:00-04:00"));
+    QVERIFY(patchFirstEntry(tmp.path(), fields));
+
+    FileCaptureIndex again(tmp.path(), platform);
+    QCOMPARE(again.repairSidewaysLandscapes(), 1);
+    QCOMPARE(again.repairSidewaysLandscapes(), 0);
+    const QImage turned(QDir(tmp.path()).filePath(samplePhoto().path));
+    QVERIFY(!turned.isNull());
+    QVERIFY(turned.width() > turned.height());
+}
+
+void TstCaptureIndex::rewrittenTallCaptureIsLeftAlone()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    const QByteArray jpeg = jpegOf(tallProbe());
+    QVERIFY(!jpeg.contains("Exif"));
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        QVERIFY(idx.commitFile(samplePhoto(), jpeg, QByteArray(), QString(), sampleClock()));
+    }
+    QJsonObject fields;
+    fields.insert(QStringLiteral("pixels_upright"), true);
+    fields.insert(QStringLiteral("hold_baked"), false);
+    fields.insert(QStringLiteral("wall_at"), QStringLiteral("2026-09-26T12:00:00-04:00"));
+    QVERIFY(patchFirstEntry(tmp.path(), fields));
+
+    FileCaptureIndex again(tmp.path(), platform);
+    QCOMPARE(again.repairSidewaysLandscapes(), 0);
+    const QImage stayed(QDir(tmp.path()).filePath(samplePhoto().path));
+    QVERIFY(!stayed.isNull());
+    QVERIFY(stayed.height() > stayed.width());
+}
+
+void TstCaptureIndex::portraitCommittedAfterHoldBakeStaysTall()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    const QByteArray jpeg = withCaptureExif(jpegOf(tallProbe()));
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        QVERIFY(idx.commitFile(samplePhoto(), jpeg, QByteArray(), QString(), sampleClock()));
+    }
+    QJsonObject fields;
+    fields.insert(QStringLiteral("pixels_upright"), true);
+    fields.insert(QStringLiteral("hold_baked"), false);
+    QVERIFY(patchFirstEntry(tmp.path(), fields));
+
+    FileCaptureIndex again(tmp.path(), platform);
+    QCOMPARE(again.repairSidewaysLandscapes(), 0);
+    const QImage stayed(QDir(tmp.path()).filePath(samplePhoto().path));
+    QVERIFY(!stayed.isNull());
+    QVERIFY(stayed.height() > stayed.width());
 }
 
 void TstCaptureIndex::emptyPlaceTakesTheGpsFix()

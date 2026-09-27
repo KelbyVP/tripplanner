@@ -4,6 +4,7 @@
 #include "capture/CaptureHash.h"
 
 #include <QBuffer>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -33,6 +34,25 @@ const QString kUnknown = QStringLiteral("unknown");
 QString newId()
 {
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+// d6e13b1 baked display rotation into new stills at 2026-09-27 00:39:05 -0400.
+bool takenBeforeHoldBake(const QString &wallAt)
+{
+    const QDateTime bake =
+        QDateTime::fromString(QStringLiteral("2026-09-27T04:39:05Z"), Qt::ISODate);
+    const QDateTime wall = QDateTime::fromString(wallAt, Qt::ISODate);
+    return wall.isValid() && bake.isValid() && wall.toUTC() < bake;
+}
+
+// encodeJpeg92 writes this APP1. The wide-only rewrite goes through
+// QImageWriter and drops it, so a tall file that still has it was never turned.
+bool jpegHasCaptureExif(const QString &abs)
+{
+    QFile file(abs);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    return file.read(65536).indexOf(QByteArray("Exif\0\0", 6)) >= 0;
 }
 
 bool relocateFile(const QString &from, const QString &to)
@@ -145,6 +165,7 @@ QJsonObject recordToJson(const CaptureRecord &row)
     json.insert(QStringLiteral("fix_accuracy_m"), row.fixAccuracyM);
     json.insert(QStringLiteral("place_name"), row.placeName);
     json.insert(QStringLiteral("pixels_upright"), row.pixelsUpright);
+    json.insert(QStringLiteral("hold_baked"), row.holdBaked);
     if (row.shipOffsetMin.has_value())
         json.insert(QStringLiteral("ship_offset_min"), *row.shipOffsetMin);
     json.insert(QStringLiteral("clock_confidence"), row.clockConfidence);
@@ -198,6 +219,7 @@ CaptureRecord recordFromJson(const QJsonObject &json)
     row.fixAccuracyM = json.value(QStringLiteral("fix_accuracy_m")).toDouble();
     row.placeName = json.value(QStringLiteral("place_name")).toString();
     row.pixelsUpright = json.value(QStringLiteral("pixels_upright")).toBool(false);
+    row.holdBaked = json.value(QStringLiteral("hold_baked")).toBool(false);
     if (json.contains(QStringLiteral("ship_offset_min")))
         row.shipOffsetMin = json.value(QStringLiteral("ship_offset_min")).toInt();
     row.clockConfidence = json.value(QStringLiteral("clock_confidence")).toDouble();
@@ -572,6 +594,7 @@ bool FileCaptureIndex::commitFile(CaptureRecord row,
     if (stored.reviewState.isEmpty())
         stored.reviewState = kKept;
     stored.pixelsUpright = true;
+    stored.holdBaked = true;
 
     const QString mediaAbs = mediaAbsolute(stored.path);
     QString posterAbs;
@@ -676,16 +699,27 @@ int FileCaptureIndex::repairSidewaysLandscapes()
     int turned = 0;
     bool dirty = false;
     for (CaptureRecord &row : m_entries) {
-        if (row.pixelsUpright || row.kind != QLatin1String("photo") || row.path.isEmpty())
+        if (row.holdBaked || row.kind != QLatin1String("photo") || row.path.isEmpty())
             continue;
+        if (row.source != kAppCapture) {
+            row.pixelsUpright = true;
+            row.holdBaked = true;
+            dirty = true;
+            continue;
+        }
         const QString abs = mediaAbsolute(row.path);
+        const bool captureExif = jpegHasCaptureExif(abs);
         QImage image(abs);
         if (image.isNull())
             continue;
-        if (image.width() > image.height()) {
-            // A landscape hold was saved in sensor orientation: wide, and on
-            // its side. 270 degrees clockwise is the same turn a new shot gets
-            // when the phone is rotated 90 degrees from portrait.
+        const bool wide = image.width() > image.height();
+        const bool tall = image.height() > image.width();
+        // A landscape hold without the display bake is a portrait buffer
+        // (QtMediaSource.h). 0.6.25 turned only wide files, then marked the
+        // tall ones upright, so they never got that 270 degree turn.
+        const bool skippedTall = tall && row.pixelsUpright && captureExif
+            && takenBeforeHoldBake(row.wallAt);
+        if ((wide && !row.pixelsUpright) || (tall && !row.pixelsUpright) || skippedTall) {
             image = image.transformed(QTransform().rotate(270));
             QByteArray jpeg;
             QBuffer buf(&jpeg);
@@ -703,6 +737,7 @@ int FileCaptureIndex::repairSidewaysLandscapes()
             ++turned;
         }
         row.pixelsUpright = true;
+        row.holdBaked = true;
         dirty = true;
     }
     if (dirty)
