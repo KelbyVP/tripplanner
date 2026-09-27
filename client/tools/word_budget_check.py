@@ -152,6 +152,7 @@ CHROME = {
     "Memories.takePhotoLabel",
     "Memories.takeVideoLabel",
     "Memories.takeVoiceLabel",
+    "Memories.stopLabel",
     "Memories.libraryLabel",
     "Memories.backLabel",
     "Memories.resetLabel",

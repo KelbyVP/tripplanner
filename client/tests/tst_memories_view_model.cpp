@@ -53,6 +53,7 @@ private slots:
     void selectionCarriesPlayableFileAndStoredTranscript();
     void selectNeighborWalksVisiblePhotos();
     void memoriesScreenPaintsThumbnailsNotKindWords();
+    void stopControlHasItsOwnWordAwayFromTheFilterNouns();
 };
 
 namespace {
@@ -357,6 +358,20 @@ void TstMemoriesViewModel::remainingSlotsCoverChromeAndTray()
     vm.enrollPerson(QStringLiteral("u1"), QVariantList{photo});
     vm.confirmMatch(QStringLiteral("f1"), QStringLiteral("u1"));
     vm.refresh();
+}
+
+void TstMemoriesViewModel::stopControlHasItsOwnWordAwayFromTheFilterNouns()
+{
+    // Step 2: Talk becomes a visible Stop control while recording. "Stop" is
+    // a take verb too, so it must stay a different word from the filter nouns
+    // ("Voice") and from the at-rest take verb ("Talk").
+    MemoriesViewModel vm(nullptr);
+    QCOMPARE(vm.stopLabel(), QStringLiteral("Stop"));
+    QVERIFY(vm.stopLabel() != vm.takeVoiceLabel());
+    QVERIFY(vm.stopLabel() != vm.voiceLabel());
+    QVERIFY(vm.stopLabel() != vm.photoLabel());
+    QVERIFY(vm.stopLabel() != vm.videoLabel());
+    QVERIFY(vm.stopLabel() != vm.allLabel());
     vm.clearSelection();
     QVERIFY(vm.selectedKind().isEmpty());
     QVERIFY(!vm.setSelectedCaption(QStringLiteral("x")));

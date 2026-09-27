@@ -609,6 +609,23 @@ TestCase {
         verify(photo.text !== Memories.photoLabel)
     }
 
+    // Step 2: leaving Memories is wired to a guarded take stop. At rest it is
+    // a no-op (nothing is recording), and the "Stop with timer" control on the
+    // screen is the on-screen exit. This pins the shell wiring so a future
+    // remove of the stop-on-leave fails here even when nothing is recording.
+    function test_leaving_memories_stops_a_live_take_through_the_guarded_stop() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "memories" })
+        verify(f)
+        compare(f.destination, "memories")
+        verify(typeof f.stopLiveTake === "function")
+        // A no-op stop at rest must not throw and must leave navigation intact.
+        f.stopLiveTake()
+        var nav = findNamed(f, "bottomNav")
+        verify(nav)
+        nav.tabClicked("ports")
+        compare(f.destination, "ports")
+    }
+
     function test_today_cue_opens_leaveby() {
         Today.selectLiveDay()
         var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })

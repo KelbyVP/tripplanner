@@ -70,6 +70,7 @@ public:
     bool voiceLocked() const;
     bool cameraOpen() const;
     int clipRemainS() const;
+    int voiceElapsedS() const;
     double level() const;
 
     void startVoice();
@@ -119,6 +120,7 @@ signals:
     void stillSaved(const QString &url);
     void clipRemainSChanged();
     void levelChanged();
+    void voiceElapsedSChanged();
 
 private:
     bool storageRefused(qint64 bytes);
@@ -154,8 +156,11 @@ private:
     bool m_voiceLocked{false};
     bool m_cameraOpen{false};
     int m_clipRemainS{0};
+    int m_voiceElapsedS{0};
+    int m_voiceTicks{0};
     bool m_clipAutoStopped{false};
     QTimer m_tick;
+    QTimer m_toastTimer;
     double m_emittedLevel{0};
     int m_saveTicks{0};
     bool m_stillRetried{false};

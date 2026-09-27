@@ -21,14 +21,15 @@ Item {
     }
 
     // Primary take actions — clear words, not an icon-only bar under Enroll.
-    Row {
+    // Step 2: a Flow (not a Row) so the three full-size verbs wrap instead of
+    // being squeezed; Talk stays on screen at full size on a narrow phone.
+    Flow {
         id: takeRow
         objectName: "memoriesTakeRow"
+        width: parent.width - (Theme.pageInset * 2)
         anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
         anchors.leftMargin: Theme.pageInset
-        anchors.rightMargin: Theme.pageInset
+        anchors.top: parent.top
         anchors.topMargin: 8
         spacing: 16
         visible: !Memories.trashOpen
@@ -82,6 +83,7 @@ Item {
             }
         }
         Rectangle {
+            readonly property bool live: Capture.state === "recording"
             implicitWidth: Math.max(takeVoiceText.implicitWidth + 28, 48)
             implicitHeight: 48
             color: Skin.navy
@@ -90,11 +92,19 @@ Item {
                 id: takeVoiceText
                 objectName: "memoriesTakeVoice"
                 anchors.centerIn: parent
-                text: Memories.takeVoiceLabel
+                // Step 2: Talk becomes a visible Stop control with a timer
+                // while a take records. "Stop" is a bind, never a literal; the
+                // M:SS count is live content, not chrome.
+                text: parent.live
+                    ? Memories.stopLabel + " " + parent.formatElapsed(Capture.voiceElapsedS)
+                    : Memories.takeVoiceLabel
                 color: Skin.kraft
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(18)
                 font.weight: Font.DemiBold
+            }
+            function formatElapsed(s) {
+                return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)
             }
             MouseArea {
                 objectName: "memoriesTakeVoiceTap"
@@ -107,6 +117,24 @@ Item {
                 }
             }
         }
+    }
+
+    // Step 2: park "Nothing captured." directly under the take buttons, full
+    // width, instead of floating it centered at a fixed offset.
+    Text {
+        objectName: "memoriesEmpty"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Theme.pageInset
+        anchors.rightMargin: Theme.pageInset
+        anchors.top: takeRow.bottom
+        anchors.topMargin: 12
+        visible: screen.showingEmpty
+        text: Memories.emptyLine
+        color: Skin.muted
+        font.family: Skin.fontSans
+        font.pixelSize: Theme.sp(14)
+        horizontalAlignment: Text.AlignLeft
     }
 
     // Kind filter on the same page (Brief 18 K26 / TP-21 §5.5).
@@ -196,20 +224,6 @@ Item {
             anchors.margins: -8
             onClicked: Memories.openSearch()
         }
-    }
-
-    Text {
-        objectName: "memoriesEmpty"
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: filterRow.visible ? filterRow.bottom : parent.top
-        anchors.topMargin: 48
-        width: parent.width - 48
-        horizontalAlignment: Text.AlignHCenter
-        visible: screen.showingEmpty
-        text: Memories.emptyLine
-        color: Skin.muted
-        font.family: Skin.fontSans
-        font.pixelSize: Theme.sp(14)
     }
 
     Text {

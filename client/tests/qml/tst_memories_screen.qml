@@ -120,4 +120,48 @@ TestCase {
         tap.clicked(null)
         compare(Memories.trashOpen, false)
     }
+
+    // Step 2: "Nothing captured." parks directly under the take buttons, full
+    // width, rather than floating centered at a fixed offset. The empty line
+    // is anchored to the take row's bottom and to the screen's left/right.
+    function test_empty_line_parks_under_the_take_buttons_full_width() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        waitForRendering(item)
+        var empty = findNamed(item, "memoriesEmpty")
+        var take = findNamed(item, "memoriesTakeRow")
+        verify(empty)
+        verify(take)
+        compare(empty.text, Memories.emptyLine)
+        // "Nothing captured." parks under the take buttons and spans the page
+        // width (between the page insets), not a centered float at a fixed
+        // offset. We probe the geometry only when the empty plate is live.
+        if (item.showingEmpty && take.visible) {
+            verify(empty.y >= take.y + take.height)
+            verify(empty.width >= item.width - Theme.pageInset * 2 - 1)
+            compare(empty.horizontalAlignment, Text.AlignLeft)
+        }
+    }
+
+    // Step 2: the three take verbs wrap in a Flow so each stays at full size
+    // and Talk stays on screen; each verb is at least as tall as it was (48).
+    function test_take_verbs_stay_full_size_on_a_narrow_screen() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        waitForRendering(item)
+        var take = findNamed(item, "memoriesTakeRow")
+        verify(take)
+        verify(take instanceof Flow)
+        var photo = findNamed(item, "memoriesTakePhoto")
+        var video = findNamed(item, "memoriesTakeVideo")
+        var voice = findNamed(item, "memoriesTakeVoice")
+        verify(photo && video && voice)
+        compare(photo.parent.parent, take)
+        compare(video.parent.parent, take)
+        compare(voice.parent.parent, take)
+        verify(photo.parent.height >= 48)
+        verify(video.parent.height >= 48)
+        verify(voice.parent.height >= 48)
+        verify(voice.parent.width >= 48)
+    }
 }

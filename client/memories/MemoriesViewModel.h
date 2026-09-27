@@ -123,6 +123,9 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString takePhotoLabel READ takePhotoLabel CONSTANT)
     Q_PROPERTY(QString takeVideoLabel READ takeVideoLabel CONSTANT)
     Q_PROPERTY(QString takeVoiceLabel READ takeVoiceLabel CONSTANT)
+    // Step 2: while recording, the Talk button becomes Stop + a timer. "Stop"
+    // is a take verb, never the filter noun "Voice".
+    Q_PROPERTY(QString stopLabel READ stopLabel CONSTANT)
     Q_PROPERTY(QString libraryLabel READ libraryLabel CONSTANT)
     Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
     Q_PROPERTY(QString resetLabel READ resetLabel CONSTANT)
@@ -224,6 +227,7 @@ public:
     QString takePhotoLabel() const;
     QString takeVideoLabel() const;
     QString takeVoiceLabel() const;
+    QString stopLabel() const;
     QString libraryLabel() const;
     QString backLabel() const;
     QString resetLabel() const;

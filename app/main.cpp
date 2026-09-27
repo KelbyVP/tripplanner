@@ -315,6 +315,12 @@ int main(int argc, char *argv[])
     StartupClock::instance().mark(QStringLiteral("engine_loaded"));
     StartupClock::instance().markFirstFrame();
 
+    // Step 2: leaving the app stops a live take. The guarded stop finalizes
+    // a recording voice take and is a no-op otherwise.
+    QObject::connect(&app, &QGuiApplication::aboutToQuit, [] {
+        CaptureController::instance()->stopVoice();
+    });
+
     const int rc = app.exec();
     joinProbe();
     return rc;

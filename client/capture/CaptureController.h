@@ -31,6 +31,7 @@ class CaptureController : public QObject
     Q_PROPERTY(bool voiceLocked READ voiceLocked NOTIFY stateChanged)
     Q_PROPERTY(bool cameraOpen READ cameraOpen NOTIFY stateChanged)
     Q_PROPERTY(int clipRemainS READ clipRemainS NOTIFY clipRemainSChanged)
+    Q_PROPERTY(int voiceElapsedS READ voiceElapsedS NOTIFY voiceElapsedSChanged)
     Q_PROPERTY(double level READ level NOTIFY levelChanged)
     Q_PROPERTY(QAbstractItemModel *recentModel READ recentModel CONSTANT)
     Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
@@ -59,6 +60,7 @@ public:
     bool voiceLocked() const;
     bool cameraOpen() const;
     int clipRemainS() const;
+    int voiceElapsedS() const;
     double level() const;
     QAbstractItemModel *recentModel() const;
     QString backLabel() const;
@@ -117,6 +119,7 @@ signals:
     void lastStillUrlChanged();
     void stillSaved();
     void clipRemainSChanged();
+    void voiceElapsedSChanged();
     void levelChanged();
     void importOpenChanged();
     /// The take list gained or lost a row. `emptyLine` is the only

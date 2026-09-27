@@ -33,6 +33,8 @@ CaptureController::CaptureController(QObject *parent)
     });
     connect(&m_session, &CaptureSession::clipRemainSChanged, this,
             &CaptureController::clipRemainSChanged);
+    connect(&m_session, &CaptureSession::voiceElapsedSChanged, this,
+            &CaptureController::voiceElapsedSChanged);
     connect(&m_session, &CaptureSession::levelChanged, this, &CaptureController::levelChanged);
     // The recent model is CONSTANT, so nothing downstream of it is
     // notified when its rows move. emptyLine is, through here.
@@ -107,6 +109,7 @@ QString CaptureController::quality() const { return m_session.quality(); }
 bool CaptureController::voiceLocked() const { return m_session.voiceLocked(); }
 bool CaptureController::cameraOpen() const { return m_session.cameraOpen(); }
 int CaptureController::clipRemainS() const { return m_session.clipRemainS(); }
+int CaptureController::voiceElapsedS() const { return m_session.voiceElapsedS(); }
 double CaptureController::level() const { return m_session.level(); }
 
 QAbstractItemModel *CaptureController::recentModel() const

@@ -436,6 +436,11 @@ QString MemoriesViewModel::takeVoiceLabel() const
     return QStringLiteral("Talk");
 }
 
+QString MemoriesViewModel::stopLabel() const
+{
+    return QStringLiteral("Stop");
+}
+
 QString MemoriesViewModel::libraryLabel() const
 {
     return QStringLiteral("Library");

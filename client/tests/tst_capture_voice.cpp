@@ -116,6 +116,9 @@ private slots:
     void voiceStalledTakeOneRescueThenBackstopAbort();
     void voiceStopRefusalEmitsRefusedMarker();
     void voiceCommitFailureNeverStartsTranscript();
+    void voiceElapsedSAdvancesWhileRecording();
+    void stoppingOnLeaveFinalizesAndNoopWhenIdle();
+    void toastExpiresAfterAShortInterval();
 };
 
 void TstCaptureVoice::deniedFakeNeedTheMicNoRow()
@@ -437,6 +440,51 @@ void TstCaptureVoice::voiceCommitFailureNeverStartsTranscript()
     QCOMPARE(h.speech.startCount, 0);
     QCOMPARE(h.speech.acquireCount, 0);
     QVERIFY(!h.speech.listening());
+}
+
+void TstCaptureVoice::voiceElapsedSAdvancesWhileRecording()
+{
+    // Step 2: the Talk control turns into a Stop control with a visible timer.
+    // The seconds counter must climb while a voice take records and stop
+    // climbing once the take ends.
+    Harness h;
+    QCOMPARE(h.cap.voiceElapsedS(), 0);
+    h.cap.startVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    QTRY_VERIFY(h.cap.voiceElapsedS() > 0);
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+    QVERIFY(h.index.listVisible().size() == 1);
+}
+
+void TstCaptureVoice::stoppingOnLeaveFinalizesAndNoopWhenIdle()
+{
+    // Step 2: leaving Memories, closing the camera, or leaving the app stops
+    // the take. The shell routes every exit through one guarded stop: it is a
+    // no-op at rest and finalizes a live voice take otherwise.
+    Harness h;
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+    QVERIFY(h.index.listVisible().isEmpty());
+
+    h.cap.startVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("voice"));
+}
+
+void TstCaptureVoice::toastExpiresAfterAShortInterval()
+{
+    // Step 2: a recording notice is not a toast that sits forever. The toast
+    // must clear on its own a short while after it is set.
+    Harness h;
+    h.cap.startVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    QTRY_VERIFY_WITH_TIMEOUT(h.cap.toast().isEmpty(), 8000);
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    h.cap.stopVoice();
 }
 
 QTEST_MAIN(TstCaptureVoice)

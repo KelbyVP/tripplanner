@@ -28,6 +28,19 @@ Item {
     onDestinationChanged: {
         if (destination !== "")
             Destinations.setLastDestination(destination)
+        // Step 2: leaving Memories stops a live take. The Stop control's
+        // take must not keep recording in the background once the traveler is
+        // on another surface. `state === "recording"` guards every other exit,
+        // so a tab tap or a nav action away from Memories finalizes only a
+        // live voice take and is a no-op otherwise.
+        if (destination !== "memories")
+            frame.stopLiveTake()
+    }
+    // Step 2: the same guarded stop for "leaving the app" is wired in
+    // main.cpp on aboutToQuit. The on-screen Stop is the third exit.
+    function stopLiveTake() {
+        if (Capture.state === "recording")
+            Capture.stopVoice()
     }
     property bool leaveByOpen: frame.initialPage === "leaveby"
     property bool captureOpen: frame.initialPage === "capture"

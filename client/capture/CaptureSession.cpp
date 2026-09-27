@@ -93,6 +93,14 @@ CaptureSession::CaptureSession(QObject *parent)
 {
     m_tick.setInterval(50);
     connect(&m_tick, &QTimer::timeout, this, &CaptureSession::onCaptureTick);
+    // A recording/save notice is not a toast that sits forever (step 2):
+    // clear it a short while after it is set so it does not pin the sentence.
+    m_toastTimer.setSingleShot(true);
+    m_toastTimer.setInterval(4000);
+    connect(&m_toastTimer, &QTimer::timeout, this, [this] {
+        m_toast.clear();
+        emit toastChanged();
+    });
 }
 
 QString CaptureSession::toast() const { return m_toast; }
@@ -103,6 +111,7 @@ QString CaptureSession::facing() const { return m_facing; }
 bool CaptureSession::voiceLocked() const { return m_voiceLocked; }
 bool CaptureSession::cameraOpen() const { return m_cameraOpen; }
 int CaptureSession::clipRemainS() const { return m_clipRemainS; }
+int CaptureSession::voiceElapsedS() const { return m_voiceElapsedS; }
 
 double CaptureSession::level() const
 {
@@ -254,6 +263,12 @@ void CaptureSession::setToast(const QString &text)
 {
     m_toast = text;
     emit toastChanged();
+    // A cleared toast has nothing to expire; a set one earns its short-lived
+    // notice (step 2: recording is not a toast that sits forever).
+    if (text.isEmpty())
+        m_toastTimer.stop();
+    else
+        m_toastTimer.start();
 }
 
 void CaptureSession::setState(const QString &state)
@@ -520,6 +535,8 @@ void CaptureSession::startVoice()
         return;
     }
     m_voiceLocked = false;
+    m_voiceTicks = 0;
+    m_voiceElapsedS = 0;
     m_emittedLevel = level();
     setState(kRecording);
     emit levelChanged();
@@ -553,6 +570,12 @@ void CaptureSession::stopVoice()
 void CaptureSession::onCaptureTick()
 {
     if (m_state == kRecording) {
+        ++m_voiceTicks;
+        const int s = m_voiceTicks / 20;
+        if (s != m_voiceElapsedS) {
+            m_voiceElapsedS = s;
+            emit voiceElapsedSChanged();
+        }
         const double now = level();
         if (now != m_emittedLevel) {
             m_emittedLevel = now;
