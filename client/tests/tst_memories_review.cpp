@@ -171,8 +171,8 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
              "kind filter must live on the Memories page");
     QVERIFY2(screenQml.contains("Memories.takePhotoLabel"),
              "the take row must not reuse the Photo filter word");
-    QVERIFY2(!screenQml.contains("Memories.libraryLabel"),
-             "the filter row does not repeat a title");
+    QVERIFY2(screenQml.contains("Memories.libraryLabel"),
+             "the filter row is named with the libraryLabel bind");
     QVERIFY2(!screenQml.contains("shareDayBlockedLine"),
              "the grid does not say screening is not ready");
     QVERIFY2(screenQml.contains("Memories.shareDay("),

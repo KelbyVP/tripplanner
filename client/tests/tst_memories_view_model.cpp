@@ -1046,8 +1046,8 @@ void TstMemoriesViewModel::memoriesScreenPaintsThumbnailsNotKindWords()
              "a tile does not spend a line on the place");
     QVERIFY2(qml.contains("Memories.takePhotoLabel"),
              "take photo must not reuse the filter word");
-    QVERIFY2(!qml.contains("Memories.libraryLabel"),
-             "the filter row is not a second title");
+    QVERIFY2(qml.contains("Memories.libraryLabel"),
+             "the filter row is named with the libraryLabel bind");
     QVERIFY2(!qml.contains("shareDayBlockedLine"),
              "the grid must not explain screening");
 }

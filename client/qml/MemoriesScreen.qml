@@ -201,16 +201,27 @@ Item {
         z: 2
 
         Text {
-            objectName: "memoriesFilterAll"
-            text: Memories.allLabel
+            objectName: "memoriesFilterLibrary"
+            text: Memories.libraryLabel
             color: Skin.ink
             opacity: Memories.kindFilter.length === 0 ? 1 : 0.45
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                anchors.margins: -14
                 onClicked: Memories.setKindFilter("")
+            }
+            Rectangle {
+                id: libraryMark
+                objectName: "memoriesFilterLibraryMark"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.bottom
+                anchors.topMargin: 2
+                width: parent.width
+                height: 3
+                radius: 1
+                color: Skin.navy
+                visible: Memories.kindFilter.length === 0
             }
         }
         Text {
@@ -222,8 +233,19 @@ Item {
             font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                anchors.margins: -14
                 onClicked: Memories.setKindFilter("photo")
+            }
+            Rectangle {
+                id: photoMark
+                objectName: "memoriesFilterPhotoMark"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.bottom
+                anchors.topMargin: 2
+                width: parent.width
+                height: 3
+                radius: 1
+                color: Skin.navy
+                visible: Memories.kindFilter === "photo"
             }
         }
         Text {
@@ -235,8 +257,19 @@ Item {
             font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                anchors.margins: -14
                 onClicked: Memories.setKindFilter("video")
+            }
+            Rectangle {
+                id: videoMark
+                objectName: "memoriesFilterVideoMark"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.bottom
+                anchors.topMargin: 2
+                width: parent.width
+                height: 3
+                radius: 1
+                color: Skin.navy
+                visible: Memories.kindFilter === "video"
             }
         }
         Text {
@@ -248,8 +281,19 @@ Item {
             font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                anchors.margins: -14
                 onClicked: Memories.setKindFilter("voice")
+            }
+            Rectangle {
+                id: voiceMark
+                objectName: "memoriesFilterVoiceMark"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.bottom
+                anchors.topMargin: 2
+                width: parent.width
+                height: 3
+                radius: 1
+                color: Skin.navy
+                visible: Memories.kindFilter === "voice"
             }
         }
     }

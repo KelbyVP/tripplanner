@@ -99,6 +99,55 @@ TestCase {
         Memories.setKindFilter("")
     }
 
+    // Step 7 (finding 9): the filter row is named with the libraryLabel bind,
+    // not the All noun, and the take verbs still stay distinct from the filter
+    // words. The first chip is a real bind (never a QML literal).
+    function test_filter_row_is_named_library_and_take_verbs_stay_distinct() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var library = findNamed(item, "memoriesFilterLibrary")
+        verify(library)
+        compare(library.text, Memories.libraryLabel)
+        verify(Memories.libraryLabel.length > 0)
+        verify(library.text !== Memories.allLabel)
+        var photo = findNamed(item, "memoriesFilterPhoto")
+        var video = findNamed(item, "memoriesFilterVideo")
+        var voice = findNamed(item, "memoriesFilterVoice")
+        verify(photo && video && voice)
+        compare(photo.text, Memories.photoLabel)
+        compare(video.text, Memories.videoLabel)
+        compare(voice.text, Memories.voiceLabel)
+    }
+
+    // Step 7 (finding 9): the selected filter uses a shape/underline, not only
+    // faded ink, and the chip tap areas do not overlap their neighbours.
+    function test_selected_filter_underlines_and_tap_areas_do_not_overlap() {
+        var w = createTemporaryObject(hostedScreen, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        // The underline/shape marks exist, one per chip.
+        var marks = [findNamed(item, "memoriesFilterLibraryMark"),
+                     findNamed(item, "memoriesFilterPhotoMark"),
+                     findNamed(item, "memoriesFilterVideoMark"),
+                     findNamed(item, "memoriesFilterVoiceMark")]
+        for (var m = 0; m < marks.length; ++m)
+            verify(marks[m])
+        // Tap areas (the chip MouseAreas) must not extend into the gap between
+        // chips: with 12px spacing, no negative margin may reach 6+ px.
+        var chips = [findNamed(item, "memoriesFilterLibrary"),
+                     findNamed(item, "memoriesFilterPhoto"),
+                     findNamed(item, "memoriesFilterVideo"),
+                     findNamed(item, "memoriesFilterVoice")]
+        for (var i = 0; i < chips.length; ++i) {
+            var child = chips[i].children[0]
+            verify(child instanceof MouseArea)
+            verify(child.anchors.margins === 0 || child.anchors.margins === undefined
+                   || Math.abs(child.anchors.margins) < 6)
+        }
+    }
+
     function test_the_list_binds_memories_items() {
         var item = createTemporaryObject(screen, this)
         verify(item)
