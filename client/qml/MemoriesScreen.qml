@@ -298,14 +298,63 @@ Item {
         visible: Memories.hasItems || Memories.trashOpen || Memories.trashLabel.length > 0
         spacing: 8
 
-        Text {
-            objectName: "memoriesTrashLabel"
+        // The library toggle is the can, not the word Trash (finding 8). While
+        // the bin is open the same control says Back via the existing backLabel
+        // bind, so the traveler is never stranded on the bin.
+        Item {
+            objectName: "memoriesTrashToggle"
             width: parent.width
-            text: Memories.trashLabel
-            color: Skin.ink
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(14)
-            visible: Memories.trashLabel.length > 0
+            height: 48
+            visible: Memories.trashOpen || Memories.trashLabel.length > 0
+            Canvas {
+                objectName: "memoriesCan"
+                visible: !Memories.trashOpen
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: 44
+                height: 44
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.strokeStyle = Skin.penRed
+                    ctx.lineWidth = 2
+                    ctx.lineCap = "round"
+                    ctx.beginPath()
+                    ctx.moveTo(10, 18)
+                    ctx.lineTo(34, 18)
+                    ctx.moveTo(18, 18)
+                    ctx.lineTo(18, 14)
+                    ctx.lineTo(26, 14)
+                    ctx.lineTo(26, 18)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(12, 21)
+                    ctx.lineTo(15, 41)
+                    ctx.lineTo(29, 41)
+                    ctx.lineTo(32, 21)
+                    ctx.closePath()
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(19, 26)
+                    ctx.lineTo(19, 37)
+                    ctx.moveTo(25, 26)
+                    ctx.lineTo(25, 37)
+                    ctx.stroke()
+                }
+                Component.onCompleted: requestPaint()
+            }
+            Text {
+                objectName: "memoriesTrashBack"
+                visible: Memories.trashOpen
+                anchors.left: parent.left
+                anchors.leftMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                text: Memories.backLabel
+                color: Skin.ink
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(16)
+                font.weight: Font.DemiBold
+            }
             MouseArea {
                 objectName: "memoriesTrashTap"
                 anchors.fill: parent

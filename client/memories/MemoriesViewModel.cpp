@@ -1231,8 +1231,10 @@ QString MemoriesViewModel::leaveLineOf(const QString &trashAfter) const
     const QDateTime at = QDateTime::fromString(trashAfter, Qt::ISODate);
     if (!at.isValid())
         return {};
-    return QStringLiteral("Until ")
-        + QLocale(QLocale::English, QLocale::UnitedStates).toString(at.date(), QStringLiteral("MMM d"));
+    // Step 6: the deletion day uses the same US weekday form as the photo's day
+    // header and says the picture is removed that day.
+    return QStringLiteral("Removed ")
+        + QLocale(QLocale::English, QLocale::UnitedStates).toString(at.date(), QStringLiteral("dddd, MMMM d"));
 }
 
 QString MemoriesViewModel::safeFileUrl(const QString &url) const

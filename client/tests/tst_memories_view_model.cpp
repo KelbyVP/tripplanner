@@ -433,7 +433,10 @@ void TstMemoriesViewModel::enrollFindAndTrashChrome()
     QCOMPARE(vm.trashLabel(), QStringLiteral("Trash"));
     vm.openTrash();
     vm.select(QStringLiteral("a"));
-    QVERIFY(vm.trashLeaveLine().startsWith(QLatin1String("Until ")));
+    // Step 6: the deletion day uses the same US weekday form as the photo and
+    // says the picture is removed that day, not the old "Until <MMM d>".
+    QVERIFY(vm.trashLeaveLine().startsWith(QLatin1String("Removed ")));
+    QVERIFY(vm.trashLeaveLine().contains(QLatin1Char(',')));
     vm.restoreSelected();
 
     QTemporaryDir tmp;

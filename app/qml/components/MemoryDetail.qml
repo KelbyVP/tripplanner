@@ -454,8 +454,11 @@ Item {
                     Component.onCompleted: requestPaint()
                 }
                 MouseArea {
+                    objectName: "memoryTrashTap"
                     anchors.fill: parent
-                    onClicked: Memories.openConfirm()
+                    // Confirm is the second step. Tapping the can again dismisses
+                    // it — that dismiss is neither Back nor a delete.
+                    onClicked: Memories.confirmOpen ? Memories.closeConfirm() : Memories.openConfirm()
                 }
             }
             Text {

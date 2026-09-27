@@ -23,6 +23,20 @@ TestCase {
         }
     }
 
+    // `visible` is effective through the parent chain, so a TestCase child
+    // always reads false. A shown Window is the seam real visibility resolves.
+    Component {
+        id: hostedScreen
+        Window {
+            width: 400
+            height: 700
+            visible: true
+            MemoriesScreen {
+                anchors.fill: parent
+            }
+        }
+    }
+
     function findNamed(root, name) {
         if (!root)
             return null
@@ -117,6 +131,33 @@ TestCase {
         verify(tap)
         Memories.openTrash()
         compare(Memories.trashOpen, true)
+        tap.clicked(null)
+        compare(Memories.trashOpen, false)
+    }
+
+    // Step 6 (finding 8): the library toggle is the can, not the word Trash.
+    // While the bin is open the same control says Back (the existing backLabel
+    // bind, never a QML literal), so a restore cannot leave the traveler stuck.
+    function test_trash_toggle_is_a_can_and_says_back_when_open() {
+        var w = createTemporaryObject(hostedScreen, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        // The toggle is a can drawing, not the word Trash.
+        var can = findNamed(item, "memoriesCan")
+        verify(can)
+        var back = findNamed(item, "memoriesTrashBack")
+        verify(back)
+        compare(back.text, Memories.backLabel)
+        // Open: the same control says Back (the backLabel bind, never a QML
+        // literal), so a restore cannot leave the traveler stranded on the bin.
+        Memories.openTrash()
+        compare(can.visible, false)
+        compare(back.visible, true)
+        compare(back.text, Memories.backLabel)
+        var tap = findNamed(item, "memoriesTrashTap")
+        verify(tap)
         tap.clicked(null)
         compare(Memories.trashOpen, false)
     }

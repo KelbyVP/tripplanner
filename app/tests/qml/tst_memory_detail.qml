@@ -177,6 +177,22 @@ TestCase {
         compare(restore.visible, false)
     }
 
+    // Step 6: Confirm stays the second step, and tapping the can again dismisses
+    // it without deleting — the dismiss is neither Back nor a delete.
+    function test_can_toggles_confirm_without_deleting() {
+        var item = createTemporaryObject(detail, this)
+        verify(item)
+        Memories.select("shot_1")
+        item.visible = true
+        var tap = findNamed(item, "memoryTrashTap")
+        verify(tap)
+        compare(Memories.confirmOpen, false)
+        tap.clicked(null)
+        compare(Memories.confirmOpen, true)
+        tap.clicked(null)
+        compare(Memories.confirmOpen, false)
+    }
+
     // Step 1 (finding 1/16): the detail plays video and shows the stored voice
     // transcript. These surfaces are children of the always-instantiated detail,
     // so their presence is structural; the data they bind is pinned by the C++
