@@ -38,6 +38,7 @@ private slots:
     void aReadyScreeningServiceOpensShareAndDropsTheLine();
     void shareDayAsksForTheGalleryOnlyWhenTheGateIsOpen();
     void captionCapAndKeep();
+    void editingCaptionDoesNotRebuildTheList();
     void protectedTrashIsNoOp();
     void noteKindPaints();
     void modelsRejectInvalidIndexes();
@@ -50,8 +51,10 @@ private slots:
     void rowsCarryFileUrlAndTranscript();
     void dayTitleTapOpensTheFirstPictureOfThatDay();
     void selectionCarriesWhenAndWhere();
+    void placeWithNoNameAndNoDayIsUnknown();
     void selectionCarriesPlayableFileAndStoredTranscript();
     void selectNeighborWalksVisiblePhotos();
+    void neighborOfVideoIsItsPosterNotTheFile();
     void memoriesScreenPaintsThumbnailsNotKindWords();
     void stopControlHasItsOwnWordAwayFromTheFilterNouns();
 };
@@ -259,6 +262,25 @@ void TstMemoriesViewModel::captionCapAndKeep()
     QVERIFY(vm.setSelectedCaption(QStringLiteral("x")));
     QCOMPARE(vm.selectedCaption(), QStringLiteral("x"));
     QVERIFY(!vm.setSelectedCaption(QString(501, QLatin1Char('a'))));
+}
+
+void TstMemoriesViewModel::editingCaptionDoesNotRebuildTheList()
+{
+    // Each letter in the caption field must not rebuild the whole library model
+    // (scroll, focus, grid) under the open picture.
+    FakeCaptureIndex fake;
+    fake.append(photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                      QStringLiteral("2026-10-01")));
+    fake.append(photo(QStringLiteral("b"), QStringLiteral("app_capture"),
+                      QStringLiteral("2026-10-02")));
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    vm.select(QStringLiteral("a"));
+    QSignalSpy rebuildSpy(&vm, &MemoriesViewModel::itemsChanged);
+    QSignalSpy selectionSpy(&vm, &MemoriesViewModel::selectionChanged);
+    QVERIFY(vm.setSelectedCaption(QStringLiteral("now")));
+    QCOMPARE(selectionSpy.count(), 1);
+    QCOMPARE(rebuildSpy.count(), 0);
 }
 
 void TstMemoriesViewModel::protectedTrashIsNoOp()
@@ -743,7 +765,7 @@ void TstMemoriesViewModel::rowsCarryPosterWhenAndPlace()
                      QLocale::system().toString(at.toLocalTime(),
                                                 QStringLiteral("h:mm AP")));
             QCOMPARE(model->data(idx, names.key("placeLine")).toString(),
-                     QStringLiteral("44.65, -63.57"));
+                     vm.dayHeading(QStringLiteral("2026-10-01")));
             QCOMPARE(model->data(idx, names.key("poster")).toString(), QString());
         }
     }
@@ -881,7 +903,25 @@ void TstMemoriesViewModel::selectionCarriesWhenAndWhere()
     QCOMPARE(vm.selectedWhen(),
              QLocale(QLocale::English, QLocale::UnitedStates).toString(
                  ship.toLocalTime(), QStringLiteral("dddd, MMMM d, yyyy, h:mm AP")));
-    QCOMPARE(vm.selectedWhere(), QStringLiteral("44.65, -63.57"));
+    // No place name, but a port day: the where line is that day, not coords.
+    QCOMPARE(vm.selectedWhere(), vm.dayHeading(QStringLiteral("2026-09-28")));
+}
+
+void TstMemoriesViewModel::placeWithNoNameAndNoDayIsUnknown()
+{
+    // A record with neither a place name nor a day it is filed under says the
+    // place is unknown - and never prints coordinates.
+    FakeCaptureIndex fake;
+    CaptureRecord stray = photo(QStringLiteral("z"), QStringLiteral("imported"),
+                                QStringLiteral(""));
+    stray.dayDate.clear();
+    stray.coords = CaptureCoords{10.0, -20.0};
+    fake.append(stray);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    vm.select(QStringLiteral("z"));
+    QCOMPARE(vm.selectedWhere(), vm.placeUnknownLine());
+    QCOMPARE(vm.placeUnknownLine(), QStringLiteral("Place unknown"));
 }
 
 void TstMemoriesViewModel::selectionCarriesPlayableFileAndStoredTranscript()
@@ -951,6 +991,36 @@ void TstMemoriesViewModel::selectNeighborWalksVisiblePhotos()
     QCOMPARE(vm.selectedCaption(), QStringLiteral("three"));
     vm.selectNeighbor(1);
     QCOMPARE(vm.selectedCaption(), QStringLiteral("three"));
+}
+
+void TstMemoriesViewModel::neighborOfVideoIsItsPosterNotTheFile()
+{
+    // A swipe preview must never show a video file through the photo Image
+    // widget; the neighbor of a video is its poster, like the still itself.
+    FakeCaptureIndex fake;
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    fake.root = tmp.path();
+    CaptureRecord photoRow = photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                                   QStringLiteral("2026-10-01"));
+    photoRow.path = QStringLiteral("2026-10-01/a.jpg");
+    photoRow.poster = QStringLiteral("2026-10-01/a.poster.jpg");
+    fake.append(photoRow);
+    CaptureRecord videoRow = photo(QStringLiteral("v"), QStringLiteral("app_capture"),
+                                   QStringLiteral("2026-10-01"));
+    videoRow.kind = QStringLiteral("video");
+    videoRow.path = QStringLiteral("2026-10-01/clip.mp4");
+    videoRow.poster = QStringLiteral("2026-10-01/clip.poster.jpg");
+    fake.append(videoRow);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    // Order within a day is id descending: v first, then a. Select a, whose
+    // only neighbor (-1) is the video v, and its neighbor must be the poster.
+    vm.select(QStringLiteral("a"));
+    QVERIFY2(vm.neighborSource(-1).endsWith(QLatin1String("clip.poster.jpg")),
+             qPrintable(vm.neighborSource(-1)));
+    QVERIFY2(!vm.neighborSource(-1).endsWith(QLatin1String("clip.mp4")),
+             "a swipe must not preview the video file as a photo");
 }
 
 void TstMemoriesViewModel::memoriesScreenPaintsThumbnailsNotKindWords()

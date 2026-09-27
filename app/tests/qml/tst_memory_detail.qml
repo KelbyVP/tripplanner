@@ -207,4 +207,139 @@ TestCase {
         compare(transcript.text, Memories.selectedTranscript)
         compare(transcript.visible, false) // no voice selected yet
     }
+
+    // Step 5: the open picture is full screen. When/where/label sit on a scrim
+    // over the photo - the still frame reaches every edge and the meta is not a
+    // band that shrinks the photo.
+    function test_open_picture_is_full_screen_with_a_scrim() {
+        var item = createTemporaryObject(detail, this)
+        verify(item)
+        item.visible = true
+        var frame = findNamed(item, "memoryStillFrame")
+        verify(frame)
+        compare(frame.width, item.width)
+        compare(frame.height, item.height)
+        var catcher = findNamed(item, "memoryTapCatcher")
+        verify(catcher)
+        compare(catcher.width, item.width)
+        compare(catcher.height, item.height)
+    }
+
+    // Step 5: every tap is caught so nothing under the page runs, and a tap
+    // never dismisses the open picture.
+    function test_tap_catcher_swallows_and_does_not_dismiss() {
+        var w = createTemporaryObject(hostedDetail, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        Memories.select("shot_1")
+        item.visible = true
+        selectionSpy.clear()
+        // Tap a neutral region (between the top bar and the meta), far from
+        // every control, onto the full-screen catcher.
+        var catcher = findNamed(item, "memoryTapCatcher")
+        verify(catcher)
+        var p = catcher.mapToItem(item, item.width / 2, item.height / 3)
+        mouseClick(item, p.x, p.y)
+        compare(selectionSpy.count, 0)
+    }
+
+    // Step 5: pinching back to normal size centers the picture and hides Reset.
+    function test_pinch_return_centers_and_hides_reset() {
+        var w = createTemporaryObject(hostedDetail, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        item.visible = true
+        var still = findNamed(item, "memoryStill")
+        verify(still)
+        still.visible = true
+        still.scale = 2
+        still.x = 40
+        still.y = 30
+        var reset = findNamed(item, "memoryReset")
+        verify(reset)
+        compare(reset.visible, true)
+        still.scale = 1
+        compare(still.x, 0)
+        compare(still.y, 0)
+        compare(reset.visible, false)
+    }
+
+    // Step 5: next and previous are binds, and they move the selection.
+    function test_next_and_previous_are_binds() {
+        var item = createTemporaryObject(detail, this)
+        verify(item)
+        item.visible = true
+        var next = findNamed(item, "memoryNext")
+        verify(next)
+        compare(next.text, Memories.nextLabel)
+        var prev = findNamed(item, "memoryPrevious")
+        verify(prev)
+        compare(prev.text, Memories.previousLabel)
+        var nextTap = findNamed(item, "memoryNextTap")
+        verify(nextTap)
+        // No index in this engine, so selectNeighbor just returns; the bind
+        // wiring is what is under test here.
+        nextTap.clicked(null)
+        var prevTap = findNamed(item, "memoryPreviousTap")
+        verify(prevTap)
+        prevTap.clicked(null)
+    }
+
+    // Step 5: the caption field grows with its text and sits on the scrim.
+    function test_caption_field_grows_with_text() {
+        var w = createTemporaryObject(hostedDetail, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        item.visible = true
+        var field = findNamed(item, "memoryCaption")
+        verify(field)
+        var shortH = field.height
+        field.text = "a much longer caption that needs a second line to hold all of it"
+        waitForRendering(item)
+        // Not a fixed one-line band: the field grows to hold the caption.
+        verify(field.height > shortH)
+    }
+
+    // Step 5: Done dismisses the keyboard and leaves the picture up.
+    function test_done_dismisses_the_keyboard_and_keeps_the_picture() {
+        var w = createTemporaryObject(hostedDetail, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        Memories.select("shot_1")
+        item.visible = true
+        var field = findNamed(item, "memoryCaption")
+        verify(field)
+        field.forceActiveFocus()
+        compare(field.activeFocus, true)
+        var done = findNamed(item, "memoryCaptionDoneTap")
+        verify(done)
+        done.clicked(null)
+        compare(field.activeFocus, false)
+    }
+
+    // Step 5: the system back key does the same as the on-screen Back.
+    function test_system_back_clears_selection() {
+        var w = createTemporaryObject(hostedDetail, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        // This engine has no capture index, so drive the detail directly and
+        // watch the clear: the back key must do exactly what Back does.
+        item.visible = true
+        item.forceActiveFocus()
+        verify(item.activeFocus)
+        selectionSpy.clear()
+        keyClick(Qt.Key_Back)
+        // clearSelection() emits selectionChanged.
+        compare(selectionSpy.count, 1)
+    }
 }

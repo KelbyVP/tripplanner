@@ -133,6 +133,13 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
     Q_PROPERTY(QString resetLabel READ resetLabel CONSTANT)
     Q_PROPERTY(QString noteLabel READ noteLabel CONSTANT)
+    // Step 5: next/previous and the honest "no place name, no port day" line
+    // are binds so a rename fails the word-budget gate instead of painting an
+    // unknown string.
+    Q_PROPERTY(QString nextLabel READ nextLabel CONSTANT)
+    Q_PROPERTY(QString previousLabel READ previousLabel CONSTANT)
+    Q_PROPERTY(QString placeUnknownLine READ placeUnknownLine CONSTANT)
+    Q_PROPERTY(QString doneLabel READ doneLabel CONSTANT)
     Q_PROPERTY(QString kindFilter READ kindFilter NOTIFY kindFilterChanged)
     Q_PROPERTY(QString allLabel READ allLabel CONSTANT)
     Q_PROPERTY(QString selectedCaption READ selectedCaption NOTIFY selectionChanged)
@@ -236,6 +243,10 @@ public:
     QString backLabel() const;
     QString resetLabel() const;
     QString noteLabel() const;
+    QString nextLabel() const;
+    QString previousLabel() const;
+    QString placeUnknownLine() const;
+    QString doneLabel() const;
     QString kindFilter() const { return m_kindFilter; }
     QString allLabel() const;
     QString selectedCaption() const { return m_selectedCaption; }
@@ -370,6 +381,7 @@ private:
     QString fileUrlOf(const CaptureRecord &row) const;
     QString posterUrlOf(const CaptureRecord &row) const;
     QString leaveLineOf(const QString &trashAfter) const;
+    QString whereLine(const CaptureRecord &rec) const;
     QString safeFileUrl(const QString &url) const;
 
     CaptureIndex *m_index{nullptr};

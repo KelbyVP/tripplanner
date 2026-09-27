@@ -19,7 +19,6 @@
 #include <algorithm>
 
 QString whenStamp(const QString &iso, const QString &pattern);
-QString whereLine(const CaptureRecord &rec);
 
 namespace {
 
@@ -466,6 +465,26 @@ QString MemoriesViewModel::noteLabel() const
     return QStringLiteral("Note");
 }
 
+QString MemoriesViewModel::nextLabel() const
+{
+    return QStringLiteral("Next");
+}
+
+QString MemoriesViewModel::previousLabel() const
+{
+    return QStringLiteral("Previous");
+}
+
+QString MemoriesViewModel::placeUnknownLine() const
+{
+    return QStringLiteral("Place unknown");
+}
+
+QString MemoriesViewModel::doneLabel() const
+{
+    return QStringLiteral("Done");
+}
+
 QString MemoriesViewModel::allLabel() const
 {
     return QStringLiteral("All");
@@ -632,7 +651,13 @@ QString MemoriesViewModel::neighborSource(int delta) const
     const int next = at + step;
     if (next < 0 || next >= ids.size())
         return {};
-    return fileUrlOf(m_index->get(ids.at(next)));
+    // A swipe preview is a photo, never the video file itself. A video's
+    // neighbor is its poster, exactly as the still's source chooses the poster
+    // for a video - so the incoming image never decodes a video container.
+    const CaptureRecord neighbor = m_index->get(ids.at(next));
+    if (neighbor.kind == QLatin1String("video"))
+        return posterUrlOf(neighbor);
+    return fileUrlOf(neighbor);
 }
 
 QString MemoriesViewModel::dayHeading(const QString &isoDay) const
@@ -688,7 +713,6 @@ bool MemoriesViewModel::setSelectedCaption(const QString &text)
     if (!m_index->setCaption(m_selectedId, text))
         return false;
     paintSelection(m_index->get(m_selectedId));
-    rebuild();
     return true;
 }
 
@@ -1171,15 +1195,17 @@ QString whenStamp(const QString &iso, const QString &pattern)
     return QLocale(QLocale::English, QLocale::UnitedStates).toString(at.toLocalTime(), pattern);
 }
 
-QString whereLine(const CaptureRecord &rec)
+QString MemoriesViewModel::whereLine(const CaptureRecord &rec) const
 {
+    // A place name wins. Otherwise the port day the picture is filed under.
+    // Only when neither exists do we say the place is unknown - never coords.
     const QString place = rec.placeName.trimmed();
     if (!place.isEmpty())
         return place;
-    if (!rec.coords.has_value())
-        return {};
-    return QString::number(rec.coords->lat, 'f', 2) + QStringLiteral(", ")
-        + QString::number(rec.coords->lon, 'f', 2);
+    const QDate day = QDate::fromString(rec.dayDate, Qt::ISODate);
+    if (day.isValid())
+        return dayHeading(rec.dayDate);
+    return placeUnknownLine();
 }
 
 QString MemoriesViewModel::fileUrlOf(const CaptureRecord &row) const

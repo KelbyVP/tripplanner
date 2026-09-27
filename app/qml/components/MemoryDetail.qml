@@ -7,63 +7,37 @@ import TripPlanner.Memories
 Item {
     id: detail
     visible: Memories.selectedKind.length > 0
+    // Step 5: the system back key does the same as the on-screen Back, so the
+    // detail takes focus and watches for it.
+    focus: true
 
+    Keys.onPressed: (event) => {
+        if (event.key === Qt.Key_Back) {
+            event.accepted = true
+            Memories.clearSelection()
+        }
+    }
+
+    // Full-screen dark backdrop. The photo is never a strip inside bands: the
+    // still fills every edge and the when/where/label float on it.
     Rectangle {
         anchors.fill: parent
-        color: Skin.kraft
+        color: Skin.ink
+        z: 0
     }
 
-    Item {
-        id: topBar
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: Theme.pageInset
-        height: 48
-        z: 2
-        Text {
-            id: back
-            objectName: "memoryBack"
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            text: Memories.backLabel
-            color: Skin.ink
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(18)
-            font.weight: Font.DemiBold
-            MouseArea {
-                objectName: "memoryBackTap"
-                anchors.fill: parent
-                anchors.margins: -16
-                onClicked: Memories.clearSelection()
-            }
-        }
-        Text {
-            objectName: "memoryReset"
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            visible: memoryStill.scale > 1.01
-            text: Memories.resetLabel
-            color: Skin.navy
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(16)
-            font.weight: Font.DemiBold
-            MouseArea {
-                objectName: "memoryResetTap"
-                anchors.fill: parent
-                anchors.margins: -8
-                onClicked: {
-                    memoryStill.scale = 1
-                    memoryStill.rotation = 0
-                    memoryStill.x = 0
-                    memoryStill.y = 0
-                }
-            }
-        }
+    // Step 5: catch every tap so nothing under the page runs, and do not
+    // dismiss on a tap. This swallows any tap the controls do not handle first.
+    MouseArea {
+        objectName: "memoryTapCatcher"
+        anchors.fill: parent
+        z: 0
+        onClicked: { /* swallow - the open picture does not dismiss on a tap */ }
     }
 
-    // The photo uses the screen between Back and the time. No anchors on the
-    // still itself: a pan writes x/y, and an anchor would put it back.
+    // The photo uses the whole screen. No anchors on the still itself: a pan
+    // writes x/y, and an anchor would put it back. When/where/label float on a
+    // scrim above it, so the frame stays full screen.
     Item {
         id: memoryStillFrame
         objectName: "memoryStillFrame"
@@ -73,10 +47,7 @@ Item {
             slideAnim.to = target
             slideAnim.start()
         }
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: topBar.bottom
-        anchors.bottom: meta.top
+        anchors.fill: parent
         clip: true
         z: 1
         NumberAnimation {
@@ -135,6 +106,15 @@ Item {
                 rotation = 0
                 x = 0
                 y = 0
+            }
+            // Step 5: when the pinch returns to normal size, center the picture
+            // again (a leftover pan would leave it off-center) and Reset hides
+            // via its own scale binding.
+            onScaleChanged: {
+                if (scale <= 1.01) {
+                    x = 0
+                    y = 0
+                }
             }
             PinchHandler {
                 objectName: "memoryStillPinch"
@@ -226,19 +206,93 @@ Item {
         }
     }
 
-    Column {
+    // Top bar floats over the photo on a scrim. Back on the left, Reset on the
+    // right (Reset only while zoomed). A translucent strip keeps them readable
+    // without a band that shrinks the photo.
+    Item {
+        id: topBar
+        anchors.fill: parent
+        z: 3
+        Rectangle {
+            anchors.fill: parent
+            color: Skin.ink
+            opacity: 0.42
+            visible: true
+        }
+        Text {
+            id: back
+            objectName: "memoryBack"
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.pageInset
+            anchors.top: parent.top
+            anchors.topMargin: Theme.pageInset
+            text: Memories.backLabel
+            color: Skin.kraft
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(18)
+            font.weight: Font.DemiBold
+            MouseArea {
+                objectName: "memoryBackTap"
+                anchors.fill: parent
+                anchors.margins: -16
+                onClicked: Memories.clearSelection()
+            }
+        }
+        Text {
+            objectName: "memoryReset"
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.pageInset
+            anchors.top: parent.top
+            anchors.topMargin: Theme.pageInset
+            visible: memoryStill.scale > 1.01
+            text: Memories.resetLabel
+            color: Skin.kraft
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(16)
+            font.weight: Font.DemiBold
+            MouseArea {
+                objectName: "memoryResetTap"
+                anchors.fill: parent
+                anchors.margins: -8
+                onClicked: {
+                    memoryStill.scale = 1
+                    memoryStill.rotation = 0
+                    memoryStill.x = 0
+                    memoryStill.y = 0
+                }
+            }
+        }
+    }
+
+    // When, where, the label, next/previous and the actions float at the
+    // bottom on a scrim. Not a band: the photo stays full screen behind it.
+    // The wrapper is an Item so a scrim Rectangle can fill it; the content is a
+    // Column that sizes the wrapper.
+    Item {
         id: meta
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: Theme.pageInset
-        spacing: 6
-        z: 2
+        height: metaColumn.height
+        z: 3
+
+        Rectangle {
+            id: metaScrim
+            anchors.fill: parent
+            color: Skin.ink
+            opacity: 0.42
+        }
+
+        Column {
+            id: metaColumn
+            width: parent.width
+            spacing: 6
 
         Text {
             width: parent.width
             text: Memories.selectedWhen
-            color: Skin.ink
+            color: Skin.kraft
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(14)
             visible: Memories.selectedWhen.length > 0
@@ -247,7 +301,7 @@ Item {
         Text {
             width: parent.width
             text: Memories.selectedWhere
-            color: Skin.muted
+            color: Skin.kraft
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(14)
             visible: Memories.selectedWhere.length > 0
@@ -267,7 +321,7 @@ Item {
             objectName: "memoryTranscript"
             width: parent.width
             text: Memories.selectedTranscript
-            color: Skin.ink
+            color: Skin.kraft
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(14)
             wrapMode: Text.Wrap
@@ -276,8 +330,9 @@ Item {
         }
 
         Item {
+            id: captionRow
+            objectName: "memoryCaptionRow"
             width: parent.width
-            height: Theme.sp(28)
             Text {
                 anchors.fill: parent
                 visible: captionField.text.length === 0
@@ -287,16 +342,75 @@ Item {
                 font.pixelSize: Theme.sp(16)
                 verticalAlignment: Text.AlignVCenter
             }
+            // Step 5: the field grows with its content (auto height) instead of
+            // a one-line band, and Done dismisses the keyboard leaving the
+            // picture up. It never rebuilds the page per letter (the C++ keeps
+            // the list model untouched while typing).
             TextInput {
                 id: captionField
                 objectName: "memoryCaption"
-                anchors.fill: parent
+                anchors.left: parent.left
+                anchors.right: captionDone.left
+                anchors.rightMargin: 12
+                height: Math.max(Theme.sp(28), implicitHeight)
                 text: Memories.selectedCaption
-                color: Skin.ink
+                color: Skin.kraft
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(16)
                 verticalAlignment: TextInput.AlignVCenter
+                wrapMode: TextInput.Wrap
                 onTextEdited: Memories.setSelectedCaption(text)
+            }
+            Text {
+                id: captionDone
+                objectName: "memoryCaptionDone"
+                anchors.right: parent.right
+                anchors.verticalCenter: captionField.verticalCenter
+                text: Memories.doneLabel
+                color: Skin.kraft
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(16)
+                font.weight: Font.DemiBold
+                MouseArea {
+                    objectName: "memoryCaptionDoneTap"
+                    anchors.fill: parent
+                    anchors.margins: -8
+                    onClicked: {
+                        captionField.focus = false
+                    }
+                }
+            }
+        }
+
+        Row {
+            spacing: 16
+            Text {
+                objectName: "memoryPrevious"
+                text: Memories.previousLabel
+                color: Skin.kraft
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(16)
+                font.weight: Font.DemiBold
+                MouseArea {
+                    objectName: "memoryPreviousTap"
+                    anchors.fill: parent
+                    anchors.margins: -8
+                    onClicked: Memories.selectNeighbor(-1)
+                }
+            }
+            Text {
+                objectName: "memoryNext"
+                text: Memories.nextLabel
+                color: Skin.kraft
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(16)
+                font.weight: Font.DemiBold
+                MouseArea {
+                    objectName: "memoryNextTap"
+                    anchors.fill: parent
+                    anchors.margins: -8
+                    onClicked: Memories.selectNeighbor(1)
+                }
             }
         }
 
@@ -359,7 +473,7 @@ Item {
                 objectName: "memoryRestore"
                 visible: Memories.trashLeaveLine.length > 0
                 text: Memories.restoreLabel
-                color: Skin.ink
+                color: Skin.kraft
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(14)
                 MouseArea {
@@ -374,6 +488,7 @@ Item {
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(12)
             }
+        }
         }
     }
 }

@@ -158,6 +158,12 @@ CHROME = {
     "Memories.backLabel",
     "Memories.resetLabel",
     "Memories.noteLabel",
+    # Step 5: the open picture's next/previous and Done. Binds, so they spend no
+    # chrome budget, and a rename fails this gate instead of painting an unknown
+    # string.
+    "Memories.nextLabel",
+    "Memories.previousLabel",
+    "Memories.doneLabel",
     "Memories.allLabel",
     "Memories.shareDayBlockedLine",
     # Brief 19 PR 5, the proposed-share gallery. The page title, the two group
@@ -229,6 +235,7 @@ CONTENT = {
     "Memories.selectedTranscript",
     "Memories.selectedWhen",
     "Memories.selectedWhere",
+    "Memories.placeUnknownLine",
     "Memories.selectedKind",
     "Memories.durationLine",
     "Memories.trashLeaveLine",
