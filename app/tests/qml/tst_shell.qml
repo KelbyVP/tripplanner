@@ -605,7 +605,8 @@ TestCase {
         compare(take.visible, Platform.hasCamera)
         var photo = findNamed(f, "memoriesTakePhoto")
         verify(photo)
-        compare(photo.text, Memories.photoLabel)
+        compare(photo.text, Memories.takePhotoLabel)
+        verify(photo.text !== Memories.photoLabel)
     }
 
     function test_today_cue_opens_leaveby() {

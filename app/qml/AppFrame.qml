@@ -369,6 +369,11 @@ Item {
     Component {
         id: memoriesPage
         Item {
+            id: memoriesRoot
+            // True only after this visit to Memories has shown the camera, so
+            // closing it returns to the library instead of a photo that was
+            // already open underneath.
+            property bool cameraWasOpen: false
             // TP-21 §5.1: Memories routes take actions into the Capture
             // singleton (Photo / Video / Voice on MemoriesScreen). No second
             // shutter stack under this page.
@@ -391,8 +396,12 @@ Item {
                     Memories.refresh()
                 }
                 function onStateChanged() {
-                    if (!Capture.cameraOpen)
+                    if (!Capture.cameraOpen) {
                         Memories.refresh()
+                        if (memoriesRoot.cameraWasOpen)
+                            Memories.clearSelection()
+                    }
+                    memoriesRoot.cameraWasOpen = Capture.cameraOpen
                 }
             }
         }

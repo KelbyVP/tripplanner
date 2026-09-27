@@ -33,50 +33,77 @@ Item {
         visible: !Memories.trashOpen
         z: 2
 
-        Text {
-            objectName: "memoriesTakePhoto"
+        Rectangle {
             visible: Platform.hasCamera
-            text: Memories.photoLabel
-            color: Skin.ink
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(16)
-            font.weight: Font.DemiBold
+            implicitWidth: takePhotoText.implicitWidth + 20
+            implicitHeight: takePhotoText.implicitHeight + 12
+            color: "transparent"
+            radius: 4
+            border.color: Skin.navy
+            border.width: 1
+            Text {
+                id: takePhotoText
+                objectName: "memoriesTakePhoto"
+                anchors.centerIn: parent
+                text: Memories.takePhotoLabel
+                color: Skin.ink
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(15)
+                font.weight: Font.DemiBold
+            }
             MouseArea {
                 objectName: "memoriesTakePhotoTap"
                 anchors.fill: parent
-                anchors.margins: -8
                 onClicked: Capture.openCamera()
             }
         }
-        Text {
-            objectName: "memoriesTakeVideo"
+        Rectangle {
             visible: Platform.hasCamera
-            text: Memories.videoLabel
-            color: Skin.ink
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(16)
-            font.weight: Font.DemiBold
+            implicitWidth: takeVideoText.implicitWidth + 20
+            implicitHeight: takeVideoText.implicitHeight + 12
+            color: "transparent"
+            radius: 4
+            border.color: Skin.navy
+            border.width: 1
+            Text {
+                id: takeVideoText
+                objectName: "memoriesTakeVideo"
+                anchors.centerIn: parent
+                text: Memories.takeVideoLabel
+                color: Skin.ink
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(15)
+                font.weight: Font.DemiBold
+            }
             MouseArea {
                 objectName: "memoriesTakeVideoTap"
                 anchors.fill: parent
-                anchors.margins: -8
                 onClicked: {
                     Capture.mode = "video"
                     Capture.openCamera()
                 }
             }
         }
-        Text {
-            objectName: "memoriesTakeVoice"
-            text: Memories.voiceLabel
-            color: Skin.ink
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(16)
-            font.weight: Font.DemiBold
+        Rectangle {
+            implicitWidth: takeVoiceText.implicitWidth + 20
+            implicitHeight: takeVoiceText.implicitHeight + 12
+            color: "transparent"
+            radius: 4
+            border.color: Skin.navy
+            border.width: 1
+            Text {
+                id: takeVoiceText
+                objectName: "memoriesTakeVoice"
+                anchors.centerIn: parent
+                text: Memories.takeVoiceLabel
+                color: Skin.ink
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(15)
+                font.weight: Font.DemiBold
+            }
             MouseArea {
                 objectName: "memoriesTakeVoiceTap"
                 anchors.fill: parent
-                anchors.margins: -8
                 onClicked: {
                     if (Capture.state === "recording")
                         Capture.stopVoice()
@@ -101,6 +128,14 @@ Item {
         visible: !Memories.trashOpen
         z: 2
 
+        Text {
+            objectName: "memoriesLibraryLabel"
+            text: Memories.libraryLabel
+            color: Skin.muted
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(13)
+            font.weight: Font.DemiBold
+        }
         Text {
             objectName: "memoriesFilterAll"
             text: Memories.allLabel
@@ -194,7 +229,8 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: Theme.pageInset
         anchors.rightMargin: Theme.pageInset
-        anchors.topMargin: (takeRow.visible ? 36 : 0) + (filterRow.visible ? 36 : 0) + 8
+        anchors.topMargin: (takeRow.visible ? takeRow.height + 10 : 0)
+            + (filterRow.visible ? filterRow.height + 8 : 0)
         visible: Memories.hasItems || Memories.trashOpen || Memories.trashLabel.length > 0
         spacing: 8
 
@@ -223,30 +259,37 @@ Item {
             visible: Memories.pickerFallbackLine.length > 0
         }
 
-        ListView {
-            id: list
+        Flickable {
+            id: library
             objectName: "memoriesList"
+            property var model: Memories.items
+            visible: !Memories.trashOpen
             width: parent.width
             height: parent.height - y
+            contentWidth: width
+            contentHeight: grid.implicitHeight
             clip: true
-            model: Memories.trashOpen ? Memories.trashItems : Memories.items
             boundsBehavior: Flickable.StopAtBounds
 
-            delegate: Item {
-                id: row
-                required property string id
-                required property string kindLabel
-                required property string caption
-                required property string poster
-                required property string dayDate
-                required property bool isHeader
-                required property string durationLine
-                required property string trashLeaveLine
-                required property string whenLine
-                required property string placeLine
+            Flow {
+                id: grid
+                objectName: "memoriesGrid"
+                width: library.width
+                spacing: 4
 
-                width: list.width
-                height: row.isHeader ? 48 : 84
+                Repeater {
+                    model: Memories.items
+                    delegate: Item {
+                        id: row
+                        required property string id
+                        required property string kindLabel
+                        required property string poster
+                        required property string dayDate
+                        required property bool isHeader
+
+                        readonly property int tile: Math.floor((grid.width - 8) / 3)
+                        width: row.isHeader ? grid.width : row.tile
+                        height: row.isHeader ? 64 : row.tile
 
                 Text {
                     id: dayHeader
@@ -312,81 +355,85 @@ Item {
                     id: thumb
                     objectName: "memoriesRowThumb"
                     visible: !row.isHeader && row.poster.length > 0
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 64
-                    height: 64
+                    anchors.fill: parent
+                    anchors.margins: 2
                     source: row.poster
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
-                    Rectangle {
-                        anchors.fill: parent
-                        color: "transparent"
-                        border.color: Skin.navy
-                        border.width: 1
-                    }
                 }
 
-                Column {
+                Rectangle {
                     visible: !row.isHeader
-                    anchors.left: thumb.visible ? thumb.right : parent.left
-                    anchors.leftMargin: thumb.visible ? 12 : 0
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
-                    Text {
-                        width: parent.width
-                        visible: row.trashLeaveLine.length > 0
-                            || (row.caption.length > 0 && row.caption !== row.kindLabel)
-                        text: row.trashLeaveLine.length > 0 ? row.trashLeaveLine : row.caption
-                        color: Skin.ink
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(16)
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        width: parent.width
-                        visible: row.whenLine.length > 0
-                        text: row.whenLine
-                        color: Skin.ink
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(14)
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        width: parent.width
-                        visible: row.placeLine.length > 0
-                        text: row.placeLine
-                        color: Skin.muted
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(12)
-                        elide: Text.ElideRight
-                    }
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    color: "transparent"
+                    border.color: Skin.navy
+                    border.width: 1
+                }
+
+                Text {
+                    visible: !row.isHeader && row.poster.length === 0
+                    anchors.centerIn: parent
+                    width: parent.width - 8
+                    horizontalAlignment: Text.AlignHCenter
+                    text: row.kindLabel
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                    elide: Text.ElideRight
                 }
 
                 MouseArea {
+                    objectName: "memoriesThumbTap"
                     anchors.fill: parent
                     enabled: !row.isHeader
                     onClicked: Memories.select(row.id)
                 }
-
-                // The thumbnail itself is the tap target for that shot: it
-                // sits above the row-wide area so a picture tap always opens
-                // the picture, never just the row.
-                MouseArea {
-                    objectName: "memoriesThumbTap"
-                    anchors.left: thumb.left
-                    anchors.top: thumb.top
-                    width: thumb.width
-                    height: thumb.height
-                    enabled: thumb.visible
-                    onClicked: Memories.select(row.id)
+                    }
                 }
+            }
+        }
 
+        ListView {
+            id: trashList
+            objectName: "memoriesTrashList"
+            visible: Memories.trashOpen
+            width: parent.width
+            height: parent.height - y
+            clip: true
+            model: Memories.trashItems
+            boundsBehavior: Flickable.StopAtBounds
+            delegate: Item {
+                id: trashRow
+                required property string id
+                required property string kindLabel
+                required property string poster
+                required property string trashLeaveLine
+                width: trashList.width
+                height: 64
+                Image {
+                    visible: trashRow.poster.length > 0
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 48
+                    height: 48
+                    source: trashRow.poster
+                    fillMode: Image.PreserveAspectCrop
+                }
                 Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: trashRow.poster.length > 0 ? 60 : 0
+                    anchors.right: restoreTrash.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: trashRow.trashLeaveLine.length > 0 ? trashRow.trashLeaveLine : trashRow.kindLabel
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(14)
+                    elide: Text.ElideRight
+                }
+                Text {
+                    id: restoreTrash
                     objectName: "memoriesRestore"
-                    visible: Memories.trashOpen && !row.isHeader
-                    z: 1
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     text: Memories.restoreLabel
@@ -397,7 +444,7 @@ Item {
                         objectName: "memoriesRestoreTap"
                         anchors.fill: parent
                         onClicked: {
-                            Memories.select(row.id)
+                            Memories.select(trashRow.id)
                             Memories.restoreSelected()
                         }
                     }

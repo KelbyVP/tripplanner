@@ -407,6 +407,36 @@ QString MemoriesViewModel::voiceLabel() const
     return QStringLiteral("Voice");
 }
 
+QString MemoriesViewModel::takePhotoLabel() const
+{
+    return QStringLiteral("Take photo");
+}
+
+QString MemoriesViewModel::takeVideoLabel() const
+{
+    return QStringLiteral("Take video");
+}
+
+QString MemoriesViewModel::takeVoiceLabel() const
+{
+    return QStringLiteral("Talk");
+}
+
+QString MemoriesViewModel::libraryLabel() const
+{
+    return QStringLiteral("Library");
+}
+
+QString MemoriesViewModel::backLabel() const
+{
+    return QStringLiteral("Back");
+}
+
+QString MemoriesViewModel::resetLabel() const
+{
+    return QStringLiteral("Reset");
+}
+
 QString MemoriesViewModel::noteLabel() const
 {
     return QStringLiteral("Note");

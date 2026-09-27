@@ -62,9 +62,15 @@ TestCase {
         verify(photo)
         verify(video)
         verify(voice)
-        compare(photo.text, Memories.photoLabel)
-        compare(video.text, Memories.videoLabel)
-        compare(voice.text, Memories.voiceLabel)
+        compare(photo.text, Memories.takePhotoLabel)
+        compare(video.text, Memories.takeVideoLabel)
+        compare(voice.text, Memories.takeVoiceLabel)
+        verify(photo.text !== Memories.photoLabel)
+        verify(video.text !== Memories.videoLabel)
+        verify(voice.text !== Memories.voiceLabel)
+        var library = findNamed(item, "memoriesLibraryLabel")
+        verify(library)
+        compare(library.text, Memories.libraryLabel)
     }
 
     function test_filter_row_sets_kind_filter() {
@@ -93,10 +99,15 @@ TestCase {
         var list = findNamed(item, "memoriesList")
         verify(list)
         compare(list.model, Memories.items)
+        var trash = findNamed(item, "memoriesTrashList")
+        verify(trash)
+        compare(trash.model, Memories.trashItems)
         Memories.openTrash()
-        compare(list.model, Memories.trashItems)
-        Memories.closeTrash()
+        compare(Memories.trashOpen, true)
+        compare(trash.model, Memories.trashItems)
         compare(list.model, Memories.items)
+        Memories.closeTrash()
+        compare(Memories.trashOpen, false)
     }
 
     function test_close_trash_is_reachable() {

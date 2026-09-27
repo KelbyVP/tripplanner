@@ -169,6 +169,10 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
              "Add photos lives on day headers, not the take row");
     QVERIFY2(screenQml.contains("Memories.setKindFilter"),
              "kind filter must live on the Memories page");
+    QVERIFY2(screenQml.contains("Memories.takePhotoLabel"),
+             "the take row must not reuse the Photo filter word");
+    QVERIFY2(screenQml.contains("Memories.libraryLabel"),
+             "the second row is the library filter");
     QVERIFY2(screenQml.contains("Memories.shareDay("),
              "day-header share must live on the Memories list");
     QVERIFY2(!screenQml.contains("CameraView"),
@@ -189,6 +193,10 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
              "CameraView stays the shell overlay, not a Memories-owned stack");
     QVERIFY2(block.contains("Memories.refresh()"),
              "a take from Memories must refresh the list when Capture changes");
+    QVERIFY2(block.contains("cameraWasOpen"),
+             "closing the camera must know it had been open");
+    QVERIFY2(block.contains("Memories.clearSelection()"),
+             "closing the camera returns to the library, not a photo left open underneath");
 }
 
 void TstMemoriesReview::kindFilterNarrowsVisibleRows()

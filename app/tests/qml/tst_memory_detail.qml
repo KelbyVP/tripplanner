@@ -138,10 +138,32 @@ TestCase {
         compare(pinch.target, still)
         compare(pinch.minimumScale, 1)
         compare(pinch.maximumScale, 5)
+        compare(pinch.rotationAxis.enabled, false)
         verify(drag)
         compare(drag.target, still)
         compare(drag.xAxis.enabled, still.scale > 1.01)
         compare(drag.yAxis.enabled, still.scale > 1.01)
+    }
+
+    function test_reset_fits_the_still_again() {
+        var item = createTemporaryObject(detail, this)
+        verify(item)
+        var still = findNamed(item, "memoryStill")
+        verify(still)
+        still.scale = 3
+        still.x = 30
+        still.y = 20
+        compare(still.scale, 3)
+        var reset = findNamed(item, "memoryReset")
+        verify(reset)
+        reset.children[0].clicked(null)
+        compare(still.scale, 1)
+        compare(still.rotation, 0)
+        compare(still.x, 0)
+        compare(still.y, 0)
+        var back = findNamed(item, "memoryBack")
+        verify(back)
+        compare(back.text, Memories.backLabel)
     }
 
     function test_restore_stays_off_until_a_trash_row() {

@@ -314,6 +314,15 @@ void TstMemoriesViewModel::remainingSlotsCoverChromeAndTray()
     QCOMPARE(vm.addPhotosLabel(), QStringLiteral("Add photos"));
     QCOMPARE(vm.videoLabel(), QStringLiteral("Video"));
     QCOMPARE(vm.voiceLabel(), QStringLiteral("Voice"));
+    QCOMPARE(vm.takePhotoLabel(), QStringLiteral("Take photo"));
+    QCOMPARE(vm.takeVideoLabel(), QStringLiteral("Take video"));
+    QCOMPARE(vm.takeVoiceLabel(), QStringLiteral("Talk"));
+    QCOMPARE(vm.libraryLabel(), QStringLiteral("Library"));
+    QCOMPARE(vm.backLabel(), QStringLiteral("Back"));
+    QCOMPARE(vm.resetLabel(), QStringLiteral("Reset"));
+    QVERIFY(vm.takePhotoLabel() != vm.photoLabel());
+    QVERIFY(vm.takeVideoLabel() != vm.videoLabel());
+    QVERIFY(vm.takeVoiceLabel() != vm.voiceLabel());
     vm.select(QStringLiteral("v"));
     QVERIFY(vm.durationLine().contains(QLatin1Char('m')));
     vm.select(QStringLiteral("w"));
@@ -769,10 +778,16 @@ void TstMemoriesViewModel::memoriesScreenPaintsThumbnailsNotKindWords()
     QVERIFY(blockEnd > tapAt);
     QVERIFY2(qml.mid(tapAt, blockEnd - tapAt).contains("Memories.select(row.id)"),
              "tapping the thumbnail must open that photo");
-    QVERIFY2(qml.contains("row.caption !== row.kindLabel"),
-             "the row must not paint the kind word as its caption");
-    QVERIFY2(qml.contains("row.whenLine"), "rows must paint when they were taken");
-    QVERIFY2(qml.contains("row.placeLine"), "rows must paint where they were taken");
+    QVERIFY2(qml.contains("objectName: \"memoriesGrid\""),
+             "the library is a grid of tiles");
+    QVERIFY2(!qml.contains("row.whenLine"),
+             "a tile does not spend a line on the time");
+    QVERIFY2(!qml.contains("row.placeLine"),
+             "a tile does not spend a line on the place");
+    QVERIFY2(qml.contains("Memories.takePhotoLabel"),
+             "take photo must not reuse the filter word");
+    QVERIFY2(qml.contains("Memories.libraryLabel"),
+             "the filter row is the library, not a second take row");
 }
 
 QTEST_MAIN(TstMemoriesViewModel)

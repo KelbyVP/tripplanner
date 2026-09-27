@@ -111,6 +111,14 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString addPhotosLabel READ addPhotosLabel CONSTANT)
     Q_PROPERTY(QString videoLabel READ videoLabel CONSTANT)
     Q_PROPERTY(QString voiceLabel READ voiceLabel CONSTANT)
+    // Take verbs are not the filter words. "Take photo" opens the camera;
+    // "Photo" only narrows the library.
+    Q_PROPERTY(QString takePhotoLabel READ takePhotoLabel CONSTANT)
+    Q_PROPERTY(QString takeVideoLabel READ takeVideoLabel CONSTANT)
+    Q_PROPERTY(QString takeVoiceLabel READ takeVoiceLabel CONSTANT)
+    Q_PROPERTY(QString libraryLabel READ libraryLabel CONSTANT)
+    Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
+    Q_PROPERTY(QString resetLabel READ resetLabel CONSTANT)
     Q_PROPERTY(QString noteLabel READ noteLabel CONSTANT)
     Q_PROPERTY(QString kindFilter READ kindFilter NOTIFY kindFilterChanged)
     Q_PROPERTY(QString allLabel READ allLabel CONSTANT)
@@ -203,6 +211,12 @@ public:
     QString addPhotosLabel() const;
     QString videoLabel() const;
     QString voiceLabel() const;
+    QString takePhotoLabel() const;
+    QString takeVideoLabel() const;
+    QString takeVoiceLabel() const;
+    QString libraryLabel() const;
+    QString backLabel() const;
+    QString resetLabel() const;
     QString noteLabel() const;
     QString kindFilter() const { return m_kindFilter; }
     QString allLabel() const;
