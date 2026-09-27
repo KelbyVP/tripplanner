@@ -42,6 +42,14 @@ Item {
         if (Capture.state === "recording")
             Capture.stopVoice()
     }
+    // Step 3: the camera's last-shot thumbnail asks the shell to open that
+    // picture. The viewfinder covers Memories, so we remember which still was
+    // tapped, close the camera, and let the memories page open that detail.
+    property string pendingStillOpen: ""
+    function openStillFromCamera() {
+        frame.pendingStillOpen = Capture.lastStillUrl
+        Capture.closeCamera()
+    }
     property bool leaveByOpen: frame.initialPage === "leaveby"
     property bool captureOpen: frame.initialPage === "capture"
     // Brief 19 PR 5/PR 6. The gallery is a page, not a tab: a traveler reaches
@@ -387,6 +395,12 @@ Item {
             // closing it returns to the library instead of a photo that was
             // already open underneath.
             property bool cameraWasOpen: false
+            // Step 3: file URL -> memory id for the last-shot thumbnail open.
+            property var stillIdByUrl: ({})
+            function idForStillUrl(url) {
+                var hit = memoriesRoot.stillIdByUrl[url]
+                return hit === undefined ? "" : hit
+            }
             // TP-21 §5.1: Memories routes take actions into the Capture
             // singleton (Photo / Video / Voice on MemoriesScreen). No second
             // shutter stack under this page.
@@ -411,10 +425,38 @@ Item {
                 function onStateChanged() {
                     if (!Capture.cameraOpen) {
                         Memories.refresh()
-                        if (memoriesRoot.cameraWasOpen)
-                            Memories.clearSelection()
+                        if (memoriesRoot.cameraWasOpen) {
+                            // Step 3: closing on a last-shot thumbnail tap opens
+                            // that picture instead of just clearing the
+                            // selection; every other close still clears.
+                            if (frame.pendingStillOpen.length > 0) {
+                                var id = memoriesRoot.idForStillUrl(frame.pendingStillOpen)
+                                frame.pendingStillOpen = ""
+                                if (id.length > 0)
+                                    Memories.select(id)
+                                else
+                                    Memories.clearSelection()
+                            } else {
+                                Memories.clearSelection()
+                            }
+                        }
                     }
                     memoriesRoot.cameraWasOpen = Capture.cameraOpen
+                }
+            }
+            // Step 3: build an id-for-file-url lookup so a last-shot thumbnail
+            // can open that picture. Hidden from paint; the MemoryDetail viewer
+            // only needs the id its own select() resolves.
+            Repeater {
+                model: Memories.items
+                delegate: Item {
+                    required property string id
+                    required property string fileUrl
+                    Component.onCompleted: memoriesRoot.stillIdByUrl[fileUrl] = id
+                    Component.onDestruction: {
+                        if (memoriesRoot.stillIdByUrl[fileUrl] === id)
+                            delete memoriesRoot.stillIdByUrl[fileUrl]
+                    }
                 }
             }
         }
@@ -462,7 +504,9 @@ Item {
 
     Component {
         id: cameraViewPage
-        CameraView {}
+        CameraView {
+            onLastStillActivated: frame.openStillFromCamera()
+        }
     }
 
     Component {

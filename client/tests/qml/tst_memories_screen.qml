@@ -124,6 +124,19 @@ TestCase {
     // Step 2: "Nothing captured." parks directly under the take buttons, full
     // width, rather than floating centered at a fixed offset. The empty line
     // is anchored to the take row's bottom and to the screen's left/right.
+    // Step 3: Take photo forces photo mode before the camera opens. The verb
+    // means "take a picture", so it must not leave the camera in video mode.
+    function test_take_photo_forces_photo_mode_before_the_camera_opens() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        Capture.mode = "video"
+        compare(Capture.mode, "video")
+        var tap = findNamed(item, "memoriesTakePhotoTap")
+        verify(tap)
+        tap.clicked(null)
+        compare(Capture.mode, "photo")
+    }
+
     function test_empty_line_parks_under_the_take_buttons_full_width() {
         var item = createTemporaryObject(screen, this)
         verify(item)

@@ -11,6 +11,11 @@ Item {
     id: cameraView
     objectName: "cameraView"
 
+    // Step 3: the last-shot thumbnail opens that picture. This camera lives
+    // under its own module and cannot reach Memories, so it asks the shell; the
+    // shell closes the viewfinder and opens the matching memory detail.
+    signal lastStillActivated()
+
     readonly property int topChrome: Theme.sp(48)
     readonly property int bottomChrome: Theme.sp(132)
 
@@ -95,52 +100,31 @@ Item {
         anchors.top: parent.top
         height: cameraView.topChrome
 
-        Text {
+        // Step 3: Close is a real target, not 14px type. It keeps a finished
+        // still and is the same as system back for the viewfinder on top.
+        Rectangle {
             id: close
             objectName: "cameraClose"
             anchors.left: parent.left
             anchors.leftMargin: Theme.pageInset
             anchors.verticalCenter: parent.verticalCenter
-            text: "Close"
-            color: Skin.kraft
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(14)
-            font.weight: Font.DemiBold
+            width: 72
+            height: 40
+            radius: 4
+            color: Skin.ink
+            border.color: Skin.kraft
+            border.width: 1
+            Text {
+                anchors.centerIn: parent
+                text: "Close"
+                color: Skin.kraft
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(16)
+                font.weight: Font.DemiBold
+            }
             MouseArea {
                 anchors.fill: parent
-                anchors.margins: -8
                 onClicked: Capture.closeCamera()
-            }
-        }
-
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: Theme.pageInset
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 16
-            Text {
-                text: "Smooth"
-                color: Capture.quality === "smooth" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(12)
-                font.weight: Font.DemiBold
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -8
-                    onClicked: Capture.quality = "smooth"
-                }
-            }
-            Text {
-                text: "Standard"
-                color: Capture.quality === "standard" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(12)
-                font.weight: Font.DemiBold
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -8
-                    onClicked: Capture.quality = "standard"
-                }
             }
         }
     }
@@ -218,91 +202,127 @@ Item {
             }
         }
 
-        Image {
-            objectName: "cameraLastStill"
-            anchors.right: parent.right
-            anchors.rightMargin: Theme.pageInset
-            anchors.verticalCenter: parent.verticalCenter
-            width: 48
-            height: 48
-            visible: Capture.lastStillUrl.length > 0
-            source: Capture.lastStillUrl
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            Rectangle {
-                anchors.fill: parent
-                color: "transparent"
-                border.color: Skin.kraft
-                border.width: 1
-            }
-        }
-
+        // Step 3: shutter, blink, and thumbnail in one lower-left group, to the
+        // right of the flip drawing (the only lens control). The Photo/Video
+        // mode strip stays above the shutter so a tap acts on the showing mode.
         Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: shutter.top
-            anchors.bottomMargin: 16
+            id: captureGroup
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.pageInset
+            anchors.verticalCenter: parent.verticalCenter
             spacing: 20
-            Text {
-                text: "Photo"
-                color: Capture.mode === "photo" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(18)
-                font.weight: Font.DemiBold
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -16
-                    onClicked: Capture.mode = "photo"
-                }
-            }
-            Text {
-                text: "Video"
-                color: Capture.mode === "video" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(18)
-                font.weight: Font.DemiBold
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -16
-                    onClicked: Capture.mode = "video"
-                }
-            }
-        }
 
-        Rectangle {
-            id: shutter
-            objectName: "cameraShutter"
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 28
-            width: 64
-            height: 64
-            radius: 32
-            color: Skin.kraft
-            border.color: Skin.navy
-            border.width: 2
-            MouseArea {
-                property bool held: false
-                anchors.fill: parent
-                onPressed: held = false
-                onClicked: {
-                    if (held)
-                        return
-                    if (Capture.mode === "video") {
-                        if (Capture.state === "recording")
-                            Capture.stopVideo()
-                        else
-                            Capture.startVideo()
-                    } else {
-                        Capture.takePhoto()
+            Image {
+                objectName: "cameraLastStill"
+                anchors.verticalCenter: parent.verticalCenter
+                width: 48
+                height: 48
+                visible: Capture.lastStillUrl.length > 0
+                source: Capture.lastStillUrl
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                Rectangle {
+                    anchors.fill: parent
+                    color: "transparent"
+                    border.color: Skin.kraft
+                    border.width: 1
+                }
+                MouseArea {
+                    objectName: "cameraLastStillTap"
+                    anchors.fill: parent
+                    onClicked: cameraView.lastStillActivated()
+                }
+            }
+
+            Item {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 88
+                height: 108
+                Text {
+                    objectName: "cameraRecording"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: parent.top
+                    text: "Rec"
+                    visible: Capture.state === "recording"
+                    color: Skin.kraft
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(14)
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    objectName: "cameraRemain"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: parent.top
+                    anchors.topMargin: 20
+                    text: parent.formatRemain(Capture.clipRemainS)
+                    visible: Capture.state === "recording"
+                    color: Skin.kraft
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(14)
+                    font.weight: Font.DemiBold
+                }
+                function formatRemain(s) {
+                    var m = Math.floor(s / 60)
+                    var sec = s % 60
+                    return m + ":" + (sec < 10 ? "0" : "") + sec
+                }
+
+                Rectangle {
+                    id: shutter
+                    objectName: "cameraShutter"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    width: 64
+                    height: 64
+                    radius: 32
+                    color: Capture.state === "recording" ? Skin.navy : Skin.kraft
+                    border.color: Capture.state === "recording" ? Skin.kraft : Skin.navy
+                    border.width: 3
+                    // Step 3: a tap takes or stops the mode that is showing. A
+                    // long press must not start video - recording begins only on
+                    // a tap in video mode, never on a hold.
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (Capture.mode === "video") {
+                                if (Capture.state === "recording")
+                                    Capture.stopVideo()
+                                else
+                                    Capture.startVideo()
+                            } else {
+                                Capture.takePhoto()
+                            }
+                        }
                     }
                 }
-                onPressAndHold: {
-                    held = true
-                    Capture.startVideo()
+            }
+
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Text {
+                    text: "Photo"
+                    color: Capture.mode === "photo" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(18)
+                    font.weight: Font.DemiBold
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -16
+                        onClicked: Capture.mode = "photo"
+                    }
                 }
-                onReleased: {
-                    if (held)
-                        Capture.stopVideo()
+                Text {
+                    text: "Video"
+                    color: Capture.mode === "video" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(18)
+                    font.weight: Font.DemiBold
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -16
+                        onClicked: Capture.mode = "video"
+                    }
                 }
             }
         }

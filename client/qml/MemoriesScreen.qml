@@ -54,7 +54,12 @@ Item {
             MouseArea {
                 objectName: "memoriesTakePhotoTap"
                 anchors.fill: parent
-                onClicked: Capture.openCamera()
+                onClicked: {
+                    // Step 3: the verb means "take a picture", so it forces
+                    // photo mode before the camera opens.
+                    Capture.mode = "photo"
+                    Capture.openCamera()
+                }
             }
         }
         Rectangle {
