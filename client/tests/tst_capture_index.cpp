@@ -272,8 +272,8 @@ private slots:
     void setCaptionRefusesFiveHundredOne();
     void setCaptionEmptyIsLegal();
     void widePhotoIsTurnedOnce();
-    void tallUnmarkedPhotoIsTurnedOnce();
-    void markedTallCaptureBeforeHoldBakeIsTurned();
+    void tallUnmarkedPortraitStaysTall();
+    void uprightPortraitBeforeHoldBakeStaysTall();
     void rewrittenTallCaptureIsLeftAlone();
     void portraitCommittedAfterHoldBakeStaysTall();
     void emptyPlaceTakesTheGpsFix();
@@ -1991,7 +1991,7 @@ void TstCaptureIndex::widePhotoIsTurnedOnce()
     QCOMPARE(again.get(kPhotoId).pixelsUpright, true);
 }
 
-void TstCaptureIndex::tallUnmarkedPhotoIsTurnedOnce()
+void TstCaptureIndex::tallUnmarkedPortraitStaysTall()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -2008,16 +2008,19 @@ void TstCaptureIndex::tallUnmarkedPhotoIsTurnedOnce()
     QVERIFY(patchFirstEntry(tmp.path(), fields));
 
     FileCaptureIndex again(tmp.path(), platform);
-    QCOMPARE(again.repairSidewaysLandscapes(), 1);
     QCOMPARE(again.repairSidewaysLandscapes(), 0);
-    const QImage turned(QDir(tmp.path()).filePath(samplePhoto().path));
-    QVERIFY(!turned.isNull());
-    QVERIFY(turned.width() > turned.height());
+    QCOMPARE(again.repairSidewaysLandscapes(), 0);
+    const QImage stayed(QDir(tmp.path()).filePath(samplePhoto().path));
+    QVERIFY(!stayed.isNull());
+    QVERIFY(stayed.height() > stayed.width());
     QCOMPARE(again.get(kPhotoId).pixelsUpright, true);
 }
 
-void TstCaptureIndex::markedTallCaptureBeforeHoldBakeIsTurned()
+void TstCaptureIndex::uprightPortraitBeforeHoldBakeStaysTall()
 {
+    // Display 0 adds no extra turn, so a portrait hold from before the bake
+    // is already upright and taller than wide. The capture EXIF is still the
+    // encoder's APP1. That is not a sideways landscape.
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     FakePlatformServices platform(kDevice);
@@ -2036,11 +2039,10 @@ void TstCaptureIndex::markedTallCaptureBeforeHoldBakeIsTurned()
     QVERIFY(patchFirstEntry(tmp.path(), fields));
 
     FileCaptureIndex again(tmp.path(), platform);
-    QCOMPARE(again.repairSidewaysLandscapes(), 1);
     QCOMPARE(again.repairSidewaysLandscapes(), 0);
-    const QImage turned(QDir(tmp.path()).filePath(samplePhoto().path));
-    QVERIFY(!turned.isNull());
-    QVERIFY(turned.width() > turned.height());
+    const QImage stayed(QDir(tmp.path()).filePath(samplePhoto().path));
+    QVERIFY(!stayed.isNull());
+    QVERIFY(stayed.height() > stayed.width());
 }
 
 void TstCaptureIndex::rewrittenTallCaptureIsLeftAlone()

@@ -4,7 +4,6 @@
 #include "capture/CaptureHash.h"
 
 #include <QBuffer>
-#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -34,25 +33,6 @@ const QString kUnknown = QStringLiteral("unknown");
 QString newId()
 {
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
-}
-
-// d6e13b1 baked display rotation into new stills at 2026-09-27 00:39:05 -0400.
-bool takenBeforeHoldBake(const QString &wallAt)
-{
-    const QDateTime bake =
-        QDateTime::fromString(QStringLiteral("2026-09-27T04:39:05Z"), Qt::ISODate);
-    const QDateTime wall = QDateTime::fromString(wallAt, Qt::ISODate);
-    return wall.isValid() && bake.isValid() && wall.toUTC() < bake;
-}
-
-// encodeJpeg92 writes this APP1. The wide-only rewrite goes through
-// QImageWriter and drops it, so a tall file that still has it was never turned.
-bool jpegHasCaptureExif(const QString &abs)
-{
-    QFile file(abs);
-    if (!file.open(QIODevice::ReadOnly))
-        return false;
-    return file.read(65536).indexOf(QByteArray("Exif\0\0", 6)) >= 0;
 }
 
 bool relocateFile(const QString &from, const QString &to)
@@ -708,18 +688,15 @@ int FileCaptureIndex::repairSidewaysLandscapes()
             continue;
         }
         const QString abs = mediaAbsolute(row.path);
-        const bool captureExif = jpegHasCaptureExif(abs);
         QImage image(abs);
         if (image.isNull())
             continue;
+        // Display 0 (portrait hold) adds nothing, so an upright portrait is
+        // already taller than wide. A sideways landscape hold is the same
+        // shape, and the ledger does not record which. Turning on height
+        // rotates upright portraits. Only a wide unmarked file is rewritten.
         const bool wide = image.width() > image.height();
-        const bool tall = image.height() > image.width();
-        // A landscape hold without the display bake is a portrait buffer
-        // (QtMediaSource.h). 0.6.25 turned only wide files, then marked the
-        // tall ones upright, so they never got that 270 degree turn.
-        const bool skippedTall = tall && row.pixelsUpright && captureExif
-            && takenBeforeHoldBake(row.wallAt);
-        if ((wide && !row.pixelsUpright) || (tall && !row.pixelsUpright) || skippedTall) {
+        if (wide && !row.pixelsUpright) {
             image = image.transformed(QTransform().rotate(270));
             QByteArray jpeg;
             QBuffer buf(&jpeg);

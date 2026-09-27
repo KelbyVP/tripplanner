@@ -46,7 +46,7 @@ struct CaptureRecord {
     /// which is what the landscape repair looks for.
     bool pixelsUpright{false};
     /// This build encoded the hold, or the repair has already decided.
-    /// The 0.6.25 pass set pixelsUpright on portrait buffers it did not turn.
+    /// Tall buffers are not turned: a portrait hold is already upright.
     bool holdBaked{false};
     std::optional<int> shipOffsetMin;
     double clockConfidence{0};
