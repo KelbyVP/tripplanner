@@ -236,6 +236,7 @@ qt_add_qml_module(TripPlannerMemories
     VERSION 1.0
     DEPENDENCIES
         QtQuick
+        QtMultimedia
         TripPlanner.Skin
     QML_FILES
         qml/MemoriesScreen.qml

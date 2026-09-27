@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtMultimedia
 import TripPlanner.Skin
 import TripPlanner.Memories
 
@@ -117,11 +118,17 @@ Item {
             height: parent.height
             fillMode: Image.PreserveAspectFit
             asynchronous: true
-            visible: source.toString().length > 0
+            // The photo widget shows a photo's file, or a video's poster. A
+            // voice row has no still: its transcript lives in the meta column.
+            visible: Memories.selectedKind !== Memories.voiceLabel
+                && source.toString().length > 0
             source: {
-                if (Memories.selectedPoster.length > 0)
-                    return Memories.selectedPoster
-                return Memories.selectedSource
+                if (Memories.selectedKind === Memories.photoLabel) {
+                    if (Memories.selectedPoster.length > 0)
+                        return Memories.selectedPoster
+                    return Memories.selectedSource
+                }
+                return Memories.selectedPoster
             }
             onSourceChanged: {
                 scale = 1
@@ -146,6 +153,7 @@ Item {
         DragHandler {
             objectName: "memorySwipe"
             target: null
+            enabled: Memories.selectedKind === Memories.photoLabel
             xAxis.enabled: memoryStill.scale <= 1.01
             yAxis.enabled: false
             onTranslationChanged: {
@@ -165,6 +173,56 @@ Item {
                 memoryStillFrame.slideTo(dx < 0 ? -memoryStillFrame.width : memoryStillFrame.width)
             }
         }
+        }
+
+        // Video plays in its own surface, never inside the photo widget. The
+        // poster (photo) still is the only thing the photo widget shows for a
+        // video; this surface appears once the traveler asks to play.
+        Item {
+            id: detailVideoHost
+            objectName: "detailVideoHost"
+            visible: Memories.selectedKind === Memories.videoLabel
+            anchors.fill: parent
+            property bool detailPlaying: false
+            Video {
+                id: detailVideo
+                objectName: "detailVideo"
+                anchors.fill: parent
+                fillMode: VideoOutput.PreserveAspectFit
+                source: Memories.selectedSource
+                onStopped: if (detailVideoHost.detailPlaying) detailVideoHost.detailPlaying = false
+            }
+            Canvas {
+                objectName: "detailPlayMark"
+                visible: !detailVideoHost.detailPlaying
+                anchors.centerIn: parent
+                width: 64
+                height: 64
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.fillStyle = "rgba(0,0,0,0.55)"
+                    ctx.beginPath()
+                    ctx.arc(width / 2, height / 2, 32, 0, 2 * Math.PI)
+                    ctx.fill()
+                    ctx.fillStyle = "white"
+                    ctx.beginPath()
+                    ctx.moveTo(25, 16)
+                    ctx.lineTo(48, 32)
+                    ctx.lineTo(25, 48)
+                    ctx.closePath()
+                    ctx.fill()
+                }
+                Component.onCompleted: requestPaint()
+            }
+            MouseArea {
+                objectName: "detailVideoTap"
+                anchors.fill: parent
+                onClicked: {
+                    if (detailVideoHost.detailPlaying) { detailVideo.stop(); detailVideoHost.detailPlaying = false }
+                    else { detailVideo.play(); detailVideoHost.detailPlaying = true }
+                }
+            }
         }
     }
 
@@ -203,6 +261,18 @@ Item {
             font.pixelSize: Theme.sp(12)
             visible: Memories.durationLine.length > 0
                 && Memories.selectedKind !== Memories.photoLabel
+        }
+
+        Text {
+            objectName: "memoryTranscript"
+            width: parent.width
+            text: Memories.selectedTranscript
+            color: Skin.ink
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
+            wrapMode: Text.Wrap
+            visible: Memories.selectedKind === Memories.voiceLabel
+                && Memories.selectedTranscript.length > 0
         }
 
         Item {

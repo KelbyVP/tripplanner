@@ -224,6 +224,7 @@ CONTENT = {
     "Pack.whyLead",
     "Pack.whyRest",
     "Memories.selectedCaption",
+    "Memories.selectedTranscript",
     "Memories.selectedWhen",
     "Memories.selectedWhere",
     "Memories.selectedKind",

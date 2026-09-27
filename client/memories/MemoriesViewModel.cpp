@@ -69,6 +69,10 @@ QVariant MemoryListModel::data(const QModelIndex &index, int role) const
         return row.source;
     case PosterRole:
         return row.poster;
+    case FileUrlRole:
+        return row.fileUrl;
+    case TranscriptRole:
+        return row.transcript;
     case CaptionRole:
         return row.caption;
     case DayDateRole:
@@ -119,6 +123,8 @@ QHash<int, QByteArray> MemoryListModel::roleNames() const
         {KindRole, "kind"},
         {SourceRole, "source"},
         {PosterRole, "poster"},
+        {FileUrlRole, "fileUrl"},
+        {TranscriptRole, "transcript"},
         {CaptionRole, "caption"},
         {DayDateRole, "dayDate"},
         {ShipTimeRole, "shipTime"},
@@ -627,6 +633,18 @@ QString MemoriesViewModel::dayHeading(const QString &isoDay) const
     return QLocale(QLocale::English, QLocale::UnitedStates).toString(day, QStringLiteral("dddd, MMMM d"));
 }
 
+void MemoriesViewModel::openDay(const QString &dayDate)
+{
+    if (dayDate.isEmpty())
+        return;
+    for (const MemoryRowView &row : m_items.rows()) {
+        if (row.isHeader || row.id.isEmpty() || row.dayDate != dayDate)
+            continue;
+        select(row.id);
+        return;
+    }
+}
+
 void MemoriesViewModel::setLocation(LocationSource *location)
 {
     m_location = location;
@@ -965,6 +983,8 @@ void MemoriesViewModel::rebuild()
         row.kind = rec.kind;
         row.source = rec.source;
         row.poster = posterUrlOf(rec);
+        row.fileUrl = fileUrlOf(rec);
+        row.transcript = rec.transcript;
         if (rec.kind == QLatin1String("photo"))
             row.poster = fileUrlOf(rec);
         row.caption = rec.caption;
@@ -1082,11 +1102,9 @@ void MemoriesViewModel::paintSelection(const CaptureRecord &row)
 {
     m_selectedCaption = row.caption;
     m_selectedKind = kindLabelOf(row.kind);
-    if (row.kind == QLatin1String("photo"))
-        m_selectedSource = fileUrlOf(row);
-    else
-        m_selectedSource.clear();
+    m_selectedSource = fileUrlOf(row);
     m_selectedPoster = posterUrlOf(row);
+    m_selectedTranscript = row.transcript;
     m_selectedDay = row.dayDate;
     m_selectedWhen = whenStamp(row.wallAt.isEmpty() ? row.shipAt : row.wallAt,
                                QStringLiteral("dddd, MMMM d, yyyy, h:mm AP"));

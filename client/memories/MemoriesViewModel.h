@@ -25,6 +25,8 @@ struct MemoryRowView {
     QString kind;
     QString source;
     QString poster;
+    QString fileUrl;
+    QString transcript;
     QString caption;
     QString dayDate;
     QString shipTime;
@@ -55,6 +57,8 @@ public:
         KindRole,
         SourceRole,
         PosterRole,
+        FileUrlRole,
+        TranscriptRole,
         CaptionRole,
         DayDateRole,
         ShipTimeRole,
@@ -129,6 +133,7 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString selectedKind READ selectedKind NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedSource READ selectedSource NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedPoster READ selectedPoster NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectedTranscript READ selectedTranscript NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedDay READ selectedDay NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedWhen READ selectedWhen NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedWhere READ selectedWhere NOTIFY selectionChanged)
@@ -229,6 +234,7 @@ public:
     QString selectedKind() const { return m_selectedKind; }
     QString selectedSource() const { return m_selectedSource; }
     QString selectedPoster() const { return m_selectedPoster; }
+    QString selectedTranscript() const { return m_selectedTranscript; }
     QString selectedDay() const { return m_selectedDay; }
     QString selectedWhen() const { return m_selectedWhen; }
     QString selectedWhere() const { return m_selectedWhere; }
@@ -277,6 +283,9 @@ public:
     Q_INVOKABLE bool selectNeighbor(int delta);
     Q_INVOKABLE QString neighborSource(int delta) const;
     Q_INVOKABLE QString dayHeading(const QString &isoDay) const;
+    /// Real tap target for the day header title: open the first picture of that
+    /// day. The header title is a control, not decoration.
+    Q_INVOKABLE void openDay(const QString &dayDate);
     void setLocation(LocationSource *location);
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void setKindFilter(const QString &kind);
@@ -381,6 +390,7 @@ private:
     QString m_selectedKind;
     QString m_selectedSource;
     QString m_selectedPoster;
+    QString m_selectedTranscript;
     QString m_selectedDay;
     QString m_selectedWhen;
     QString m_selectedWhere;

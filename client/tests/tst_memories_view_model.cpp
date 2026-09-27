@@ -47,7 +47,10 @@ private slots:
     void coversRolesApproveFindAndToggle();
     void kindFilterNarrowsAndRejectsJunk();
     void rowsCarryPosterWhenAndPlace();
+    void rowsCarryFileUrlAndTranscript();
+    void dayTitleTapOpensTheFirstPictureOfThatDay();
     void selectionCarriesWhenAndWhere();
+    void selectionCarriesPlayableFileAndStoredTranscript();
     void selectNeighborWalksVisiblePhotos();
     void memoriesScreenPaintsThumbnailsNotKindWords();
 };
@@ -733,6 +736,102 @@ void TstMemoriesViewModel::rowsCarryPosterWhenAndPlace()
     QVERIFY(sawB);
 }
 
+void TstMemoriesViewModel::rowsCarryFileUrlAndTranscript()
+{
+    // A video row carries the media file URL (so a tile can play it) and a
+    // voice row carries the stored transcript. Neither is invented in QML.
+    FakeCaptureIndex fake;
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    fake.root = tmp.path();
+
+    CaptureRecord video;
+    video.id = QStringLiteral("v");
+    video.kind = QStringLiteral("video");
+    video.source = QStringLiteral("app_capture");
+    video.dayDate = QStringLiteral("2026-10-01");
+    video.path = QStringLiteral("2026-10-01/clip.mp4");
+    video.poster = QStringLiteral("2026-10-01/clip.poster.jpg");
+    video.durationMs = 8400;
+    fake.append(video);
+
+    CaptureRecord voice;
+    voice.id = QStringLiteral("m");
+    voice.kind = QStringLiteral("voice");
+    voice.source = QStringLiteral("app_capture");
+    voice.dayDate = QStringLiteral("2026-10-01");
+    voice.path = QStringLiteral("2026-10-01/note.m4a");
+    voice.transcript = QStringLiteral("harbour tour");
+    fake.append(voice);
+
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    QAbstractItemModel *model = vm.items();
+    QCOMPARE(model->rowCount(), 3); // header + two tiles
+
+    const QHash<int, QByteArray> names = model->roleNames();
+    QVERIFY2(names.values().contains("fileUrl"), "rows must carry a playable file url");
+    QVERIFY2(names.values().contains("transcript"), "voice rows must carry the stored transcript");
+
+    bool sawVideo = false;
+    bool sawVoice = false;
+    for (int i = 0; i < model->rowCount(); ++i) {
+        const QModelIndex idx = model->index(i, 0);
+        if (model->data(idx, MemoryListModel::IsHeaderRole).toBool())
+            continue;
+        const QString id = model->data(idx, MemoryListModel::IdRole).toString();
+        if (id == QLatin1String("v")) {
+            sawVideo = true;
+            const QString url = model->data(idx, names.key("fileUrl")).toString();
+            QVERIFY2(url.startsWith(QLatin1String("file:")), qPrintable(url));
+            QVERIFY2(url.endsWith(QLatin1String("clip.mp4")), qPrintable(url));
+            // A video tile keeps its poster: it is not previewed as a photo.
+            QVERIFY(model->data(idx, names.key("poster")).toString()
+                        .endsWith(QLatin1String("clip.poster.jpg")));
+        } else if (id == QLatin1String("m")) {
+            sawVoice = true;
+            QCOMPARE(model->data(idx, names.key("transcript")).toString(),
+                     QStringLiteral("harbour tour"));
+            QVERIFY2(model->data(idx, names.key("fileUrl")).toString()
+                         .endsWith(QLatin1String("note.m4a")), "voice row carries its file url");
+        }
+    }
+    QVERIFY(sawVideo);
+    QVERIFY(sawVoice);
+}
+
+void TstMemoriesViewModel::dayTitleTapOpensTheFirstPictureOfThatDay()
+{
+    // Finding 16: the day title is a real tap target. Tapping it opens the
+    // first picture of that day (the header is a control, not decoration).
+    FakeCaptureIndex fake;
+    CaptureRecord first = photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                                QStringLiteral("2026-10-01"));
+    first.shipAt = QStringLiteral("2026-10-01T09:00:00Z");
+    first.caption = QStringLiteral("first");
+    fake.append(first);
+    CaptureRecord second = photo(QStringLiteral("b"), QStringLiteral("app_capture"),
+                                 QStringLiteral("2026-10-01"));
+    second.shipAt = QStringLiteral("2026-10-01T10:00:00Z");
+    second.caption = QStringLiteral("second");
+    fake.append(second);
+    CaptureRecord otherDay = photo(QStringLiteral("c"), QStringLiteral("imported"),
+                                   QStringLiteral("2026-10-02"));
+    otherDay.caption = QStringLiteral("other");
+    fake.append(otherDay);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+
+    QCOMPARE(vm.selectedCaption(), QString());
+    vm.openDay(QStringLiteral("2026-10-01"));
+    // Newest first: within a day the first shown picture is b (10:00).
+    QCOMPARE(vm.selectedCaption(), QStringLiteral("second"));
+
+    vm.clearSelection();
+    vm.openDay(QStringLiteral("1999-01-01"));
+    QCOMPARE(vm.selectedCaption(), QString());
+}
+
 void TstMemoriesViewModel::selectionCarriesWhenAndWhere()
 {
     // The opened photo must say where and when it was taken.
@@ -768,6 +867,46 @@ void TstMemoriesViewModel::selectionCarriesWhenAndWhere()
              QLocale(QLocale::English, QLocale::UnitedStates).toString(
                  ship.toLocalTime(), QStringLiteral("dddd, MMMM d, yyyy, h:mm AP")));
     QCOMPARE(vm.selectedWhere(), QStringLiteral("44.65, -63.57"));
+}
+
+void TstMemoriesViewModel::selectionCarriesPlayableFileAndStoredTranscript()
+{
+    FakeCaptureIndex fake;
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    fake.root = tmp.path();
+
+    CaptureRecord video;
+    video.id = QStringLiteral("v");
+    video.kind = QStringLiteral("video");
+    video.source = QStringLiteral("app_capture");
+    video.dayDate = QStringLiteral("2026-10-01");
+    video.path = QStringLiteral("2026-10-01/clip.mp4");
+    video.poster = QStringLiteral("2026-10-01/clip.poster.jpg");
+    fake.append(video);
+
+    CaptureRecord voice;
+    voice.id = QStringLiteral("m");
+    voice.kind = QStringLiteral("voice");
+    voice.source = QStringLiteral("app_capture");
+    voice.dayDate = QStringLiteral("2026-10-01");
+    voice.path = QStringLiteral("2026-10-01/note.m4a");
+    voice.transcript = QStringLiteral("harbour tour");
+    fake.append(voice);
+
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+
+    vm.select(QStringLiteral("v"));
+    QCOMPARE(vm.selectedKind(), QStringLiteral("Video"));
+    QVERIFY2(vm.selectedSource().startsWith(QLatin1String("file:")),
+             qPrintable(vm.selectedSource()));
+    QVERIFY2(vm.selectedSource().endsWith(QLatin1String("clip.mp4")), qPrintable(vm.selectedSource()));
+
+    vm.select(QStringLiteral("m"));
+    QCOMPARE(vm.selectedKind(), QStringLiteral("Voice"));
+    QCOMPARE(vm.selectedTranscript(), QStringLiteral("harbour tour"));
+    QVERIFY2(vm.selectedSource().endsWith(QLatin1String("note.m4a")), qPrintable(vm.selectedSource()));
 }
 
 void TstMemoriesViewModel::selectNeighborWalksVisiblePhotos()
@@ -809,10 +948,8 @@ void TstMemoriesViewModel::memoriesScreenPaintsThumbnailsNotKindWords()
              "every list row needs a thumbnail, not the word Photo");
     const int tapAt = qml.indexOf("objectName: \"memoriesThumbTap\"");
     QVERIFY2(tapAt >= 0, "the thumbnail must be a named, tappable control");
-    const int blockEnd = qml.indexOf('}', tapAt);
-    QVERIFY(blockEnd > tapAt);
-    QVERIFY2(qml.mid(tapAt, blockEnd - tapAt).contains("Memories.select(row.id)"),
-             "tapping the thumbnail must open that photo");
+    QVERIFY2(qml.mid(tapAt, 800).contains("Memories.select(row.id)"),
+             "tapping the photo thumbnail must open that photo");
     QVERIFY2(qml.contains("objectName: \"memoriesGrid\""),
              "the library is a grid of tiles");
     QVERIFY2(!qml.contains("row.whenLine"),

@@ -176,4 +176,35 @@ TestCase {
         Memories.openTrash()
         compare(restore.visible, false)
     }
+
+    // Step 1 (finding 1/16): the detail plays video and shows the stored voice
+    // transcript. These surfaces are children of the always-instantiated detail,
+    // so their presence is structural; the data they bind is pinned by the C++
+    // model tests.
+    function test_video_detail_has_its_own_play_surface_and_mark() {
+        var item = createTemporaryObject(detail, this)
+        verify(item)
+        var host = findNamed(item, "detailVideoHost")
+        verify(host)
+        compare(host.visible, false) // until a video is selected
+        var video = findNamed(item, "detailVideo")
+        verify(video)
+        compare(video.source, Memories.selectedSource)
+        var mark = findNamed(item, "detailPlayMark")
+        verify(mark)
+        // Hidden with no video selected (effective visibility follows the host).
+        compare(mark.visible, false)
+    }
+
+    function test_voice_detail_binds_the_stored_transcript() {
+        var item = createTemporaryObject(detail, this)
+        verify(item)
+        // The transcript is a bind, not a literal: it reads the stored line and
+        // only paints for a voice kind. The stored value is covered by the C++
+        // selection test; here the wiring is pinned.
+        var transcript = findNamed(item, "memoryTranscript")
+        verify(transcript)
+        compare(transcript.text, Memories.selectedTranscript)
+        compare(transcript.visible, false) // no voice selected yet
+    }
 }

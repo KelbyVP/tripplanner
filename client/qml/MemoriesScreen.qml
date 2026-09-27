@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtMultimedia
 import TripPlanner.Skin
 
 // Local captures. Take → stamp → list → open → filter → share.
@@ -282,22 +283,35 @@ Item {
                     delegate: Item {
                         id: row
                         required property string id
+                        required property string kind
                         required property string kindLabel
                         required property string poster
+                        required property string fileUrl
+                        required property string transcript
                         required property string dayDate
                         required property bool isHeader
 
                         readonly property int tile: Math.floor((grid.width - 8) / 3)
+                        property bool playing: false
                         width: row.isHeader ? grid.width : row.tile
                         height: row.isHeader ? 64 : row.tile
 
                 Text {
                     id: dayHeader
+                    objectName: "memoriesDayTitle"
                     visible: row.isHeader
                     text: Memories.dayHeading(row.dayDate)
                     color: Skin.muted
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(12)
+                    // Real tap target (finding 16): the day title opens the day's
+                    // first picture instead of reading as decoration.
+                    MouseArea {
+                        objectName: "memoriesDayTitleTap"
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        onClicked: Memories.openDay(row.dayDate)
+                    }
                 }
 
 
@@ -343,12 +357,47 @@ Item {
                 Image {
                     id: thumb
                     objectName: "memoriesRowThumb"
-                    visible: !row.isHeader && row.poster.length > 0
+                    visible: !row.isHeader && row.poster.length > 0 && !(row.kind === "video" && row.playing)
                     anchors.fill: parent
                     anchors.margins: 2
                     source: row.poster
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
+                }
+
+                // Video plays in its own surface, not in the photo widget; the
+                // poster stays as the tile until the traveler asks to play.
+                Video {
+                    id: tileVideo
+                    objectName: "memoriesRowVideo"
+                    visible: row.kind === "video" && row.playing
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    fillMode: VideoOutput.PreserveAspectFit
+                    source: row.fileUrl
+                    onStopped: if (row.playing) row.playing = false
+                }
+
+                MediaPlayer {
+                    id: tileVoice
+                    objectName: "memoriesRowVoice"
+                    source: row.fileUrl
+                }
+
+                // Voice tiles have no poster; show the stored transcript.
+                Text {
+                    visible: !row.isHeader && row.kind === "voice"
+                    anchors.centerIn: parent
+                    width: parent.width - 8
+                    height: parent.height - 8
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: row.transcript.length > 0 ? row.transcript : row.kindLabel
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideRight
                 }
 
                 Rectangle {
@@ -361,7 +410,7 @@ Item {
                 }
 
                 Text {
-                    visible: !row.isHeader && row.poster.length === 0
+                    visible: !row.isHeader && row.poster.length === 0 && row.kind !== "voice"
                     anchors.centerIn: parent
                     width: parent.width - 8
                     horizontalAlignment: Text.AlignHCenter
@@ -372,11 +421,48 @@ Item {
                     elide: Text.ElideRight
                 }
 
+                // Play mark on a video tile (finding 16). A triangle over the
+                // poster, hidden while the video itself plays.
+                Canvas {
+                    id: tilePlayMark
+                    objectName: "memoriesRowPlayMark"
+                    visible: !row.isHeader && row.kind === "video" && !row.playing
+                    anchors.centerIn: parent
+                    width: 36
+                    height: 36
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        ctx.fillStyle = "rgba(0,0,0,0.55)"
+                        ctx.beginPath()
+                        ctx.arc(width / 2, height / 2, 18, 0, 2 * Math.PI)
+                        ctx.fill()
+                        ctx.fillStyle = "white"
+                        ctx.beginPath()
+                        ctx.moveTo(14, 10)
+                        ctx.lineTo(27, 18)
+                        ctx.lineTo(14, 26)
+                        ctx.closePath()
+                        ctx.fill()
+                    }
+                    Component.onCompleted: requestPaint()
+                }
+
                 MouseArea {
                     objectName: "memoriesThumbTap"
                     anchors.fill: parent
                     enabled: !row.isHeader
-                    onClicked: Memories.select(row.id)
+                    onClicked: {
+                        if (row.kind === "video") {
+                            if (row.playing) { tileVideo.stop(); row.playing = false }
+                            else { tileVideo.play(); row.playing = true }
+                        } else if (row.kind === "voice") {
+                            if (row.playing) { tileVoice.stop(); row.playing = false }
+                            else { tileVoice.play(); row.playing = true }
+                        } else {
+                            Memories.select(row.id)
+                        }
+                    }
                 }
                     }
                 }
