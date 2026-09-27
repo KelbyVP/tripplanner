@@ -26,27 +26,19 @@ void QtLocationSource::refresh() const
     QJniObject ctx = QtAndroidPrivate::context();
     if (!ctx.isValid())
         return;
-    QJniObject name = QJniObject::fromString(QStringLiteral("location"));
-    QJniObject lm = ctx.callObjectMethod(
-        "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
-        name.object<jstring>());
-    if (!lm.isValid())
-        return;
     QJniEnvironment env;
-    const char *providers[] = {"gps", "network"};
-    for (const char *p : providers) {
-        QJniObject provider = QJniObject::fromString(QString::fromLatin1(p));
-        QJniObject loc = lm.callObjectMethod(
-            "getLastKnownLocation",
-            "(Ljava/lang/String;)Landroid/location/Location;",
-            provider.object<jstring>());
-        if (env.checkAndClearExceptions() || !loc.isValid())
-            continue;
+    QJniObject loc = QJniObject::callStaticObjectMethod(
+        "com/kelbyvp/tripplanner/GpsFix", "current",
+        "(Landroid/content/Context;)Landroid/location/Location;",
+        ctx.object());
+    if (env.checkAndClearExceptions() || !loc.isValid())
+        return;
+    {
         CaptureCoords c;
         c.lat = loc.callMethod<jdouble>("getLatitude");
         c.lon = loc.callMethod<jdouble>("getLongitude");
         if (env.checkAndClearExceptions())
-            continue;
+            return;
         m_coords = c;
         m_accuracyM = loc.callMethod<jfloat>("getAccuracy");
         QJniObject geocoder("android/location/Geocoder",

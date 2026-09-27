@@ -127,6 +127,7 @@ CHROME = {
     "Pack.writeMessage",
     "Memories.emptyLine",
     "Memories.filterEmptyLine",
+    "Memories.dayHeading",
     "Memories.trashLabel",
     "Memories.keepLabel",
     "Memories.trashAction",

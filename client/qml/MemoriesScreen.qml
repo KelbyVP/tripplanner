@@ -294,7 +294,7 @@ Item {
                 Text {
                     id: dayHeader
                     visible: row.isHeader
-                    text: row.dayDate
+                    text: Memories.dayHeading(row.dayDate)
                     color: Skin.muted
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(12)

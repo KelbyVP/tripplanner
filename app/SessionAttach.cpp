@@ -92,6 +92,7 @@ void pointMemoriesAt(ArtworkSession *session)
     auto *cap = CaptureController::instance();
     cap->ensureProduction();
     g_memories->setIndex(cap->index());
+    g_memories->setLocation(cap->locationSource());
     g_memories->setFaceIndex(cap->faceIndex());
     g_memories->setCapture(cap);
     // A capture commit must land in the memories list with no tab switch and

@@ -757,16 +757,16 @@ void TstMemoriesViewModel::selectionCarriesWhenAndWhere()
     const QDateTime at = QDateTime::fromString(
         QStringLiteral("2026-09-28T17:03:11Z"), Qt::ISODate);
     QCOMPARE(vm.selectedWhen(),
-             QLocale::system().toString(at.toLocalTime(),
-                                        QStringLiteral("d MMM yyyy, h:mm AP")));
+             QLocale(QLocale::English, QLocale::UnitedStates).toString(
+                 at.toLocalTime(), QStringLiteral("dddd, MMMM d, yyyy, h:mm AP")));
     QCOMPARE(vm.selectedWhere(), QStringLiteral("Sydney"));
 
     vm.select(QStringLiteral("b"));
     const QDateTime ship = QDateTime::fromString(
         QStringLiteral("2026-09-28T09:15:00Z"), Qt::ISODate);
     QCOMPARE(vm.selectedWhen(),
-             QLocale::system().toString(ship.toLocalTime(),
-                                        QStringLiteral("d MMM yyyy, h:mm AP")));
+             QLocale(QLocale::English, QLocale::UnitedStates).toString(
+                 ship.toLocalTime(), QStringLiteral("dddd, MMMM d, yyyy, h:mm AP")));
     QCOMPARE(vm.selectedWhere(), QStringLiteral("44.65, -63.57"));
 }
 

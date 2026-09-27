@@ -89,15 +89,27 @@ Item {
                     return
                 const step = memoryStillFrame.slideStep
                 memoryStillFrame.slideStep = 0
-                if (Memories.selectNeighbor(step))
-                    memoryStillFrame.dragX = step > 0 ? memoryStillFrame.width : -memoryStillFrame.width
-                memoryStillFrame.slideTo(0)
+                if (!Memories.selectNeighbor(step))
+                    memoryStillFrame.slideTo(0)
+                else
+                    memoryStillFrame.dragX = 0
             }
         }
         Item {
             x: memoryStillFrame.dragX
             width: parent.width
             height: parent.height
+        Image {
+            id: incomingStill
+            width: parent.parent.width
+            height: parent.parent.height
+            x: memoryStillFrame.dragX < 0 || memoryStillFrame.slideStep > 0
+               ? parent.parent.width : -parent.parent.width
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            visible: source.toString().length > 0
+            source: Memories.neighborSource(memoryStillFrame.dragX < 0 || memoryStillFrame.slideStep > 0 ? 1 : -1)
+        }
         Image {
             id: memoryStill
             objectName: "memoryStill"

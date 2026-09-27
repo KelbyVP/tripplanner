@@ -1,4 +1,5 @@
 #include "memories/MemoriesViewModel.h"
+#include "capture/CaptureSources.h"
 
 #include "ITripRepository.h"
 #include "capture/CaptureController.h"
@@ -565,8 +566,15 @@ QString MemoriesViewModel::useForNextLabel() const
 
 void MemoriesViewModel::refresh()
 {
-    if (m_index)
+    if (m_index) {
+        m_index->repairSidewaysLandscapes();
+        if (m_location) {
+            const std::optional<CaptureCoords> fix = m_location->coords();
+            if (fix.has_value())
+                m_index->fillEmptyPlaces(fix->lat, fix->lon, m_location->placeName());
+        }
         m_index->purgeExpired();
+    }
     if (m_capture)
         setOffers(m_capture->rankedOffers());
     rebuild();
@@ -590,6 +598,38 @@ bool MemoriesViewModel::selectNeighbor(int delta)
         return false;
     select(ids.at(next));
     return true;
+}
+
+QString MemoriesViewModel::neighborSource(int delta) const
+{
+    if (delta == 0 || !m_index)
+        return {};
+    const int step = delta > 0 ? 1 : -1;
+    QStringList ids;
+    for (const MemoryRowView &row : m_items.rows()) {
+        if (!row.isHeader && !row.id.isEmpty())
+            ids.append(row.id);
+    }
+    const int at = ids.indexOf(m_selectedId);
+    if (at < 0)
+        return {};
+    const int next = at + step;
+    if (next < 0 || next >= ids.size())
+        return {};
+    return fileUrlOf(m_index->get(ids.at(next)));
+}
+
+QString MemoriesViewModel::dayHeading(const QString &isoDay) const
+{
+    const QDate day = QDate::fromString(isoDay, Qt::ISODate);
+    if (!day.isValid())
+        return isoDay;
+    return QLocale(QLocale::English, QLocale::UnitedStates).toString(day, QStringLiteral("dddd, MMMM d"));
+}
+
+void MemoriesViewModel::setLocation(LocationSource *location)
+{
+    m_location = location;
 }
 
 void MemoriesViewModel::select(const QString &id)
@@ -1049,7 +1089,7 @@ void MemoriesViewModel::paintSelection(const CaptureRecord &row)
     m_selectedPoster = posterUrlOf(row);
     m_selectedDay = row.dayDate;
     m_selectedWhen = whenStamp(row.wallAt.isEmpty() ? row.shipAt : row.wallAt,
-                               QStringLiteral("d MMM yyyy, h:mm AP"));
+                               QStringLiteral("dddd, MMMM d, yyyy, h:mm AP"));
     m_selectedWhere = whereLine(row);
     m_durationLine = durationLineOf(row.durationMs, row.kind);
     m_trashLeaveLine = leaveLineOf(row.trashAfter);
@@ -1100,7 +1140,7 @@ QString whenStamp(const QString &iso, const QString &pattern)
     const QDateTime at = QDateTime::fromString(iso, Qt::ISODate);
     if (!at.isValid())
         return {};
-    return QLocale::system().toString(at.toLocalTime(), pattern);
+    return QLocale(QLocale::English, QLocale::UnitedStates).toString(at.toLocalTime(), pattern);
 }
 
 QString whereLine(const CaptureRecord &rec)
@@ -1137,7 +1177,8 @@ QString MemoriesViewModel::leaveLineOf(const QString &trashAfter) const
     const QDateTime at = QDateTime::fromString(trashAfter, Qt::ISODate);
     if (!at.isValid())
         return {};
-    return QStringLiteral("Until ") + QLocale::c().toString(at.date(), QStringLiteral("d MMM"));
+    return QStringLiteral("Until ")
+        + QLocale(QLocale::English, QLocale::UnitedStates).toString(at.date(), QStringLiteral("MMM d"));
 }
 
 QString MemoriesViewModel::safeFileUrl(const QString &url) const

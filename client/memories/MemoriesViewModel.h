@@ -17,6 +17,7 @@
 #include <QVector>
 
 class CaptureController;
+class LocationSource;
 class ScreeningService;
 
 struct MemoryRowView {
@@ -274,6 +275,9 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void select(const QString &id);
     Q_INVOKABLE bool selectNeighbor(int delta);
+    Q_INVOKABLE QString neighborSource(int delta) const;
+    Q_INVOKABLE QString dayHeading(const QString &isoDay) const;
+    void setLocation(LocationSource *location);
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void setKindFilter(const QString &kind);
     Q_INVOKABLE bool setSelectedCaption(const QString &text);
@@ -354,6 +358,7 @@ private:
     CaptureIndex *m_index{nullptr};
     FaceIndex *m_faces{nullptr};
     CaptureController *m_capture{nullptr};
+    LocationSource *m_location{nullptr};
     const ScreeningService *m_screening{nullptr};
     MemoryListModel m_items;
     MemoryListModel m_trash;

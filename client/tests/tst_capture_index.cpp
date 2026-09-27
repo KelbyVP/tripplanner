@@ -15,7 +15,9 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QBuffer>
 #include <QDateTime>
+#include <QImage>
 #include <QTimeZone>
 #include <QUuid>
 
@@ -69,6 +71,7 @@ QStringList entryKeys()
         QStringLiteral("coords"),
         QStringLiteral("fix_accuracy_m"),
         QStringLiteral("place_name"),
+        QStringLiteral("pixels_upright"),
         QStringLiteral("ship_offset_min"),
         QStringLiteral("clock_confidence"),
         QStringLiteral("offset_source"),
@@ -201,6 +204,8 @@ private slots:
     void setCaptionTrimsAndAcceptsFiveHundred();
     void setCaptionRefusesFiveHundredOne();
     void setCaptionEmptyIsLegal();
+    void widePhotoIsTurnedOnce();
+    void emptyPlaceTakesTheGpsFix();
     void getMissReturnsEmptyId();
     void confirmTrashAndRestore();
     void confirmTrashMissingIdIsFalse();
@@ -1869,6 +1874,67 @@ void TstCaptureIndex::setTranscriptAndEmptyReviewRoundTrip()
     incoming.reviewState.clear();
     incoming.caption = QStringLiteral("server");
     QVERIFY(idx.ingestRemote(incoming, QByteArrayLiteral("x")));
+}
+
+void TstCaptureIndex::widePhotoIsTurnedOnce()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    QImage wide(4, 2, QImage::Format_RGB32);
+    wide.fill(Qt::red);
+    wide.setPixel(3, 1, qRgb(0, 0, 255));
+    QByteArray jpeg;
+    QBuffer buf(&jpeg);
+    QVERIFY(buf.open(QIODevice::WriteOnly));
+    QVERIFY(wide.save(&buf, "JPEG", 92));
+    buf.close();
+
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        CaptureRecord row = samplePhoto();
+        QVERIFY(idx.commitFile(row, jpeg, QByteArray(), QString(), sampleClock()));
+    }
+    const QString indexPath = QDir(tmp.path()).filePath(QStringLiteral("index.json"));
+    QFile indexFile(indexPath);
+    QVERIFY(indexFile.open(QIODevice::ReadOnly));
+    QJsonObject body = QJsonDocument::fromJson(indexFile.readAll()).object();
+    indexFile.close();
+    QJsonArray entries = body.value(QStringLiteral("entries")).toArray();
+    QVERIFY(!entries.isEmpty());
+    QJsonObject entry = entries.at(0).toObject();
+    entry.insert(QStringLiteral("pixels_upright"), false);
+    entries.replace(0, entry);
+    body.insert(QStringLiteral("entries"), entries);
+    QVERIFY(indexFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    indexFile.write(QJsonDocument(body).toJson(QJsonDocument::Compact));
+    indexFile.close();
+
+    FileCaptureIndex again(tmp.path(), platform);
+    QCOMPARE(again.repairSidewaysLandscapes(), 1);
+    QCOMPARE(again.repairSidewaysLandscapes(), 0);
+    const QImage turned(QDir(tmp.path()).filePath(samplePhoto().path));
+    QVERIFY(!turned.isNull());
+    QVERIFY(turned.height() > turned.width());
+    QCOMPARE(again.get(kPhotoId).pixelsUpright, true);
+}
+
+void TstCaptureIndex::emptyPlaceTakesTheGpsFix()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = samplePhoto();
+    row.coords.reset();
+    row.placeName.clear();
+    QVERIFY(idx.commitFile(row, QByteArrayLiteral("jpeg-bytes"), QByteArray(), QString(),
+                           sampleClock()));
+    QCOMPARE(idx.fillEmptyPlaces(41.5, -70.9, QStringLiteral("Boston, Massachusetts")), 1);
+    QCOMPARE(idx.fillEmptyPlaces(1, 2, QStringLiteral("Nowhere")), 0);
+    QCOMPARE(idx.get(kPhotoId).placeName, QStringLiteral("Boston, Massachusetts"));
+    QVERIFY(idx.get(kPhotoId).coords.has_value());
+    QCOMPARE(idx.get(kPhotoId).coords->lat, 41.5);
 }
 
 QTEST_MAIN(TstCaptureIndex)

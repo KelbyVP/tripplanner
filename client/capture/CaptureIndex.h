@@ -42,6 +42,9 @@ struct CaptureRecord {
     std::optional<CaptureCoords> coords;
     double fixAccuracyM{0};
     QString placeName;
+    /// Pixels already match how the phone was held. Missing on older rows,
+    /// which is what the landscape repair looks for.
+    bool pixelsUpright{false};
     std::optional<int> shipOffsetMin;
     double clockConfidence{0};
     QString offsetSource;
@@ -104,6 +107,10 @@ public:
     virtual QVector<CaptureRecord> listTrash() const = 0;
     virtual CaptureRecord get(const QString &id) const = 0;
     virtual bool setCaption(const QString &id, const QString &text) = 0;
+    /// Turn wide photos that were saved on their side. Returns how many files changed.
+    virtual int repairSidewaysLandscapes() { return 0; }
+    /// Photos with no fix take this GPS place. Returns how many rows changed.
+    virtual int fillEmptyPlaces(double lat, double lon, const QString &place) { return 0; }
     virtual bool setTranscript(const QString &id, const QString &text) = 0;
     /// Brief 19 PR 6, K10. Record what the screening pass decided about one row,
     /// on this device only. It also settles the Brief 15 `screened` /
@@ -151,6 +158,8 @@ public:
     QVector<CaptureRecord> listTrash() const override;
     CaptureRecord get(const QString &id) const override;
     bool setCaption(const QString &id, const QString &text) override;
+    int repairSidewaysLandscapes() override;
+    int fillEmptyPlaces(double lat, double lon, const QString &place) override;
     bool setTranscript(const QString &id, const QString &text) override;
     bool setScreenVerdict(const QString &id, const ScreenVerdict &verdict) override;
     int setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts) override;

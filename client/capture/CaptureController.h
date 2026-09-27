@@ -89,6 +89,7 @@ public:
     void setLocationSource(LocationSource *location); // not owned
     void setIndex(CaptureIndex *); // not owned
     CaptureIndex *index() const;
+    LocationSource *locationSource() const { return m_productionLocation; }
     FaceIndex *faceIndex() const;
     ImportResult approve(const QString &key);
     void ensureProduction();

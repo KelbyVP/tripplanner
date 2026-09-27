@@ -1,10 +1,15 @@
 #include "capture/CaptureIndex.h"
 
 #include "JsonFileStore.h"
+#include "capture/CaptureHash.h"
 
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
+#include <QImageWriter>
+#include <QTransform>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
@@ -139,6 +144,7 @@ QJsonObject recordToJson(const CaptureRecord &row)
     }
     json.insert(QStringLiteral("fix_accuracy_m"), row.fixAccuracyM);
     json.insert(QStringLiteral("place_name"), row.placeName);
+    json.insert(QStringLiteral("pixels_upright"), row.pixelsUpright);
     if (row.shipOffsetMin.has_value())
         json.insert(QStringLiteral("ship_offset_min"), *row.shipOffsetMin);
     json.insert(QStringLiteral("clock_confidence"), row.clockConfidence);
@@ -191,6 +197,7 @@ CaptureRecord recordFromJson(const QJsonObject &json)
     }
     row.fixAccuracyM = json.value(QStringLiteral("fix_accuracy_m")).toDouble();
     row.placeName = json.value(QStringLiteral("place_name")).toString();
+    row.pixelsUpright = json.value(QStringLiteral("pixels_upright")).toBool(false);
     if (json.contains(QStringLiteral("ship_offset_min")))
         row.shipOffsetMin = json.value(QStringLiteral("ship_offset_min")).toInt();
     row.clockConfidence = json.value(QStringLiteral("clock_confidence")).toDouble();
@@ -564,6 +571,7 @@ bool FileCaptureIndex::commitFile(CaptureRecord row,
     stored.backup = kLocalOnly;
     if (stored.reviewState.isEmpty())
         stored.reviewState = kKept;
+    stored.pixelsUpright = true;
 
     const QString mediaAbs = mediaAbsolute(stored.path);
     QString posterAbs;
@@ -658,6 +666,73 @@ CaptureRecord FileCaptureIndex::get(const QString &id) const
     if (at < 0)
         return {};
     return m_entries.at(at);
+}
+
+int FileCaptureIndex::repairSidewaysLandscapes()
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return 0;
+    int turned = 0;
+    bool dirty = false;
+    for (CaptureRecord &row : m_entries) {
+        if (row.pixelsUpright || row.kind != QLatin1String("photo") || row.path.isEmpty())
+            continue;
+        const QString abs = mediaAbsolute(row.path);
+        QImage image(abs);
+        if (image.isNull())
+            continue;
+        if (image.width() > image.height()) {
+            // A landscape hold was saved in sensor orientation: wide, and on
+            // its side. 270 degrees clockwise is the same turn a new shot gets
+            // when the phone is rotated 90 degrees from portrait.
+            image = image.transformed(QTransform().rotate(270));
+            QByteArray jpeg;
+            QBuffer buf(&jpeg);
+            if (!buf.open(QIODevice::WriteOnly))
+                continue;
+            QImageWriter writer(&buf, "jpeg");
+            writer.setQuality(92);
+            if (!writer.write(image))
+                continue;
+            buf.close();
+            if (!JsonFileStore::writeBytes(abs, jpeg))
+                continue;
+            row.bytes = jpeg.size();
+            row.sha256 = sha256Hex(jpeg);
+            ++turned;
+        }
+        row.pixelsUpright = true;
+        dirty = true;
+    }
+    if (dirty)
+        save();
+    return turned;
+}
+
+int FileCaptureIndex::fillEmptyPlaces(double lat, double lon, const QString &place)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return 0;
+    const QString named = place.trimmed();
+    int filled = 0;
+    for (CaptureRecord &row : m_entries) {
+        if (row.coords.has_value())
+            continue;
+        if (row.kind != QLatin1String("photo") && row.kind != QLatin1String("video"))
+            continue;
+        CaptureCoords coords;
+        coords.lat = lat;
+        coords.lon = lon;
+        row.coords = coords;
+        if (row.placeName.trimmed().isEmpty())
+            row.placeName = named;
+        ++filled;
+    }
+    if (filled > 0)
+        save();
+    return filled;
 }
 
 bool FileCaptureIndex::setCaption(const QString &id, const QString &text)
