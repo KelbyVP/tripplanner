@@ -16,6 +16,39 @@ Provenance: r2 fix pass produced §1–§12; adversarial r3 named this file the 
 
 Count note: the r2 text says `b41449e9` is "seven commits back"; the re-measure for this document counts **six** (`git rev-list --count b41449e9..master` = 6). The count is recorded as measured, not as the r2 text had it.
 
+### Applied from the memories-ux adversarial review (2026-06-27, wave `fix/memories-ux-0627`)
+
+The adversarial review wins over the old plan text wherever the two disagree. Each row
+below is a dated amendment that supersedes the earlier sentence; nothing here pretends
+the earlier sentence was never written. The conflicting K-rows carry their own short
+supersede notes in `docs/design-brief-15-capture.md` **K18** and
+`docs/design-brief-18-memories.md` **K17**. Word budget stays at **24**; every new
+sentence is a bind on `MemoriesViewModel` and is listed in `client/tools/word_budget_check.py`,
+never a QML literal.
+
+| # | Old plan | Amendment (this wave) | Implement step |
+|---|---|---|---|
+| 1 | §3 non-goal "No photo playback / video player on Memories" and §6.4 "unchanged" | Play video and voice from the tile and the detail. Show the stored voice `transcript`. A play mark sits on a video tile. Real tap targets on the day title and Add photos. No share sentence in the day header. | 1 |
+| 2 | §6.1 `Talk` = hold-to-talk (Brief 15 **K18** on the Memories Talk button) | `Talk` becomes **Stop** with a visible timer and stops when the traveler leaves or the app closes. Wrap the three take buttons so Talk stays on screen; each stays at least as tall as now. Park `Nothing captured.` under the buttons. | 2 |
+| 3 | Brief 15 **K18** long-press video; always-on Smooth/Standard and Photo/Video strip | **Take photo forces photo. Take video forces video.** A long press does not start video. Recording is visible, including remaining time. Last-shot thumbnail opens that picture. Hide Smooth and Standard, or replace them with words that say what changes, and only while recording video. Shutter group lower left. Flip drawing only. Close is a large target. A refused camera or mic stays on the library. Toasts expire. Do not open a black viewfinder. | 2, 3 |
+| 4 | "After the take the traveler returns to the library" | **After a take, land on that picture in the library.** One bind (not a QML literal) says the pictures live only in this app. An empty library gets a real **Add photos** button that opens the system picker. Import sheet stays closed until someone asks. Do not save to the gallery (**Brief 15 K37** kept: app takes stay in private storage). | 4 |
+| 5 | (new) | Fold into steps 3 and 5. Not its own implement job. | 3, 5 |
+| 6 | Brief 18 MemoryDetail sheet | Open picture is **full screen**. When, where, and the label sit on it. **Catch every tap.** Do not dismiss on a tap. Keep the neighbor on screen through a swipe. Do not preview a video file as a photo. **Next and previous are binds**, not new literals. Where with no place name says the place is unknown, not coordinates. Label field grows, sits above the keyboard, does not rebuild on each letter. **Done** dismisses the keyboard. System back matches **Back**. | 5 |
+| 7 | (new) | Poster for a video neighbor. Next and previous are binds. | 5 |
+| 8 | Trash-word toggle | **Library uses the can.** While the bin is open that control says **Back** (existing `backLabel`). **Confirm** stays the second step and can be dismissed without deleting. Deletion day uses the **US weekday** form and says the picture is removed that day. | 6 |
+| 9 | Distinct take verbs vs filter nouns (keep) | **Name the filter row with `libraryLabel`.** Change the tests that forbid that bind on this screen. Selected filter uses a shape or underline, not only faded ink. Stop overlapping tap areas. Remove the camera's extra Photo and Video words once the take buttons set the mode. | 7 |
+| 10 | Closed import sheet (keep) | **Do not open the review tray from Today** until each row is the picture, a weekday, and Back. No `Cannot tell`, no `Use for the next 7 items`, no `Screening is not ready.` Empty **Add photos** opens the system picker. Today may keep a camera button only if it opens the same camera in photo mode. **No second voice gesture.** | 8 |
+| 11 | `captionLabel` "Add a label" | Keep `captionLabel` = `Add a label`. Fix the field behavior (grows, sits above the keyboard, does not rebuild on each letter, **Done** dismisses the keyboard). | 5 |
+| 12 | coordinates as where | No coordinates. Where with no place name says the place is unknown. | 5 |
+| 13 | Second voice gesture (Brief 15 **K18**) | Same as 10. Supersedes **K18**'s second voice gesture. | 8 |
+| 14 | (new) | Step 2. | 2 |
+| 15 | (new) | Steps 2 and 3. | 2, 3 |
+| 16 | Share sentence in day header (older plan) | Play mark and header tap targets are step 1. Share sentence stays out of the header. | 1 |
+| 17 | Proposed-share gallery, screening sentence | No implement job. Share stays off the grid until a future gallery shows the pictures. Do not add the screening sentence. | — |
+| 18 | Person search on the library | No implement job. Person search stays off the library. | — |
+| 19 | Brief 27 voyage-stats card on the library | No implement job. Voyage stats stay off the library. Do not embed the Brief 27 card. | — |
+| 20 | Rear / Front wording | Step 3. **Keep the flip drawing. Do not say Rear or Front.** Camera exit stays **Close**. Photo exit stays **Back**. | 3 |
+
 ---
 
 ## 1. What we already have
@@ -132,7 +165,7 @@ Root-cause classes, named: (a) **one-write-path law vs entry placement** — Bri
 - **No Drive backup implementation.** The destination was decided 2026-08-15 (product-spec §14.6), the schema exists (`backup_targets`, migration `020`), and the exporter is unbuilt elsewhere (TDD-01 C27, `docs/tdd-01-architecture.md:643`). The 0.6.11 failure is a local-capture failure; §1.4 item 4 shows capture/browse does not depend on Drive. This gap-fix must not re-open storage policy that product-spec already settled.
 - **No second capture stack.** The entry lives on Memories; the host stays Brief 15's `CameraView` / `CaptureScreen` and the `Capture` singleton (Brief 15 **K4/K16/K17**, Brief 18 **K20**).
 - **No screening change.** Brief 19's gate, verdicts, and gallery are untouched (§8).
-- **No photo playback / video player on Memories.** Poster + `duration_ms` remain the paint path (Brief 18 **K17**).
+- **No photo playback / video player on Memories.** Poster + `duration_ms` remain the paint path (Brief 18 **K17**). ~~Narrowed by the 2026-06-27 memories-ux wave.~~ **2026-06-27 wave amendment:** playback of the selected memory (video plays; voice plays its stored transcript) is now in scope — see the amendment table at the top of this document. No embedded player UI beyond playing the selected memory; poster + `duration_ms` remain the thumbnail paint path (Brief 18 **K17**).
 - **No phone calendar editor in this wave.** Gap 1 browses and attaches to **existing** trip occasions / days (Brief 11 K1 stands). Adding/sharing personal calendar events remains the unnamed later brief (`docs` inventory: Project store `calendar-add-share.md`).
 - **No silent full-res upload.** Gap 2 forbids defaulting the server (or Drive) to full-resolution binaries; scrapbook / album export is opt-in (§14).
 
@@ -190,11 +223,13 @@ Memories reaches **one** Brief 15 host. There is no second capture stack (Brief 
 
 **6.1 Take (from Memories).** Memories shows one capture entry with three verbs: **Take picture**, **Take video**, **Talk**. Take picture → `Capture.openCamera()` — the `CameraView` viewfinder opens over the tab; tap the shutter. Take video → the same viewfinder with `Capture.mode = "video"`; shutter starts/stops the clip (Brief 15 **K5** settings untouched). Talk → `Capture.startVoice()` hold-to-talk, lock-slide keeps the take (Brief 15 **K18/K19**). If CAMERA/RECORD_AUDIO is not granted, the **OS prompt** runs first; a denied grant leaves a stated refusal (state `denied` + the existing wording), never a silent no-op. From Today, `CaptureBar` keeps its existing two-control shape — the Memories entry does not replace it, it is the second way in to the same host.
 
+**2026-06-27 wave amendment to 6.1 (supersedes the hold-to-talk sentence above on the Memories take row).** Take picture **forces** photo. Take video **forces** video; a long press does **not** start video. **Talk** becomes **Stop** with a visible timer and stops when the traveler leaves or the app closes; wrap the three take buttons so Talk stays on screen, each at least as tall as now. Recording is visible, including remaining time. Last-shot thumbnail opens that picture. Flip is drawing only — never Rear / Front. Camera exit stays **Close**, photo exit stays **Back**. A refused camera or mic stays on the library. See the amendment table at the top.
+
 **6.2 Stamp (unchanged contract).** Every write goes through `CaptureSession` → `commitTake` → the one `CaptureIndex`: `ship_at = utc_now + shipOffsetMin` (Brief 15 **K22**), offset read order locked (**K9**), `day_date`/`day_id` from the visible `DayIdentityRow`, one `DeviceClock` observation in `clocks[]` (**K7**), `coords` only when fresh and permitted (**K23**), `scope_kind = "personal"` (**K6**), `backup = "local_only"` (**K13**). This wave changes none of it; it only makes the host reachable from Memories.
 
 **6.3 List (thumbnails).** After the take's overlay closes, the shell triggers `Memories.refresh()` (today that runs only on tab activation, `app/qml/AppFrame.qml:219–220` — the fix keys it to the take-close path too). Rows paint from the existing roles: photo binds its `fileUrl`, video its `posterUrl` (`MemoriesViewModel.h:280–281`), grouped under `day_date` headers, newest first — the existing grouping/sort, now with image cells instead of text-only rows (Brief 18 **K17** paint path; no Qt Multimedia is added). The empty line stays `"Nothing captured."` (`MemoriesViewModel.cpp:24–27,262–265`) and now actually clears after a take.
 
-**6.4 Open.** Tap a thumbnail → `MemoryDetail` (already mounted on the memories page, `app/qml/AppFrame.qml:349–351`), unchanged: caption via `setSelectedCaption` → `setCaption` (max 500), confirm-trash/restore, poster + `durationLine` for video/voice, `file://` sources only (Brief 18 **K24**).
+**6.4 Open.** Tap a thumbnail → `MemoryDetail` (already mounted on the memories page, `app/qml/AppFrame.qml:349–351`), unchanged: caption via `setSelectedCaption` → `setCaption` (max 500), confirm-trash/restore, poster + `durationLine` for video/voice, `file://` sources only (Brief 18 **K24**). **2026-06-27 wave amendment to 6.4:** the open picture is **full screen**, with when, where, and the label sitting on it; catch every tap and do not dismiss on a tap; keep the neighbor on screen through a swipe; play the selected video and the selected voice's stored transcript from the detail; **next and previous are binds**, not new literals; Where with no place name says the place is unknown, not coordinates. See the amendment table at the top.
 
 **6.5 Filter.** The filter chips stay: All / Photo / Video / Voice (plus the day headers, person search, trash — TP-21 spec §5.5). They filter the list; they never take. Visually distinct from the take row (§7). No source filter, no badge (Brief 18 **K28**).
 
