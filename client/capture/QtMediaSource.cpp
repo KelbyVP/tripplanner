@@ -965,7 +965,8 @@ bool QtMediaSource::captureStill(MediaTake *take)
     // frame.rotation() is the sensor correction and does not change when the
     // phone turns. uprightDegreesForHold adds the display rotation so a
     // landscape hold is not saved on its side.
-    const int held = int(frame.rotation()) + uprightDegreesForHold(androidDisplayDegrees());
+    const int displayHold = androidDisplayDegrees();
+    const int held = int(frame.rotation()) + uprightDegreesForHold(displayHold);
     const QImage image = uprightViewfinderFrame(raw, rotationFromDegrees(held));
     const QByteArray jpeg = encodeJpeg92(image);
     if (jpeg.isEmpty() || !take) {
@@ -976,6 +977,7 @@ bool QtMediaSource::captureStill(MediaTake *take)
     m_impl->harvested = false;
     m_impl->pendingStop = false;
     take->bytes = jpeg;
+    take->holdDegrees = displayHold;
     qWarning("still from viewfinder bytes=%lld %dx%d",
              static_cast<long long>(jpeg.size()), image.width(), image.height());
     return true;

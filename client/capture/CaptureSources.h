@@ -32,6 +32,9 @@ struct MediaTake {
     bool clipCapped{false};
     bool spliceFailed{false};
     QString tempPath;
+    /// Capture-time display orientation (degrees). Photo fills it from the
+    /// display hold so the session can persist it for NEW takes only.
+    int holdDegrees{0};
 };
 
 /// The one sensor seam (Brief 15 K4/K20/K34). Picture, video, and voice are all
