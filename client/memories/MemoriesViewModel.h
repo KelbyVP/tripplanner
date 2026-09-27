@@ -99,6 +99,8 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QAbstractItemModel *tray READ tray NOTIFY trayChanged)
     Q_PROPERTY(bool hasItems READ hasItems NOTIFY itemsChanged)
     Q_PROPERTY(int count READ count NOTIFY itemsChanged)
+    Q_PROPERTY(int capturedCount READ capturedCount NOTIFY itemsChanged)
+    Q_PROPERTY(QString filterEmptyLine READ filterEmptyLine NOTIFY itemsChanged)
     Q_PROPERTY(int trashCount READ trashCount NOTIFY trashChanged)
     Q_PROPERTY(QString emptyLine READ emptyLine NOTIFY itemsChanged)
     Q_PROPERTY(QString trashLabel READ trashLabel NOTIFY trashChanged)
@@ -199,6 +201,8 @@ public:
     QAbstractItemModel *tray() const;
     bool hasItems() const;
     int count() const;
+    int capturedCount() const { return m_capturedCount; }
+    QString filterEmptyLine() const;
     int trashCount() const;
     QString emptyLine() const;
     QString trashLabel() const;
@@ -269,7 +273,7 @@ public:
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void select(const QString &id);
-    Q_INVOKABLE void selectNeighbor(int delta);
+    Q_INVOKABLE bool selectNeighbor(int delta);
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void setKindFilter(const QString &kind);
     Q_INVOKABLE bool setSelectedCaption(const QString &text);
@@ -388,6 +392,7 @@ private:
     QString m_scopeName;
     QString m_findUserId;
     QString m_kindFilter;
+    int m_capturedCount{0};
     // Brief 27 PR 1. The repository behind the voyage retrospective and the
     // display strings it last answered with. Empty lines + available false is
     // the honest answer whenever the repository cannot name the voyage.

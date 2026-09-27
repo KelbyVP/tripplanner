@@ -315,6 +315,8 @@ void TstQtCaptureSources::photoStillUsesViewfinderNotImageCapture()
              "a landscape hold must be baked into the pixels");
     QVERIFY2(body.contains("uprightViewfinderFrame"),
              "captureStill must turn the frame upright before encode");
+    QVERIFY2(body.contains("uprightDegreesForHold"),
+             "a landscape hold must add the display rotation");
     QVERIFY2(!body.contains("imageCapture->capture()"),
              "QImageCapture::capture disconnects the Android camera and "
              "finalizeStillPhoto NPEs on a null CameraDevice");
@@ -334,6 +336,10 @@ void TstQtCaptureSources::viewfinderRotationBecomesPixels()
     QCOMPARE(flip.pixel(1, 0), qRgb(255, 0, 0));
     const QImage side = uprightViewfinderFrame(src, QtVideo::Rotation::Clockwise90);
     QCOMPARE(side.size(), QSize(1, 2));
+    QCOMPARE(uprightDegreesForHold(0), 0);
+    QCOMPARE(uprightDegreesForHold(90), 270);
+    QCOMPARE(uprightDegreesForHold(180), 180);
+    QCOMPARE(uprightDegreesForHold(270), 90);
 }
 
 void TstQtCaptureSources::facingSelectsFrontOrRearCamera()

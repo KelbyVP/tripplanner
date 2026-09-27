@@ -656,6 +656,11 @@ void TstMemoriesViewModel::kindFilterNarrowsAndRejectsJunk()
     vm.setKindFilter(QStringLiteral("bogus"));
     QCOMPARE(vm.kindFilter(), QStringLiteral("photo"));
 
+    vm.setKindFilter(QStringLiteral("video"));
+    QCOMPARE(vm.count(), 0);
+    QCOMPARE(vm.capturedCount(), 2);
+    QCOMPARE(vm.emptyLine(), QString());
+    QCOMPARE(vm.filterEmptyLine(), QStringLiteral("Nothing in this view."));
     vm.setKindFilter(QStringLiteral("note"));
     QCOMPARE(vm.kindFilter(), QStringLiteral("note"));
     QCOMPARE(vm.count(), 1);

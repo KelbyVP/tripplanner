@@ -126,6 +126,7 @@ CHROME = {
     "Pack.fixtureBanner",
     "Pack.writeMessage",
     "Memories.emptyLine",
+    "Memories.filterEmptyLine",
     "Memories.trashLabel",
     "Memories.keepLabel",
     "Memories.trashAction",

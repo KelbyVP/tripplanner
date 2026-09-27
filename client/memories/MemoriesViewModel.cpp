@@ -354,7 +354,14 @@ int MemoriesViewModel::trashCount() const
 
 QString MemoriesViewModel::emptyLine() const
 {
-    return count() == 0 ? wordCountEmpty() : QString();
+    return m_capturedCount == 0 ? wordCountEmpty() : QString();
+}
+
+QString MemoriesViewModel::filterEmptyLine() const
+{
+    if (m_capturedCount > 0 && count() == 0)
+        return QStringLiteral("Nothing in this view.");
+    return {};
 }
 
 QString MemoriesViewModel::trashLabel() const
@@ -565,10 +572,10 @@ void MemoriesViewModel::refresh()
     rebuild();
 }
 
-void MemoriesViewModel::selectNeighbor(int delta)
+bool MemoriesViewModel::selectNeighbor(int delta)
 {
     if (delta == 0)
-        return;
+        return false;
     const int step = delta > 0 ? 1 : -1;
     QStringList ids;
     for (const MemoryRowView &row : m_items.rows()) {
@@ -577,11 +584,12 @@ void MemoriesViewModel::selectNeighbor(int delta)
     }
     const int at = ids.indexOf(m_selectedId);
     if (at < 0)
-        return;
+        return false;
     const int next = at + step;
     if (next < 0 || next >= ids.size())
-        return;
+        return false;
     select(ids.at(next));
+    return true;
 }
 
 void MemoriesViewModel::select(const QString &id)
@@ -899,6 +907,7 @@ void MemoriesViewModel::rebuild()
             return a.shipAt > b.shipAt;
         return a.id > b.id;
     });
+    m_capturedCount = visible.size();
     QVector<MemoryRowView> painted;
     QString lastDay;
     for (const CaptureRecord &rec : visible) {

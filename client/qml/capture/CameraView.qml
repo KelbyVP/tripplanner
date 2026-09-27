@@ -246,11 +246,11 @@ Item {
                 text: "Photo"
                 color: Capture.mode === "photo" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
                 font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(14)
+                font.pixelSize: Theme.sp(18)
                 font.weight: Font.DemiBold
                 MouseArea {
                     anchors.fill: parent
-                    anchors.margins: -8
+                    anchors.margins: -16
                     onClicked: Capture.mode = "photo"
                 }
             }
@@ -258,11 +258,11 @@ Item {
                 text: "Video"
                 color: Capture.mode === "video" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
                 font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(14)
+                font.pixelSize: Theme.sp(18)
                 font.weight: Font.DemiBold
                 MouseArea {
                     anchors.fill: parent
-                    anchors.margins: -8
+                    anchors.margins: -16
                     onClicked: Capture.mode = "video"
                 }
             }

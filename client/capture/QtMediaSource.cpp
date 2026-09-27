@@ -52,9 +52,59 @@ QImage uprightViewfinderFrame(const QImage &image, QtVideo::Rotation rotation)
     return image.transformed(turn);
 }
 
+int uprightDegreesForHold(int displayDegrees)
+{
+    int d = displayDegrees % 360;
+    if (d < 0)
+        d += 360;
+    return (360 - d) % 360;
+}
+
+QtVideo::Rotation rotationFromDegrees(int degrees)
+{
+    int d = degrees % 360;
+    if (d < 0)
+        d += 360;
+    switch (d) {
+    case 90:
+        return QtVideo::Rotation::Clockwise90;
+    case 180:
+        return QtVideo::Rotation::Clockwise180;
+    case 270:
+        return QtVideo::Rotation::Clockwise270;
+    default:
+        return QtVideo::Rotation::None;
+    }
+}
+
 #ifdef Q_OS_ANDROID
 #include <QtCore/private/qandroidextras_p.h>
 #endif
+
+int androidDisplayDegrees()
+{
+#ifdef Q_OS_ANDROID
+    QJniObject context = QtAndroidPrivate::context();
+    if (!context.isValid())
+        return 0;
+    QJniObject service = QJniObject::fromString(QStringLiteral("window"));
+    QJniObject windowManager = context.callObjectMethod(
+        "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
+        service.object<jstring>());
+    if (!windowManager.isValid())
+        return 0;
+    QJniObject display = windowManager.callObjectMethod(
+        "getDefaultDisplay", "()Landroid/view/Display;");
+    if (!display.isValid())
+        return 0;
+    const int rotation = display.callMethod<jint>("getRotation");
+    if (rotation < 0 || rotation > 3)
+        return 0;
+    return rotation * 90;
+#else
+    return 0;
+#endif
+}
 
 namespace {
 
@@ -912,7 +962,11 @@ bool QtMediaSource::captureStill(MediaTake *take)
     QVideoSink *sink = m_impl->session.videoSink();
     const QVideoFrame frame = sink ? sink->videoFrame() : QVideoFrame();
     const QImage raw = frame.isValid() ? frame.toImage() : QImage();
-    const QImage image = uprightViewfinderFrame(raw, frame.rotation());
+    // frame.rotation() is the sensor correction and does not change when the
+    // phone turns. uprightDegreesForHold adds the display rotation so a
+    // landscape hold is not saved on its side.
+    const int held = int(frame.rotation()) + uprightDegreesForHold(androidDisplayDegrees());
+    const QImage image = uprightViewfinderFrame(raw, rotationFromDegrees(held));
     const QByteArray jpeg = encodeJpeg92(image);
     if (jpeg.isEmpty() || !take) {
         qWarning("viewfinder still unavailable valid=%d", frame.isValid() ? 1 : 0);

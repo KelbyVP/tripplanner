@@ -11,6 +11,10 @@
 /// so a landscape hold was saved on its side. Degrees are clockwise.
 QImage uprightViewfinderFrame(const QImage &image, QtVideo::Rotation rotation);
 
+/// Extra clockwise degrees so a landscape hold is not saved as a portrait
+/// buffer. Display 0 (natural portrait) adds nothing. Display 90 adds 270.
+int uprightDegreesForHold(int displayDegrees);
+
 class QtMediaSource : public MediaSource
 {
 public:

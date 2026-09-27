@@ -18,7 +18,7 @@ Item {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: Theme.pageInset
-        height: 36
+        height: 48
         z: 2
         Text {
             id: back
@@ -28,12 +28,12 @@ Item {
             text: Memories.backLabel
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(16)
+            font.pixelSize: Theme.sp(18)
             font.weight: Font.DemiBold
             MouseArea {
                 objectName: "memoryBackTap"
                 anchors.fill: parent
-                anchors.margins: -8
+                anchors.margins: -16
                 onClicked: Memories.clearSelection()
             }
         }
@@ -66,12 +66,38 @@ Item {
     Item {
         id: memoryStillFrame
         objectName: "memoryStillFrame"
+        property real dragX: 0
+        property int slideStep: 0
+        function slideTo(target) {
+            slideAnim.to = target
+            slideAnim.start()
+        }
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: topBar.bottom
         anchors.bottom: meta.top
         clip: true
         z: 1
+        NumberAnimation {
+            id: slideAnim
+            target: memoryStillFrame
+            property: "dragX"
+            duration: 180
+            easing.type: Easing.OutCubic
+            onFinished: {
+                if (memoryStillFrame.slideStep === 0)
+                    return
+                const step = memoryStillFrame.slideStep
+                memoryStillFrame.slideStep = 0
+                if (Memories.selectNeighbor(step))
+                    memoryStillFrame.dragX = step > 0 ? memoryStillFrame.width : -memoryStillFrame.width
+                memoryStillFrame.slideTo(0)
+            }
+        }
+        Item {
+            x: memoryStillFrame.dragX
+            width: parent.width
+            height: parent.height
         Image {
             id: memoryStill
             objectName: "memoryStill"
@@ -110,14 +136,23 @@ Item {
             target: null
             xAxis.enabled: memoryStill.scale <= 1.01
             yAxis.enabled: false
-            onActiveChanged: {
-                if (active)
-                    return
-                const dx = centroid.position.x - centroid.pressPosition.x
-                if (Math.abs(dx) < 48)
-                    return
-                Memories.selectNeighbor(dx < 0 ? 1 : -1)
+            onTranslationChanged: {
+                if (memoryStill.scale <= 1.01)
+                    memoryStillFrame.dragX = activeTranslation.x
             }
+            onActiveChanged: {
+                if (active || memoryStill.scale > 1.01)
+                    return
+                const dx = memoryStillFrame.dragX
+                if (Math.abs(dx) < memoryStillFrame.width * 0.18) {
+                    memoryStillFrame.slideStep = 0
+                    memoryStillFrame.slideTo(0)
+                    return
+                }
+                memoryStillFrame.slideStep = dx < 0 ? 1 : -1
+                memoryStillFrame.slideTo(dx < 0 ? -memoryStillFrame.width : memoryStillFrame.width)
+            }
+        }
         }
     }
 
@@ -188,28 +223,42 @@ Item {
             Item {
                 objectName: "memoryTrashAction"
                 visible: Memories.trashLeaveLine.length === 0
-                width: 28
-                height: 28
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: parent.bottom
-                    width: 16
-                    height: 16
-                    color: "transparent"
-                    border.color: Skin.penRed
-                    border.width: 2
-                }
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.top: parent.top
-                    anchors.topMargin: 4
-                    width: 20
-                    height: 2
-                    color: Skin.penRed
+                width: 48
+                height: 48
+                Canvas {
+                    anchors.fill: parent
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        ctx.strokeStyle = Skin.penRed
+                        ctx.lineWidth = 2
+                        ctx.lineCap = "round"
+                        ctx.beginPath()
+                        ctx.moveTo(14, 16)
+                        ctx.lineTo(34, 16)
+                        ctx.moveTo(20, 16)
+                        ctx.lineTo(20, 13)
+                        ctx.lineTo(28, 13)
+                        ctx.lineTo(28, 16)
+                        ctx.stroke()
+                        ctx.beginPath()
+                        ctx.moveTo(16, 18)
+                        ctx.lineTo(18, 38)
+                        ctx.lineTo(30, 38)
+                        ctx.lineTo(32, 18)
+                        ctx.closePath()
+                        ctx.stroke()
+                        ctx.beginPath()
+                        ctx.moveTo(22, 22)
+                        ctx.lineTo(22, 34)
+                        ctx.moveTo(26, 22)
+                        ctx.lineTo(26, 34)
+                        ctx.stroke()
+                    }
+                    Component.onCompleted: requestPaint()
                 }
                 MouseArea {
                     anchors.fill: parent
-                    anchors.margins: -8
                     onClicked: Memories.openConfirm()
                 }
             }

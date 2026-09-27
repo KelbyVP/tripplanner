@@ -15,5 +15,5 @@ private:
 
     mutable std::optional<CaptureCoords> m_coords;
     mutable double m_accuracyM{0};
-    mutable bool m_tried{false};
+    mutable QString m_placeName;
 };

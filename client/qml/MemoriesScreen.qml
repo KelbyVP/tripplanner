@@ -8,7 +8,7 @@ import TripPlanner.Skin
 Item {
     id: screen
     objectName: "memoriesScreen"
-    readonly property bool showingEmpty: !Memories.hasItems && !Memories.trashOpen
+    readonly property bool showingEmpty: Memories.capturedCount === 0 && !Memories.trashOpen
 
     Rectangle {
         anchors.fill: parent
@@ -35,8 +35,8 @@ Item {
 
         Rectangle {
             visible: Platform.hasCamera
-            implicitWidth: takePhotoText.implicitWidth + 20
-            implicitHeight: takePhotoText.implicitHeight + 12
+            implicitWidth: Math.max(takePhotoText.implicitWidth + 28, 48)
+            implicitHeight: 48
             color: Skin.navy
             radius: 4
             Text {
@@ -46,7 +46,7 @@ Item {
                 text: Memories.takePhotoLabel
                 color: Skin.kraft
                 font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(15)
+                font.pixelSize: Theme.sp(18)
                 font.weight: Font.DemiBold
             }
             MouseArea {
@@ -57,8 +57,8 @@ Item {
         }
         Rectangle {
             visible: Platform.hasCamera
-            implicitWidth: takeVideoText.implicitWidth + 20
-            implicitHeight: takeVideoText.implicitHeight + 12
+            implicitWidth: Math.max(takeVideoText.implicitWidth + 28, 48)
+            implicitHeight: 48
             color: Skin.navy
             radius: 4
             Text {
@@ -68,7 +68,7 @@ Item {
                 text: Memories.takeVideoLabel
                 color: Skin.kraft
                 font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(15)
+                font.pixelSize: Theme.sp(18)
                 font.weight: Font.DemiBold
             }
             MouseArea {
@@ -81,8 +81,8 @@ Item {
             }
         }
         Rectangle {
-            implicitWidth: takeVoiceText.implicitWidth + 20
-            implicitHeight: takeVoiceText.implicitHeight + 12
+            implicitWidth: Math.max(takeVoiceText.implicitWidth + 28, 48)
+            implicitHeight: 48
             color: Skin.navy
             radius: 4
             Text {
@@ -92,7 +92,7 @@ Item {
                 text: Memories.takeVoiceLabel
                 color: Skin.kraft
                 font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(15)
+                font.pixelSize: Theme.sp(18)
                 font.weight: Font.DemiBold
             }
             MouseArea {
@@ -119,7 +119,7 @@ Item {
         anchors.rightMargin: Theme.pageInset
         anchors.topMargin: takeRow.visible ? 10 : 8
         spacing: 12
-        visible: !Memories.trashOpen && Memories.hasItems
+        visible: !Memories.trashOpen && Memories.capturedCount > 0
         z: 2
 
         Text {
@@ -128,10 +128,10 @@ Item {
             color: Skin.ink
             opacity: Memories.kindFilter.length === 0 ? 1 : 0.45
             font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(13)
+            font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                anchors.margins: -6
+                anchors.margins: -14
                 onClicked: Memories.setKindFilter("")
             }
         }
@@ -141,10 +141,10 @@ Item {
             color: Skin.ink
             opacity: Memories.kindFilter === "photo" ? 1 : 0.45
             font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(13)
+            font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                anchors.margins: -6
+                anchors.margins: -14
                 onClicked: Memories.setKindFilter("photo")
             }
         }
@@ -154,10 +154,10 @@ Item {
             color: Skin.ink
             opacity: Memories.kindFilter === "video" ? 1 : 0.45
             font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(13)
+            font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                anchors.margins: -6
+                anchors.margins: -14
                 onClicked: Memories.setKindFilter("video")
             }
         }
@@ -167,10 +167,10 @@ Item {
             color: Skin.ink
             opacity: Memories.kindFilter === "voice" ? 1 : 0.45
             font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(13)
+            font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                anchors.margins: -6
+                anchors.margins: -14
                 onClicked: Memories.setKindFilter("voice")
             }
         }
@@ -209,6 +209,20 @@ Item {
         color: Skin.muted
         font.family: Skin.fontSans
         font.pixelSize: Theme.sp(14)
+    }
+
+    Text {
+        objectName: "memoriesFilterEmpty"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: filterRow.bottom
+        anchors.topMargin: 36
+        width: parent.width - 48
+        horizontalAlignment: Text.AlignHCenter
+        visible: Memories.filterEmptyLine.length > 0 && !Memories.trashOpen
+        text: Memories.filterEmptyLine
+        color: Skin.muted
+        font.family: Skin.fontSans
+        font.pixelSize: Theme.sp(16)
     }
 
     Column {

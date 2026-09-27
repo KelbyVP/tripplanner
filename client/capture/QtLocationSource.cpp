@@ -8,10 +8,21 @@
 
 void QtLocationSource::refresh() const
 {
-    if (m_tried)
+    if (m_coords.has_value())
         return;
-    m_tried = true;
 #ifdef Q_OS_ANDROID
+    const QString fine = QStringLiteral("android.permission.ACCESS_FINE_LOCATION");
+    const QString coarse = QStringLiteral("android.permission.ACCESS_COARSE_LOCATION");
+    auto fineState = QtAndroidPrivate::checkPermission(fine).result();
+    if (fineState != QtAndroidPrivate::Authorized)
+        fineState = QtAndroidPrivate::requestPermission(fine).result();
+    if (fineState != QtAndroidPrivate::Authorized) {
+        auto coarseState = QtAndroidPrivate::checkPermission(coarse).result();
+        if (coarseState != QtAndroidPrivate::Authorized)
+            coarseState = QtAndroidPrivate::requestPermission(coarse).result();
+        if (coarseState != QtAndroidPrivate::Authorized)
+            return;
+    }
     QJniObject ctx = QtAndroidPrivate::context();
     if (!ctx.isValid())
         return;
@@ -38,6 +49,31 @@ void QtLocationSource::refresh() const
             continue;
         m_coords = c;
         m_accuracyM = loc.callMethod<jfloat>("getAccuracy");
+        QJniObject geocoder("android/location/Geocoder",
+                            "(Landroid/content/Context;)V", ctx.object());
+        if (geocoder.isValid()) {
+            QJniObject list = geocoder.callObjectMethod(
+                "getFromLocation", "(DDI)Ljava/util/List;", c.lat, c.lon, jint(1));
+            if (!env.checkAndClearExceptions() && list.isValid()
+                && !list.callMethod<jboolean>("isEmpty")) {
+                QJniObject addr = list.callObjectMethod("get", "(I)Ljava/lang/Object;", jint(0));
+                auto part = [](const QJniObject &o, const char *method) {
+                    QJniObject s = o.callObjectMethod(method, "()Ljava/lang/String;");
+                    return s.isValid() ? s.toString().trimmed() : QString();
+                };
+                const QString locality = part(addr, "getLocality");
+                const QString area = part(addr, "getAdminArea");
+                const QString feature = part(addr, "getFeatureName");
+                if (!locality.isEmpty() && !area.isEmpty())
+                    m_placeName = locality + QStringLiteral(", ") + area;
+                else if (!locality.isEmpty())
+                    m_placeName = locality;
+                else if (!area.isEmpty())
+                    m_placeName = area;
+                else
+                    m_placeName = feature;
+            }
+        }
         // The Location object's time field is deliberately never read here.
         // W5, struck 2026-09-06: Android fills it from the system clock and Qt
         // exposes no raw GNSS clock, so the value would confirm the wall clock
@@ -66,5 +102,6 @@ double QtLocationSource::accuracyM() const
 
 QString QtLocationSource::placeName() const
 {
-    return {};
+    refresh();
+    return m_placeName;
 }

@@ -12,7 +12,16 @@ OrtRuntime& OrtRuntime::instance()
 
 OrtRuntime::OrtRuntime() = default;
 
-OrtRuntime::~OrtRuntime() = default;
+OrtRuntime::~OrtRuntime()
+{
+#ifdef TP_HAS_ORT
+    // Session teardown during process exit locks a mutex ONNX Runtime has
+    // already destroyed, and that abort takes the next launch down with it.
+    // Drop the sessions while the env is still alive, then leak the env.
+    m_sessions.clear();
+    m_env.release();
+#endif
+}
 
 bool OrtRuntime::initialize()
 {
