@@ -50,6 +50,13 @@ Item {
         frame.pendingStillOpen = Capture.lastStillUrl
         Capture.closeCamera()
     }
+    // Step 4: a take that just saved becomes the landing target, so closing the
+    // viewfinder (Close or back) lands on that picture in the library at the
+    // top of its day instead of clearing the selection. The still-save is what
+    // makes it a "take"; without one the close still clears.
+    function rememberStill() {
+        frame.pendingStillOpen = Capture.lastStillUrl
+    }
     property bool leaveByOpen: frame.initialPage === "leaveby"
     property bool captureOpen: frame.initialPage === "capture"
     // Brief 19 PR 5/PR 6. The gallery is a page, not a tab: a traveler reaches
@@ -421,6 +428,9 @@ Item {
                 target: Capture
                 function onRecentChanged() {
                     Memories.refresh()
+                }
+                function onStillSaved() {
+                    frame.rememberStill()
                 }
                 function onStateChanged() {
                     if (!Capture.cameraOpen) {

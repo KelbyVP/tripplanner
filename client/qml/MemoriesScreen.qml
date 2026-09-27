@@ -88,6 +88,31 @@ Item {
             }
         }
         Rectangle {
+            visible: screen.showingEmpty
+            implicitWidth: Math.max(addEmptyText.implicitWidth + 28, 48)
+            implicitHeight: 48
+            color: Skin.navy
+            radius: 4
+            border.color: Skin.kraft
+            border.width: 1
+            Text {
+                id: addEmptyText
+                objectName: "memoriesEmptyAdd"
+                anchors.centerIn: parent
+                text: Memories.addPhotosLabel
+                color: Skin.kraft
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(18)
+                font.weight: Font.DemiBold
+            }
+            MouseArea {
+                objectName: "memoriesEmptyAddTap"
+                anchors.fill: parent
+                // Step 4: the system picker, never the in-app import sheet.
+                onClicked: Capture.importPhotos()
+            }
+        }
+        Rectangle {
             readonly property bool live: Capture.state === "recording"
             implicitWidth: Math.max(takeVoiceText.implicitWidth + 28, 48)
             implicitHeight: 48
@@ -122,6 +147,25 @@ Item {
                 }
             }
         }
+    }
+
+    // Step 4: one bind says the pictures live only in this app. It sits with
+    // the take row, never a day header, and is a sentence from the ViewModel.
+    Text {
+        objectName: "memoriesLocalOnly"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Theme.pageInset
+        anchors.rightMargin: Theme.pageInset
+        anchors.top: takeRow.bottom
+        anchors.topMargin: 12
+        visible: !Memories.trashOpen && Memories.capturedCount > 0
+        text: Memories.localOnlyLine
+        color: Skin.muted
+        font.family: Skin.fontSans
+        font.pixelSize: Theme.sp(14)
+        horizontalAlignment: Text.AlignLeft
+        z: 2
     }
 
     // Step 2: park "Nothing captured." directly under the take buttons, full

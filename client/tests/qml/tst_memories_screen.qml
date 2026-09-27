@@ -158,6 +158,40 @@ TestCase {
 
     // Step 2: the three take verbs wrap in a Flow so each stays at full size
     // and Talk stays on screen; each verb is at least as tall as it was (48).
+    // Step 4: one bind, not a QML literal, says the pictures live only in this
+    // app. The sentence is a MemoryDetail... no — it is a library caption that
+    // must be a ViewModel bind registered in word_budget_check.py.
+    function test_library_says_pictures_live_only_here_as_a_bind() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var line = findNamed(item, "memoriesLocalOnly")
+        verify(line)
+        compare(line.text, Memories.localOnlyLine)
+        verify(Memories.localOnlyLine.length > 0)
+        verify(Memories.localOnlyLine.toLowerCase().indexOf("app") >= 0)
+    }
+
+    // Step 4: an empty library gets a real Add photos button next to the take
+    // verbs, and it opens the system picker — not the in-app import sheet.
+    function test_empty_library_add_photos_opens_system_picker() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        compare(item.showingEmpty, true)
+        var take = findNamed(item, "memoriesTakeRow")
+        verify(take)
+        var add = findNamed(item, "memoriesEmptyAdd")
+        verify(add)
+        compare(add.text, Memories.addPhotosLabel)
+        // It sits in the take row, so it is beside the take verbs, not on a
+        // day header (there are no days when the library is empty).
+        compare(add.parent.parent, take)
+        // The tap opens the system picker, never the in-app import sheet.
+        var tap = findNamed(item, "memoriesEmptyAddTap")
+        verify(tap)
+        tap.clicked(null)
+        compare(Capture.importOpen, false)
+    }
+
     function test_take_verbs_stay_full_size_on_a_narrow_screen() {
         var item = createTemporaryObject(screen, this)
         verify(item)

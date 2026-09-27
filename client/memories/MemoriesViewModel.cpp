@@ -441,6 +441,11 @@ QString MemoriesViewModel::stopLabel() const
     return QStringLiteral("Stop");
 }
 
+QString MemoriesViewModel::localOnlyLine() const
+{
+    return QStringLiteral("Pictures live only in this app");
+}
+
 QString MemoriesViewModel::libraryLabel() const
 {
     return QStringLiteral("Library");

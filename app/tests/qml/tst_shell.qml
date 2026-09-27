@@ -626,6 +626,20 @@ TestCase {
         compare(f.destination, "ports")
     }
 
+    // Step 4: after a take, landing on that picture. A still-save records the
+    // just-saved still as the landing target, so closing the viewfinder selects
+    // that picture instead of dropping back to a cleared library.
+    function test_after_a_take_the_still_becomes_the_landing_target() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "memories" })
+        verify(f)
+        waitForRendering(f)
+        // Wire the still-save into the landing target property. In this engine
+        // there is no camera, so we drive the exposed seam directly.
+        verify(typeof f.rememberStill === "function")
+        f.rememberStill()
+        compare(f.pendingStillOpen, Capture.lastStillUrl)
+    }
+
     function test_today_cue_opens_leaveby() {
         Today.selectLiveDay()
         var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
