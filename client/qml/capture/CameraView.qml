@@ -203,8 +203,8 @@ Item {
         }
 
         // Step 3: shutter, blink, and thumbnail in one lower-left group, to the
-        // right of the flip drawing (the only lens control). The Photo/Video
-        // mode strip stays above the shutter so a tap acts on the showing mode.
+        // right of the flip drawing (the only lens control). The mode has no
+        // words here: the Memories take verb sets Capture.mode before openCamera.
         Row {
             id: captureGroup
             anchors.left: parent.left
@@ -297,34 +297,6 @@ Item {
                 }
             }
 
-            Column {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
-                Text {
-                    text: "Photo"
-                    color: Capture.mode === "photo" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(18)
-                    font.weight: Font.DemiBold
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -16
-                        onClicked: Capture.mode = "photo"
-                    }
-                }
-                Text {
-                    text: "Video"
-                    color: Capture.mode === "video" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(18)
-                    font.weight: Font.DemiBold
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -16
-                        onClicked: Capture.mode = "video"
-                    }
-                }
-            }
         }
     }
 }

@@ -116,8 +116,10 @@ void TstMemoriesReview::restoreActsOnATrashRow()
 
 void TstMemoriesReview::detailPaintsSelectedSourceOrPoster()
 {
-    // TP-21 §5.4: photo binds Image to fileUrl; video to posterUrl. The VM
-    // already exposes selectedSource/selectedPoster; the detail must paint them.
+    // TP-21 §5.4 with the 2026-06-27 K17 supersede note: the photo path still
+    // paints with Image from selectedPoster/selectedSource, and playback lives
+    // on the detail's own Video surface - a video file is never loaded into
+    // the photo Image.
     QFile detail(QStringLiteral(TP_REPO_ROOT)
                  + QStringLiteral("/app/qml/components/MemoryDetail.qml"));
     QVERIFY(detail.open(QIODevice::ReadOnly));
@@ -126,9 +128,26 @@ void TstMemoriesReview::detailPaintsSelectedSourceOrPoster()
     QVERIFY2(qml.contains("Memories.selectedSource")
                  || qml.contains("Memories.selectedPoster"),
              "Image must bind selectedSource and/or selectedPoster");
-    QVERIFY2(!qml.contains("MediaPlayer") && !qml.contains("VideoOutput")
-                 && !qml.contains("QtMultimedia"),
-             "Memories detail must not pull Qt Multimedia");
+    QVERIFY2(!qml.contains("MediaPlayer"),
+             "playback stays the declarative Video surface, not MediaPlayer");
+    QVERIFY2(qml.contains("detailVideo"),
+             "K17 superseded: the detail plays the selected memory from its own Video surface");
+    const int still = qml.indexOf("id: memoryStill");
+    QVERIFY2(still >= 0, "the photo Image stays");
+    const int pinch = qml.indexOf("PinchHandler", still);
+    const QByteArray stillBlock = qml.mid(
+        still, pinch > still ? pinch - still : qml.size() - still);
+    QVERIFY2(stillBlock.contains("Memories.selectedPoster"),
+             "the photo Image paints the poster");
+    const int sourceBinding = stillBlock.indexOf("source:");
+    QVERIFY2(sourceBinding >= 0, "the photo Image binds a source");
+    const int sourceFallback = stillBlock.indexOf("Memories.selectedSource", sourceBinding);
+    const int photoGuard = stillBlock.indexOf("Memories.photoLabel", sourceBinding);
+    QVERIFY2(sourceFallback < 0 || (photoGuard >= 0 && photoGuard < sourceFallback),
+             "selectedSource is only the photo-kind fallback inside the photo Image");
+    QVERIFY2(stillBlock.lastIndexOf("return Memories.selectedPoster")
+                 > qMax(sourceFallback, 0),
+             "the non-photo leg of the photo Image returns the poster only");
 }
 
 void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()

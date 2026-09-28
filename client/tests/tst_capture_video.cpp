@@ -129,11 +129,12 @@ void TstCaptureVideo::cameraViewExistsAndPinsHoldToVideo()
              "Close chrome sits outside VideoOutput");
     QVERIFY2(qml.contains("cameraBottomChrome") || qml.contains("bottomChrome"),
              "Shutter chrome sits outside VideoOutput");
-    QVERIFY2(qml.contains("onPressAndHold"), "hold-to-video is press-and-hold");
-    QVERIFY2(qml.contains("Smooth"), "Smooth strip stays");
-    QVERIFY2(qml.contains("Standard"), "Standard strip stays");
-    QVERIFY2(qml.contains("Photo"), "Photo strip stays");
-    QVERIFY2(qml.contains("Video"), "Video strip stays");
+    QVERIFY2(!qml.contains("onPressAndHold"),
+             "K18 superseded: a long press does not start video - the tap starts and stops the clip");
+    QVERIFY2(!qml.contains("Smooth") && !qml.contains("Standard"),
+             "the quality strip is gone from the camera chrome");
+    QVERIFY2(!qml.contains("\"Photo\"") && !qml.contains("\"Video\""),
+             "K18 supersede: the camera chrome has no Photo/Video mode words");
     QVERIFY2(!qml.contains("Need the camera"), "no toast literals in QML");
     QVERIFY2(!qml.contains("Video saved"), "no toast literals in QML");
     QVERIFY2(!qml.contains("Clip limit 3 min"), "no toast literals in QML");
@@ -153,16 +154,20 @@ void TstCaptureVideo::videoModeShutterTapDoesNotTakePhoto()
     QVERIFY2(shutter >= 0, "cameraShutter stays");
     const QByteArray block = qml.mid(shutter);
     const int clicked = block.indexOf("onClicked:");
-    const int hold = block.indexOf("onPressAndHold:");
     QVERIFY2(clicked >= 0, "shutter still has onClicked");
-    QVERIFY2(hold > clicked, "hold follows tap");
-    const QByteArray tap = block.mid(clicked, hold - clicked);
-    QVERIFY2(tap.contains("Capture.mode"),
-             "K18: Video strip must change the shutter tap");
-    QVERIFY2(tap.contains("startVideo()"),
-             "video-mode tap starts video, not a photo");
-    QVERIFY2(tap.contains("stopVideo()"),
+    QVERIFY2(block.indexOf("onPressAndHold:") < 0,
+             "K18 superseded: a long press does not start video");
+    const QByteArray tap = block.mid(clicked);
+    const int videoBranch = tap.indexOf("Capture.mode === \"video\"");
+    QVERIFY2(videoBranch >= 0, "the tap acts on the showing mode");
+    QVERIFY2(tap.indexOf("stopVideo()", videoBranch) >= 0,
              "video-mode tap stops a recording");
+    QVERIFY2(tap.indexOf("startVideo()", videoBranch) >= 0,
+             "video-mode tap starts video, not a photo");
+    const int elseMark = tap.indexOf("else", videoBranch);
+    const int photo = tap.indexOf("Capture.takePhoto()");
+    QVERIFY2(elseMark >= 0 && photo > elseMark,
+             "the photo take lives only in the non-video leg");
 }
 
 void TstCaptureVideo::noVideoCaptureLibraryTarget()
