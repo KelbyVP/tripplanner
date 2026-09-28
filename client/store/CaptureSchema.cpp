@@ -82,6 +82,9 @@ CollectionSchema mediaSchema()
         text("trash_after"),
         text("backup"),
         text("remote_id"),
+        flag("pixels_upright"),
+        flag("hold_baked"),
+        whole("hold_degrees"),
     };
     return schema;
 }
