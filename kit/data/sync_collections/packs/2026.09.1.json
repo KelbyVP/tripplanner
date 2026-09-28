@@ -22,6 +22,20 @@
       "tombstones": true,
       "policy": "preserve-every-version",
       "basis": "idx_backup_targets_scope is a full unique index on scope: one row per scope by construction (TDD 6.8.7, C27/D26). Tombstones because a backup target that was deleted must stop being used, and an absence would read as never configured."
+    },
+    {
+      "name": "intown_windows",
+      "natural_key": ["scope", "place_name", "country", "first_date", "last_date"],
+      "tombstones": false,
+      "policy": "preserve-every-version",
+      "basis": "idx_intown_windows_natural is a full unique index on (scope, place_name, country, first_date, last_date), so the server asserts a window's identity (Brief 20 K23). No op deletes a window - rebuildInTownWindows (host/pb_hooks/intown_lib.js) upserts only - so an absence reads as never seen, and no tombstone is needed."
+    },
+    {
+      "name": "intown_votes",
+      "natural_key": ["window", "created_by"],
+      "tombstones": false,
+      "policy": "preserve-every-version",
+      "basis": "idx_intown_votes_author is a full unique index on (window, created_by): one ballot per traveler per window (Brief 20 K22). No op deletes a ballot - the vote ops are GET by window+author, POST-if-missing and PATCH marks - so an absence reads as never cast, and no tombstone is needed."
     }
   ],
   "not_yet": [
@@ -54,6 +68,10 @@
     { "name": "walks", "reason": "idx_walks_pending is PARTIAL; walk minutes are pipeline output exported as a bundle (Brief 13)." },
     { "name": "checkins", "reason": "An event stream, not editable rows: idx_checkins_trip_created and idx_checkins_author_created are both non-unique, and Brief 14 K11 has a traveler share repeatedly through a day. Two check-ins are two facts, never one row to merge." },
     { "name": "published_media", "reason": "The published surface of the media plane (step 1.6, S15). Publication happens through the share flow, which is not built." },
-    { "name": "album_exclusions", "reason": "Media plane, step 1.12 / 6.8.4. No client writer today." }
+    { "name": "album_exclusions", "reason": "Media plane, step 1.12 / 6.8.4. No client writer today." },
+    { "name": "taste_profiles", "reason": "Brief 20 K4/K5: T4 personal interview answers, author-only by template. No index names what would make two profiles the same row, and no cross-device consumer of the raw profile exists in the tree; the trip-visible projection is intown_interests." },
+    { "name": "intown_interests", "reason": "Brief 20 K5: a tags-only projection the device derives from its own T4 profile. No server tool or index asserts a row's identity." },
+    { "name": "intown_options", "reason": "Brief 20: options come from the shipped option pack (host/pb_hooks/intown_pack.js), the same shape as the curated packs a device must not push over. No index asserts an option's identity." },
+    { "name": "intown_itineraries", "reason": "Brief 20 K33: the receipt is minted by POST /api/tp/intown/commit with server privilege, the way POST /api/tp/register mints a device. A commit receipt is not merged from a device." }
   ]
 }

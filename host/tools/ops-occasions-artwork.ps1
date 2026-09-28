@@ -151,6 +151,11 @@ $files = @(
   "invite_lib.js",
   "invite_words.js",
   "reference_lib.js",
+  # Brief 20: routes.pb.js also registers POST /api/tp/intown/commit, whose
+  # body requires intown_lib.js and, through it, the option pack. A destination
+  # that got routes.pb.js without them 500s on the first commit.
+  "intown_lib.js",
+  "intown_pack.js",
   "pipeline/coalesce.js",
   "pipeline/context.js",
   "pipeline/contract.js",

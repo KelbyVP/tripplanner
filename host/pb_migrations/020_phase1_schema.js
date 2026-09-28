@@ -313,7 +313,14 @@ migrate((app) => {
       try {
         collection = a.findCollectionByNameOrId(key)
       } catch (err) {
-        throw new Error("020: TEMPLATE_OF names " + key + ", which does not exist")
+        // TEMPLATE_OF is the AFTER-every-migration answer (step 1.4), so a
+        // later migration may legitimately create a collection it names -
+        // 022_intown.js adds taste_profiles and the intown set. This replay
+        // runs mid-chain: skip what does not exist here yet. Totality is held
+        // after all migrations by collection_rules.test.js and
+        // rule_freeze.test.js, which compare TEMPLATE_OF to the fully
+        // replayed schema and to the live server.
+        continue
       }
       if (collection) found.push(key)
     }

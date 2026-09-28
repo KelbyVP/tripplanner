@@ -350,10 +350,20 @@ second scope. Invariant I5 makes the empty state the correct result, not a defec
 | `facts` | T5 | Enrichment output. See §7.2 |
 | `sources` | T5 | Licensing (C28): `license`, `license_url`, `attribution`, `retrieved_on`. `AFTER_WRITE` `assertSourceLicense` is the single author of the refusal, so the columns stay optional and there is one message. `license_lib.js` holds `mayStore` / `mayRedistribute` / `attributionFor` |
 | `sync_log` | T4 | |
+| `taste_profiles` | T4 | Brief 20: the personal interview answers - mobility, `max_walk_min`, `split_ok`, interest and hard/soft food and activity tags, `pair_with`, `notes`. Author-only by T4, so a profile is never readable by another traveler (K4); the trip-visible projection is `intown_interests` (K5) |
+| `intown_interests` | T2 | Brief 20: the tags-only trip-visible projection of a traveler's profile (`interest_tags` + `split_ok`, K5). No health, mobility or hard-restriction field exists on this row, so sharing it leaks nothing the T4 row holds |
+| `intown_windows` | T1 | Brief 20: one voting window per place per date span, server-derived - `rebuildInTownWindows` upserts it from the trip's ashore days (K23) and no op deletes one. Natural key `(scope, place_name, country, first_date, last_date)` by full unique index |
+| `intown_options` | T1 | Brief 20: one candidate card per window, supplied by the shipped option pack (`intown_pack.js`), never by a device. `reason` is content, not a rule string |
+| `intown_votes` | T2 | Brief 20 K22: one ballot per traveler per window, `marks` patched through the vote ops (GET by window+author, POST-if-missing, PATCH). The client's write path is the vote ops, never the sync push route; the artwork-client service account and an empty login are refused. The synced pack declares `(window, created_by)` because the full unique index asserts that identity (twin law), not because a device pushes ballots |
+| `intown_itineraries` | T1 | Brief 20 K33: the commit receipt. `POST /api/tp/intown/commit` (contract 7.5, fifth bypass) is the only writer, like `devices`' register-only write |
+| `trip_items` | T5 | TP-18: codified from production, where `host/TravelItemStore.cpp` already reads and writes it (`trip_id`, `item_type`, `date`, `endDate`, `traveler_id`, `author_id`, `title`, `details`, `data_json`). It predates the access spine: no scope relation, and the client authenticates nothing. T5 on a tree-built server keeps that unauthenticated surface from reaching the tree; migration `023_trip_items.js` adopts the production collection and applies this template in the same stroke, so Kelby's apply window (Brief 20 K40 staging) tightens it together with the client's move to authenticated access (Brief 26) |
 
 **Every collection above is shipped schema.** Migration `020_phase1_schema.js` added `invites`,
 `published_media`, `album_exclusions`, `backup_targets`, `claims`, `ships`, `decks` and `cabins`,
-and moved `devices` to T7 and `conflicts` to T6. `host/pb_hooks/collection_rules.js` holds
+and moved `devices` to T7 and `conflicts` to T6. Migration `022_intown.js` added `taste_profiles`
+and the four `intown_*` collections, and migration `023_trip_items.js` adopted `trip_items` from
+production (both tree-only per the Brief 20 K40 staging until Kelby schedules the apply
+window). `host/pb_hooks/collection_rules.js` holds
 `TEMPLATE_OF`, the one table that says which template each collection carries after every
 migration; `host/tests/access/collection_rules.test.js` compares this section to it, and
 `host/tests/access/rule_freeze.test.js` compares it to the rules a live server actually serves.

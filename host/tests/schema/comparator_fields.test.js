@@ -110,6 +110,16 @@ const BINDINGS = {
       "first is not a decision anything downstream can act on. No id survives " +
       "projectFact - the client is given a value, never a row to write back",
   },
+  "host/pb_hooks/intown_lib.js#0": {
+    collection: "days",
+    fields: ["date"],
+    why: "groupWindows orders the trip's day rows so ashore windows form in date order",
+    totalOrder:
+      "groupWindows groups CONSECUTIVE calendar dates into one window per " +
+      "place; two days with the same date are the same calendar day, land in " +
+      "the same window either way, and no field of the resulting window row " +
+      "records their relative order, so a tie is unobservable in the output",
+  },
   "host/pb_hooks/sync_lib.js#0": {
     collection: null,
     fields: [],

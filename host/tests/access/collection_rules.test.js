@@ -206,7 +206,19 @@ describe("contract section 5 inventory equals TEMPLATE_OF (step 1.13)", () => {
     const created = migrationInventory()
     const moved = migrationMoves()
     assert.ok(moved.size > 0, "020 moves devices and conflicts")
+    // 023_trip_items.js calls applyTemplate on its ADOPT branch, not a move:
+    // trip_items was built by hand on production before any migration knew it,
+    // and the branch aligns those rules to TEMPLATE_OF through the one writer.
+    // A fresh replay never runs it - define() births the collection straight
+    // into T5 - so the scan cannot see the branch and the alignment is typed
+    // here. A collection on this list must still be born on the template it
+    // carries, which the deepEqual below holds.
+    const adoptions = new Set(["trip_items"])
     for (const name of moved) {
+      if (adoptions.has(name)) {
+        assert.equal(created.get(name), TEMPLATE_OF[name])
+        continue
+      }
       assert.notEqual(
         created.get(name),
         TEMPLATE_OF[name],

@@ -142,6 +142,7 @@ var TEMPLATE_OF = {
   intown_options: "T1",
   intown_votes: "T2",
   intown_itineraries: "T1",
+  trip_items: "T5",
 }
 
 /**

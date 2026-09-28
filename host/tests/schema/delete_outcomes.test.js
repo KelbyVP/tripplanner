@@ -133,6 +133,11 @@ const EXPECTED_SHAPE = {
   "cabins.ship": { required: true, cascadeDelete: false },
   "decks.ship": { required: true, cascadeDelete: false },
   "cabins.deck": { required: false, cascadeDelete: false },
+
+  // ---- Brief 20 (migration 022_intown.js) ----
+  "intown_options.window": { required: true, cascadeDelete: false },
+  "intown_votes.window": { required: true, cascadeDelete: false },
+  "intown_itineraries.window": { required: true, cascadeDelete: false },
 }
 
 /**

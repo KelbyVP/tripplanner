@@ -4,6 +4,8 @@
 #include "PortPhrasebookService.h"
 
 #include <QObject>
+#include <QQmlEngine>
+#include <QJSEngine>
 #include <QString>
 #include <QVariantList>
 
@@ -15,6 +17,8 @@
 class PortEmergencyViewModel : public QObject
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(EmergencyPort)
+    QML_SINGLETON
     Q_PROPERTY(QString portName READ portName NOTIFY portChanged)
     Q_PROPERTY(QString countryName READ countryName NOTIFY portChanged)
     Q_PROPERTY(QString agencyName READ agencyName NOTIFY portChanged)
@@ -28,6 +32,8 @@ class PortEmergencyViewModel : public QObject
 
 public:
     explicit PortEmergencyViewModel(QObject *parent = nullptr);
+
+    static PortEmergencyViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
     Q_INVOKABLE void selectPort(const QString &portName);
     /// RFC 3966 dialing (K6). Strips whitespace, hyphens, and parentheses,

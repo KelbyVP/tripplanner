@@ -2,7 +2,8 @@
 <#
 .SYNOPSIS
   Single gate for TripPlanner - Briefs 01-09 (access, reminders, entry, cash,
-  timeline, packing, artwork, captions). UI Brief 06 is separate.
+  timeline, packing, artwork, captions), Phase 1, and Brief 20 (in town).
+  UI Brief 06 is separate.
 
   ASCII ONLY. Windows PowerShell 5.1 reads a BOM-less file as ANSI, so a UTF-8
   em dash decodes to a curly quote that terminates a string early and breaks
@@ -421,6 +422,7 @@ try {
     "host/tests/pipeline/coalesce.test.js",
     "host/tests/pipeline/enqueue_engine.test.js",
     "host/tests/pipeline/caption_engine.test.js",
+    "host/tests/pipeline/intown_provider.test.js",
     "host/tests/walk/contract.test.js",
     "host/tests/walk/catalog.test.js",
     "host/tests/walk/method_pack.test.js",
@@ -442,6 +444,7 @@ try {
     "host/tests/checkin/lib.test.js",
     "host/tests/checkin/catalog.test.js",
     "host/tests/checkin/integration_hooks.test.js",
+    "host/tests/routes/intown_commit.test.js",
     "host/tests/timeline/ashore_drafts.test.js"
   )
   # Defect D-20. Keep the RAW per-process V8 coverage as well as node's own

@@ -136,6 +136,11 @@ var DELETE_OUTCOME = {
   "cabins.ship": cascade("a cabin has no meaning without its ship"),
   "decks.ship": cascade("a deck has no meaning without its ship"),
   "cabins.deck": tolerate("a cabin number stands without a deck row"),
+
+  // ---- Brief 20 (migration 022_intown.js) ----
+  "intown_options.window": cascade("an option is proposed for one window"),
+  "intown_votes.window": cascade("a vote is cast in one window"),
+  "intown_itineraries.window": cascade("an itinerary is committed for one window"),
 }
 
 /** The wildcard keys, which apply to every collection carrying that field. */

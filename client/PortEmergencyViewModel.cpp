@@ -51,6 +51,15 @@ PortEmergencyViewModel::PortEmergencyViewModel(QObject *parent)
 {
 }
 
+PortEmergencyViewModel *PortEmergencyViewModel::create(QQmlEngine *, QJSEngine *)
+{
+    static PortEmergencyViewModel *instance = nullptr;
+    if (!instance)
+        instance = new PortEmergencyViewModel(nullptr);
+    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
+    return instance;
+}
+
 void PortEmergencyViewModel::selectPort(const QString &portName)
 {
     // Re-selecting the port already shown is a no-op: the drawer re-opens on

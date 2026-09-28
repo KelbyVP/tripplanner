@@ -186,6 +186,8 @@ qt_add_qml_module(TripPlannerPorts
         TripPlanner.Skin
     QML_FILES
         qml/PortsScreen.qml
+        qml/emergency/PortEmergencySheet.qml
+        qml/emergency/PhraseCardDelegate.qml
 )
 
 qt_add_qml_module(TripPlannerPlan
