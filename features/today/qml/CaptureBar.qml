@@ -2,7 +2,10 @@ import QtQuick
 import QtQuick.Controls
 import TripPlanner.Skin
 
-// Phone capture row: hold-to-talk mic and camera. Two buttons (K18).
+// Phone capture row: one camera button. It opens the same camera the
+// Memories take verbs open, in photo mode (v2 finding 10 / K18). There is no
+// second voice gesture here - hold-to-talk lives only on the Memories take
+// row.
 Item {
     id: capture
     implicitHeight: 48
@@ -55,49 +58,12 @@ Item {
         anchors.centerIn: parent
         spacing: 12
 
-        Item {
-            width: 48
-            height: 48
-
-            CaptureButton {
-                anchors.fill: parent
-                iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_mic.png"
-                forceDown: micArea.pressed
-            }
-            MouseArea {
-                id: micArea
-                anchors.fill: parent
-                property real pressY: 0
-                onPressed: function(mouse) {
-                    pressY = mouse.y
-                    if (Capture.state === "recording" && Capture.voiceLocked)
-                        Capture.stopVoice()
-                    else
-                        Capture.startVoice()
-                }
-                onPositionChanged: function(mouse) {
-                    if (pressed && mouse.y < pressY - 24)
-                        Capture.lockVoice()
-                }
-                onReleased: {
-                    if (!Capture.voiceLocked)
-                        Capture.stopVoice()
-                }
-            }
-            Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.top
-                anchors.bottomMargin: 2
-                width: Math.max(0, 40 * Capture.level)
-                height: 3
-                radius: 1
-                color: Skin.penRed
-                visible: Capture.state === "recording"
-            }
-        }
         CaptureButton {
             iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_camera.png"
-            onClicked: Capture.openCamera()
+            onClicked: {
+                Capture.mode = "photo"
+                Capture.openCamera()
+            }
         }
     }
 

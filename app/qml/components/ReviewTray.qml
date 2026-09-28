@@ -16,6 +16,9 @@ Item {
         }
     }
 
+    // Finding 10: each row is the picture, a US weekday, and Back. No
+    // confidence word, no reason line, no day chips, no use-for-next, no
+    // share gate - every sentence this tray used to say beyond that is gone.
     ListView {
         id: list
         objectName: "reviewTrayList"
@@ -24,129 +27,43 @@ Item {
         clip: true
         model: Memories.tray
         boundsBehavior: Flickable.StopAtBounds
+        spacing: 8
 
-        delegate: Item {
+        delegate: Row {
             id: row
-            required property string id
             required property string dayDate
-            required property bool isHeader
-            required property bool preselected
-            required property string groupId
-            required property string groupExtraLine
-            required property bool needsDay
-            required property string confidenceWord
-            required property string reasonLine
-            required property var dayChips
-            required property var plainDays
+            required property string source
 
             width: list.width
-            height: row.isHeader ? 64 : Theme.diaryRowHeight
+            height: Theme.diaryRowHeight
+            spacing: 12
 
-            Column {
-                visible: row.isHeader
-                width: parent.width
-                spacing: 4
-                Text {
-                    text: row.dayDate
-                    color: Skin.ink
-                    font.pixelSize: Theme.sp(14)
-                }
-                Text {
-                    visible: !row.needsDay
-                    text: Memories.approveDayLabel
-                    color: Skin.ink
-                    font.pixelSize: Theme.sp(14)
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: Memories.approveDay(row.dayDate)
-                    }
-                }
-                Text {
-                    visible: !row.needsDay
-                    text: Memories.shareDayLabel
-                    color: Skin.muted
-                    font.pixelSize: Theme.sp(14)
-                    opacity: Memories.shareDayEnabled ? 1 : 0.4
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: Memories.shareDay(row.dayDate)
-                    }
-                }
-                Text {
-                    visible: !row.needsDay && !Memories.shareDayEnabled
-                    text: Memories.shareDayBlockedLine
-                    color: Skin.muted
-                    font.pixelSize: Theme.sp(12)
-                }
-            }
-
-            Row {
-                visible: !row.isHeader
+            Image {
+                objectName: "reviewTrayPicture"
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
-                Text {
-                    text: row.confidenceWord
-                    color: Skin.ink
-                    font.pixelSize: Theme.sp(14)
-                }
-                Text {
-                    text: row.reasonLine
-                    color: Skin.muted
-                    font.pixelSize: Theme.sp(12)
-                }
-                Repeater {
-                    model: row.needsDay
-                           ? (row.dayChips.length > 0 ? row.dayChips : row.plainDays)
-                           : []
-                    delegate: Text {
-                        required property string modelData
-                        text: modelData
-                        color: Skin.ink
-                        font.pixelSize: Theme.sp(12)
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: Memories.chooseDay(row.id, modelData)
-                        }
-                    }
-                }
-                Text {
-                    text: row.groupExtraLine
-                    color: Skin.ink
-                    font.pixelSize: Theme.sp(14)
-                    visible: row.groupExtraLine.length > 0
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: Memories.expandGroup(row.groupId)
-                    }
-                }
-                Text {
-                    text: Memories.useForNextLabel
-                    color: Skin.ink
-                    font.pixelSize: Theme.sp(12)
-                    visible: row.dayDate.length === 10
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: Memories.useForNext(row.id, row.dayDate)
-                    }
-                }
+                width: parent.height
+                height: parent.height
+                fillMode: Image.PreserveAspectFit
+                source: row.source
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Memories.dayHeading(row.dayDate)
+                color: Skin.ink
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(14)
+            }
+            Text {
+                objectName: "reviewTrayRowBack"
+                anchors.verticalCenter: parent.verticalCenter
+                text: Memories.backLabel
+                color: Skin.ink
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(14)
+                font.weight: Font.DemiBold
                 MouseArea {
-                    objectName: "preselectToggle"
-                    width: 24
-                    height: 24
-                    onClicked: Memories.togglePreselect(row.id)
-                    Rectangle {
-                        anchors.fill: parent
-                        border.color: Skin.ink
-                        border.width: 1
-                        color: Skin.kraft
-                        radius: 2
-                    }
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 5
-                        color: Skin.ink
-                        visible: row.preselected
-                    }
+                    anchors.fill: parent
+                    onClicked: Memories.closeTray()
                 }
             }
         }

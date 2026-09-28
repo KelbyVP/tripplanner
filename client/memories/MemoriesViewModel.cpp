@@ -1060,6 +1060,10 @@ void MemoriesViewModel::rebuild()
 
 void MemoriesViewModel::rebuildTray()
 {
+    // Step 8 (v2 finding 10): the tray is flat - one row per offer, no day
+    // headers. Each row paints the picture, a US weekday, and Back, and
+    // nothing else: no confidence word, no reason line, no day chips, no
+    // use-for-next, no share gate.
     QVector<MemoryRowView> rows;
     QVector<ScanOffer> dated;
     QVector<ScanOffer> needs;
@@ -1072,7 +1076,6 @@ void MemoriesViewModel::rebuildTray()
     std::sort(dated.begin(), dated.end(), [](const ScanOffer &a, const ScanOffer &b) {
         return a.bind.dayDate > b.bind.dayDate;
     });
-    QString lastDay;
     auto appendOffer = [&](const ScanOffer &offer, bool needsDay) {
         const QString groupId = offer.group.ids.size() > 1 ? offer.group.ids.join(QLatin1Char(','))
                                                           : QString();
@@ -1101,27 +1104,19 @@ void MemoriesViewModel::rebuildTray()
             for (const ShortlistChip &chip : offer.shortlist.chips)
                 row.dayChips.append(chip.dayDate);
         }
+        // The picture is the scan's chip replica (D-19): a 64 px JPEG kept for
+        // exactly this kind of chip painting, never a detector input. Carried
+        // as a data URL so the row needs no file on this app's disk.
+        if (!offer.item.thumbnail.isEmpty()) {
+            row.source = QStringLiteral("data:image/jpeg;base64,")
+                + QString::fromLatin1(offer.item.thumbnail.toBase64());
+        }
         rows.append(row);
     };
-    for (const ScanOffer &offer : dated) {
-        if (offer.bind.dayDate != lastDay) {
-            MemoryRowView header;
-            header.isHeader = true;
-            header.dayDate = offer.bind.dayDate;
-            rows.append(header);
-            lastDay = offer.bind.dayDate;
-        }
+    for (const ScanOffer &offer : dated)
         appendOffer(offer, false);
-    }
-    if (!needs.isEmpty()) {
-        MemoryRowView header;
-        header.isHeader = true;
-        header.dayDate = needsDayLabel();
-        header.needsDay = true;
-        rows.append(header);
-        for (const ScanOffer &offer : needs)
-            appendOffer(offer, true);
-    }
+    for (const ScanOffer &offer : needs)
+        appendOffer(offer, true);
     m_tray.setRows(rows);
     if (pendingCount() <= 0)
         m_bannerVisible = false;

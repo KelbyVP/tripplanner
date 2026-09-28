@@ -214,7 +214,15 @@ void TstCaptureSession::qmlCaptureTakeImportNamesUnchanged()
     QVERIFY2(camera.contains("Capture.stopVideo()"), "K16 Capture.stopVideo stays");
     QVERIFY2(screen.contains("Capture.openImport()"), "K16 Capture.openImport stays");
     QVERIFY2(sheet.contains("Capture.importPhotos()"), "K16 Capture.importPhotos stays");
-    QVERIFY2(bar.contains("Capture.startVoice()"), "K16 Capture.startVoice stays");
+    QVERIFY2(bar.contains("Capture.openCamera()"), "K16 Today's camera opens the camera");
+    // K18 follow-through / v2 finding 10: Today has no second hold-to-talk -
+    // the mic gesture lives only on the Memories take row - and the camera
+    // button may stay only if it opens the same camera in photo mode.
+    QVERIFY2(!bar.contains("Capture.startVoice()") && !bar.contains("stopVoice()")
+                 && !bar.contains("lockVoice()"),
+             "K18: Today must not hold-to-talk");
+    QVERIFY2(bar.contains("Capture.mode = \"photo\""),
+             "Today's camera opens in photo mode");
     QVERIFY2(!camera.contains("CaptureSession."), "QML still talks to Capture");
     QVERIFY2(!screen.contains("CaptureSession."), "QML still talks to Capture");
 }

@@ -25,11 +25,12 @@ private slots:
     void trayPaintsTheGateItIsGiven();
     void bannerAndMemoriesTabOpenTheTray();
     void dayChipsIsAModelRole();
-    void needsDayHeaderChoosesADay();
-    void needsDayHeaderDoesNotStampNeedsADay();
+    void trayRowsArePictureWeekdayAndBack();
+    void trayHasNoDayChoiceChrome();
+    void trayPaintsNoHeaderTileSplit();
     void chooseDayWithIsoStampsTheOffer();
     void useForNextWithEmptyDayLeavesNeedsDay();
-    void useForNextStaysHiddenUntilADayExists();
+    void useForNextIsOffTheTray();
     void singletonListViewsCarryObjectName();
 };
 
@@ -52,7 +53,8 @@ void TstReviewTray::preselectsSingleton()
     vm.setOffers({offer});
     QVERIFY(vm.pendingCount() == 1);
     QCOMPARE(vm.pendingBadge(), QStringLiteral("1"));
-    QVERIFY(vm.tray()->rowCount() >= 2);
+    // Step 8: the tray is flat - one row per offer, no day headers.
+    QCOMPARE(vm.tray()->rowCount(), 1);
 }
 
 void TstReviewTray::cannotTellHasZeroChips()
@@ -69,6 +71,15 @@ void TstReviewTray::cannotTellHasZeroChips()
     vm.select(QStringLiteral("k1"));
     QCOMPARE(vm.confidenceWord(), QStringLiteral("Cannot tell"));
     QVERIFY(vm.dayChips().isEmpty());
+
+    // Finding 10: the tray rows are the picture, a US weekday, and Back - the
+    // confidence word and its reason line never surface on the tray.
+    QFile tray(QStringLiteral(TP_REPO_ROOT)
+               + QStringLiteral("/app/qml/components/ReviewTray.qml"));
+    QVERIFY(tray.open(QIODevice::ReadOnly));
+    const QByteArray qml = tray.readAll();
+    QVERIFY2(!qml.contains("confidenceWord") && !qml.contains("reasonLine"),
+             "the tray must not paint the confidence word or the reason line");
 }
 
 void TstReviewTray::useForNextAppliesSeven()
@@ -153,10 +164,10 @@ void TstReviewTray::bannerAndMemoriesTabOpenTheTray()
 
 void TstReviewTray::trayPaintsTheGateItIsGiven()
 {
-    // The tray row reads shareDayEnabled and shareDayBlockedLine, and both used
-    // to be declared CONSTANT while one of them was a literal false. A property
-    // that changes and says it never does is a defect QML cannot report, so the
-    // declaration is pinned here.
+    // The tray row used to read shareDayEnabled and shareDayBlockedLine, and
+    // both used to be declared CONSTANT while one of them was a literal false.
+    // A property that changes and says it never does is a defect QML cannot
+    // report, so the declaration is still pinned here.
     QFile header(QStringLiteral(TP_REPO_ROOT)
                  + QStringLiteral("/client/memories/MemoriesViewModel.h"));
     QVERIFY(header.open(QIODevice::ReadOnly));
@@ -167,12 +178,18 @@ void TstReviewTray::trayPaintsTheGateItIsGiven()
                            "NOTIFY screeningChanged"),
              "shareDayBlockedLine must notify: it empties when the gate opens");
 
+    // Finding 10: the tray is the picture, a weekday, and Back. It paints no
+    // share gate at all - "Screening is not ready." is banned here, and the
+    // share control lives on the Memories list day headers (pinned by
+    // tst_memories_review::memoriesPageRoutesCaptureThroughSingleton).
     QFile tray(QStringLiteral(TP_REPO_ROOT)
                + QStringLiteral("/app/qml/components/ReviewTray.qml"));
     QVERIFY(tray.open(QIODevice::ReadOnly));
     const QByteArray qml = tray.readAll();
-    QVERIFY2(qml.contains("Memories.shareDay(row.dayDate)"),
-             "the tray control must call shareDay, not open a page itself");
+    QVERIFY2(!qml.contains("Memories.shareDay("),
+             "the tray must not open the gallery; share lives on the Memories list");
+    QVERIFY2(!qml.contains("shareDayBlockedLine"),
+             "the tray must not say Screening is not ready.");
 }
 
 void TstReviewTray::dayChipsIsAModelRole()
@@ -208,39 +225,69 @@ void TstReviewTray::dayChipsIsAModelRole()
     QVERIFY(sawItem);
 }
 
-void TstReviewTray::needsDayHeaderChoosesADay()
+void TstReviewTray::trayRowsArePictureWeekdayAndBack()
 {
+    // Finding 10 / step 8. Each tray row is the picture, a US weekday, and
+    // Back - nothing else. The picture is the scan's chip replica carried on
+    // the row's source role; the weekday is the ViewModel's US day heading;
+    // Back closes the tray.
     QFile tray(QStringLiteral(TP_REPO_ROOT)
                + QStringLiteral("/app/qml/components/ReviewTray.qml"));
     QVERIFY(tray.open(QIODevice::ReadOnly));
     const QByteArray qml = tray.readAll();
-    QVERIFY2(qml.contains("Memories.chooseDay(row.id, modelData)"),
-             "a chip tap with ISO must call chooseDay");
-    QVERIFY2(qml.contains("row.dayChips"),
-             "Needs-a-day tiles must paint the dayChips role");
-    QVERIFY2(qml.contains("row.preselected"),
-             "the checkbox must bind the preselected role");
-    QVERIFY2(qml.contains("!row.needsDay"),
-             "Approve/Share must not paint on the Needs-a-day header");
-    QVERIFY2(qml.contains("Memories.approveDay(row.dayDate)"),
-             "dated headers still approve");
+    QVERIFY2(qml.contains("objectName: \"reviewTrayPicture\""),
+             "the row must paint a named picture control");
+    const int pictureAt = qml.indexOf("objectName: \"reviewTrayPicture\"");
+    const int pictureBlockEnd = qml.indexOf('}', pictureAt);
+    QVERIFY(pictureBlockEnd > pictureAt);
+    QVERIFY2(qml.mid(pictureAt, pictureBlockEnd - pictureAt).contains("row.source"),
+             "the picture must paint the row's source role, not a file path");
+    QVERIFY2(qml.contains("Image"), "the picture is an Image");
+    QVERIFY2(qml.contains("text: Memories.dayHeading(row.dayDate)"),
+             "the row's weekday is the ViewModel's US day heading");
+    QVERIFY2(qml.contains("text: Memories.backLabel"),
+             "the row's way out says Back");
+    QVERIFY2(qml.contains("Memories.closeTray()"),
+             "Back must close the tray");
 }
 
-void TstReviewTray::needsDayHeaderDoesNotStampNeedsADay()
+void TstReviewTray::trayHasNoDayChoiceChrome()
 {
+    // Step 8 removed the day-choice chrome from the tray: no chips, no
+    // preselect checkbox, no Approve day. Day choice still works at the
+    // ViewModel (chooseDayWithIsoStampsTheOffer); the library day headers keep
+    // share (pinned by tst_memories_review).
     QFile tray(QStringLiteral(TP_REPO_ROOT)
                + QStringLiteral("/app/qml/components/ReviewTray.qml"));
     QVERIFY(tray.open(QIODevice::ReadOnly));
     const QByteArray qml = tray.readAll();
-    const int headerAt = qml.indexOf("visible: row.isHeader");
-    QVERIFY(headerAt >= 0);
-    const int tilesAt = qml.indexOf("visible: !row.isHeader", headerAt);
-    QVERIFY(tilesAt > headerAt);
-    const QByteArray header = qml.mid(headerAt, tilesAt - headerAt);
-    QVERIFY2(!header.contains("Memories.chooseDay("),
-             "the Needs-a-day header cannot name an offer; chips choose the day");
-    QVERIFY2(!header.contains("chooseDayTap"),
-             "do not leave a header button that looks live and writes nothing");
+    QVERIFY2(!qml.contains("Memories.chooseDay("),
+             "the tray must not choose a day");
+    QVERIFY2(!qml.contains("Memories.approveDay("),
+             "the tray must not approve a day");
+    QVERIFY2(!qml.contains("row.preselected"),
+             "the tray must not paint a preselect checkbox");
+    QVERIFY2(!qml.contains("row.dayChips") && !qml.contains("row.plainDays"),
+             "the tray must not paint day chips");
+    QVERIFY2(!qml.contains("groupExtraLine"),
+             "the tray must not paint group extra lines");
+    QVERIFY2(!qml.contains("togglePreselect"),
+             "the tray must not toggle preselect");
+}
+
+void TstReviewTray::trayPaintsNoHeaderTileSplit()
+{
+    // Step 8: the tray is flat - one row per offer, no header/tile split, and
+    // no day choice anywhere in the tray QML. chooseDay still stamps at the
+    // ViewModel and must not stamp "Needs a day" (the VM half of the old pin).
+    QFile tray(QStringLiteral(TP_REPO_ROOT)
+               + QStringLiteral("/app/qml/components/ReviewTray.qml"));
+    QVERIFY(tray.open(QIODevice::ReadOnly));
+    const QByteArray qml = tray.readAll();
+    QVERIFY2(!qml.contains("row.isHeader"),
+             "the tray is flat; it must not split header and tile rows");
+    QVERIFY2(!qml.contains("Memories.chooseDay("),
+             "the tray cannot name an offer to stamp a day on");
 
     ScanOffer offer;
     offer.key = QStringLiteral("k1");
@@ -320,24 +367,20 @@ void TstReviewTray::useForNextWithEmptyDayLeavesNeedsDay()
     QCOMPARE(datedEmpty, 0);
 }
 
-void TstReviewTray::useForNextStaysHiddenUntilADayExists()
+void TstReviewTray::useForNextIsOffTheTray()
 {
+    // Finding 10: "Use for the next 7 items" is gone from the tray rows. The
+    // control is not hidden-until-dated any more; it is not on the tray at
+    // all. The ViewModel keeps useForNext (pinned at the VM level), but the
+    // tray paints none of it.
     QFile tray(QStringLiteral(TP_REPO_ROOT)
                + QStringLiteral("/app/qml/components/ReviewTray.qml"));
     QVERIFY(tray.open(QIODevice::ReadOnly));
     const QByteArray qml = tray.readAll();
-    const int useAt = qml.indexOf("Memories.useForNextLabel");
-    QVERIFY(useAt >= 0);
-    const int clicked = qml.indexOf("useForNext(", useAt);
-    QVERIFY(clicked > useAt);
-    const QByteArray block = qml.mid(useAt, qml.indexOf('}', clicked) - useAt + 1);
-    QVERIFY2(block.contains("row.dayDate.length"),
-             "useForNext must stay hidden until the tile has a real day");
-    QVERIFY2(block.contains("Memories.useForNext(row.id, row.dayDate)"),
-             "useForNext must pass the tile's day, not a QML-computed date");
-    QVERIFY2(!block.contains("visible: row.needsDay\n")
-                 && !block.contains("visible: row.needsDay\r"),
-             "a needs-day tile has an empty dayDate; that control would stamp empty");
+    QVERIFY2(!qml.contains("Memories.useForNextLabel"),
+             "the tray must not paint the Use for the next 7 items label");
+    QVERIFY2(!qml.contains("useForNext("),
+             "the tray must not call useForNext");
 }
 
 void TstReviewTray::singletonListViewsCarryObjectName()
