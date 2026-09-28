@@ -146,6 +146,7 @@ QJsonObject recordToJson(const CaptureRecord &row)
     json.insert(QStringLiteral("place_name"), row.placeName);
     json.insert(QStringLiteral("pixels_upright"), row.pixelsUpright);
     json.insert(QStringLiteral("hold_baked"), row.holdBaked);
+    json.insert(QStringLiteral("hold_degrees"), row.holdDegrees);
     if (row.shipOffsetMin.has_value())
         json.insert(QStringLiteral("ship_offset_min"), *row.shipOffsetMin);
     json.insert(QStringLiteral("clock_confidence"), row.clockConfidence);
@@ -200,6 +201,7 @@ CaptureRecord recordFromJson(const QJsonObject &json)
     row.placeName = json.value(QStringLiteral("place_name")).toString();
     row.pixelsUpright = json.value(QStringLiteral("pixels_upright")).toBool(false);
     row.holdBaked = json.value(QStringLiteral("hold_baked")).toBool(false);
+    row.holdDegrees = json.value(QStringLiteral("hold_degrees")).toInt(0);
     if (json.contains(QStringLiteral("ship_offset_min")))
         row.shipOffsetMin = json.value(QStringLiteral("ship_offset_min")).toInt();
     row.clockConfidence = json.value(QStringLiteral("clock_confidence")).toDouble();

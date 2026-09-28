@@ -48,6 +48,12 @@ struct CaptureRecord {
     /// This build encoded the hold, or the repair has already decided.
     /// Tall buffers are not turned: a portrait hold is already upright.
     bool holdBaked{false};
+    /// The capture-time display orientation (the display hold) for NEW takes
+    /// only. A take captured this build records how the phone was held;
+    /// historical tall files carry no such signal (absent -> 0) and are not
+    /// turned. This is the persisted discriminator between a portrait-shaped
+    /// sideways landscape and an upright portrait for future consumers.
+    int holdDegrees{0};
     std::optional<int> shipOffsetMin;
     double clockConfidence{0};
     QString offsetSource;

@@ -73,6 +73,7 @@ QStringList entryKeys()
         QStringLiteral("place_name"),
         QStringLiteral("pixels_upright"),
         QStringLiteral("hold_baked"),
+        QStringLiteral("hold_degrees"),
         QStringLiteral("ship_offset_min"),
         QStringLiteral("clock_confidence"),
         QStringLiteral("offset_source"),
@@ -272,6 +273,8 @@ private slots:
     void setCaptionRefusesFiveHundredOne();
     void setCaptionEmptyIsLegal();
     void widePhotoIsTurnedOnce();
+    void newTakePersistsCaptureHoldDegrees();
+    void uprightPortraitIsNotTurned();
     void tallUnmarkedPortraitStaysTall();
     void uprightPortraitBeforeHoldBakeStaysTall();
     void rewrittenTallCaptureIsLeftAlone();
@@ -1989,6 +1992,59 @@ void TstCaptureIndex::widePhotoIsTurnedOnce()
     QVERIFY(!turned.isNull());
     QVERIFY(turned.height() > turned.width());
     QCOMPARE(again.get(kPhotoId).pixelsUpright, true);
+}
+
+void TstCaptureIndex::newTakePersistsCaptureHoldDegrees()
+{
+    // The capture-time display hold is the discriminator we can trust for a
+    // take this build captures: record the phone's orientation at capture so a
+    // new take carries it going forward. Historical tall files stay unmarked
+    // (hold_degrees absent -> 0) and are never turned.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    const QByteArray jpeg = jpegOf(tallProbe());
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        CaptureRecord row = samplePhoto();
+        row.holdDegrees = 90;
+        QVERIFY(idx.commitFile(row, jpeg, QByteArray(), QString(), sampleClock()));
+    }
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        QCOMPARE(idx.get(kPhotoId).holdDegrees, 90);
+    }
+    const QJsonObject entry = readJson(indexPath(tmp.path()))
+        .value(QStringLiteral("entries")).toArray().at(0).toObject();
+    QCOMPARE(entry.value(QStringLiteral("hold_degrees")).toInt(), 90);
+    QVERIFY(entry.contains(QStringLiteral("hold_degrees")));
+}
+
+void TstCaptureIndex::uprightPortraitIsNotTurned()
+{
+    // Guard: an upright portrait is a tall buffer whose stored bytes and
+    // ledger state are identical to a portrait-shaped sideways landscape, and
+    // it must never be rotated onto its side. No byte or ledger signal
+    // separates the two, so the honest repair does not turn every tall JPEG.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    const QByteArray jpeg = jpegOf(tallProbe());
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        QVERIFY(idx.commitFile(samplePhoto(), jpeg, QByteArray(), QString(),
+                               sampleClock()));
+    }
+    QJsonObject fields;
+    fields.insert(QStringLiteral("pixels_upright"), false);
+    fields.insert(QStringLiteral("hold_baked"), false);
+    QVERIFY(patchFirstEntry(tmp.path(), fields));
+
+    FileCaptureIndex again(tmp.path(), platform);
+    QCOMPARE(again.repairSidewaysLandscapes(), 0);
+    const QImage stayed(QDir(tmp.path()).filePath(samplePhoto().path));
+    QVERIFY(!stayed.isNull());
+    QVERIFY(stayed.height() > stayed.width());
 }
 
 void TstCaptureIndex::tallUnmarkedPortraitStaysTall()

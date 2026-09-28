@@ -399,6 +399,11 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     row.mime = CaptureKindTable::mimeFor(kind);
     row.bytes = size;
     row.sha256 = sha;
+    // Persist the capture-time display hold for NEW takes only. The take is
+    // display-upright by bake; this records how the phone was held so a future
+    // consumer can distinguish a portrait-shaped sideways landscape from an
+    // upright portrait for new captures. Historical tall files are untouched.
+    row.holdDegrees = take.holdDegrees;
     row.wallAt = wall.toString(Qt::ISODate);
     row.shipAt = stamped.shipAt.toUTC().toString(Qt::ISODate);
     row.dayDate = m_stamp.date;
@@ -463,7 +468,7 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
              qPrintable(kind), qPrintable(row.id),
              qPrintable(absPath),
              static_cast<long long>(size));
-    if (kind == kPhoto)
+    if (kind == kPhoto) // seam-inventory L10: photo-only still-saved signal
         emit stillSaved(QUrl::fromLocalFile(absPath).toString());
     writeClockAnchor();
 
