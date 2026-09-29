@@ -740,6 +740,31 @@ void QtMediaSource::setVideoOutput(QObject *output)
         m_impl->session.setVideoOutput(output);
 }
 
+bool QtMediaSource::preview(MediaKind kind)
+{
+    if (kind != MediaKind::Video || !permitted(MediaKind::Photo))
+        return false;
+    if (m_impl && (m_impl->recording || m_impl->pendingStop))
+        return false;
+    if (m_impl && m_impl->camera && m_impl->previewing && !m_impl->imageCapture)
+        return true;
+    m_impl = std::make_unique<Impl>();
+    m_impl->setupVideoCamera(deviceForFacing(m_facing));
+    if (m_impl->camera->cameraDevice().isNull())
+        return abortStart();
+    if (m_videoOutput)
+        m_impl->session.setVideoOutput(m_videoOutput);
+    const bool standard = m_quality == QLatin1String("standard");
+    chooseVideoFrameRate(m_impl->camera.get(), standard);
+    m_impl->camera->start();
+    if (m_impl->failed)
+        return abortStart();
+    m_impl->previewing = true;
+    m_impl->kind = MediaKind::Video;
+    qInfo("[VIDEO_PATH] preview started, no image capture");
+    return true;
+}
+
 bool QtMediaSource::start(MediaKind kind)
 {
     if (!permitted(kind))
@@ -834,6 +859,16 @@ bool QtMediaSource::startVideo()
         && !m_impl->recording && !m_impl->pendingStop;
     const bool standard = m_quality == QLatin1String("standard");
     int fps = standard ? 30 : 60;
+    auto openTemp = [this]() {
+        QTemporaryFile tmp(QDir::temp().filePath(QStringLiteral("tp-video-XXXXXX.mp4")));
+        tmp.setAutoRemove(false);
+        if (!tmp.open())
+            return false;
+        m_impl->path = tmp.fileName();
+        tmp.close();
+        m_impl->recorder->setOutputLocation(QUrl::fromLocalFile(m_impl->path));
+        return true;
+    };
     if (!keep) {
         m_impl = std::make_unique<Impl>();
         m_impl->setupVideoCamera(deviceForFacing(m_facing));
@@ -841,14 +876,38 @@ bool QtMediaSource::startVideo()
             return abortStart();
         if (m_videoOutput)
             m_impl->session.setVideoOutput(m_videoOutput);
-        m_impl->previewing = true;
         fps = chooseVideoFrameRate(m_impl->camera.get(), standard);
+        m_impl->kind = MediaKind::Video;
+        m_impl->setupVideoRecorder();
+        if (!m_impl->recorder->isAvailable())
+            return abortStart();
+        QMediaFormat fmt;
+        fmt.setFileFormat(QMediaFormat::MPEG4);
+        fmt.setAudioCodec(QMediaFormat::AudioCodec::AAC);
+        fmt.setVideoCodec(QMediaFormat::VideoCodec::H265);
+        if (!fmt.isSupported(QMediaFormat::Encode))
+            fmt.setVideoCodec(QMediaFormat::VideoCodec::H264);
+        const bool hevc = fmt.videoCodec() == QMediaFormat::VideoCodec::H265;
+        const QString codecName = hevc ? QStringLiteral("HEVC hvc1")
+                                       : QStringLiteral("H.264 avc1");
+        Q_UNUSED(codecName);
+        m_impl->recorder->setMediaFormat(fmt);
+        m_impl->recorder->setVideoResolution(QSize(1920, 1080));
+        m_impl->recorder->setVideoFrameRate(fps);
+        m_impl->recorder->setVideoBitRate(standard ? 9000000 : 16000000);
+        m_impl->recorder->setAudioChannelCount(2);
+        if (!openTemp())
+            return abortStart();
         m_impl->camera->start();
         if (m_impl->failed)
             return abortStart();
+        m_impl->previewing = true;
     } else {
         fps = chooseVideoFrameRate(m_impl->camera.get(), standard);
+        Q_UNUSED(fps);
+        qInfo("[VIDEO_PATH] keep before dropRecorder");
         m_impl->dropRecorder();
+        qInfo("[VIDEO_PATH] keep after dropRecorder");
         m_impl->result.clear();
         m_impl->harvested = false;
         m_impl->failed = false;
@@ -857,49 +916,24 @@ bool QtMediaSource::startVideo()
         m_impl->durationMs = 0;
         m_impl->clipCapped = false;
         m_impl->tempPath.clear();
-    }
-    m_impl->kind = MediaKind::Video;
-    m_impl->setupVideoRecorder();
-    if (!m_impl->recorder->isAvailable()) {
-        if (keep) {
+        m_impl->kind = MediaKind::Video;
+        m_impl->setupVideoRecorder();
+        qInfo("[VIDEO_PATH] keep after setupVideoRecorder");
+        if (!m_impl->recorder->isAvailable()) {
             m_impl->dropRecorder();
-            m_impl->kind = MediaKind::Photo;
             return false;
         }
-        return abortStart();
-    }
-
-    QMediaFormat fmt;
-    fmt.setFileFormat(QMediaFormat::MPEG4);
-    fmt.setAudioCodec(QMediaFormat::AudioCodec::AAC);
-    fmt.setVideoCodec(QMediaFormat::VideoCodec::H265);
-    if (!fmt.isSupported(QMediaFormat::Encode))
-        fmt.setVideoCodec(QMediaFormat::VideoCodec::H264);
-    const bool hevc = fmt.videoCodec() == QMediaFormat::VideoCodec::H265;
-    const QString codecName = hevc ? QStringLiteral("HEVC hvc1")
-                                   : QStringLiteral("H.264 avc1");
-    Q_UNUSED(codecName);
-    m_impl->recorder->setMediaFormat(fmt);
-
-    m_impl->recorder->setVideoResolution(QSize(1920, 1080));
-    m_impl->recorder->setVideoFrameRate(fps);
-    m_impl->recorder->setVideoBitRate(standard ? 9000000 : 16000000);
-    m_impl->recorder->setAudioChannelCount(2);
-
-    QTemporaryFile tmp(QDir::temp().filePath(QStringLiteral("tp-video-XXXXXX.mp4")));
-    tmp.setAutoRemove(false);
-    if (!tmp.open()) {
-        if (keep) {
+        if (!openTemp()) {
             m_impl->dropRecorder();
-            m_impl->kind = MediaKind::Photo;
             return false;
         }
-        return abortStart();
+        qInfo("[VIDEO_PATH] keep after setOutputLocation");
     }
-    m_impl->path = tmp.fileName();
-    tmp.close();
-    m_impl->recorder->setOutputLocation(QUrl::fromLocalFile(m_impl->path));
+    qInfo("[VIDEO_PATH] before record keep=%d", int(keep));
     m_impl->recorder->record();
+    qInfo("[VIDEO_PATH] after record state=%d err=%d",
+          int(m_impl->recorder->recorderState()),
+          int(m_impl->recorder->error()));
     if (m_impl->failed
         || m_impl->recorder->recorderState() != QMediaRecorder::RecordingState
         || m_impl->recorder->error() != QMediaRecorder::NoError) {
@@ -911,9 +945,10 @@ bool QtMediaSource::startVideo()
         return abortStart();
     }
     m_impl->recording = true;
-    // The poster waits for the stop: touching the viewfinder while the
-    // recorder runs is what froze the preview and emptied the clip on this
-    // phone. grabPoster() fills it from harvest once the clip is final.
+    // The poster waits for the stop. A frame grab here is not what froze
+    // the Pixel: record() on the photo session did, by destroying QtCamera2
+    // while its ImageReader still held 12 buffers. grabPoster() runs from
+    // harvest once the clip is final.
     return true;
 }
 

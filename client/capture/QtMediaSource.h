@@ -30,6 +30,7 @@ public:
     bool permitted(MediaKind kind) const override;
     bool requestPermission(MediaKind kind) override;
     bool start(MediaKind kind) override;
+    bool preview(MediaKind kind) override;
     bool stop(MediaTake *take) override;
     bool captureStill(MediaTake *take) override;
     double level() const override;

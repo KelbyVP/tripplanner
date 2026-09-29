@@ -69,6 +69,10 @@ public:
     /// Android capture path must override; a toast-only refusal is a defect.
     virtual bool requestPermission(MediaKind kind) { return permitted(kind); }
     virtual bool start(MediaKind kind) = 0;
+    /// Open a viewfinder without attaching a still capture or an encoder.
+    /// Default refuses. Take video uses this so the photo ImageReader is
+    /// never in the session that later records.
+    virtual bool preview(MediaKind) { return false; }
     virtual bool stop(MediaTake *take) = 0;
     virtual bool captureStill(MediaTake *take) = 0;
     virtual double level() const = 0;

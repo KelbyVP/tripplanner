@@ -704,7 +704,10 @@ void CaptureSession::openCamera()
     }
     if (m_media) {
         m_media->setFacing(m_facing);
-        m_media->start(MediaKind::Photo);
+        if (m_mode == QLatin1String("video"))
+            m_media->preview(MediaKind::Video);
+        else
+            m_media->start(MediaKind::Photo);
     }
     m_cameraOpen = true;
     setState(kPreview);

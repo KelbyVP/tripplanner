@@ -50,6 +50,7 @@ private slots:
     void stillRescueReRequestsOnTheLiveCamera();
     void photoStillUsesViewfinderNotImageCapture();
     void videoStartDoesNotCaptureAStill();
+    void videoRecordLeavesTheLiveCameraUp();
     void viewfinderRotationBecomesPixels();
     void facingSelectsFrontOrRearCamera();
     void videoHarvestLeavesTempAndDoesNotReadAll();
@@ -349,6 +350,48 @@ void TstQtCaptureSources::videoStartDoesNotCaptureAStill()
     QVERIFY2(!body.contains("setupPhoto"),
              "video opens a video-only camera session; QImageCapture is "
              "not attached to the video session");
+}
+
+void TstQtCaptureSources::videoRecordLeavesTheLiveCameraUp()
+{
+    const QByteArray session = readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
+    const int openAt = session.indexOf("void CaptureSession::openCamera()");
+    const int openNext = session.indexOf("\nvoid CaptureSession::", openAt + 10);
+    QVERIFY2(openAt >= 0 && openNext > openAt, "openCamera is missing");
+    const QByteArray openBody = session.mid(openAt, openNext - openAt);
+    QVERIFY2(openBody.contains("m_mode == QLatin1String(\"video\")"),
+             "Take video must not open the photo session");
+    QVERIFY2(openBody.contains("preview(MediaKind::Video)"),
+             "a video preview has no QImageCapture attached");
+
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const int at = cpp.indexOf("bool QtMediaSource::startVideo()");
+    const int next = cpp.indexOf("\nbool QtMediaSource::", at + 10);
+    QVERIFY2(at >= 0 && next > at, "startVideo is missing");
+    const QByteArray body = cpp.mid(at, next - at);
+    const int keep = body.indexOf("} else {");
+    const int record = body.indexOf("recorder->record()", keep);
+    QVERIFY2(keep >= 0 && record > keep, "the already-previewing record path is missing");
+    const QByteArray keepBody = body.mid(keep, record - keep);
+    QVERIFY2(!keepBody.contains("setVideoResolution"),
+             "setVideoResolution on the live Pixel camera destroys QtCamera2");
+    QVERIFY2(!keepBody.contains("setVideoFrameRate"),
+             "setVideoFrameRate on the live Pixel camera destroys QtCamera2");
+    QVERIFY2(!keepBody.contains("setMediaFormat"),
+             "setMediaFormat on the live Pixel camera destroys QtCamera2");
+    QVERIFY2(!keepBody.contains("setImageCapture"),
+             "detaching QImageCapture on the live camera restarts the session");
+
+    const int previewAt = cpp.indexOf("bool QtMediaSource::preview(");
+    const int previewNext = cpp.indexOf("\nbool QtMediaSource::", previewAt + 10);
+    QVERIFY2(previewAt >= 0 && previewNext > previewAt, "preview is missing");
+    const QByteArray previewBody = cpp.mid(previewAt, previewNext - previewAt);
+    QVERIFY2(previewBody.contains("setupVideoCamera"),
+             "video preview uses the video camera, not the still camera");
+    QVERIFY2(!previewBody.contains("setupPhoto"),
+             "video preview must not attach QImageCapture");
+    QVERIFY2(!previewBody.contains("record()"),
+             "opening the viewfinder must not start the encoder");
 }
 
 void TstQtCaptureSources::viewfinderRotationBecomesPixels()
