@@ -49,6 +49,7 @@ private slots:
     void photoSourcePinsJpegOrientationNoClockExif();
     void stillRescueReRequestsOnTheLiveCamera();
     void photoStillUsesViewfinderNotImageCapture();
+    void videoStartDoesNotCaptureAStill();
     void viewfinderRotationBecomesPixels();
     void facingSelectsFrontOrRearCamera();
     void videoHarvestLeavesTempAndDoesNotReadAll();
@@ -320,6 +321,20 @@ void TstQtCaptureSources::photoStillUsesViewfinderNotImageCapture()
     QVERIFY2(!body.contains("imageCapture->capture()"),
              "QImageCapture::capture disconnects the Android camera and "
              "finalizeStillPhoto NPEs on a null CameraDevice");
+}
+
+void TstQtCaptureSources::videoStartDoesNotCaptureAStill()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const int at = cpp.indexOf("bool QtMediaSource::startVideo()");
+    QVERIFY2(at >= 0, "startVideo is missing");
+    const int next = cpp.indexOf("\nbool QtMediaSource::", at + 10);
+    QVERIFY(next > at);
+    const QByteArray body = cpp.mid(at, next - at);
+    QVERIFY2(!body.contains("imageCapture->capture()"),
+             "starting a clip must not run the still capture that disconnects this phone");
+    QVERIFY2(body.contains("videoSink()"),
+             "the clip poster comes from the live viewfinder");
 }
 
 void TstQtCaptureSources::viewfinderRotationBecomesPixels()

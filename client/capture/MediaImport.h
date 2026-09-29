@@ -50,6 +50,7 @@ public:
     void setPlatform(IPlatformServices *platform);
     void setMediaRoot(const QString &root);
     void setDayStamp(const DayStamp &stamp);
+    void setFileByPhotoDate(bool on);
     void setImportRoute(const QString &route);
     ImportResult ingest(const QVector<PickedPhoto> &photos);
 
@@ -60,5 +61,6 @@ private:
     IPlatformServices *m_platform{nullptr};
     QString m_mediaRoot;
     DayStamp m_stamp;
+    bool m_fileByPhotoDate{false};
     QString m_importRoute{QStringLiteral("picker")};
 };

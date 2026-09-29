@@ -387,9 +387,11 @@ void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
     importer.setClock(m_session.clock());
     importer.setPlatform(m_session.platform());
     importer.setMediaRoot(m_session.mediaRoot());
+    const bool fileByPhotoDate = !m_importStampOverride.has_value();
     const DayStamp stamp = m_importStampOverride.value_or(m_session.dayStamp());
     m_importStampOverride.reset();
     importer.setDayStamp(stamp);
+    importer.setFileByPhotoDate(fileByPhotoDate);
     const ImportResult result = importer.ingest(photos);
     if (result.added > 0 || result.duplicates > 0)
         m_session.refreshRecent();

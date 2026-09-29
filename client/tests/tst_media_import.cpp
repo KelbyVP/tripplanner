@@ -345,6 +345,7 @@ private slots:
     void ingestWithoutIndexAddsNothing();
     void ingestWithoutClockStillAdds();
     void dateTimeOriginalWithoutOffsetIsNaive();
+    void photoDateFilesThePictureOnThatDay();
     void videoKindFromMimeAndFilename();
     void extensionAndMagicSetMimeAndPath();
     void emptyDayStampUsesClockDate();
@@ -743,6 +744,26 @@ void TstMediaImport::dateTimeOriginalWithoutOffsetIsNaive()
     QCOMPARE(h.index.listVisible().last().wallAt, QStringLiteral("2026-03-04T20:36:12"));
     QCOMPARE(h.index.listVisible().last().offsetSource, QStringLiteral("unknown"));
     QCOMPARE(h.index.listVisible().last().shipOffsetMin, std::optional<int>{0});
+}
+
+void TstMediaImport::photoDateFilesThePictureOnThatDay()
+{
+    Harness h;
+    h.importer.setFileByPhotoDate(true);
+    addOne(h, jpegWithExif(QStringLiteral("2026:09:26 14:02:00"), QString(),
+                           QStringLiteral("NIK"), QStringLiteral("D")),
+           QStringLiteral("sat.jpg"));
+    const CaptureRecord row = h.index.listVisible().last();
+    QCOMPARE(row.dayDate, QStringLiteral("2026-09-26"));
+    QVERIFY(row.dayId.isEmpty());
+    QVERIFY(row.path.startsWith(QStringLiteral("2026-09-26/")));
+
+    h.importer.setFileByPhotoDate(false);
+    QByteArray forced = jpegWithExif(QStringLiteral("2026:09:26 14:02:00"), QString(),
+                                     QStringLiteral("NIK"), QStringLiteral("D"));
+    forced.append('z');
+    addOne(h, forced, QStringLiteral("forced.jpg"));
+    QCOMPARE(h.index.listVisible().last().dayDate, QStringLiteral("2026-09-28"));
 }
 
 void TstMediaImport::videoKindFromMimeAndFilename()

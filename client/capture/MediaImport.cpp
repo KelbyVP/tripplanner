@@ -110,6 +110,11 @@ void MediaImport::setDayStamp(const DayStamp &stamp)
     m_stamp = stamp;
 }
 
+void MediaImport::setFileByPhotoDate(bool on)
+{
+    m_fileByPhotoDate = on;
+}
+
 void MediaImport::setImportRoute(const QString &route)
 {
     m_importRoute = route;
@@ -201,8 +206,19 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         if (exif.hasA2 && !exif.hasA1)
             row.offsetSource = QStringLiteral("exif");
         row.shipAt = stamped.shipAt.toUTC().toString(Qt::ISODate);
-        row.dayDate = m_stamp.date;
-        row.dayId = m_stamp.dayId;
+        QString day = m_stamp.date;
+        QString dayId = m_stamp.dayId;
+        if (m_fileByPhotoDate && wall.isValid()
+            && (exif.hasA1 || exif.hasA2 || exif.naiveWall.isValid())) {
+            const QString photoDay = wall.date().toString(Qt::ISODate);
+            if (!photoDay.isEmpty()) {
+                day = photoDay;
+                if (photoDay != m_stamp.date)
+                    dayId.clear();
+            }
+        }
+        row.dayDate = day;
+        row.dayId = dayId;
         row.occasionId = m_stamp.occasionId;
         if (m_stamp.shipOffsetMin.has_value())
             row.shipOffsetMin = m_stamp.shipOffsetMin;
@@ -217,7 +233,7 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         row.importRoute = m_importRoute.isEmpty() ? QStringLiteral("picker") : m_importRoute;
         row.reviewState = QStringLiteral("kept");
 
-        QString folder = m_stamp.date;
+        QString folder = row.dayDate;
         if (folder.isEmpty()) {
             folder = wall.isValid() ? wall.date().toString(Qt::ISODate)
                                     : QStringLiteral("undated");

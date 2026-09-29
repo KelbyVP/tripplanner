@@ -88,7 +88,7 @@ Item {
             }
         }
         Rectangle {
-            visible: screen.showingEmpty
+            visible: !Memories.trashOpen
             implicitWidth: Math.max(addEmptyText.implicitWidth + 28, 48)
             implicitHeight: 48
             color: Skin.navy
@@ -149,16 +149,17 @@ Item {
         }
     }
 
-    // Step 4: one bind says the pictures live only in this app. It sits with
-    // the take row, never a day header, and is a sentence from the ViewModel.
+    // Step 4: one bind says the pictures live only in this app. It sits under
+    // the filter row so it does not paint on top of Library / Photo / Video / Voice.
     Text {
+        id: localOnlyLine
         objectName: "memoriesLocalOnly"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.leftMargin: Theme.pageInset
         anchors.rightMargin: Theme.pageInset
-        anchors.top: takeRow.bottom
-        anchors.topMargin: 12
+        anchors.top: filterRow.visible ? filterRow.bottom : takeRow.bottom
+        anchors.topMargin: 8
         visible: !Memories.trashOpen && Memories.capturedCount > 0
         text: Memories.localOnlyLine
         color: Skin.muted
@@ -200,100 +201,116 @@ Item {
         visible: !Memories.trashOpen && Memories.capturedCount > 0
         z: 2
 
-        Text {
-            objectName: "memoriesFilterLibrary"
-            text: Memories.libraryLabel
-            color: Skin.ink
-            opacity: Memories.kindFilter.length === 0 ? 1 : 0.45
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(18)
-            MouseArea {
-                anchors.fill: parent
-                onClicked: Memories.setKindFilter("")
+        Item {
+            implicitWidth: libraryText.implicitWidth + 8
+            implicitHeight: libraryText.implicitHeight + 8
+            Text {
+                id: libraryText
+                objectName: "memoriesFilterLibrary"
+                text: Memories.libraryLabel
+                color: Skin.ink
+                opacity: Memories.kindFilter.length === 0 ? 1 : 0.45
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(18)
             }
             Rectangle {
-                id: libraryMark
                 objectName: "memoriesFilterLibraryMark"
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: parent.bottom
+                anchors.left: libraryText.left
+                anchors.right: libraryText.right
+                anchors.top: libraryText.bottom
                 anchors.topMargin: 2
-                width: parent.width
                 height: 3
                 radius: 1
                 color: Skin.navy
                 visible: Memories.kindFilter.length === 0
             }
-        }
-        Text {
-            objectName: "memoriesFilterPhoto"
-            text: Memories.photoLabel
-            color: Skin.ink
-            opacity: Memories.kindFilter === "photo" ? 1 : 0.45
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                onClicked: Memories.setKindFilter("photo")
+                onClicked: Memories.setKindFilter("")
+            }
+        }
+        Item {
+            implicitWidth: photoText.implicitWidth + 8
+            implicitHeight: photoText.implicitHeight + 8
+            Text {
+                id: photoText
+                objectName: "memoriesFilterPhoto"
+                text: Memories.photoLabel
+                color: Skin.ink
+                opacity: Memories.kindFilter === "photo" ? 1 : 0.45
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(18)
             }
             Rectangle {
-                id: photoMark
                 objectName: "memoriesFilterPhotoMark"
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: parent.bottom
+                anchors.left: photoText.left
+                anchors.right: photoText.right
+                anchors.top: photoText.bottom
                 anchors.topMargin: 2
-                width: parent.width
                 height: 3
                 radius: 1
                 color: Skin.navy
                 visible: Memories.kindFilter === "photo"
             }
-        }
-        Text {
-            objectName: "memoriesFilterVideo"
-            text: Memories.videoLabel
-            color: Skin.ink
-            opacity: Memories.kindFilter === "video" ? 1 : 0.45
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                onClicked: Memories.setKindFilter("video")
+                onClicked: Memories.setKindFilter("photo")
+            }
+        }
+        Item {
+            implicitWidth: videoText.implicitWidth + 8
+            implicitHeight: videoText.implicitHeight + 8
+            Text {
+                id: videoText
+                objectName: "memoriesFilterVideo"
+                text: Memories.videoLabel
+                color: Skin.ink
+                opacity: Memories.kindFilter === "video" ? 1 : 0.45
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(18)
             }
             Rectangle {
-                id: videoMark
                 objectName: "memoriesFilterVideoMark"
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: parent.bottom
+                anchors.left: videoText.left
+                anchors.right: videoText.right
+                anchors.top: videoText.bottom
                 anchors.topMargin: 2
-                width: parent.width
                 height: 3
                 radius: 1
                 color: Skin.navy
                 visible: Memories.kindFilter === "video"
             }
-        }
-        Text {
-            objectName: "memoriesFilterVoice"
-            text: Memories.voiceLabel
-            color: Skin.ink
-            opacity: Memories.kindFilter === "voice" ? 1 : 0.45
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(18)
             MouseArea {
                 anchors.fill: parent
-                onClicked: Memories.setKindFilter("voice")
+                onClicked: Memories.setKindFilter("video")
+            }
+        }
+        Item {
+            implicitWidth: voiceText.implicitWidth + 8
+            implicitHeight: voiceText.implicitHeight + 8
+            Text {
+                id: voiceText
+                objectName: "memoriesFilterVoice"
+                text: Memories.voiceLabel
+                color: Skin.ink
+                opacity: Memories.kindFilter === "voice" ? 1 : 0.45
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(18)
             }
             Rectangle {
-                id: voiceMark
                 objectName: "memoriesFilterVoiceMark"
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: parent.bottom
+                anchors.left: voiceText.left
+                anchors.right: voiceText.right
+                anchors.top: voiceText.bottom
                 anchors.topMargin: 2
-                width: parent.width
                 height: 3
                 radius: 1
                 color: Skin.navy
                 visible: Memories.kindFilter === "voice"
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: Memories.setKindFilter("voice")
             }
         }
     }
@@ -339,6 +356,7 @@ Item {
         anchors.rightMargin: Theme.pageInset
         anchors.topMargin: (takeRow.visible ? takeRow.height + 10 : 0)
             + (filterRow.visible ? filterRow.height + 8 : 0)
+            + (localOnlyLine.visible ? localOnlyLine.height + 8 : 0)
         visible: Memories.hasItems || Memories.trashOpen || Memories.trashLabel.length > 0
         spacing: 8
 
@@ -470,26 +488,6 @@ Item {
                     }
                 }
 
-
-                Text {
-                    objectName: "memoriesDayAdd"
-                    visible: row.isHeader && !Memories.trashOpen
-                    anchors.left: dayHeader.right
-                    anchors.leftMargin: 12
-                    anchors.top: parent.top
-                    text: Memories.addPhotosLabel
-                    color: Skin.ink
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(12)
-                    font.weight: Font.DemiBold
-                    MouseArea {
-                        objectName: "memoriesDayAddTap"
-                        anchors.fill: parent
-                        anchors.margins: -4
-                        // System/gallery picker into THIS day — not in-app camera.
-                        onClicked: Capture.importPhotosToDay(row.dayDate)
-                    }
-                }
 
                 // Share on the day header (fail-closed via shareDayEnabled).
                 Text {

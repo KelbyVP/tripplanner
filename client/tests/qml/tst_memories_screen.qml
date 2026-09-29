@@ -94,7 +94,13 @@ TestCase {
         compare(Memories.kindFilter, "")
         var photo = findNamed(item, "memoriesFilterPhoto")
         verify(photo)
-        photo.children[0].clicked(null)
+        var area = null
+        for (var c = 0; c < photo.parent.children.length; ++c) {
+            if (photo.parent.children[c] instanceof MouseArea)
+                area = photo.parent.children[c]
+        }
+        verify(area)
+        area.clicked(null)
         compare(Memories.kindFilter, "photo")
         Memories.setKindFilter("")
     }
@@ -141,7 +147,12 @@ TestCase {
                      findNamed(item, "memoriesFilterVideo"),
                      findNamed(item, "memoriesFilterVoice")]
         for (var i = 0; i < chips.length; ++i) {
-            var child = chips[i].children[0]
+            verify(chips[i].parent.implicitWidth >= chips[i].implicitWidth)
+            var child = null
+            for (var c = 0; c < chips[i].parent.children.length; ++c) {
+                if (chips[i].parent.children[c] instanceof MouseArea)
+                    child = chips[i].parent.children[c]
+            }
             verify(child instanceof MouseArea)
             verify(child.anchors.margins === 0 || child.anchors.margins === undefined
                    || Math.abs(child.anchors.margins) < 6)

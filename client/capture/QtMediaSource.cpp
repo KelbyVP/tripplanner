@@ -866,8 +866,16 @@ bool QtMediaSource::startVideo()
         return abortStart();
     }
     m_impl->recording = true;
-    if (m_impl->imageCapture && m_impl->camera && m_impl->camera->isActive())
-        m_impl->imageCapture->capture();
+    // A still grab here disconnects the Pixel camera while the recorder is
+    // running, so the preview freezes and the clip comes back empty.
+    // The poster is the viewfinder frame already on screen.
+    QVideoSink *sink = m_impl->session.videoSink();
+    const QVideoFrame frame = sink ? sink->videoFrame() : QVideoFrame();
+    const QImage raw = frame.isValid() ? frame.toImage() : QImage();
+    if (!raw.isNull()) {
+        const int held = int(frame.rotation()) + uprightDegreesForHold(androidDisplayDegrees());
+        m_impl->poster = encodeJpeg92(uprightViewfinderFrame(raw, rotationFromDegrees(held)));
+    }
     return true;
 }
 
