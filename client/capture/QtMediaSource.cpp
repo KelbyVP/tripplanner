@@ -655,8 +655,11 @@ bool QtMediaSource::permitted(MediaKind kind) const
             && !androidPermissionGranted(QStringLiteral("android.permission.RECORD_AUDIO")))
             return false;
 #endif
-        QCamera camera;
-        return !camera.cameraDevice().isNull();
+        // A stack QCamera while the preview camera is active destroys that
+        // session on the Pixel. Device presence is the default input.
+        if (m_impl && m_impl->camera && !m_impl->camera->cameraDevice().isNull())
+            return true;
+        return !QMediaDevices::defaultVideoInput().isNull();
     }
     return false;
 }

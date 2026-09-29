@@ -400,6 +400,15 @@ void TstQtCaptureSources::videoRecordLeavesTheLiveCameraUp()
              "video preview must not attach QImageCapture");
     QVERIFY2(!previewBody.contains("record()"),
              "opening the viewfinder must not start the encoder");
+
+    const int permAt = cpp.indexOf("bool QtMediaSource::permitted(");
+    const int permNext = cpp.indexOf("\nbool QtMediaSource::", permAt + 10);
+    QVERIFY2(permAt >= 0 && permNext > permAt, "permitted is missing");
+    const QByteArray permBody = cpp.mid(permAt, permNext - permAt);
+    QVERIFY2(!permBody.contains("QCamera camera"),
+             "a temporary QCamera while the preview is open destroys QtCamera2");
+    QVERIFY2(permBody.contains("defaultVideoInput()"),
+             "permission still checks that a camera device exists");
 }
 
 void TstQtCaptureSources::viewfinderRotationBecomesPixels()
