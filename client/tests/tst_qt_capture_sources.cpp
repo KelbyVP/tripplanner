@@ -381,11 +381,19 @@ void TstQtCaptureSources::videoRecordLeavesTheLiveCameraUp()
              "setMediaFormat on the live Pixel camera destroys QtCamera2");
     QVERIFY2(!keepBody.contains("setImageCapture"),
              "detaching QImageCapture on the live camera restarts the session");
+    QVERIFY2(!keepBody.contains("setupVideoRecorder"),
+             "attaching the recorder on the live Pixel camera destroyed QtCamera2");
+    QVERIFY2(!keepBody.contains("dropRecorder"),
+             "the live record path must not detach and reattach the recorder");
 
     const int previewAt = cpp.indexOf("bool QtMediaSource::preview(");
     const int previewNext = cpp.indexOf("\nbool QtMediaSource::", previewAt + 10);
     QVERIFY2(previewAt >= 0 && previewNext > previewAt, "preview is missing");
     const QByteArray previewBody = cpp.mid(previewAt, previewNext - previewAt);
+    const int setupRec = previewBody.indexOf("setupVideoRecorder");
+    const int camStart = previewBody.indexOf("camera->start()");
+    QVERIFY2(setupRec >= 0 && camStart > setupRec,
+             "the recorder is attached before the camera starts");
     QVERIFY2(previewBody.contains("setupVideoCamera"),
              "video preview uses the video camera, not the still camera");
     QVERIFY2(!previewBody.contains("setupPhoto"),
