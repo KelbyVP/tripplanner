@@ -36,6 +36,7 @@ private slots:
     void verifyUiExemptsExactProbeFile();
     void exemptionIsNotAWildcard();
     void exemptionCommentNamesTheFile();
+    void heavyBackendsWaitForTheShownWindow();
 
 private:
     static QString clientRoot();
@@ -446,6 +447,44 @@ void TstFaceProbe::exemptionCommentNamesTheFile()
     }
     QVERIFY2(commentNamesFile,
              "exemption comment must name FaceProbe.cpp and the device-only arm64 reason");
+}
+
+void TstFaceProbe::heavyBackendsWaitForTheShownWindow()
+{
+    // 0.6.28 cold start. The ONNX face backend, the screening backend, the eye
+    // backend, FaceIndex, and the library scanner sat on the start path in
+    // main(); every ONNX model load ran ahead of the first frame. The window
+    // must come up first, and the heavy construction must start off the GUI
+    // thread after it. engine.load(url) is the point where the root window
+    // exists, so every heavy constructor text must sit below it.
+    const QByteArray main = readFile(
+        QDir(clientRoot()).filePath(QStringLiteral("app/main.cpp")));
+    QVERIFY2(!main.isEmpty(), "app/main.cpp is missing");
+    const int loadAt = main.indexOf("engine.load(url)");
+    QVERIFY2(loadAt >= 0, "engine.load(url) is missing");
+    struct Heavy {
+        const char *ctor;
+        const char *what;
+    };
+    const Heavy heavy[] = {
+        {"OnnxFaceBackend onnx", "the ONNX face backend"},
+        {"FaceIndex faces", "FaceIndex"},
+        {"OcecEyeBackend ocec", "the eye backend"},
+        {"OnnxScreenBackend screenBackend", "the screening backend"},
+        {"AndroidLibraryScanner libraryScanner", "the library scanner"},
+    };
+    for (const Heavy &item : heavy) {
+        const int at = main.indexOf(item.ctor);
+        QVERIFY2(at >= 0, item.what);
+        const QString why = QStringLiteral("%1 must not be constructed before "
+                                           "the window is shown")
+                                .arg(QString::fromUtf8(item.what));
+        QVERIFY2(at > loadAt, qUtf8Printable(why));
+    }
+    QVERIFY2(main.contains("QThreadPool::globalInstance()->start("),
+             "the deferred backends must be constructed off the GUI thread");
+    QVERIFY2(main.contains("QTimer::singleShot(0, &app"),
+             "the deferred backends must start after the window is shown");
 }
 
 QTEST_MAIN(TstFaceProbe)

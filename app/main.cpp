@@ -44,6 +44,7 @@
 #include <QDateTime>
 #include <QStandardPaths>
 #include <QThreadPool>
+#include <QTimer>
 
 #ifdef Q_OS_ANDROID
 #include "capture/AndroidPhotoPicker.h"
@@ -148,15 +149,8 @@ int main(int argc, char *argv[])
     CaptureController::instance()->setSpeech(&speech);
     QtLocationSource productionLocation;
     CaptureController::instance()->setLocationSource(&productionLocation);
-    static AndroidLibraryScanner libraryScanner;
-    CaptureController::instance()->setScanner(&libraryScanner);
     const QString appData =
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    static FaceIndex faces(appData, QStringLiteral("personal"));
-    static OnnxFaceBackend onnx;
-    faces.setDetector(&onnx);
-    faces.setEmbedder(&onnx);
-    CaptureController::instance()->setFaceIndex(&faces);
     // Brief 15 W4 (K-7). The measurement the ladder was waiting for, taken by
     // the app rather than by a person with a laptop that has slept.
     //
@@ -179,53 +173,12 @@ int main(int argc, char *argv[])
                              sleepProbe.sample(QDateTime::currentMSecsSinceEpoch());
                      });
 
-    static OcecEyeBackend ocec;
-    static EyeState eye;
-    eye.setDetector(&onnx);
-    eye.setClassifier(&ocec);
-    CaptureController::instance()->setEye(&eye);
-
-    // Brief 19, the screening composition root.
-    //
-    // PR 2 replaced the null backend here with the real one. On a clean clone
-    // that changes nothing anybody can see: with no ONNX Runtime and no
-    // weights, OnnxScreenBackend reports ready() == false and CannotClassify
-    // for every still - the same two answers the null backend gave - so
-    // `Proposed` stays empty and share stays unavailable (K3, K7). What it
-    // changes is that a build carrying both starts screening with no further
-    // edit to this file.
-    //
-    // No face oracle is installed. K8's OtherChildren rule is an AND with the
-    // face index, and with no oracle the category fires on the image alone,
-    // which is the fail-closed half of that AND. An oracle built on a face
-    // stack that cannot run here would answer "no unmatched face" for every
-    // still and quietly switch the category off, which is the one direction
-    // this brief must never drift in - see IScreenFaceOracle.h.
-    //
-    // The eye is the one built above for the capture path, passed by pointer.
-    // A second OcecEyeBackend would load the same model twice and let the two
-    // halves of the app disagree about the same frame.
-    static OnnxScreenBackend screenBackend;
-    QThreadPool::globalInstance()->start([]() {
-        if (!screenBackend.ready()) {
-            qInfo("Screening unavailable: %s", qUtf8Printable(screenBackend.refuseReason()));
-        }
-    });
-    static Tier0Screen tier0;
-    tier0.setEyeState(&eye);
-    static ScreeningService screening(screenBackend);
-    screening.setTier0(&tier0);
     // Brief 19 PR 6, K9. The decoding source. The read-only source PR 5 shipped
     // holds every clip back for want of a frame, which was honest while nothing
     // in the tree decoded video and is not the product now that something does.
     // Its class is deliberately not named here: tst_qt_capture_sources pins this
     // choice with a plain string search, the way tst_models pins the backend.
     static QtScreenMedia screenMedia;
-    ScreeningViewModel::setProductionParts(&screening, &screenMedia);
-    // Brief 19 PR 6, K4. The share control and the gallery it opens read the
-    // same service. Two services would let the control claim a readiness the
-    // page then contradicts.
-    MemoriesViewModel::setProductionScreening(&screening);
 #ifdef Q_OS_ANDROID
     static AndroidPhotoPicker androidPicker;
     CaptureController::instance()->setPicker(&androidPicker);
@@ -314,6 +267,66 @@ int main(int argc, char *argv[])
     engine.load(url);
     StartupClock::instance().mark(QStringLiteral("engine_loaded"));
     StartupClock::instance().markFirstFrame();
+
+    // 0.6.28 cold start. The ONNX face backend, the screening backend, the eye
+    // backend, FaceIndex, and the library scan used to be constructed (or
+    // run) here in main(), ahead of the window: every ONNX model load and
+    // MediaStore query sat on the start path ahead of the first frame. The
+    // window now comes up first. One queued hop after it is shown hands the
+    // heavy construction to a pool thread, and the finished objects are wired
+    // on the GUI thread. Nothing before the engine.load above may construct
+    // any of them; the pool lambda owns them from then on.
+    QTimer::singleShot(0, &app, []() {
+        QThreadPool::globalInstance()->start([]() {
+            const QString appData =
+                QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+            static OnnxFaceBackend onnx;
+            static FaceIndex faces(appData, QStringLiteral("personal"));
+            static OcecEyeBackend ocec;
+            static EyeState eye;
+            // Brief 19, the screening composition root.
+            //
+            // On a clean clone with no ONNX Runtime and no weights,
+            // OnnxScreenBackend reports ready() == false and CannotClassify
+            // for every still - so `Proposed` stays empty and share stays
+            // unavailable (K3, K7). A build carrying both starts screening
+            // with no further edit to this file.
+            //
+            // No face oracle is installed. K8's OtherChildren rule is an AND
+            // with the face index, and with no oracle the category fires on
+            // the image alone, which is the fail-closed half of that AND. An
+            // oracle built on a face stack that cannot run here would answer
+            // "no unmatched face" for every still and quietly switch the
+            // category off, which is the one direction this brief must never
+            // drift in - see IScreenFaceOracle.h.
+            static OnnxScreenBackend screenBackend;
+            if (!screenBackend.ready()) {
+                qInfo("Screening unavailable: %s",
+                      qUtf8Printable(screenBackend.refuseReason()));
+            }
+            static Tier0Screen tier0;
+            static ScreeningService screening(screenBackend);
+            // The eye is the one built above for the capture path, passed by
+            // pointer. A second OcecEyeBackend would load the same model twice
+            // and let the two halves of the app disagree about the same frame.
+            QMetaObject::invokeMethod(QCoreApplication::instance(), []() {
+                faces.setDetector(&onnx);
+                faces.setEmbedder(&onnx);
+                CaptureController::instance()->setFaceIndex(&faces);
+                eye.setDetector(&onnx);
+                eye.setClassifier(&ocec);
+                CaptureController::instance()->setEye(&eye);
+                tier0.setEyeState(&eye);
+                static AndroidLibraryScanner libraryScanner;
+                CaptureController::instance()->setScanner(&libraryScanner);
+                ScreeningViewModel::setProductionParts(&screening, &screenMedia);
+                // Brief 19 PR 6, K4. The share control and the gallery it opens
+                // read the same service. Two services would let the control
+                // claim a readiness the page then contradicts.
+                MemoriesViewModel::setProductionScreening(&screening);
+            }, Qt::QueuedConnection);
+        });
+    });
 
     // Step 2: leaving the app stops a live take. The guarded stop finalizes
     // a recording voice take and is a no-op otherwise.

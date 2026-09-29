@@ -126,6 +126,40 @@ QCameraDevice deviceForFacing(const QString &facing)
     return QMediaDevices::defaultVideoInput();
 }
 
+int chooseVideoFrameRate(QCamera *camera, bool standard)
+{
+    int fps = standard ? 30 : 60;
+    if (fps == 60) {
+        bool ok60 = false;
+        const auto formats = camera->cameraDevice().videoFormats();
+        for (const QCameraFormat &f : formats) {
+            if (f.resolution() == QSize(1920, 1080) && f.maxFrameRate() >= 60.0)
+                ok60 = true;
+        }
+        if (!ok60) {
+            fps = 30;
+            qWarning("mode_effective 30");
+        }
+    }
+    // Setting a device format on a running camera restarts it, and a clip
+    // started on the losing side of that race comes back empty. The format
+    // belongs to the fresh open only, before the camera starts; a preview
+    // that is already running keeps the format it was opened with.
+    if (!camera->isActive()) {
+        QCameraFormat chosen;
+        const auto formats = camera->cameraDevice().videoFormats();
+        for (const QCameraFormat &f : formats) {
+            if (f.resolution() == QSize(1920, 1080) && f.maxFrameRate() >= fps) {
+                chosen = f;
+                break;
+            }
+        }
+        if (!chosen.isNull())
+            camera->setCameraFormat(chosen);
+    }
+    return fps;
+}
+
 #ifdef Q_OS_ANDROID
 bool androidPermissionGranted(const QString &perm)
 {
@@ -379,6 +413,20 @@ struct QtMediaSource::Impl : QObject {
         });
     }
 
+    void setupVideoCamera(const QCameraDevice &preferred)
+    {
+        kind = MediaKind::Video;
+        camera = preferred.isNull()
+            ? std::make_unique<QCamera>()
+            : std::make_unique<QCamera>(preferred);
+        session.setCamera(camera.get());
+        connect(camera.get(), &QCamera::errorOccurred, this,
+                [this](QCamera::Error, const QString &) {
+                    failed = true;
+                    recording = false;
+                });
+    }
+
     void setupVideoRecorder()
     {
         input = std::make_unique<QAudioInput>();
@@ -471,6 +519,7 @@ struct QtMediaSource::Impl : QObject {
             if (p != path && !path.isEmpty())
                 QFile::remove(path);
             path.clear();
+            grabPoster();
             return;
         }
         QFile file(p);
@@ -480,6 +529,23 @@ struct QtMediaSource::Impl : QObject {
         if (p != path && !path.isEmpty())
             QFile::remove(path);
         path.clear();
+    }
+
+    void grabPoster()
+    {
+        // Runs only from harvest(), after the recorder reached StoppedState.
+        // Grabbing a frame while the recorder runs disconnects the phone
+        // camera: the preview freezes and the clip lands empty. The poster is
+        // therefore left empty for the whole recording and is taken from the
+        // still-running viewfinder once the clip is final.
+        QVideoSink *vsink = session.videoSink();
+        const QVideoFrame frame = vsink ? vsink->videoFrame() : QVideoFrame();
+        const QImage raw = frame.isValid() ? frame.toImage() : QImage();
+        if (raw.isNull())
+            return;
+        const int held = int(frame.rotation())
+            + uprightDegreesForHold(androidDisplayDegrees());
+        poster = encodeJpeg92(uprightViewfinderFrame(raw, rotationFromDegrees(held)));
     }
 
     void harvestStill(const QByteArray &jpeg)
@@ -766,18 +832,22 @@ bool QtMediaSource::startVideo()
         return false;
     const bool keep = m_impl && m_impl->camera && m_impl->previewing
         && !m_impl->recording && !m_impl->pendingStop;
+    const bool standard = m_quality == QLatin1String("standard");
+    int fps = standard ? 30 : 60;
     if (!keep) {
         m_impl = std::make_unique<Impl>();
-        m_impl->setupPhoto(deviceForFacing(m_facing));
+        m_impl->setupVideoCamera(deviceForFacing(m_facing));
         if (m_impl->camera->cameraDevice().isNull())
             return abortStart();
         if (m_videoOutput)
             m_impl->session.setVideoOutput(m_videoOutput);
         m_impl->previewing = true;
+        fps = chooseVideoFrameRate(m_impl->camera.get(), standard);
         m_impl->camera->start();
         if (m_impl->failed)
             return abortStart();
     } else {
+        fps = chooseVideoFrameRate(m_impl->camera.get(), standard);
         m_impl->dropRecorder();
         m_impl->result.clear();
         m_impl->harvested = false;
@@ -811,31 +881,6 @@ bool QtMediaSource::startVideo()
     Q_UNUSED(codecName);
     m_impl->recorder->setMediaFormat(fmt);
 
-    int fps = (m_quality == QLatin1String("standard")) ? 30 : 60;
-    if (fps == 60) {
-        bool ok60 = false;
-        const auto formats = m_impl->camera->cameraDevice().videoFormats();
-        for (const QCameraFormat &f : formats) {
-            if (f.resolution() == QSize(1920, 1080) && f.maxFrameRate() >= 60.0)
-                ok60 = true;
-        }
-        if (!ok60) {
-            fps = 30;
-            qWarning("mode_effective 30");
-        }
-    }
-    QCameraFormat chosen;
-    const auto formats = m_impl->camera->cameraDevice().videoFormats();
-    for (const QCameraFormat &f : formats) {
-        if (f.resolution() == QSize(1920, 1080) && f.maxFrameRate() >= fps) {
-            chosen = f;
-            break;
-        }
-    }
-    if (!chosen.isNull())
-        m_impl->camera->setCameraFormat(chosen);
-
-    const bool standard = m_quality == QLatin1String("standard");
     m_impl->recorder->setVideoResolution(QSize(1920, 1080));
     m_impl->recorder->setVideoFrameRate(fps);
     m_impl->recorder->setVideoBitRate(standard ? 9000000 : 16000000);
@@ -866,16 +911,9 @@ bool QtMediaSource::startVideo()
         return abortStart();
     }
     m_impl->recording = true;
-    // A still grab here disconnects the Pixel camera while the recorder is
-    // running, so the preview freezes and the clip comes back empty.
-    // The poster is the viewfinder frame already on screen.
-    QVideoSink *sink = m_impl->session.videoSink();
-    const QVideoFrame frame = sink ? sink->videoFrame() : QVideoFrame();
-    const QImage raw = frame.isValid() ? frame.toImage() : QImage();
-    if (!raw.isNull()) {
-        const int held = int(frame.rotation()) + uprightDegreesForHold(androidDisplayDegrees());
-        m_impl->poster = encodeJpeg92(uprightViewfinderFrame(raw, rotationFromDegrees(held)));
-    }
+    // The poster waits for the stop: touching the viewfinder while the
+    // recorder runs is what froze the preview and emptied the clip on this
+    // phone. grabPoster() fills it from harvest once the clip is final.
     return true;
 }
 

@@ -333,8 +333,22 @@ void TstQtCaptureSources::videoStartDoesNotCaptureAStill()
     const QByteArray body = cpp.mid(at, next - at);
     QVERIFY2(!body.contains("imageCapture->capture()"),
              "starting a clip must not run the still capture that disconnects this phone");
-    QVERIFY2(body.contains("videoSink()"),
-             "the clip poster comes from the live viewfinder");
+    QVERIFY2(!body.contains("toImage"),
+             "the record-start path must not grab a viewfinder frame; "
+             "the poster waits for the stop");
+    QVERIFY2(!body.contains("setCameraFormat"),
+             "a format change on an active camera restarts it and empties "
+             "the clip; the device format belongs to the fresh open, "
+             "before the camera starts");
+    QVERIFY2(!body.contains("videoSink()"),
+             "no viewfinder grab on the record-start path");
+    QVERIFY2(!body.contains("encodeJpeg92"),
+             "no poster encode on the record-start path");
+    QVERIFY2(!body.contains("uprightViewfinderFrame"),
+             "no viewfinder turnaround on the record-start path");
+    QVERIFY2(!body.contains("setupPhoto"),
+             "video opens a video-only camera session; QImageCapture is "
+             "not attached to the video session");
 }
 
 void TstQtCaptureSources::viewfinderRotationBecomesPixels()
