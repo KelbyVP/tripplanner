@@ -1,4 +1,5 @@
 #include "capture/QtMediaSource.h"
+#include "capture/CaptureTakePark.h"
 
 #include <QAudioDevice>
 #include <QAudioFormat>
@@ -467,7 +468,8 @@ struct QtMediaSource::Impl : QObject {
         session.setAudioInput(input.get());
         session.setRecorder(recorder.get());
         connect(recorder.get(), &QMediaRecorder::errorOccurred, this,
-                [this](QMediaRecorder::Error, const QString &) {
+                [this](QMediaRecorder::Error err, const QString &what) {
+                    qInfo("[VIDEO_PATH] recorder error %d %s", int(err), qUtf8Printable(what));
                     failed = true;
                     recording = false;
                     if (pendingStop)
@@ -475,6 +477,7 @@ struct QtMediaSource::Impl : QObject {
                 });
         connect(recorder.get(), &QMediaRecorder::recorderStateChanged, this,
                 [this](QMediaRecorder::RecorderState state) {
+                    qInfo("[VIDEO_PATH] recorder state %d", int(state));
                     if (state == QMediaRecorder::StoppedState)
                         harvest();
                 });
@@ -485,6 +488,8 @@ struct QtMediaSource::Impl : QObject {
                 });
         connect(recorder.get(), &QMediaRecorder::durationChanged, this,
                 [this](qint64 ms) {
+                    if (durationMs == 0 || ms / 1000 != durationMs / 1000)
+                        qInfo("[VIDEO_PATH] duration %lld", static_cast<long long>(ms));
                     durationMs = int(ms);
                     const int kClipCapS = 180;
                     if (ms >= qint64(kClipCapS) * 1000) {
@@ -527,7 +532,7 @@ struct QtMediaSource::Impl : QObject {
 
     void harvest()
     {
-        if (harvested)
+        if (!finishParkedTake(harvested, pendingStop))
             return;
         harvested = true;
         pendingStop = false;

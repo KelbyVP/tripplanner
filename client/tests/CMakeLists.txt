@@ -184,6 +184,9 @@ target_sources(tst_screen_backend PRIVATE
     "${CMAKE_SOURCE_DIR}/client/faces/OrtRuntime.cpp")
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
+tp_add_cpp_test(tst_capture_take_park tst_capture_take_park.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})

@@ -43,6 +43,7 @@ qt_add_library(TripPlannerClient STATIC
     capture/DayShortlist.cpp
     capture/CaptureController.cpp
     capture/CaptureSession.cpp
+    capture/CaptureTakePark.cpp
     capture/ScanSession.cpp
     capture/CaptureStorage.cpp
     capture/MediaImport.cpp
