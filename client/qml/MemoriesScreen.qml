@@ -511,25 +511,12 @@ Item {
                 Image {
                     id: thumb
                     objectName: "memoriesRowThumb"
-                    visible: !row.isHeader && row.poster.length > 0 && !(row.kind === "video" && row.playing)
+                    visible: !row.isHeader && row.poster.length > 0
                     anchors.fill: parent
                     anchors.margins: 2
                     source: row.poster
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
-                }
-
-                // Video plays in its own surface, not in the photo widget; the
-                // poster stays as the tile until the traveler asks to play.
-                Video {
-                    id: tileVideo
-                    objectName: "memoriesRowVideo"
-                    visible: row.kind === "video" && row.playing
-                    anchors.fill: parent
-                    anchors.margins: 2
-                    fillMode: VideoOutput.PreserveAspectFit
-                    source: row.fileUrl
-                    onStopped: if (row.playing) row.playing = false
                 }
 
                 MediaPlayer {
@@ -576,11 +563,11 @@ Item {
                 }
 
                 // Play mark on a video tile (finding 16). A triangle over the
-                // poster, hidden while the video itself plays.
+                // poster; the tap opens the detail, where the clip plays.
                 Canvas {
                     id: tilePlayMark
                     objectName: "memoriesRowPlayMark"
-                    visible: !row.isHeader && row.kind === "video" && !row.playing
+                    visible: !row.isHeader && row.kind === "video"
                     anchors.centerIn: parent
                     width: 36
                     height: 36
@@ -608,8 +595,7 @@ Item {
                     enabled: !row.isHeader
                     onClicked: {
                         if (row.kind === "video") {
-                            if (row.playing) { tileVideo.stop(); row.playing = false }
-                            else { tileVideo.play(); row.playing = true }
+                            Memories.select(row.id)
                         } else if (row.kind === "voice") {
                             if (row.playing) { tileVoice.stop(); row.playing = false }
                             else { tileVoice.play(); row.playing = true }

@@ -1038,6 +1038,16 @@ void TstMemoriesViewModel::memoriesScreenPaintsThumbnailsNotKindWords()
     QVERIFY2(tapAt >= 0, "the thumbnail must be a named, tappable control");
     QVERIFY2(qml.mid(tapAt, 800).contains("Memories.select(row.id)"),
              "tapping the photo thumbnail must open that photo");
+    // The video tile opens the detail exactly like a photo: its branch must
+    // select the row, and the grid keeps no inline player to play into.
+    const QString tapBody = QString::fromUtf8(qml.mid(tapAt, 800));
+    const int videoBranchAt = tapBody.indexOf("if (row.kind === \"video\")");
+    QVERIFY2(videoBranchAt >= 0,
+             "the thumbnail tap must still branch on the video kind");
+    QVERIFY2(tapBody.mid(videoBranchAt, 120).contains("Memories.select(row.id)"),
+             "tapping a video thumbnail must open that video in the detail");
+    QVERIFY2(!qml.contains("tileVideo.play"),
+             "a video tile must not play inside the grid");
     QVERIFY2(qml.contains("objectName: \"memoriesGrid\""),
              "the library is a grid of tiles");
     QVERIFY2(!qml.contains("row.whenLine"),
