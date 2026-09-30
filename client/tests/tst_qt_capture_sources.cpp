@@ -109,12 +109,12 @@ void TstQtCaptureSources::videoSourcePinsEncodeAndFailClosed()
     QVERIFY2(cpp.contains("1920"), "default request is 1920 wide");
     QVERIFY2(cpp.contains("1080"), "default request is 1080 high");
     QVERIFY2(cpp.contains("60"), "default request is 60 fps");
-    QVERIFY2(cpp.contains("hvc1"), "HEVC fourcc is hvc1");
-    QVERIFY2(cpp.contains("avc1"), "H.264 fallback fourcc is avc1");
-    QVERIFY2(cpp.contains("HEVC") || cpp.contains("H265"),
-             "must request HEVC when QMediaFormat supports it");
-    QVERIFY2(cpp.contains("H.264") || cpp.contains("H264"),
-             "must fall back to H.264");
+    QVERIFY2(cpp.contains("QMediaFormat::VideoCodec::MPEG4"),
+             "Android records MPEG-4 part 2, the encoder this FFmpeg build can finish");
+    QVERIFY2(cpp.contains("H265"),
+             "other platforms still request HEVC when the format supports it");
+    QVERIFY2(cpp.contains("H264"),
+             "other platforms fall back to H.264");
     QVERIFY2(cpp.contains("AAC"), "audio codec is AAC");
     QVERIFY2(cpp.contains("180"), "180 s clip cap");
     QVERIFY2(cpp.contains("mode_effective"),
@@ -409,6 +409,31 @@ void TstQtCaptureSources::videoRecordLeavesTheLiveCameraUp()
              "a temporary QCamera while the preview is open destroys QtCamera2");
     QVERIFY2(permBody.contains("defaultVideoInput()"),
              "permission still checks that a camera device exists");
+
+    // Pixel log: c2.google.hevc.encoder opened, queued no frame, and
+    // avcodec_send_frame(NULL) never returned, so StoppedState never arrived.
+    QVERIFY2(cpp.contains("QT_FFMPEG_ENCODING_HW_DEVICE_TYPES"),
+             "MediaCodec HEVC must be off before the recorder is created");
+    const int soft = previewBody.indexOf("useSoftwareVideoEncoder()");
+    QVERIFY2(soft >= 0 && setupRec > soft,
+             "the software encoder is selected before the recorder attaches");
+
+    // Android libavcodec has hevc_mediacodec and h264_mediacodec only.
+    // c2.google.hevc.encoder opened, queued no frame, and the flush never
+    // returned. The native encoder in that library is MPEG-4 part 2.
+    const int applyAt = cpp.indexOf("void applyRecordedVideoFormat(");
+    const int applyNext = cpp.indexOf("\nQCameraDevice ", applyAt + 10);
+    QVERIFY2(applyAt >= 0 && applyNext > applyAt, "applyRecordedVideoFormat is missing");
+    const QByteArray applyBody = cpp.mid(applyAt, applyNext - applyAt);
+    QVERIFY2(applyBody.contains("Q_OS_ANDROID")
+                 && applyBody.contains("QMediaFormat::VideoCodec::MPEG4"),
+             "Android must record MPEG-4 part 2; this FFmpeg has no software H.264 or HEVC encoder");
+    QVERIFY2(previewBody.contains("applyRecordedVideoFormat("),
+             "preview selects the codec before the camera starts");
+    QVERIFY2(body.contains("applyRecordedVideoFormat("),
+             "a cold video start uses the same codec");
+    QVERIFY2(!keepBody.contains("applyRecordedVideoFormat("),
+             "the live record path must not change the format already set on the open camera");
 }
 
 void TstQtCaptureSources::viewfinderRotationBecomesPixels()

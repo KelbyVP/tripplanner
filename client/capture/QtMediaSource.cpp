@@ -113,6 +113,39 @@ bool offscreen()
     return QGuiApplication::platformName() == QLatin1String("offscreen");
 }
 
+// The Pixel opened c2.google.hevc.encoder, queued no camera frame, and
+// avcodec_send_frame(NULL) never returned, so StoppedState never arrived.
+// Qt treats an empty device-type list as "no hardware encoder".
+void useSoftwareVideoEncoder()
+{
+#ifdef Q_OS_ANDROID
+    qputenv("QT_FFMPEG_ENCODING_HW_DEVICE_TYPES", ",");
+#endif
+}
+
+#ifdef Q_OS_ANDROID
+const struct SoftwareVideoEncoderInit {
+    SoftwareVideoEncoderInit() { useSoftwareVideoEncoder(); }
+} softwareVideoEncoderInit;
+#endif
+
+// An empty HW list is not enough on Android: this libavcodec has no
+// software H.264 or HEVC encoder, so H265 falls through to nothing.
+// mpeg4_mediacodec is the same flush hang, which is why the HW list stays empty.
+void applyRecordedVideoFormat(QMediaFormat &fmt)
+{
+    fmt.setFileFormat(QMediaFormat::MPEG4);
+    fmt.setAudioCodec(QMediaFormat::AudioCodec::AAC);
+#ifdef Q_OS_ANDROID
+    fmt.setVideoCodec(QMediaFormat::VideoCodec::MPEG4);
+    qInfo("[VIDEO_PATH] recorded video codec mpeg4");
+#else
+    fmt.setVideoCodec(QMediaFormat::VideoCodec::H265);
+    if (!fmt.isSupported(QMediaFormat::Encode))
+        fmt.setVideoCodec(QMediaFormat::VideoCodec::H264);
+#endif
+}
+
 QCameraDevice deviceForFacing(const QString &facing)
 {
     const QCameraDevice::Position want = facing == QLatin1String("front")
@@ -745,6 +778,7 @@ void QtMediaSource::setVideoOutput(QObject *output)
 
 bool QtMediaSource::preview(MediaKind kind)
 {
+    useSoftwareVideoEncoder();
     if (kind != MediaKind::Video || !permitted(MediaKind::Photo))
         return false;
     if (m_impl && (m_impl->recording || m_impl->pendingStop))
@@ -764,11 +798,7 @@ bool QtMediaSource::preview(MediaKind kind)
     if (!m_impl->recorder->isAvailable())
         return abortStart();
     QMediaFormat fmt;
-    fmt.setFileFormat(QMediaFormat::MPEG4);
-    fmt.setAudioCodec(QMediaFormat::AudioCodec::AAC);
-    fmt.setVideoCodec(QMediaFormat::VideoCodec::H265);
-    if (!fmt.isSupported(QMediaFormat::Encode))
-        fmt.setVideoCodec(QMediaFormat::VideoCodec::H264);
+    applyRecordedVideoFormat(fmt);
     m_impl->recorder->setMediaFormat(fmt);
     m_impl->recorder->setVideoResolution(QSize(1920, 1080));
     m_impl->recorder->setVideoFrameRate(fps);
@@ -871,6 +901,7 @@ bool QtMediaSource::ensurePhoto()
 
 bool QtMediaSource::startVideo()
 {
+    useSoftwareVideoEncoder();
     if (m_impl && (m_impl->recording || m_impl->pendingStop))
         return false;
     const bool keep = m_impl && m_impl->camera && m_impl->previewing
@@ -900,15 +931,7 @@ bool QtMediaSource::startVideo()
         if (!m_impl->recorder->isAvailable())
             return abortStart();
         QMediaFormat fmt;
-        fmt.setFileFormat(QMediaFormat::MPEG4);
-        fmt.setAudioCodec(QMediaFormat::AudioCodec::AAC);
-        fmt.setVideoCodec(QMediaFormat::VideoCodec::H265);
-        if (!fmt.isSupported(QMediaFormat::Encode))
-            fmt.setVideoCodec(QMediaFormat::VideoCodec::H264);
-        const bool hevc = fmt.videoCodec() == QMediaFormat::VideoCodec::H265;
-        const QString codecName = hevc ? QStringLiteral("HEVC hvc1")
-                                       : QStringLiteral("H.264 avc1");
-        Q_UNUSED(codecName);
+        applyRecordedVideoFormat(fmt);
         m_impl->recorder->setMediaFormat(fmt);
         m_impl->recorder->setVideoResolution(QSize(1920, 1080));
         m_impl->recorder->setVideoFrameRate(fps);
