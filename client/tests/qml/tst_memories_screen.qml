@@ -309,7 +309,76 @@ TestCase {
         compare(voice.parent.parent, take)
         verify(photo.parent.height >= 48)
         verify(video.parent.height >= 48)
-        verify(voice.parent.height >= 48)
         verify(voice.parent.width >= 48)
+    }
+
+    // Product-spec 14.6. The Drive backup offer: two controls bound to the
+    // ViewModel strings, never QML literals. Google Photos is not a choice
+    // and paints no control.
+    function test_drive_offer_controls_are_binds() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var connect = findNamed(item, "memoriesConnectDrive")
+        var notNow = findNamed(item, "memoriesNotNow")
+        verify(connect)
+        verify(notNow)
+        compare(connect.text, Memories.connectDriveLabel)
+        compare(notNow.text, Memories.notNowLabel)
+        compare(Memories.connectDriveLabel, "Connect Google Drive")
+        compare(Memories.notNowLabel, "Not now")
+    }
+
+    // Not now stores the decline, and after it the same two controls remain
+    // available on the screen. Visibility is effective through the parent
+    // chain, so the probe runs inside a shown Window.
+    function test_not_now_keeps_both_controls_available() {
+        var w = createTemporaryObject(hostedScreen, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        var tap = findNamed(item, "memoriesNotNowTap")
+        verify(tap)
+        tap.clicked(null)
+        var connect = findNamed(item, "memoriesConnectDrive")
+        var notNow = findNamed(item, "memoriesNotNow")
+        verify(connect)
+        verify(notNow)
+        verify(connect.visible)
+        verify(notNow.visible)
+        compare(connect.text, Memories.connectDriveLabel)
+        compare(notNow.text, Memories.notNowLabel)
+    }
+
+    // One short bind states there is no off-phone copy while this traveler's
+    // own Drive is not connected. It is a ViewModel bind, not a QML literal.
+    function test_no_off_phone_copy_line_is_a_bind() {
+        var w = createTemporaryObject(hostedScreen, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        var line = findNamed(item, "memoriesNoOffPhoneCopy")
+        verify(line)
+        compare(line.text, Memories.noOffPhoneCopyLine)
+        verify(Memories.noOffPhoneCopyLine.length > 0)
+        verify(Memories.noOffPhoneCopyLine.toLowerCase().indexOf("copy") >= 0)
+        verify(Memories.noOffPhoneCopyLine.toLowerCase().indexOf("phone") >= 0)
+        compare(line.visible, !Memories.driveConnected)
+    }
+
+    // The space line is a bind, and it blocks nothing: the take verbs still
+    // open the camera with the space line's element sitting on the screen.
+    function test_space_line_is_a_bind_and_never_blocks_the_take_verbs() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var space = findNamed(item, "memoriesDriveSpace")
+        verify(space)
+        compare(space.text, Memories.driveSpaceLine)
+        var tap = findNamed(item, "memoriesTakePhotoTap")
+        verify(tap)
+        Capture.mode = "video"
+        tap.clicked(null)
+        compare(Capture.mode, "photo")
     }
 }

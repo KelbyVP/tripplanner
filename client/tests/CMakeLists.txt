@@ -115,6 +115,9 @@ tp_add_cpp_test(tst_capture_storage tst_capture_storage.cpp
 tp_add_cpp_test(tst_drive_backup tst_drive_backup.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_drive_offer tst_drive_offer.cpp
+    LIBRARIES TripPlannerMemories
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_face_signature tst_face_signature.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})

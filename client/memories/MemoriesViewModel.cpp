@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLocale>
+#include <QPointer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -599,6 +600,91 @@ QString MemoriesViewModel::useForNextLabel() const
     return QStringLiteral("Use for the next 7 items");
 }
 
+QString MemoriesViewModel::connectDriveLabel() const
+{
+    return QStringLiteral("Connect Google Drive");
+}
+
+QString MemoriesViewModel::notNowLabel() const
+{
+    return QStringLiteral("Not now");
+}
+
+QString MemoriesViewModel::noOffPhoneCopyLine() const
+{
+    // Product-spec 14.6, at rest and after a decline: until this traveler's
+    // own Drive is connected there is no off-phone copy. The screen paints it
+    // only while that is true, so the sentence never outlives its truth.
+    return QStringLiteral("No copy off this phone yet");
+}
+
+bool MemoriesViewModel::driveConnected() const
+{
+    return m_drive && !m_scopeName.isEmpty() && m_drive->hasTarget(m_scopeName);
+}
+
+QString MemoriesViewModel::driveSpaceLine() const
+{
+    // The space report is a fact a traveler reads, never a gate (app-spec
+    // 3.5). The line paints whatever the numbers are - a shortfall included -
+    // and nothing about taking a photo or a video reads it first. Unknown
+    // free space is reported as what it is: what is still to send, and no
+    // number on the other side.
+    if (!driveConnected())
+        return {};
+    const DriveSpaceReport report = m_drive->spaceReport(m_scopeName);
+    const QString needed = QLocale().formattedDataSize(
+        report.neededBytes, 1, QLocale::DataSizeSIFormat);
+    if (report.freeBytes < 0)
+        return QStringLiteral("%1 to back up").arg(needed);
+    return QStringLiteral("%1 to back up \u00B7 %2 free")
+        .arg(needed,
+             QLocale().formattedDataSize(report.freeBytes, 1,
+                                         QLocale::DataSizeSIFormat));
+}
+
+void MemoriesViewModel::setDriveBackup(DriveBackupController *backup)
+{
+    if (m_drive == backup)
+        return;
+    m_drive = backup;
+    emit driveChanged();
+}
+
+void MemoriesViewModel::setDriveSignIn(DriveSignIn *signIn)
+{
+    m_driveSignIn = signIn;
+}
+
+void MemoriesViewModel::connectDrive()
+{
+    if (!m_driveSignIn || m_scopeName.isEmpty())
+        return;
+    const QString scopeId = m_scopeName;
+    QPointer<MemoriesViewModel> guard(this);
+    m_driveSignIn->startSignIn(scopeId,
+                               [guard, scopeId](const QString &accountId,
+                                                const QString &folderId,
+                                                const QString &token) {
+        // An empty token is no consent: no token, no target, nothing stored.
+        // A target is written for the scope that signed in only - never a
+        // second traveler's id.
+        if (guard && !token.isEmpty() && guard->m_drive)
+            guard->m_drive->connectTarget(scopeId, QStringLiteral("google_drive"),
+                                          accountId, folderId, token);
+        if (guard)
+            emit guard->driveChanged();
+    });
+}
+
+void MemoriesViewModel::notNow()
+{
+    if (!m_drive || m_scopeName.isEmpty())
+        return;
+    m_drive->decline(m_scopeName);
+    emit driveChanged();
+}
+
 void MemoriesViewModel::refresh()
 {
     if (m_index) {
@@ -768,6 +854,9 @@ void MemoriesViewModel::setScope(const QString &scopeId)
 {
     m_scopeName = scopeId;
     emit scopeChanged();
+    // The offer reads the scope: a new traveler is a different target, a
+    // different decline, and a different space line.
+    emit driveChanged();
     if (!m_findUserId.isEmpty())
         findPerson(m_findUserId);
 }
@@ -1052,6 +1141,9 @@ void MemoriesViewModel::rebuild()
     m_trash.setRows(trashRows);
     emit itemsChanged();
     emit trashChanged();
+    // A capture that lands changes what is still to send, so the space line
+    // re-answers with the rows the index now holds.
+    emit driveChanged();
     if (trashCount() == 0 && m_trashOpen) {
         m_trashOpen = false;
         emit trashOpenChanged();

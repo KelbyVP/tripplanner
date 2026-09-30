@@ -24,6 +24,7 @@ private slots:
     void voyageStatsRecomputeWhenTheRepositoryChanges();
     void voyageStatsVanishWhenTheRepositoryLeaves();
     void voyageHeaderAndMetricLabels();
+    void driveOfferControlsAreBinds();
 };
 
 namespace {
@@ -215,6 +216,22 @@ void TstMemoriesChrome::voyageHeaderAndMetricLabels()
     QCOMPARE(vm.metricCountriesLabel(), QStringLiteral("Countries"));
     QCOMPARE(vm.metricDaysLabel(), QStringLiteral("Transatlantic"));
     QCOMPARE(vm.metricPortsLabel(), QStringLiteral("Calls & Sea"));
+}
+
+void TstMemoriesChrome::driveOfferControlsAreBinds()
+{
+    // Product-spec 14.6. The offer's two controls are ViewModel strings, and
+    // one short bind states there is no off-phone copy. Google Photos is not
+    // a choice and names no string here. With no plan wired there is no
+    // connected answer and no space line.
+    MemoriesViewModel vm(nullptr);
+    QCOMPARE(vm.connectDriveLabel(), QStringLiteral("Connect Google Drive"));
+    QCOMPARE(vm.notNowLabel(), QStringLiteral("Not now"));
+    QVERIFY(!vm.noOffPhoneCopyLine().isEmpty());
+    QVERIFY(words(vm.noOffPhoneCopyLine()) <= 6);
+    QVERIFY(!vm.noOffPhoneCopyLine().contains(QLatin1Char('%')));
+    QVERIFY(vm.driveSpaceLine().isEmpty());
+    QVERIFY(!vm.driveConnected());
 }
 
 QTEST_MAIN(TstMemoriesChrome)

@@ -668,6 +668,97 @@ Item {
         }
     }
 
+    // Product-spec 14.6. The Drive backup offer, parked at the foot of the
+    // page so it never paints over the take verbs or the filter row. Two
+    // controls and two honest lines, every word a ViewModel bind - not one
+    // QML literal. Not now stores the decline and the same two controls
+    // remain; the space line informs and never blocks a take.
+    Column {
+        id: driveOffer
+        objectName: "memoriesDriveOffer"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: Theme.pageInset
+        anchors.rightMargin: Theme.pageInset
+        anchors.bottomMargin: 12
+        spacing: 8
+        visible: !Memories.trashOpen
+        z: 2
+
+        Text {
+            objectName: "memoriesNoOffPhoneCopy"
+            width: parent.width
+            visible: !Memories.driveConnected
+                && Memories.noOffPhoneCopyLine.length > 0
+            text: Memories.noOffPhoneCopyLine
+            color: Skin.muted
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
+            horizontalAlignment: Text.AlignLeft
+        }
+
+        Text {
+            objectName: "memoriesDriveSpace"
+            width: parent.width
+            visible: Memories.driveSpaceLine.length > 0
+            text: Memories.driveSpaceLine
+            color: Skin.muted
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
+            horizontalAlignment: Text.AlignLeft
+        }
+
+        Row {
+            spacing: 16
+
+            Rectangle {
+                implicitWidth: Math.max(connectDriveText.implicitWidth + 28, 48)
+                implicitHeight: 48
+                color: Skin.navy
+                radius: 4
+                Text {
+                    id: connectDriveText
+                    objectName: "memoriesConnectDrive"
+                    anchors.centerIn: parent
+                    text: Memories.connectDriveLabel
+                    color: Skin.kraft
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(18)
+                    font.weight: Font.DemiBold
+                }
+                MouseArea {
+                    objectName: "memoriesConnectDriveTap"
+                    anchors.fill: parent
+                    onClicked: Memories.connectDrive()
+                }
+            }
+            Rectangle {
+                implicitWidth: Math.max(notNowText.implicitWidth + 28, 48)
+                implicitHeight: 48
+                color: Skin.navy
+                radius: 4
+                border.color: Skin.kraft
+                border.width: 1
+                Text {
+                    id: notNowText
+                    objectName: "memoriesNotNow"
+                    anchors.centerIn: parent
+                    text: Memories.notNowLabel
+                    color: Skin.kraft
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(18)
+                    font.weight: Font.DemiBold
+                }
+                MouseArea {
+                    objectName: "memoriesNotNowTap"
+                    anchors.fill: parent
+                    onClicked: Memories.notNow()
+                }
+            }
+        }
+    }
+
     Text {
         objectName: "memoriesCaptureToast"
         anchors.horizontalCenter: parent.horizontalCenter

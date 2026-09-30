@@ -10,6 +10,7 @@
 #include <QString>
 #include <QVector>
 
+#include <functional>
 #include <memory>
 
 /// One traveler's own Drive destination - the local half of a `backup_targets`
@@ -62,6 +63,23 @@ public:
     /// a number cannot mark a row `pending_too_large`, and a pass without a
     /// number still tries the file that is there.
     virtual qint64 freeBytes(const DriveBackupTarget &target) = 0;
+};
+
+/// The Drive sign-in, abstract so the offer can start it without a socket,
+/// exactly as the plan decides without one. The client tree refuses Qt
+/// Network, so whatever opens the consent page lives behind this seam; tests
+/// wire a fake that completes in-process. The completion carries the account
+/// and folder the person consented to and the token the consent returned -
+/// or an empty token, which is no consent and must store nothing.
+class DriveSignIn
+{
+public:
+    virtual ~DriveSignIn() = default;
+
+    virtual void startSignIn(const QString &scopeId,
+                             const std::function<void(const QString &accountId,
+                                                      const QString &folderId,
+                                                      const QString &token)> &completion) = 0;
 };
 
 /// The per-traveler backup plan over a CaptureIndex (product-spec 14.6,

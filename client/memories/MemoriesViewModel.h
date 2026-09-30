@@ -1,6 +1,7 @@
 #pragma once
 
 #include "capture/CaptureIndex.h"
+#include "capture/DriveBackupController.h"
 #include "capture/LibraryScanner.h"
 #include "faces/EnrollmentPhoto.h"
 #include "faces/FaceIndex.h"
@@ -191,6 +192,15 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString metricCountriesLabel READ metricCountriesLabel CONSTANT)
     Q_PROPERTY(QString metricDaysLabel READ metricDaysLabel CONSTANT)
     Q_PROPERTY(QString metricPortsLabel READ metricPortsLabel CONSTANT)
+    // Product-spec 14.6. The Drive backup offer: two controls and the two
+    // honest lines under them. Every one is a bind, so a rename fails the
+    // word-budget gate instead of painting an unknown string, and not one of
+    // them is a QML literal. Google Photos is not a choice and names no bind.
+    Q_PROPERTY(QString connectDriveLabel READ connectDriveLabel CONSTANT)
+    Q_PROPERTY(QString notNowLabel READ notNowLabel CONSTANT)
+    Q_PROPERTY(QString noOffPhoneCopyLine READ noOffPhoneCopyLine CONSTANT)
+    Q_PROPERTY(QString driveSpaceLine READ driveSpaceLine NOTIFY driveChanged)
+    Q_PROPERTY(bool driveConnected READ driveConnected NOTIFY driveChanged)
 
 public:
     explicit MemoriesViewModel(QObject *parent);
@@ -297,6 +307,19 @@ public:
     QString metricDaysLabel() const;
     QString metricPortsLabel() const;
 
+    QString connectDriveLabel() const;
+    QString notNowLabel() const;
+    QString noOffPhoneCopyLine() const;
+    QString driveSpaceLine() const;
+    bool driveConnected() const;
+
+    /// Product-spec 14.6. The plan the offer decides with, and the sign-in
+    /// seam that starts it. Neither is owned. Without a sign-in seam the
+    /// offer starts nothing; without the plan a completed sign-in stores
+    /// nothing - fail-closed in both directions.
+    void setDriveBackup(DriveBackupController *backup);
+    void setDriveSignIn(DriveSignIn *signIn);
+
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void select(const QString &id);
     Q_INVOKABLE bool selectNeighbor(int delta);
@@ -338,6 +361,15 @@ public:
     Q_INVOKABLE void chooseDay(const QString &id, const QString &dayDate);
     Q_INVOKABLE void useForNext(const QString &id, const QString &dayDate);
 
+    /// Product-spec 14.6. The offer's Connect control: starts this scope's
+    /// own Drive sign-in. The completion stores a `google_drive` target for
+    /// this scope only - never a second traveler's.
+    Q_INVOKABLE void connectDrive();
+    /// The offer's Not now control: stores the decline (D26). The same two
+    /// controls stay available, and connecting one's own account afterwards
+    /// is a fresh decision that lifts the decline.
+    Q_INVOKABLE void notNow();
+
     /// Brief 19 K4 / PR 6. The screening service, installed by the composition
     /// root. `Share this day with the trip` reads its readiness and nothing
     /// else: a bool set from outside would be a second author of the one
@@ -370,6 +402,9 @@ signals:
     /// Brief 27 K1. One signal behind every voyage line: the card is visible
     /// when voyageStatsAvailable turns true and nothing else changes shape.
     void voyageStatsChanged();
+    /// One signal behind the Drive offer's state: connected, and the space
+    /// line the report answers with.
+    void driveChanged();
 
 private:
     void rebuild();
@@ -439,4 +474,9 @@ private:
     QString m_voyageDurationLine;
     QString m_voyagePortSeaLine;
     QString m_voyageSpanLine;
+    // Product-spec 14.6. The backup plan and the sign-in seam behind the
+    // Drive offer. Neither is owned; both default to null, and every offer
+    // verb fails closed without them.
+    DriveBackupController *m_drive{nullptr};
+    DriveSignIn *m_driveSignIn{nullptr};
 };

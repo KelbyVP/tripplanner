@@ -166,6 +166,14 @@ CHROME = {
     "Memories.doneLabel",
     "Memories.allLabel",
     "Memories.shareDayBlockedLine",
+    # Product-spec 14.6. The Drive backup offer on the Memories screen: the two
+    # controls and the two lines under them. All binds, so none spends the
+    # chrome budget, and a rename fails this gate instead of painting an
+    # unknown string. Google Photos is not a choice and names no bind here.
+    "Memories.connectDriveLabel",
+    "Memories.notNowLabel",
+    "Memories.noOffPhoneCopyLine",
+    "Memories.driveSpaceLine",
     # Brief 19 PR 5, the proposed-share gallery. The page title, the two group
     # titles from product-spec 10.7, both empty plates, the override control and
     # its undo, and the one line that says the app has no model yet. All binds,
