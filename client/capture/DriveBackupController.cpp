@@ -1,0 +1,228 @@
+#include "capture/DriveBackupController.h"
+
+#include <QDir>
+#include <QFile>
+#include <QIODevice>
+
+namespace {
+
+/// The in-process seam default. Production passes the platform-backed store
+/// through setSecretStore; until a host does, tokens still rest behind the
+/// ISecretStore seam instead of on a backup_targets row, so the law the
+/// tests pin - token_ref is a reference and never the token - holds either
+/// way. It keeps nothing on disk: a store that forgets on process death is
+/// honest about being a default, and reconnecting mints the same token_ref.
+class ProcessSecretStore final : public kvp::auth::ISecretStore
+{
+public:
+    kvp::Result<QString> secret(const QString &key) const override
+    {
+        const auto it = m_values.constFind(key);
+        if (it == m_values.constEnd())
+            return kvp::Result<QString>::failure(
+                kvp::ErrorCode::NotFound,
+                QStringLiteral("no secret stored under ") + key);
+        return kvp::Result<QString>::success(it.value());
+    }
+
+    kvp::Result<void> setSecret(const QString &key, const QString &value) override
+    {
+        if (key.isEmpty())
+            return kvp::Result<void>::failure(
+                kvp::ErrorCode::NotFound,
+                QStringLiteral("a secret needs a key"));
+        m_values.insert(key, value);
+        return kvp::Result<void>::success();
+    }
+
+    kvp::Result<void> clearSecret(const QString &key) override
+    {
+        m_values.remove(key);
+        return kvp::Result<void>::success();
+    }
+
+private:
+    QHash<QString, QString> m_values;
+};
+
+/// One backup_targets row per scope (unique index on scope), so the
+/// reference is deterministic per scope and a reconnect replaces the stored
+/// token rather than accumulating keys. It names a place in the secret
+/// store; it is never the secret.
+QString tokenRefFor(const QString &scopeId)
+{
+    return QStringLiteral("tripplanner.drive.token.%1").arg(scopeId);
+}
+
+} // namespace
+
+QJsonObject DriveBackupTarget::toJson() const
+{
+    QJsonObject row;
+    row.insert(QStringLiteral("scope"), scopeId);
+    row.insert(QStringLiteral("provider"), provider);
+    row.insert(QStringLiteral("account_id"), accountId);
+    row.insert(QStringLiteral("folder_id"), folderId);
+    row.insert(QStringLiteral("token_ref"), tokenRef);
+    row.insert(QStringLiteral("encrypt"), encrypt);
+    row.insert(QStringLiteral("key_ref"), keyRef);
+    return row;
+}
+
+DriveBackupController::DriveBackupController(CaptureIndex *index)
+    : m_index(index)
+{
+    m_ownSecrets = std::make_unique<ProcessSecretStore>();
+    m_secrets = m_ownSecrets.get();
+}
+
+void DriveBackupController::setTransport(DriveTransport *transport)
+{
+    m_transport = transport;
+}
+
+void DriveBackupController::setSecretStore(kvp::auth::ISecretStore *store)
+{
+    // A nullptr keeps the seam default; a store that cannot keep secrets
+    // fails connects at setSecret time, fail-closed like the seam says.
+    if (store)
+        m_secrets = store;
+    else {
+        m_ownSecrets = std::make_unique<ProcessSecretStore>();
+        m_secrets = m_ownSecrets.get();
+    }
+}
+
+bool DriveBackupController::connectTarget(const QString &scopeId,
+                                          const QString &provider,
+                                          const QString &accountId,
+                                          const QString &folderId,
+                                          const QString &token)
+{
+    // Google Drive and Google Photos are two different products
+    // (product-spec 14.6): a photos account is refused as a destination.
+    if (provider != QLatin1String("google_drive"))
+        return false;
+    if (scopeId.isEmpty() || token.isEmpty())
+        return false;
+
+    const QString tokenRef = tokenRefFor(scopeId);
+    const kvp::Result<void> kept = m_secrets->setSecret(tokenRef, token);
+    if (!kept.ok())
+        return false;
+
+    DriveBackupTarget target;
+    target.scopeId = scopeId;
+    target.provider = provider;
+    target.accountId = accountId;
+    target.folderId = folderId;
+    target.tokenRef = tokenRef;
+    m_targets.insert(scopeId, target);
+    m_declined.remove(scopeId);
+    return true;
+}
+
+bool DriveBackupController::hasTarget(const QString &scopeId) const
+{
+    return m_targets.contains(scopeId);
+}
+
+DriveBackupTarget DriveBackupController::targetFor(const QString &scopeId) const
+{
+    return m_targets.value(scopeId);
+}
+
+void DriveBackupController::decline(const QString &scopeId)
+{
+    m_declined.insert(scopeId);
+    const DriveBackupTarget gone = m_targets.take(scopeId);
+    if (!gone.tokenRef.isEmpty())
+        m_secrets->clearSecret(gone.tokenRef);
+}
+
+bool DriveBackupController::declined(const QString &scopeId) const
+{
+    return m_declined.contains(scopeId);
+}
+
+QVector<CaptureRecord> DriveBackupController::scopeRows(const QString &scopeId) const
+{
+    QVector<CaptureRecord> rows;
+    const QVector<CaptureRecord> visible = m_index->listVisible();
+    for (const CaptureRecord &row : visible) {
+        if (row.scopeId == scopeId
+            && row.source == QLatin1String("app_capture"))
+            rows.append(row);
+    }
+    return rows;
+}
+
+DriveSpaceReport DriveBackupController::spaceReport(const QString &scopeId) const
+{
+    DriveSpaceReport report;
+    qint64 needed = 0;
+    const QVector<CaptureRecord> rows = scopeRows(scopeId);
+    for (const CaptureRecord &row : rows) {
+        if (row.backup != QLatin1String("uploaded"))
+            needed += row.bytes;
+    }
+    report.neededBytes = needed;
+
+    if (m_declined.contains(scopeId) || !m_targets.contains(scopeId))
+        return report;
+    const DriveBackupTarget target = m_targets.value(scopeId);
+    if (!m_transport)
+        return report;
+
+    // A negative answer means the space is unknown, and unknown space
+    // decides nothing: fits stays false, and nothing is blocked by it.
+    const qint64 free = m_transport->freeBytes(target);
+    report.freeBytes = free;
+    if (free >= 0)
+        report.fits = needed <= free;
+    return report;
+}
+
+QVector<CaptureRecord> DriveBackupController::drain(const QString &scopeId)
+{
+    QVector<CaptureRecord> rows = scopeRows(scopeId);
+
+    // D26: a declined scope has no destination and never falls back to
+    // another person's account. The same for a scope that never connected -
+    // Brief 15 K13's base state, where every row stays local_only. Both are
+    // the index's own state, which the plan does not rewrite.
+    if (m_declined.contains(scopeId) || !m_targets.contains(scopeId))
+        return rows;
+
+    const DriveBackupTarget target = m_targets.value(scopeId);
+    const qint64 free = m_transport ? m_transport->freeBytes(target) : -1;
+
+    for (CaptureRecord &row : rows) {
+        if (row.backup == QLatin1String("uploaded"))
+            continue; // already offsite; a pass does not send it twice
+
+        // Kelby's shortfall ruling (product-spec 14.6): a file that does not
+        // fit the reported free space is pending_too_large and the phone
+        // keeps it. Unknown space (negative) decides nothing.
+        if (free >= 0 && row.bytes > free) {
+            row.backup = QStringLiteral("pending_too_large");
+            continue;
+        }
+
+        if (!m_transport) {
+            row.backup = QStringLiteral("pending");
+            continue;
+        }
+
+        // The bytes come from the file the index holds. The original stays
+        // the original: the plan opens, reads, and never removes - a copy
+        // that failed leaves the phone file exactly where it was.
+        QFile file(QDir(m_index->mediaRoot()).filePath(row.path));
+        QByteArray bytes;
+        if (file.open(QIODevice::ReadOnly))
+            bytes = file.readAll();
+        const bool sent = !bytes.isEmpty() && m_transport->putFile(target, row, bytes);
+        row.backup = sent ? QStringLiteral("uploaded") : QStringLiteral("failed");
+    }
+    return rows;
+}

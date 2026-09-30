@@ -27,6 +27,7 @@ tp_forbid_network(TripPlannerHost)
 set(TP_NETWORK_SOURCES
     ArtworkSession.cpp
     QNetworkArtworkTransport.cpp
+    DriveUploadTransport.cpp
     BlockedQmlNetwork.cpp
     TravelItemStore.cpp
     TravelItemViewModel.cpp

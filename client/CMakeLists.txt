@@ -35,6 +35,7 @@ qt_add_library(TripPlannerClient STATIC
     sync/WriteProject.cpp
     sync/WriteQueue.cpp
     capture/CaptureIndex.cpp
+    capture/DriveBackupController.cpp
     capture/CaptureHash.cpp
     capture/CaptureClock.cpp
     capture/ClockAnchor.cpp
