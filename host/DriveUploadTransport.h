@@ -40,18 +40,21 @@ public:
     /// Unknown space decides nothing: the report informs, it does not block.
     qint64 freeBytes(const DriveBackupTarget &target) override;
 
-    /// The OAuth client id this build would consent with, read from the
-    /// environment name TP_GOOGLE_DRIVE_CLIENT_ID. No client id exists in
-    /// this repo and none is invented here: absent stays absent.
+    /// The OAuth client id this build consents with: the environment name
+    /// TP_GOOGLE_DRIVE_CLIENT_ID when it is set, otherwise the Android client
+    /// Kelby registered for com.kelbyvp.tripplanner, baked into the build. It
+    /// is a public installed-app client id, not a secret, and no client
+    /// secret exists in this repo.
     static QString oauthClientId();
 
-    /// The consent URL for the drive.file scope, or empty when no client id
-    /// is configured - that outcome is recorded as CLIENT_ID_ABSENT in
-    /// lastState().
+    /// The consent URL for the drive.file scope: the effective client id,
+    /// response_type=code, and the app's custom-scheme redirect_uri that the
+    /// Android manifest's intent-filter answers. The redirect scheme is the
+    /// client id reversed, per Google's installed-app convention.
     QString consentUrl();
 
-    /// How the last attempt ended: uploaded | CLIENT_ID_ABSENT | no_token |
-    /// an HTTP status or a transport error string.
+    /// How the last attempt ended: uploaded | no_token | an HTTP status or a
+    /// transport error string.
     QString lastState() const;
 
 private:

@@ -12,6 +12,8 @@
 #include <QUrlQuery>
 #include <QUuid>
 
+#include <algorithm>
+
 namespace {
 
 // Google Drive and Google Photos are two different products (product-spec
@@ -23,6 +25,23 @@ const char kAboutEndpoint[] =
     "https://www.googleapis.com/drive/v3/about?fields=storageQuota";
 const char kConsentEndpoint[] = "https://accounts.google.com/o/oauth2/v2/auth";
 const char kDriveScope[] = "drive.file";
+
+// The Android OAuth client Kelby registered for the package
+// com.kelbyvp.tripplanner, baked in as this build's default. It is a public
+// installed-app client id, not a secret, and no client secret exists for it.
+// The environment name TP_GOOGLE_DRIVE_CLIENT_ID still wins when it is set.
+const char kRegisteredClientId[] =
+    "947896979289-nj6bifp5iv3lv3bobrpq5ikm535g8ma0.apps.googleusercontent.com";
+
+// Google's installed-app convention: the redirect scheme is the client id
+// reversed. The Android manifest's intent-filter answers it, so the consent
+// page can return to the app.
+QString reverseDotSeparated(const QString &id)
+{
+    QStringList labels = id.split(QLatin1Char('.'));
+    std::reverse(labels.begin(), labels.end());
+    return labels.join(QLatin1Char('.'));
+}
 
 } // namespace
 
@@ -37,23 +56,25 @@ DriveUploadTransport::~DriveUploadTransport() = default;
 
 QString DriveUploadTransport::oauthClientId()
 {
-    // Never invented. A build without TP_GOOGLE_DRIVE_CLIENT_ID in its
-    // environment has no client id, and the result says so.
-    return qEnvironmentVariable("TP_GOOGLE_DRIVE_CLIENT_ID");
+    // The environment still wins when it names a client. Unset, the build
+    // consents as the registered Android client above - a public id, so
+    // baking it in invents no secret.
+    const QString fromEnvironment = qEnvironmentVariable("TP_GOOGLE_DRIVE_CLIENT_ID");
+    return fromEnvironment.isEmpty() ? QLatin1String(kRegisteredClientId)
+                                     : fromEnvironment;
 }
 
 QString DriveUploadTransport::consentUrl()
 {
     const QString clientId = oauthClientId();
-    if (clientId.isEmpty()) {
-        m_lastState = QStringLiteral("CLIENT_ID_ABSENT");
-        return {};
-    }
     QUrl url(kConsentEndpoint);
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("client_id"), clientId);
     query.addQueryItem(QStringLiteral("response_type"), QStringLiteral("code"));
     query.addQueryItem(QStringLiteral("scope"), QLatin1String(kDriveScope));
+    query.addQueryItem(QStringLiteral("redirect_uri"),
+                       reverseDotSeparated(clientId)
+                           + QStringLiteral(":/oauth2redirect"));
     query.addQueryItem(QStringLiteral("access_type"), QStringLiteral("offline"));
     query.addQueryItem(QStringLiteral("prompt"), QStringLiteral("consent"));
     url.setQuery(query);
@@ -112,11 +133,9 @@ bool DriveUploadTransport::putFile(const DriveBackupTarget &target,
     const QString token = resolveToken(target);
     if (token.isEmpty()) {
         // A token the store cannot produce means consent never happened.
-        // With no client id in the environment either, the honest result is
-        // CLIENT_ID_ABSENT - no id was invented to get past it.
-        m_lastState = oauthClientId().isEmpty()
-            ? QStringLiteral("CLIENT_ID_ABSENT")
-            : QStringLiteral("no_token");
+        // With the registered client baked in, consent is always offerable,
+        // so an unsent file is no_token and nothing else.
+        m_lastState = QStringLiteral("no_token");
         return false;
     }
 

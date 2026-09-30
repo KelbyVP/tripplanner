@@ -57,6 +57,8 @@ tp_add_cpp_test(tst_occasion_repository tst_occasion_repository.cpp
 tp_add_cpp_test(tst_artwork_transport tst_artwork_transport.cpp
     LIBRARIES TripPlannerHost
     INCLUDES ${TP_HOST_FAKES})
+tp_add_cpp_test(tst_drive_transport tst_drive_transport.cpp
+    LIBRARIES TripPlannerNetwork Qt6::Network)
 tp_add_cpp_test(tst_artwork_pipeline_log tst_artwork_pipeline_log.cpp
     LIBRARIES TripPlannerHost)
 tp_add_cpp_test(tst_link_boundary tst_link_boundary.cpp
