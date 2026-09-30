@@ -48,10 +48,39 @@ public:
     static QString oauthClientId();
 
     /// The consent URL for the drive.file scope: the effective client id,
-    /// response_type=code, and the app's custom-scheme redirect_uri that the
-    /// Android manifest's intent-filter answers. The redirect scheme is the
-    /// client id reversed, per Google's installed-app convention.
+    /// response_type=code, a PKCE S256 challenge over a verifier this call
+    /// minted, the state the consent page must echo back, and the app's
+    /// custom-scheme redirect_uri that the Android manifest's intent-filter
+    /// answers. The redirect scheme is the client id reversed, per Google's
+    /// installed-app convention. No client secret exists and none is asked
+    /// for: the exchange stands on the PKCE pair.
     QString consentUrl();
+
+    /// The code verifier the last consentUrl minted. The challenge on that
+    /// URL is its S256 hash, and the code exchange posts it as code_verifier.
+    QString codeVerifier() const;
+
+    /// The state the last consentUrl minted. A redirect whose state is not
+    /// this one is refused before its code is read.
+    QString pendingState() const;
+
+    /// Exchanges an authorization code for an access token at Google's token
+    /// endpoint: grant_type=authorization_code, the effective client id, the
+    /// redirect, and the verifier the consent URL's challenge was made from.
+    /// The token, or empty when the exchange is refused - lastState says why.
+    QString exchangeCode(const QString &code);
+
+    /// The traveler's own Drive folder: found by name before it is made, so
+    /// a second consent does not pile up a second folder, created through the
+    /// Drive files API under drive.file when there is none. The folder id, or
+    /// empty when the API refused - the plan records no target and the phone
+    /// keeps every file.
+    QString ensureOwnFolder(const QString &accessToken);
+
+    /// The account the token was minted for, as Drive reports it: the display
+    /// name, falling back to the email address. Empty when Drive does not say
+    /// - the row then carries an account the traveler knows by its folder.
+    QString accountLabel(const QString &accessToken);
 
     /// How the last attempt ended: uploaded | no_token | an HTTP status or a
     /// transport error string.
@@ -67,4 +96,6 @@ private:
     QNetworkAccessManager m_nam;
     int m_timeoutMs;
     mutable QString m_lastState;
+    QString m_codeVerifier;
+    QString m_pendingState;
 };

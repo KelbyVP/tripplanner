@@ -6,45 +6,6 @@
 
 namespace {
 
-/// The in-process seam default. Production passes the platform-backed store
-/// through setSecretStore; until a host does, tokens still rest behind the
-/// ISecretStore seam instead of on a backup_targets row, so the law the
-/// tests pin - token_ref is a reference and never the token - holds either
-/// way. It keeps nothing on disk: a store that forgets on process death is
-/// honest about being a default, and reconnecting mints the same token_ref.
-class ProcessSecretStore final : public kvp::auth::ISecretStore
-{
-public:
-    kvp::Result<QString> secret(const QString &key) const override
-    {
-        const auto it = m_values.constFind(key);
-        if (it == m_values.constEnd())
-            return kvp::Result<QString>::failure(
-                kvp::ErrorCode::NotFound,
-                QStringLiteral("no secret stored under ") + key);
-        return kvp::Result<QString>::success(it.value());
-    }
-
-    kvp::Result<void> setSecret(const QString &key, const QString &value) override
-    {
-        if (key.isEmpty())
-            return kvp::Result<void>::failure(
-                kvp::ErrorCode::NotFound,
-                QStringLiteral("a secret needs a key"));
-        m_values.insert(key, value);
-        return kvp::Result<void>::success();
-    }
-
-    kvp::Result<void> clearSecret(const QString &key) override
-    {
-        m_values.remove(key);
-        return kvp::Result<void>::success();
-    }
-
-private:
-    QHash<QString, QString> m_values;
-};
-
 /// One backup_targets row per scope (unique index on scope), so the
 /// reference is deterministic per scope and a reconnect replaces the stored
 /// token rather than accumulating keys. It names a place in the secret
@@ -55,6 +16,33 @@ QString tokenRefFor(const QString &scopeId)
 }
 
 } // namespace
+
+kvp::Result<QString> DriveProcessSecretStore::secret(const QString &key) const
+{
+    const auto it = m_values.constFind(key);
+    if (it == m_values.constEnd())
+        return kvp::Result<QString>::failure(
+            kvp::ErrorCode::NotFound,
+            QStringLiteral("no secret stored under ") + key);
+    return kvp::Result<QString>::success(it.value());
+}
+
+kvp::Result<void> DriveProcessSecretStore::setSecret(const QString &key,
+                                                     const QString &value)
+{
+    if (key.isEmpty())
+        return kvp::Result<void>::failure(
+            kvp::ErrorCode::NotFound,
+            QStringLiteral("a secret needs a key"));
+    m_values.insert(key, value);
+    return kvp::Result<void>::success();
+}
+
+kvp::Result<void> DriveProcessSecretStore::clearSecret(const QString &key)
+{
+    m_values.remove(key);
+    return kvp::Result<void>::success();
+}
 
 QJsonObject DriveBackupTarget::toJson() const
 {
@@ -72,7 +60,7 @@ QJsonObject DriveBackupTarget::toJson() const
 DriveBackupController::DriveBackupController(CaptureIndex *index)
     : m_index(index)
 {
-    m_ownSecrets = std::make_unique<ProcessSecretStore>();
+    m_ownSecrets = std::make_unique<DriveProcessSecretStore>();
     m_secrets = m_ownSecrets.get();
 }
 
@@ -88,7 +76,7 @@ void DriveBackupController::setSecretStore(kvp::auth::ISecretStore *store)
     if (store)
         m_secrets = store;
     else {
-        m_ownSecrets = std::make_unique<ProcessSecretStore>();
+        m_ownSecrets = std::make_unique<DriveProcessSecretStore>();
         m_secrets = m_ownSecrets.get();
     }
 }

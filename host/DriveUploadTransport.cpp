@@ -1,5 +1,7 @@
 #include "DriveUploadTransport.h"
 
+#include "DriveOAuth.h"
+
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -8,6 +10,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRandomGenerator>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QUuid>
@@ -24,7 +27,14 @@ const char kUploadEndpoint[] =
 const char kAboutEndpoint[] =
     "https://www.googleapis.com/drive/v3/about?fields=storageQuota";
 const char kConsentEndpoint[] = "https://accounts.google.com/o/oauth2/v2/auth";
+const char kTokenEndpoint[] = "https://oauth2.googleapis.com/token";
 const char kDriveScope[] = "drive.file";
+
+// The Drive files API, where the traveler's own backup folder is found and
+// made under the same drive.file scope the upload uses.
+const char kFilesEndpoint[] = "https://www.googleapis.com/drive/v3/files";
+const char kFolderMime[] = "application/vnd.google-apps.folder";
+const char kDriveFolderName[] = "Are We There Yet";
 
 // The Android OAuth client Kelby registered for the package
 // com.kelbyvp.tripplanner, baked in as this build's default. It is a public
@@ -33,14 +43,23 @@ const char kDriveScope[] = "drive.file";
 const char kRegisteredClientId[] =
     "947896979289-nj6bifp5iv3lv3bobrpq5ikm535g8ma0.apps.googleusercontent.com";
 
-// Google's installed-app convention: the redirect scheme is the client id
-// reversed. The Android manifest's intent-filter answers it, so the consent
-// page can return to the app.
-QString reverseDotSeparated(const QString &id)
+// RFC 7636 4.1: a code_verifier of 43 to 128 characters from the unreserved
+// set. 256 bits of entropy base64url'd, padding omitted, lands mid-range.
+QString mintPkceVerifier()
 {
-    QStringList labels = id.split(QLatin1Char('.'));
-    std::reverse(labels.begin(), labels.end());
-    return labels.join(QLatin1Char('.'));
+    quint32 raw[8];
+    QRandomGenerator::system()->fillRange(raw);
+    return QString::fromLatin1(
+        QByteArray(reinterpret_cast<const char *>(raw), sizeof(raw))
+            .toBase64(QByteArray::Base64UrlEncoding
+                      | QByteArray::OmitTrailingEquals));
+}
+
+// The consent state: one opaque token Google must echo back verbatim, so the
+// redirect parse can refuse an answer that is not the answer to this consent.
+QString mintConsentState()
+{
+    return QUuid::createUuid().toString(QUuid::Id128);
 }
 
 } // namespace
@@ -66,6 +85,8 @@ QString DriveUploadTransport::oauthClientId()
 
 QString DriveUploadTransport::consentUrl()
 {
+    m_codeVerifier = mintPkceVerifier();
+    m_pendingState = mintConsentState();
     const QString clientId = oauthClientId();
     QUrl url(kConsentEndpoint);
     QUrlQuery query;
@@ -73,12 +94,120 @@ QString DriveUploadTransport::consentUrl()
     query.addQueryItem(QStringLiteral("response_type"), QStringLiteral("code"));
     query.addQueryItem(QStringLiteral("scope"), QLatin1String(kDriveScope));
     query.addQueryItem(QStringLiteral("redirect_uri"),
-                       reverseDotSeparated(clientId)
-                           + QStringLiteral(":/oauth2redirect"));
+                       driveRedirectUri(clientId));
     query.addQueryItem(QStringLiteral("access_type"), QStringLiteral("offline"));
     query.addQueryItem(QStringLiteral("prompt"), QStringLiteral("consent"));
+    // PKCE, S256 only: the challenge is the hash of the verifier this consent
+    // minted, and the exchange posts that verifier. No client secret rides
+    // anywhere - an installed app has none to give.
+    query.addQueryItem(QStringLiteral("code_challenge"),
+                       drivePkceChallenge(m_codeVerifier));
+    query.addQueryItem(QStringLiteral("code_challenge_method"),
+                       QStringLiteral("S256"));
+    query.addQueryItem(QStringLiteral("state"), m_pendingState);
     url.setQuery(query);
     return url.toString();
+}
+
+QString DriveUploadTransport::codeVerifier() const
+{
+    return m_codeVerifier;
+}
+
+QString DriveUploadTransport::pendingState() const
+{
+    return m_pendingState;
+}
+
+QString DriveUploadTransport::exchangeCode(const QString &code)
+{
+    m_lastState.clear();
+    const QString clientId = oauthClientId();
+    const QByteArray body = driveTokenRequestBody(code, m_codeVerifier, clientId,
+                                                  driveRedirectUri(clientId));
+    int status = 0;
+    const QByteArray payload =
+        exchange(QByteArrayLiteral("POST"), QUrl(QLatin1String(kTokenEndpoint)),
+                 QString(), QByteArray("application/x-www-form-urlencoded"),
+                 body, &status);
+    if (status != 200) {
+        if (m_lastState.isEmpty())
+            m_lastState = QStringLiteral("token_http_%1").arg(status);
+        return {};
+    }
+    const QString token = QJsonDocument::fromJson(payload)
+                              .object()
+                              .value(QStringLiteral("access_token"))
+                              .toString();
+    if (token.isEmpty())
+        m_lastState = QStringLiteral("token_refused");
+    return token;
+}
+
+QString DriveUploadTransport::ensureOwnFolder(const QString &accessToken)
+{
+    // Found before it is made: one folder of the traveler's own, so a second
+    // consent never piles up a second one. The query rides drive.file too - a
+    // folder this app created is a file this app may see.
+    const QString filter = QStringLiteral(
+        "name = '%1' and mimeType = '%2' and trashed = false")
+        .arg(QLatin1String(kDriveFolderName), QLatin1String(kFolderMime));
+    QUrl findUrl{QLatin1String(kFilesEndpoint)};
+    findUrl.setQuery(QStringLiteral("q=%1&fields=%2")
+                         .arg(QString::fromUtf8(QUrl::toPercentEncoding(filter)),
+                              QString::fromUtf8(
+                                  QUrl::toPercentEncoding(
+                                      QStringLiteral("files(id)")))));
+    int status = 0;
+    const QByteArray found =
+        exchange(QByteArrayLiteral("GET"), findUrl, accessToken,
+                 QByteArray(), QByteArray(), &status);
+    if (status == 200) {
+        const QJsonArray files = QJsonDocument::fromJson(found)
+                                     .object()
+                                     .value(QStringLiteral("files"))
+                                     .toArray();
+        if (!files.isEmpty())
+            return files.first().toObject()
+                .value(QStringLiteral("id")).toString();
+    }
+
+    QJsonObject folder;
+    folder.insert(QStringLiteral("name"), QLatin1String(kDriveFolderName));
+    folder.insert(QStringLiteral("mimeType"), QLatin1String(kFolderMime));
+    const QByteArray made =
+        exchange(QByteArrayLiteral("POST"), QUrl(QLatin1String(kFilesEndpoint)),
+                 accessToken, QByteArray("application/json"),
+                 QJsonDocument(folder).toJson(QJsonDocument::Compact), &status);
+    const QString id = status == 200 || status == 201
+        ? QJsonDocument::fromJson(made)
+              .object()
+              .value(QStringLiteral("id"))
+              .toString()
+        : QString();
+    if (id.isEmpty() && m_lastState.isEmpty())
+        m_lastState = QStringLiteral("folder_http_%1").arg(status);
+    return id;
+}
+
+QString DriveUploadTransport::accountLabel(const QString &accessToken)
+{
+    QUrl aboutUrl{QLatin1String(kAboutEndpoint)};
+    aboutUrl.setQuery(QStringLiteral("fields=user"));
+    int status = 0;
+    const QByteArray payload =
+        exchange(QByteArrayLiteral("GET"), aboutUrl, accessToken,
+                 QByteArray(), QByteArray(), &status);
+    if (status != 200)
+        return {};
+    const QJsonObject user = QJsonDocument::fromJson(payload)
+                                 .object()
+                                 .value(QStringLiteral("user"))
+                                 .toObject();
+    const QString name = user.value(QStringLiteral("displayName")).toString();
+    if (!name.isEmpty())
+        return name;
+    return user.value(QStringLiteral("emailAddress")).toString();
 }
 
 QString DriveUploadTransport::lastState() const

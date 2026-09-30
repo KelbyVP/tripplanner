@@ -21,6 +21,7 @@ private slots:
     void coreSourcesOmitTransportAndSession();
     void appWiresSessionAndKillSwitch();
     void appLinksNetworkTarget();
+    void compositionRootNamesTheRealDriveSignIn();
 
 private:
     static QString clientRoot();
@@ -191,6 +192,33 @@ void TstLinkBoundary::appLinksNetworkTarget()
             sawNetwork = true;
     }
     QVERIFY2(sawNetwork, "TripPlannerApp must link TripPlannerNetwork");
+}
+
+void TstLinkBoundary::compositionRootNamesTheRealDriveSignIn()
+{
+    // The 0.6.29 release shipped the Drive offer with nothing in production
+    // naming the wire or the sign-in: both objects are static-library members,
+    // no translation unit the app links referenced either, and the linker
+    // dropped them - so the published arm64 APK answered "Connect Google
+    // Drive" with a sign-in that could never start and carried neither the
+    // client id nor googleapis.com. The composition root that attaches the
+    // Memories ViewModel must name the real sign-in, the real wire, and both
+    // wiring calls, in a .cpp the app target compiles - and it must plant no
+    // fake where the real one belongs.
+    QFile attach(QDir(clientRoot()).filePath(QStringLiteral("app/SessionAttach.cpp")));
+    QVERIFY2(attach.open(QIODevice::ReadOnly), "app/SessionAttach.cpp is missing");
+    const QByteArray src = attach.readAll();
+    QVERIFY2(src.contains("DriveConsentSignIn"),
+             "Production must name the real Drive sign-in, or the linker "
+             "drops it and the baked-in client id goes with it");
+    QVERIFY2(src.contains("DriveUploadTransport"),
+             "Production must name the real Drive wire");
+    QVERIFY2(src.contains("setDriveSignIn("),
+             "The composition root must hand MemoriesViewModel the sign-in");
+    QVERIFY2(src.contains("setDriveBackup("),
+             "The composition root must hand MemoriesViewModel the backup plan");
+    QVERIFY2(!src.contains("Fake"),
+             "No fake belongs in the production composition root");
 }
 
 QTEST_MAIN(TstLinkBoundary)

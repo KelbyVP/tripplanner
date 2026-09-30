@@ -28,6 +28,8 @@ set(TP_NETWORK_SOURCES
     ArtworkSession.cpp
     QNetworkArtworkTransport.cpp
     DriveUploadTransport.cpp
+    DriveOAuth.cpp
+    DriveConsentSignIn.cpp
     BlockedQmlNetwork.cpp
     TravelItemStore.cpp
     TravelItemViewModel.cpp
@@ -39,6 +41,13 @@ qt_add_library(TripPlannerNetwork STATIC ${TP_NETWORK_SOURCES})
 target_include_directories(TripPlannerNetwork PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerNetwork PUBLIC TripPlannerHost Qt6::Network)
 target_compile_definitions(TripPlannerNetwork PRIVATE TP_APP_VERSION="${PROJECT_VERSION}")
+if(ANDROID)
+    # DriveConsentSignIn reads the consent redirect back through the existing
+    # QtActivity, whose new-intent listeners Qt keeps behind CorePrivate - the
+    # same private seam QtLocationSource already reaches for its permissions.
+    find_package(Qt6 6.11 REQUIRED COMPONENTS CorePrivate)
+    target_link_libraries(TripPlannerNetwork PUBLIC Qt6::CorePrivate)
+endif()
 
 foreach(_tp_target TripPlannerHost TripPlannerNetwork)
     get_target_property(_tp_libs ${_tp_target} LINK_LIBRARIES)

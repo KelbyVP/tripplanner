@@ -13,6 +13,23 @@
 #include <functional>
 #include <memory>
 
+/// The in-process seam default (D12). It keeps nothing on disk: a store that
+/// forgets on process death is honest about being a default, and reconnecting
+/// mints the same token_ref. Public rather than file-private because the
+/// production composition root must wire the SAME store to the backup plan
+/// and to the wire that resolves a token_ref at send time - two stores would
+/// mean a connect that stores a token an upload can never read back.
+class DriveProcessSecretStore final : public kvp::auth::ISecretStore
+{
+public:
+    kvp::Result<QString> secret(const QString &key) const override;
+    kvp::Result<void> setSecret(const QString &key, const QString &value) override;
+    kvp::Result<void> clearSecret(const QString &key) override;
+
+private:
+    QHash<QString, QString> m_values;
+};
+
 /// One traveler's own Drive destination - the local half of a `backup_targets`
 /// row (access-control-contract.md:340). Owner-only, one row per scope, held
 /// by a unique index on `scope`. The fields are the collection's: `provider`,

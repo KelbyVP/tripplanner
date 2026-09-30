@@ -1,5 +1,7 @@
 #include "ArtworkSession.h"
 #include "AssetChannel.h"
+#include "DriveConsentSignIn.h"
+#include "DriveUploadTransport.h"
 #include "FixtureRepository.h"
 #include "FrameViewModel.h"
 #include "LeaveByViewModel.h"
@@ -8,6 +10,7 @@
 #include "PortsViewModel.h"
 #include "TodayViewModel.h"
 #include "capture/CaptureController.h"
+#include "capture/DriveBackupController.h"
 #include "memories/MemoriesViewModel.h"
 #include "prepare/PrepareViewModel.h"
 #include "screening/ScreeningViewModel.h"
@@ -44,6 +47,25 @@ void pointFrameAt(ArtworkSession *session)
     // reason; Ports does not, because its empty plate is the K8 answer.
     g_frame->setTripRepository(session ? session->tripRepository()
                                        : FixtureRepository::instance());
+}
+
+// The Drive backup composition root. The references live HERE, in a .cpp the
+// app target compiles, because a wire and a sign-in that live nowhere the app
+// names let the linker drop them - and the baked-in Android client id went
+// with them in 0.6.29, leaving a Connect control that could never start a
+// sign-in. One secret store serves both sides: the plan writes a token under
+// its token_ref and the transport resolves that same reference at send time.
+// No fake is planted here; the fake lives in the client tests.
+void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
+{
+    static DriveProcessSecretStore driveSecrets;
+    static DriveUploadTransport driveTransport(driveSecrets);
+    static DriveConsentSignIn driveSignIn(&driveTransport);
+    static DriveBackupController driveBackup(index);
+    driveBackup.setTransport(&driveTransport);
+    driveBackup.setSecretStore(&driveSecrets);
+    viewModel->setDriveBackup(&driveBackup);
+    viewModel->setDriveSignIn(&driveSignIn);
 }
 
 void pointPortsAt(ArtworkSession *session)
@@ -91,6 +113,7 @@ void pointMemoriesAt(ArtworkSession *session)
     }
     auto *cap = CaptureController::instance();
     cap->ensureProduction();
+    pointDriveAt(g_memories, cap->index());
     g_memories->setIndex(cap->index());
     g_memories->setLocation(cap->locationSource());
     g_memories->setFaceIndex(cap->faceIndex());
