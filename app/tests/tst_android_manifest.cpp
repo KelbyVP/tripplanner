@@ -23,6 +23,7 @@ private slots:
     void gradleDeclaresOnnxRuntimeCoordinate();
     void gradleRequiresTpOnnxRuntimeVersionProperty();
     void gradleContainsNoVersionLiteral();
+    void gradleLegacyPackagingIsARealBoolean();
 
 private:
     static QString clientRoot();
@@ -149,6 +150,18 @@ void TstAndroidManifest::gradleContainsNoVersionLiteral()
     const QByteArray text = readAllGradle();
     QVERIFY(!text.isEmpty());
     QVERIFY(!text.contains("1.21.0"));
+}
+
+void TstAndroidManifest::gradleLegacyPackagingIsARealBoolean()
+{
+    // gradle.properties stores legacyPackaging as the text "false". Groovy's
+    // boolean coercion treats any non-empty string as true, so assigning that
+    // property raw turns legacy packaging on and deflates every native
+    // library. The loader then extracts them instead of mapping the APK.
+    const QByteArray text = readAllGradle();
+    QVERIFY(text.contains("toBoolean()"));
+    QVERIFY(!text.contains("useLegacyPackaging = legacyPackaging\n"));
+    QVERIFY(!text.contains("useLegacyPackaging = legacyPackaging\r\n"));
 }
 
 QTEST_MAIN(TstAndroidManifest)

@@ -12,14 +12,25 @@
 
 #include <QtTest>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QThread>
 #include <QUrl>
 #include <QUrlQuery>
+
+#include <atomic>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #include "DriveConsentSignIn.h"
 #include "DriveOAuth.h"
@@ -47,6 +58,7 @@ struct LocalHttpServer
 {
     QTcpServer server;
     QHash<QString, QPair<int, QByteArray>> scripts;
+    QByteArray lastBody;
 
     bool start()
     {
@@ -72,6 +84,7 @@ struct LocalHttpServer
                 }
                 if (bodyLen > 0 && req.size() < headerEnd + 4 + bodyLen)
                     return; // body not fully read yet
+                lastBody = req.mid(headerEnd + 4, bodyLen);
                 const int lineEnd = head.indexOf("\r\n");
                 const QString line = QString::fromLatin1(head.left(lineEnd));
                 const int space = line.indexOf(QLatin1Char(' '));
@@ -142,6 +155,7 @@ private slots:
     void acceptRedirectReturnsBeforeTheQueuedFinished();
     void secondDeliveryIsIgnoredWhileExchanging();
     void consentUrlPersistsThePendingConsent();
+    void putFileLaterReturnsBeforeTheFileIsRead();
 };
 
 void TstDriveTransport::unsetEnvironmentConsentsAsTheRegisteredClient()
@@ -687,6 +701,106 @@ void TstDriveTransport::consentUrlPersistsThePendingConsent()
     const auto verifier = secrets.secret(QStringLiteral("tripplanner.drive.pending.verifier"));
     QVERIFY(verifier.ok());
     QCOMPARE(verifier.value(), transport.codeVerifier());
+}
+
+void TstDriveTransport::putFileLaterReturnsBeforeTheFileIsRead()
+{
+#ifndef Q_OS_WIN
+    QSKIP("The slow-read proof uses a Windows named pipe.");
+#else
+    // The writer holds the bytes for 800 ms after the reader connects. A
+    // caller-thread readAll cannot return until that hold ends. The worker
+    // contract queues the read and returns while the hold is still in force.
+    const QString path =
+        QStringLiteral("\\\\.\\pipe\\tp-drive-slow-%1").arg(GetCurrentProcessId());
+    const QByteArray payload("SLOWJPEG");
+    std::atomic<bool> pipeReady{false};
+    std::atomic<int> writerError{0};
+    QThread *holder = QThread::create([path, payload, &pipeReady, &writerError]() {
+        const std::wstring wide = path.toStdWString();
+        HANDLE pipe = CreateNamedPipeW(
+            wide.c_str(), PIPE_ACCESS_OUTBOUND,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+            1, 65536, 65536, 0, nullptr);
+        if (pipe == INVALID_HANDLE_VALUE) {
+            writerError = static_cast<int>(GetLastError());
+            pipeReady = true;
+            return;
+        }
+        pipeReady = true;
+        const BOOL connected = ConnectNamedPipe(pipe, nullptr)
+            || GetLastError() == ERROR_PIPE_CONNECTED;
+        if (!connected) {
+            writerError = static_cast<int>(GetLastError());
+            CloseHandle(pipe);
+            return;
+        }
+        QThread::msleep(800);
+        DWORD wrote = 0;
+        WriteFile(pipe, payload.constData(), static_cast<DWORD>(payload.size()),
+                  &wrote, nullptr);
+        FlushFileBuffers(pipe);
+        CloseHandle(pipe);
+    });
+    holder->start();
+    QElapsedTimer waitLock;
+    waitLock.start();
+    while (!pipeReady.load() && waitLock.elapsed() < 2000)
+        QThread::msleep(10);
+    QVERIFY2(pipeReady.load() && writerError.load() == 0, "named pipe was not created");
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+    const QString token = QString::fromUtf8(
+        QJsonDocument(QJsonObject{
+                          {QStringLiteral("access_token"), QStringLiteral("ya29.test")},
+                          {QStringLiteral("refresh_token"), QStringLiteral("refresh")},
+                          {QStringLiteral("expires_in"), 3600},
+                          {QStringLiteral("scope"), QStringLiteral("drive.file")},
+                      })
+            .toJson(QJsonDocument::Compact));
+    QVERIFY(secrets.setSecret(QStringLiteral("tripplanner.drive.token.scope_d"), token).ok());
+
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("POST"), QStringLiteral("/files"), 200,
+                QByteArrayLiteral("{\"id\":\"up1\"}"));
+
+    DriveUploadTransport transport(secrets);
+    transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                 http.baseUrl().toString() + QStringLiteral("/files"),
+                                 http.baseUrl().toString() + QStringLiteral("/about"));
+
+    DriveBackupTarget target;
+    target.scopeId = QStringLiteral("scope_d");
+    target.folderId = QStringLiteral("folder-1");
+    target.tokenRef = QStringLiteral("tripplanner.drive.token.scope_d");
+    CaptureRecord row;
+    row.id = QStringLiteral("cap1");
+    row.mime = QStringLiteral("image/jpeg");
+
+    bool done = false;
+    bool ok = false;
+    QElapsedTimer call;
+    call.start();
+    transport.putFileLater(target, row, path, [&](bool success) {
+        ok = success;
+        done = true;
+    });
+    const qint64 elapsed = call.elapsed();
+
+    QTRY_VERIFY_WITH_TIMEOUT(holder->isFinished(), 5000);
+    delete holder;
+
+    QVERIFY2(elapsed < 250,
+             qPrintable(QStringLiteral("putFileLater blocked the caller for %1 ms")
+                            .arg(elapsed)));
+    QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
+    QVERIFY(ok);
+    QVERIFY(http.lastBody.contains(payload));
+#endif
 }
 
 QTEST_MAIN(TstDriveTransport)

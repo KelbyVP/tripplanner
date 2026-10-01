@@ -17,8 +17,11 @@
 #include "screening/ScreeningViewModel.h"
 
 #include <QDir>
+#include <QGuiApplication>
 #include <QObject>
 #include <QPointer>
+#include <QQuickWindow>
+#include <QTimer>
 
 namespace {
 
@@ -95,8 +98,30 @@ void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
     // the offer at the device scope and, when a target was restored, run one
     // pass so the pending rows start up. A second attach does neither.
     viewModel->setScope(platformServices()->deviceId());
-    if (g_driveBackup->hasTarget(QString()))
-        g_driveBackup->startPass(QString());
+    // The pass reads every pending capture. Queue it until the first frame
+    // has been swapped so that read is not inside engine.load.
+    if (!g_driveBackup->hasTarget(QString()))
+        return;
+    QTimer::singleShot(0, viewModel, []() {
+        QQuickWindow *window = nullptr;
+        const QList<QWindow *> windows = QGuiApplication::allWindows();
+        for (QWindow *w : windows) {
+            window = qobject_cast<QQuickWindow *>(w);
+            if (window)
+                break;
+        }
+        auto run = []() {
+            if (g_driveBackup && g_driveBackup->hasTarget(QString()))
+                g_driveBackup->startPass(QString());
+        };
+        if (!window) {
+            run();
+            return;
+        }
+        QObject::connect(
+            window, &QQuickWindow::frameSwapped, window, run,
+            static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+    });
 }
 
 void pointPortsAt(ArtworkSession *session)

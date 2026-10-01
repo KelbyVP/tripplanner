@@ -2,14 +2,22 @@
 
 #include "DriveOAuth.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QEventLoop>
 #include <QJsonObject>
+#include <QList>
+#include <QMutex>
 #include <QRandomGenerator>
+#include <QThread>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QUuid>
+#include <QWaitCondition>
+
+#include <thread>
 
 namespace {
 
@@ -67,17 +75,50 @@ QString encodeTokenRecord(const QString &access, const QString &refresh,
     return QString::fromUtf8(QJsonDocument(record).toJson(QJsonDocument::Compact));
 }
 
+struct DriveReadJob {
+    DriveBackupTarget target;
+    CaptureRecord row;
+    QString absolutePath;
+    std::function<void(bool)> done;
+};
+
 } // namespace
+
+struct DriveReadQueue {
+    QMutex mutex;
+    QWaitCondition proceed;
+    QList<DriveReadJob> jobs;
+    bool reading{false};
+    bool stop{false};
+    bool delivered{false};
+    std::thread thread;
+};
 
 DriveUploadTransport::DriveUploadTransport(kvp::auth::ISecretStore &secrets,
                                            int timeoutMs)
     : m_secrets(secrets)
     , m_http(timeoutMs)
     , m_timeoutMs(timeoutMs)
+    , m_reads(std::make_unique<DriveReadQueue>())
 {
 }
 
-DriveUploadTransport::~DriveUploadTransport() = default;
+DriveUploadTransport::~DriveUploadTransport()
+{
+    {
+        QMutexLocker lock(&m_reads->mutex);
+        m_reads->stop = true;
+        m_reads->jobs.clear();
+        m_reads->delivered = true;
+        m_reads->proceed.wakeAll();
+    }
+    // join() on a finished std::thread is defined. QThread::wait() after the
+    // worker had already returned was an access violation (null thread data).
+    if (m_reads->thread.joinable())
+        m_reads->thread.join();
+    if (QCoreApplication::instance())
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+}
 
 QString DriveUploadTransport::oauthClientId()
 {
@@ -288,28 +329,22 @@ qint64 DriveUploadTransport::freeBytes(const DriveBackupTarget &target)
     return -1;
 }
 
-void DriveUploadTransport::putFileLater(
-    const DriveBackupTarget &target, const CaptureRecord &row,
-    const QString &absolutePath, const std::function<void(bool)> &done)
+void DriveUploadTransport::deliverRead(const DriveBackupTarget &target, bool opened,
+                                       const QByteArray &multipart,
+                                       const std::function<void(bool)> &done)
 {
-    QFile file(absolutePath);
-    if (!file.open(QIODevice::ReadOnly)) {
+    if (m_reads->stop)
+        return;
+    if (!opened) {
         m_lastState.clear();
         m_lastState = QStringLiteral("open_failed");
         if (done)
             done(false);
         return;
     }
-    const QByteArray bytes = file.readAll();
-    file.close();
-    const QString name = QFileInfo(absolutePath).fileName();
-    const QByteArray multipart =
-        driveUploadBody(name, target.folderId, row.mime, bytes);
 
-    // Open the file on a worker, then post from this object's own thread: the
-    // QNetworkAccessManager is not thread-safe to call from the worker, so the
-    // post is marshalled back here. DriveHttp's m_nam is used - the network
-    // exception stays under host/.
+    // The file was opened on the worker. Post from this object's own thread:
+    // the QNetworkAccessManager is not thread-safe to call from the worker.
     auto fireGrantRevokedIf = [this, target, done, multipart](const QString &access) {
         if (access.isEmpty()) {
             if (done)
@@ -343,4 +378,92 @@ void DriveUploadTransport::putFileLater(
         return;
     }
     refresh(target.scopeId, fireGrantRevokedIf);
+}
+
+void DriveUploadTransport::putFileLater(
+    const DriveBackupTarget &target, const CaptureRecord &row,
+    const QString &absolutePath, const std::function<void(bool)> &done)
+{
+    DriveReadJob job;
+    job.target = target;
+    job.row = row;
+    job.absolutePath = absolutePath;
+    job.done = done;
+    bool start = false;
+    {
+        QMutexLocker lock(&m_reads->mutex);
+        if (m_reads->stop)
+            return;
+        m_reads->jobs.append(std::move(job));
+        start = !m_reads->reading;
+        if (start)
+            m_reads->reading = true;
+    }
+    if (!start)
+        return;
+
+    // The previous reader has left readLoop (reading is false only after that
+    // return). join the finished thread before replacing it.
+    if (m_reads->thread.joinable())
+        m_reads->thread.join();
+    m_reads->thread = std::thread([this]() { readLoop(); });
+}
+
+void DriveUploadTransport::readLoop()
+{
+    for (;;) {
+        DriveReadJob job;
+        {
+            QMutexLocker lock(&m_reads->mutex);
+            if (m_reads->stop || m_reads->jobs.isEmpty()) {
+                m_reads->reading = false;
+                return;
+            }
+            job = m_reads->jobs.takeFirst();
+            m_reads->delivered = false;
+        }
+
+        bool opened = false;
+        QByteArray multipart;
+        QFile file(job.absolutePath);
+        if (file.open(QIODevice::ReadOnly)) {
+            const QByteArray bytes = file.readAll();
+            opened = true;
+            multipart = driveUploadBody(QFileInfo(job.absolutePath).fileName(),
+                                        job.target.folderId, job.row.mime, bytes);
+        }
+
+        const DriveBackupTarget target = job.target;
+        const std::function<void(bool)> done = job.done;
+        QCoreApplication *app = QCoreApplication::instance();
+        if (!app) {
+            if (done)
+                done(false);
+            QMutexLocker mark(&m_reads->mutex);
+            m_reads->delivered = true;
+        } else {
+            QMetaObject::invokeMethod(
+                app,
+                [this, target, opened, multipart, done]() {
+                    // Destruction sets stop and joins this worker before it
+                    // drains the queue. The upload belongs to a live transport.
+                    {
+                        QMutexLocker lock(&m_reads->mutex);
+                        if (m_reads->stop) {
+                            m_reads->delivered = true;
+                            m_reads->proceed.wakeAll();
+                            return;
+                        }
+                    }
+                    deliverRead(target, opened, multipart, done);
+                    QMutexLocker lock(&m_reads->mutex);
+                    m_reads->delivered = true;
+                    m_reads->proceed.wakeAll();
+                },
+                Qt::QueuedConnection);
+        }
+        QMutexLocker lock(&m_reads->mutex);
+        while (!m_reads->delivered && !m_reads->stop)
+            m_reads->proceed.wait(&m_reads->mutex);
+    }
 }

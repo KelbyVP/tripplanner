@@ -42,6 +42,7 @@
 #include "UpdateViewModel.h"
 
 #include <QDateTime>
+#include <QQuickWindow>
 #include <QStandardPaths>
 #include <QThreadPool>
 #include <QTimer>
@@ -95,9 +96,9 @@ int main(int argc, char *argv[])
     StartupClock::instance().start();
     StartupClock::instance().mark(QStringLiteral("main_start"));
 
-    // Prefer Basic on Android. All Controls style plugins still ship in the
-    // APK: QtLoader loads every native lib named in the deployment list, so deleting
-    // Fusion/Material/etc after androiddeployqt is a hard fatal (0.6.10).
+    // Prefer Basic on Android. build-android.ps1 drops the other Controls
+    // styles and Qt Test from libs.xml and from libs/ before gradle. Deleting
+    // a .so while leaving its name in that list is a hard fatal (0.6.10).
 #ifdef Q_OS_ANDROID
     qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
 #endif
@@ -121,7 +122,6 @@ int main(int argc, char *argv[])
             qInfo("[FaceProbe] Hardware gate passed.");
         }
     }, Qt::QueuedConnection);
-    probeWorker->start();
 #else
     FaceProbeWorker *probeWorker = nullptr;
 #endif
@@ -266,7 +266,29 @@ int main(int argc, char *argv[])
         Qt::QueuedConnection);
     engine.load(url);
     StartupClock::instance().mark(QStringLiteral("engine_loaded"));
-    StartupClock::instance().markFirstFrame();
+    QQuickWindow *startupWindow = nullptr;
+    if (!engine.rootObjects().isEmpty())
+        startupWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (startupWindow) {
+        QObject::connect(
+            startupWindow, &QQuickWindow::frameSwapped, startupWindow,
+            [probeWorker]() {
+                StartupClock::instance().markFirstFrame();
+#ifdef Q_OS_ANDROID
+                if (probeWorker && !probeWorker->isRunning())
+                    probeWorker->start();
+#else
+                Q_UNUSED(probeWorker);
+#endif
+            },
+            static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+    } else {
+        StartupClock::instance().markFirstFrame();
+#ifdef Q_OS_ANDROID
+        if (probeWorker && !probeWorker->isRunning())
+            probeWorker->start();
+#endif
+    }
 
     // 0.6.28 cold start. The ONNX face backend, the screening backend, the eye
     // backend, FaceIndex, and the library scan used to be constructed (or

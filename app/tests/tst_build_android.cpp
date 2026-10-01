@@ -23,6 +23,7 @@ private slots:
     void scriptFindsDeploymentSettingsRecursively();
     void scriptDerivesAndroidBuildFromJsonDir();
     void scriptSearchesUtf16InAppLibrary();
+    void scriptPageAlignsStoredNativeLibraries();
     void failClosedOnMissingPin();
     void failClosedOnEmptyPin();
 
@@ -195,6 +196,20 @@ void TstBuildAndroid::scriptDerivesAndroidBuildFromJsonDir()
 
     const QByteArray hard = QByteArrayLiteral("Join-Path $BuildDir \"android-build\"");
     QVERIFY2(!window.contains(hard), window.constData());
+}
+
+void TstBuildAndroid::scriptPageAlignsStoredNativeLibraries()
+{
+    // A compressed .so cannot be mapped out of the APK. The 0.6.31 package
+    // shipped 97 deflated libraries (144 MiB uncompressed) and the phone
+    // spent the open extracting and relocating them. zipalign must keep the
+    // 16 KiB page alignment those libraries were linked with.
+    const QByteArray text = readScript();
+    QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
+    QVERIFY(text.contains("native libraries are compressed"));
+    QVERIFY(text.contains("zipalign -f -P 16"));
+    QVERIFY(text.contains("Qt6QuickControls2Basic_arm64-v8a"));
+    QVERIFY(text.contains("Qt6Test_arm64-v8a"));
 }
 
 void TstBuildAndroid::scriptSearchesUtf16InAppLibrary()

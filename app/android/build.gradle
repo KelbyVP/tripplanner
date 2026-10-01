@@ -83,9 +83,18 @@ android {
         noCompress 'rcc'
     }
 
+    // gradle.properties stores legacyPackaging as the text "false". Groovy
+    // treats any non-empty string as true, so assigning the property raw
+    // turned legacy packaging on and deflated every native library. The
+    // loader then extracted them on the phone instead of mapping the APK.
+    def tpLegacyPackaging = false
+    if (project.hasProperty("legacyPackaging")) {
+        tpLegacyPackaging = legacyPackaging.toString().toBoolean()
+    }
+
     packagingOptions {
         jniLibs {
-            useLegacyPackaging = legacyPackaging
+            useLegacyPackaging = tpLegacyPackaging
         }
     }
 

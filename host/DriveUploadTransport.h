@@ -9,6 +9,9 @@
 #include <QString>
 
 #include <functional>
+#include <memory>
+
+struct DriveReadQueue;
 
 /// The capture backup's production wire. It lives in host/, inside the same
 /// network exception the artwork channel already has: Qt Network compiles
@@ -135,8 +138,14 @@ private:
     void refresh(const QString &scopeId,
                  const std::function<void(const QString &accessToken)> &completion);
 
+    void deliverRead(const DriveBackupTarget &target, bool opened,
+                     const QByteArray &multipart,
+                     const std::function<void(bool)> &done);
+    void readLoop();
+
     kvp::auth::ISecretStore &m_secrets;
     DriveHttp m_http;
+    std::unique_ptr<DriveReadQueue> m_reads;
     int m_timeoutMs;
     mutable QString m_lastState;
     QString m_codeVerifier;

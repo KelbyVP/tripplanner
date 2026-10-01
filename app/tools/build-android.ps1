@@ -250,6 +250,46 @@ if (-not (Test-Path -LiteralPath $gradlew)) {
     Write-Fail "gradlew.bat missing after androiddeployqt"
 }
 
+# QtLoader dlopens every qt_libs name before main. This app forces the Basic
+# style. The other styles and Qt Test stay out of that list and out of the
+# package. Removing the file while leaving the name was the 0.6.10 fatal.
+$libsXml = Join-Path $androidBuild "res\values\libs.xml"
+$dropLibs = @(
+    "Qt6QuickControls2Fusion",
+    "Qt6QuickControls2Imagine",
+    "Qt6QuickControls2Material",
+    "Qt6QuickControls2Universal",
+    "Qt6QuickControls2FluentWinUI3",
+    "Qt6Test_arm64-v8a",
+    "Qt6QuickTest_arm64-v8a"
+)
+if (Test-Path -LiteralPath $libsXml) {
+    $kept = New-Object System.Collections.Generic.List[string]
+    foreach ($line in [System.IO.File]::ReadAllLines($libsXml)) {
+        $skip = $false
+        foreach ($needle in $dropLibs) {
+            if ($line.Contains($needle)) { $skip = $true }
+        }
+        if (-not $skip) { [void]$kept.Add($line) }
+    }
+    $joined = [string]::Join("`n", $kept.ToArray()) + "`n"
+    if ($joined -notlike "*Qt6QuickControls2Basic_arm64-v8a*") {
+        Write-Fail "libs.xml lost the Basic style"
+    }
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($libsXml, $joined, $utf8)
+    $libDir = Join-Path $androidBuild "libs\arm64-v8a"
+    if (Test-Path -LiteralPath $libDir) {
+        Get-ChildItem -LiteralPath $libDir -Filter *.so | ForEach-Object {
+            foreach ($needle in $dropLibs) {
+                if ($_.Name.Contains($needle)) {
+                    Remove-Item -LiteralPath $_.FullName -Force
+                }
+            }
+        }
+    }
+}
+
 Invoke-Step -Name "gradle assembleRelease" -File $gradlew -WorkDir $androidBuild -ArgList @(
     "--no-daemon",
     "assembleRelease",
@@ -342,8 +382,22 @@ try {
         Write-Fail ("libTripPlannerApp still {0:N0} bytes uncompressed (CLIP likely still embedded)" -f $appSoUncomp)
     }
 
-    # 0.6.7-0.6.9 were ~148 MiB. CLIP omit alone should land well under 100 MiB.
-    $maxApk = 100MB
+    # Stored natives are mapped from the APK. A deflated .so forces the
+    # loader to extract and relocate it, which is the multi-second open.
+    $compressedSo = 0
+    foreach ($entry in $zip.Entries) {
+        $soPath = $entry.FullName.Replace("\", "/")
+        if ($soPath -like "lib/*/*.so" -and $entry.CompressedLength -ne $entry.Length) {
+            $compressedSo++
+        }
+    }
+    if ($compressedSo -gt 0) {
+        Write-Fail ("{0} native libraries are compressed; the loader cannot mmap them" -f $compressedSo)
+    }
+
+    # Uncompressed arm64 libraries are about 144 MiB before alignment padding.
+    # CLIP coming back still fails the libTripPlannerApp gate above.
+    $maxApk = 190MB
     if ($pkgSize -ge $maxApk) {
         Write-Fail ("package {0:N0} bytes exceeds shrink budget {1:N0}" -f $pkgSize, $maxApk)
     }
@@ -453,7 +507,9 @@ $signedPkg = Join-Path $BuildDir "app-release-signed.apk"
 
 $prevAlign = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
-& $zipalign -f -p 4 $pkg.FullName $alignedPkg
+# 16 KiB pages (Pixel 10). -P cannot be combined with -p. The alignment
+# argument stays 4 for the rest of the zip entries.
+& $zipalign -f -P 16 4 $pkg.FullName $alignedPkg
 $alignCode = $LASTEXITCODE
 $ErrorActionPreference = $prevAlign
 if ($alignCode -ne 0) {
