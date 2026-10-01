@@ -1,6 +1,9 @@
 #include "DriveOAuth.h"
 
 #include <QCryptographicHash>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QStringList>
 #include <QUrl>
 #include <QUrlQuery>
@@ -79,4 +82,56 @@ QByteArray driveTokenRequestBody(const QString &code,
     form.addQueryItem(QStringLiteral("code"), code);
     form.addQueryItem(QStringLiteral("code_verifier"), codeVerifier);
     return form.query(QUrl::FullyEncoded).toUtf8();
+}
+
+QByteArray driveRefreshRequestBody(const QString &refreshToken,
+                                   const QString &clientId)
+{
+    QUrlQuery form;
+    form.addQueryItem(QStringLiteral("grant_type"),
+                      QStringLiteral("refresh_token"));
+    form.addQueryItem(QStringLiteral("client_id"), clientId);
+    form.addQueryItem(QStringLiteral("refresh_token"), refreshToken);
+    return form.query(QUrl::FullyEncoded).toUtf8();
+}
+
+DriveParsedToken driveParseTokenResponse(const QByteArray &json, bool refresh)
+{
+    const QJsonObject obj = QJsonDocument::fromJson(json).object();
+    DriveParsedToken parsed;
+
+    const QString access = obj.value(QStringLiteral("access_token")).toString();
+    if (access.isEmpty()) {
+        parsed.refusal = QStringLiteral("no_access_token");
+        return parsed;
+    }
+    const QJsonValue expires = obj.value(QStringLiteral("expires_in"));
+    if (!expires.isDouble() || expires.toInt() <= 0) {
+        parsed.refusal = QStringLiteral("bad_expires_in");
+        return parsed;
+    }
+    if (obj.value(QStringLiteral("token_type")).toString()
+        != QLatin1String("Bearer")) {
+        parsed.refusal = QStringLiteral("bad_token_type");
+        return parsed;
+    }
+    const QString scope = obj.value(QStringLiteral("scope")).toString();
+    const bool shortForm = scope == QLatin1String("drive.file");
+    const bool fullForm =
+        scope == QLatin1String("https://www.googleapis.com/auth/drive.file");
+    if (!shortForm && !fullForm) {
+        if (!scope.isEmpty() || !refresh) {
+            parsed.refusal = QStringLiteral("bad_scope");
+            return parsed;
+        }
+        // Missing scope is accepted only on a refresh, which kept the
+        // consent's drive.file scope.
+    }
+
+    parsed.ok = true;
+    parsed.accessToken = access;
+    parsed.refreshToken = obj.value(QStringLiteral("refresh_token")).toString();
+    parsed.expiresIn = expires.toInt();
+    parsed.scope = scope;
+    return parsed;
 }

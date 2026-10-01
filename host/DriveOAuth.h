@@ -48,3 +48,32 @@ QByteArray driveTokenRequestBody(const QString &code,
                                  const QString &codeVerifier,
                                  const QString &clientId,
                                  const QString &redirectUri);
+
+/// The form body the token refresh posts to the same endpoint:
+/// grant_type=refresh_token, the client id, and the refresh token. No client
+/// secret exists and none is asked for - the refresh rides the client id alone.
+QByteArray driveRefreshRequestBody(const QString &refreshToken,
+                                   const QString &clientId);
+
+/// What Google's token endpoint returned for one exchange or refresh, read
+/// purely from the JSON. `ok` and `refusal` describe the whole answer;
+/// `accessToken`, `refreshToken`, `expiresIn`, and `scope` carry the parts.
+/// A refresh_token that was never present stays absent (empty), so an
+/// exchange answer is told apart from a refresh answer by which field is
+/// populated, not by guessing. `expiresIn` must be positive. The token_type
+/// must be exactly Bearer. The scope must be drive.file - either the short
+/// form or the full https://www.googleapis.com/auth/drive.file URL - and
+/// nothing wider. `refresh` changes one behavior only: a missing scope is
+/// refused when refresh is false (a code exchange must say what it earned)
+/// and accepted when refresh is true (a refresh kept the consent's scope, and
+/// Google only reports it back).
+struct DriveParsedToken
+{
+    bool ok{false};
+    QString refusal;
+    QString accessToken;
+    QString refreshToken;
+    int expiresIn{0};
+    QString scope;
+};
+DriveParsedToken driveParseTokenResponse(const QByteArray &json, bool refresh);
