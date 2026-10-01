@@ -22,6 +22,8 @@
 #include "capture/CaptureIndex.h"
 #include "capture/DriveBackupController.h"
 #include "fake/FakeCaptureIndex.h"
+#include "store/FileKeyValueStore.h"
+#include "JsonFileStore.h"
 
 namespace {
 
@@ -63,8 +65,10 @@ public:
 struct Harness {
     QTemporaryDir tmp;
     FakeCaptureIndex index;
+    FileKeyValueStore kv{QDir(tmp.path()).filePath(QStringLiteral("secrets.json"))};
+    kvp::auth::KeyValueSecretStore secrets{kv};
     FakeDriveTransport transport;
-    DriveBackupController backup{&index};
+    DriveBackupController backup{&index, tmp.path(), secrets};
 
     Harness()
     {
@@ -115,6 +119,11 @@ private slots:
     void drainPersistsUploadedStateToIndex();
     void drainPersistsPendingTooLargeStateToIndex();
     void forcedPutFalseKeepsBytesAndMarksIndexFailed();
+    void newControllerOnTheSameRootReloadsTargetAndDeclined();
+    void nullSecretStoreFailsConnectTarget();
+    void storedSecretIsTheStringConnectTargetWasGiven();
+    void persistedTargetsFileHasNoTokenField();
+    void declinedRowDoesNotDropTheNonDeclinedTarget();
 };
 
 void TstDriveBackup::eachScopeBacksUpToItsOwnDrive()
@@ -406,6 +415,98 @@ void TstDriveBackup::forcedPutFalseKeepsBytesAndMarksIndexFailed()
     QVERIFY(kept.open(QIODevice::ReadOnly));
     QCOMPARE(kept.size(), qint64(40));
     QCOMPARE(kept.readAll(), QByteArray(40, 'x'));
+}
+
+void TstDriveBackup::newControllerOnTheSameRootReloadsTargetAndDeclined()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_kelby"),
+                                 QStringLiteral("google_drive"),
+                                 QStringLiteral("acct_kelby"),
+                                 QStringLiteral("folder_kelby"),
+                                 QLatin1String(kRawToken)));
+    h.backup.decline(QStringLiteral("scope_dawn"));
+
+    // A fresh controller on the same root reads the target and the decline back
+    // off disk - hasTarget and declined survive the process boundary.
+    DriveBackupController reloaded(&h.index, h.tmp.path(), h.secrets);
+    QVERIFY(reloaded.hasTarget(QStringLiteral("scope_kelby")));
+    QVERIFY(reloaded.declined(QStringLiteral("scope_dawn")));
+    QCOMPARE(reloaded.targetFor(QStringLiteral("scope_kelby")).accountId,
+             QStringLiteral("acct_kelby"));
+    QCOMPARE(reloaded.targetFor(QStringLiteral("scope_kelby")).folderId,
+             QStringLiteral("folder_kelby"));
+}
+
+void TstDriveBackup::nullSecretStoreFailsConnectTarget()
+{
+    Harness h;
+    kvp::auth::NullSecretStore nullStore;
+    DriveBackupController c(&h.index, h.tmp.path(), nullStore);
+    QVERIFY(!c.connectTarget(QStringLiteral("scope_d"),
+                              QStringLiteral("google_drive"),
+                              QStringLiteral("acct_d"),
+                              QStringLiteral("folder_d"),
+                               QLatin1String(kRawToken)));
+    QVERIFY(!c.hasTarget(QStringLiteral("scope_d")));
+}
+
+void TstDriveBackup::storedSecretIsTheStringConnectTargetWasGiven()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                  QStringLiteral("google_drive"),
+                                  QStringLiteral("acct_d"),
+                                  QStringLiteral("folder_d"),
+                                  QLatin1String(kRawToken)));
+    const DriveBackupTarget target =
+        h.backup.targetFor(QStringLiteral("scope_d"));
+    QVERIFY(!target.tokenRef.isEmpty());
+    const auto got = h.secrets.secret(target.tokenRef);
+    QVERIFY(got.ok());
+    QCOMPARE(got.value(), QLatin1String(kRawToken));
+}
+
+void TstDriveBackup::persistedTargetsFileHasNoTokenField()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                  QStringLiteral("google_drive"),
+                                  QStringLiteral("acct_d"),
+                                  QStringLiteral("folder_d"),
+                                  QLatin1String(kRawToken)));
+    QFile f(QDir(h.tmp.path()).filePath(QStringLiteral("targets.json")));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray serialized = f.readAll();
+    QVERIFY(!serialized.contains(kRawToken));
+    const QJsonObject doc = QJsonDocument::fromJson(serialized).object();
+    QVERIFY(doc.contains(QStringLiteral("scope_d")));
+    // A connected row is a target, not a decline: no raw token, and no "declined".
+    QVERIFY(!doc.value(QStringLiteral("scope_d")).toObject().contains("declined"));
+}
+
+void TstDriveBackup::declinedRowDoesNotDropTheNonDeclinedTarget()
+{
+    Harness h;
+    // A declined scope and a connected scope written side by side. The load
+    // must keep the non-declined one in targets, not lose it to the decline.
+    QJsonObject doc;
+    QJsonObject declined;
+    declined.insert(QStringLiteral("declined"), true);
+    doc.insert(QStringLiteral("scope_declined"), declined);
+    QJsonObject connected;
+    connected.insert(QStringLiteral("provider"), QStringLiteral("google_drive"));
+    connected.insert(QStringLiteral("account_id"), QStringLiteral("acct_kelby"));
+    connected.insert(QStringLiteral("folder_id"), QStringLiteral("folder_kelby"));
+    connected.insert(QStringLiteral("token_ref"), QStringLiteral("t_ref"));
+    doc.insert(QStringLiteral("scope_kelby"), connected);
+    QVERIFY(JsonFileStore::write(QDir(h.tmp.path()).filePath("targets.json"), doc));
+
+    DriveBackupController reloaded(&h.index, h.tmp.path(), h.secrets);
+    QVERIFY(reloaded.hasTarget(QStringLiteral("scope_kelby")));
+    QVERIFY(reloaded.declined(QStringLiteral("scope_declined")));
+    QCOMPARE(reloaded.targetFor(QStringLiteral("scope_kelby")).accountId,
+             QStringLiteral("acct_kelby"));
 }
 
 QTEST_MAIN(TstDriveBackup)

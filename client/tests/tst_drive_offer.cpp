@@ -18,6 +18,7 @@
 
 #include "fake/FakeCaptureIndex.h"
 #include "memories/MemoriesViewModel.h"
+#include "store/FileKeyValueStore.h"
 
 namespace {
 
@@ -80,8 +81,10 @@ public:
 struct Harness {
     QTemporaryDir tmp;
     FakeCaptureIndex index;
+    FileKeyValueStore kv{QDir(tmp.path()).filePath(QStringLiteral("secrets.json"))};
+    kvp::auth::KeyValueSecretStore secrets{kv};
     FakeDriveTransport transport;
-    DriveBackupController backup{&index};
+    DriveBackupController backup{&index, tmp.path(), secrets};
     MemoriesViewModel vm{nullptr};
     FakeDriveSignIn signIn;
 

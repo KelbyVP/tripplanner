@@ -219,6 +219,14 @@ void TstLinkBoundary::compositionRootNamesTheRealDriveSignIn()
              "The composition root must hand MemoriesViewModel the backup plan");
     QVERIFY2(!src.contains("Fake"),
              "No fake belongs in the production composition root");
+    QVERIFY2(src.contains("FileKeyValueStore"),
+             "The composition root must name the key/value backing that holds the "
+             "secret and the persisted target");
+    QVERIFY2(src.contains("KeyValueSecretStore"),
+             "The composition root must wrap the key/value store in the secret "
+             "seam that resolves a token_ref at send time");
+    QVERIFY2(!src.contains("DriveProcessSecretStore"),
+             "The in-process secret store is deleted with this PR");
 }
 
 QTEST_MAIN(TstLinkBoundary)

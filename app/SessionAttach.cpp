@@ -12,9 +12,11 @@
 #include "capture/CaptureController.h"
 #include "capture/DriveBackupController.h"
 #include "memories/MemoriesViewModel.h"
+#include "store/FileKeyValueStore.h"
 #include "prepare/PrepareViewModel.h"
 #include "screening/ScreeningViewModel.h"
 
+#include <QDir>
 #include <QObject>
 #include <QPointer>
 
@@ -29,6 +31,16 @@ QPointer<MemoriesViewModel> g_memories;
 QPointer<FrameViewModel> g_frame;
 QMetaObject::Connection g_memoriesConn;
 QMetaObject::Connection g_memoriesRecentConn;
+
+// The Drive composition root's objects are heap-allocated on first use and
+// remembered in anonymous-namespace pointers, null until that call: a wire and a
+// sign-in that live nowhere the app names are dropped by the linker again, so
+// these live here, referenced every session.
+FileKeyValueStore *g_driveFileSecrets{nullptr};
+kvp::auth::KeyValueSecretStore *g_driveSecrets{nullptr};
+DriveUploadTransport *g_driveTransport{nullptr};
+DriveConsentSignIn *g_driveSignIn{nullptr};
+DriveBackupController *g_driveBackup{nullptr};
 
 void pointLeaveByAt(ArtworkSession *session)
 {
@@ -53,19 +65,22 @@ void pointFrameAt(ArtworkSession *session)
 // app target compiles, because a wire and a sign-in that live nowhere the app
 // names let the linker drop them - and the baked-in Android client id went
 // with them in 0.6.29, leaving a Connect control that could never start a
-// sign-in. One secret store serves both sides: the plan writes a token under
+// sign-in. One key/value store serves both sides: the plan writes a token under
 // its token_ref and the transport resolves that same reference at send time.
 // No fake is planted here; the fake lives in the client tests.
 void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
 {
-    static DriveProcessSecretStore driveSecrets;
-    static DriveUploadTransport driveTransport(driveSecrets);
-    static DriveConsentSignIn driveSignIn(&driveTransport);
-    static DriveBackupController driveBackup(index);
-    driveBackup.setTransport(&driveTransport);
-    driveBackup.setSecretStore(&driveSecrets);
-    viewModel->setDriveBackup(&driveBackup);
-    viewModel->setDriveSignIn(&driveSignIn);
+    if (!g_driveBackup) {
+        const QString root = index->mediaRoot();
+        g_driveFileSecrets = new FileKeyValueStore(QDir(root).filePath("secrets.json"));
+        g_driveSecrets = new kvp::auth::KeyValueSecretStore(*g_driveFileSecrets);
+        g_driveTransport = new DriveUploadTransport(*g_driveSecrets);
+        g_driveSignIn = new DriveConsentSignIn(g_driveTransport);
+        g_driveBackup = new DriveBackupController(index, root, *g_driveSecrets);
+        g_driveBackup->setTransport(g_driveTransport);
+    }
+    viewModel->setDriveBackup(g_driveBackup);
+    viewModel->setDriveSignIn(g_driveSignIn);
 }
 
 void pointPortsAt(ArtworkSession *session)

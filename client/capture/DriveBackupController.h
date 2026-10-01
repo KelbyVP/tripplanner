@@ -11,24 +11,6 @@
 #include <QVector>
 
 #include <functional>
-#include <memory>
-
-/// The in-process seam default (D12). It keeps nothing on disk: a store that
-/// forgets on process death is honest about being a default, and reconnecting
-/// mints the same token_ref. Public rather than file-private because the
-/// production composition root must wire the SAME store to the backup plan
-/// and to the wire that resolves a token_ref at send time - two stores would
-/// mean a connect that stores a token an upload can never read back.
-class DriveProcessSecretStore final : public kvp::auth::ISecretStore
-{
-public:
-    kvp::Result<QString> secret(const QString &key) const override;
-    kvp::Result<void> setSecret(const QString &key, const QString &value) override;
-    kvp::Result<void> clearSecret(const QString &key) override;
-
-private:
-    QHash<QString, QString> m_values;
-};
 
 /// One traveler's own Drive destination - the local half of a `backup_targets`
 /// row (access-control-contract.md:340). Owner-only, one row per scope, held
@@ -118,18 +100,18 @@ class DriveBackupController
 {
 public:
     /// The index is not owned. Rows are read through it; the capture files
-    /// stay exactly where the index put them.
-    explicit DriveBackupController(CaptureIndex *index);
+    /// stay exactly where the index put them. `root` is where targets.json and
+    /// the secret file live; it is read once at construction and written after
+    /// every connect or decline, so a fresh controller on the same root starts
+    /// from what the last one left. `secrets` is the seam that knows where a
+    /// token rests (D12) - one shared store, so a connect a host made can be
+    /// resolved at send time. Neither is owned.
+    explicit DriveBackupController(CaptureIndex *index, const QString &root,
+                                 kvp::auth::ISecretStore &secrets);
 
     /// The wire. Not owned. Without one, a connected target still decides:
     /// its rows go out `pending`, queued for the next pass that has a wire.
     void setTransport(DriveTransport *transport);
-
-    /// Production wires the platform secret store here (D12's seam - the one
-    /// place that knows where a secret lives). The default keeps tokens
-    /// in-process, so a host that has not wired the platform keychain yet
-    /// still connects and the token_ref law still holds.
-    void setSecretStore(kvp::auth::ISecretStore *store);
 
     /// Connects this scope's own Drive. Refuses everything that is not
     /// google_drive - a photos account is never a destination - and refuses
@@ -172,11 +154,13 @@ public:
 
 private:
     QVector<CaptureRecord> scopeRows(const QString &scopeId) const;
+    void save() const;
+    void load();
 
     CaptureIndex *m_index;
     DriveTransport *m_transport{nullptr};
-    kvp::auth::ISecretStore *m_secrets{nullptr};
-    std::unique_ptr<kvp::auth::ISecretStore> m_ownSecrets;
+    kvp::auth::ISecretStore &m_secrets;
+    QString m_root;
     QHash<QString, DriveBackupTarget> m_targets;
     QSet<QString> m_declined;
 };
