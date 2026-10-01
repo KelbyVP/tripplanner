@@ -126,6 +126,14 @@ private slots:
     void redirectParseRejectsAStateMismatch();
     void redirectParseRefusesARedirectWithNoCode();
     void tokenRequestBodyCarriesThePkceExchange();
+    void parseSuccessBodyCarriesTheToken();
+    void refreshBodyCarriesNoClientSecret();
+    void missingRefreshTokenIsKeptAbsent();
+    void missingOrNonPositiveExpiresInIsRefused();
+    void nonBearerIsRefused();
+    void driveFileAndTheFullUrlAreAccepted();
+    void aWiderScopeIsRefused();
+    void missingScopeIsRefusedUnlessRefreshing();
     void acceptLaunchUrlIsCallableWithAString();
     void acceptRedirectReturnsBeforeTheQueuedFinished();
 };
@@ -348,6 +356,190 @@ void TstDriveTransport::tokenRequestBodyCarriesThePkceExchange()
     QCOMPARE(form.queryItemValue(QStringLiteral("code_verifier")),
              QLatin1String(kRfc7636Verifier));
     QVERIFY(form.queryItemValue(QStringLiteral("client_secret")).isEmpty());
+}
+
+void TstDriveTransport::parseSuccessBodyCarriesTheToken()
+{
+    // The full token answer Google's token endpoint returns: a short-lived
+    // access token, its drive.file scope, Bearer token_type, and the expiry.
+    // A refresh flag is part of the signature, but the token itself never
+    // tells whether it was minted by an exchange or a refresh - the refusal
+    // below is the whole behavior the flag changes.
+    const QJsonObject body{
+        {QStringLiteral("access_token"), QStringLiteral("ya.AAAA")},
+        {QStringLiteral("expires_in"), 3599},
+        {QStringLiteral("scope"), QStringLiteral("drive.file")},
+        {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+    };
+    const DriveParsedToken parsed =
+        driveParseTokenResponse(QJsonDocument(body).toJson(QJsonDocument::Compact),
+                                /*refresh=*/false);
+    QVERIFY(parsed.ok);
+    QVERIFY(parsed.refusal.isEmpty());
+    QCOMPARE(parsed.accessToken, QStringLiteral("ya.AAAA"));
+    QCOMPARE(parsed.expiresIn, 3599);
+    QVERIFY(parsed.refreshToken.isEmpty());
+}
+
+void TstDriveTransport::refreshBodyCarriesNoClientSecret()
+{
+    // The refresh grant is a form body Google's token endpoint documents: the
+    // grant type, the client, and the refresh token. An installed app has no
+    // secret, so none is asked for - the refresh rides the client id alone.
+    const QByteArray body = driveRefreshRequestBody(
+        QStringLiteral("1//refresh"), QLatin1String(kRegisteredClientId));
+
+    const QUrlQuery form(QUrl(QString::fromUtf8(
+        "https://token.test/?" + body)));
+    QCOMPARE(form.queryItemValue(QStringLiteral("grant_type")),
+             QStringLiteral("refresh_token"));
+    QCOMPARE(form.queryItemValue(QStringLiteral("client_id")),
+             QLatin1String(kRegisteredClientId));
+    QCOMPARE(form.queryItemValue(QStringLiteral("refresh_token")),
+             QStringLiteral("1//refresh"));
+    QVERIFY(form.queryItemValue(QStringLiteral("client_secret")).isEmpty());
+}
+
+void TstDriveTransport::missingRefreshTokenIsKeptAbsent()
+{
+    // An exchange answer carries no refresh_token: Google issues the refresh
+    // token once, on the consent. Absence is preserved as absence - the parsed
+    // token never invents an empty string that read as present.
+    const QJsonObject body{
+        {QStringLiteral("access_token"), QStringLiteral("ya.AAAA")},
+        {QStringLiteral("expires_in"), 3599},
+        {QStringLiteral("scope"), QStringLiteral("drive.file")},
+        {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+    };
+    const DriveParsedToken parsed =
+        driveParseTokenResponse(QJsonDocument(body).toJson(QJsonDocument::Compact),
+                                /*refresh=*/false);
+    QVERIFY(parsed.ok);
+    QVERIFY(parsed.refreshToken.isEmpty());
+    // And with a refresh_token present it is carried.
+    QJsonObject withRefresh = body;
+    withRefresh.insert(QStringLiteral("refresh_token"),
+                       QStringLiteral("1//abc"));
+    const DriveParsedToken carried =
+        driveParseTokenResponse(QJsonDocument(withRefresh).toJson(QJsonDocument::Compact),
+                                /*refresh=*/false);
+    QVERIFY(carried.ok);
+    QCOMPARE(carried.refreshToken, QStringLiteral("1//abc"));
+}
+
+void TstDriveTransport::missingOrNonPositiveExpiresInIsRefused()
+{
+    // expires_in is the token's lifetime. Missing or non-positive means the
+    // answer cannot be trusted to expire; it is refused, whichever flag.
+    QJsonObject missing = {
+        {QStringLiteral("access_token"), QStringLiteral("ya.AAAA")},
+        {QStringLiteral("scope"), QStringLiteral("drive.file")},
+        {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+    };
+    DriveParsedToken parsed = driveParseTokenResponse(
+        QJsonDocument(missing).toJson(QJsonDocument::Compact), false);
+    QVERIFY(!parsed.ok);
+
+    QJsonObject zero = missing;
+    zero.insert(QStringLiteral("expires_in"), 0);
+    parsed = driveParseTokenResponse(
+        QJsonDocument(zero).toJson(QJsonDocument::Compact), false);
+    QVERIFY(!parsed.ok);
+
+    QJsonObject negative = missing;
+    negative.insert(QStringLiteral("expires_in"), -1);
+    parsed = driveParseTokenResponse(
+        QJsonDocument(negative).toJson(QJsonDocument::Compact), false);
+    QVERIFY(!parsed.ok);
+
+    // The flag does not relax the lifetime: refresh=true is refused too.
+    parsed = driveParseTokenResponse(
+        QJsonDocument(zero).toJson(QJsonDocument::Compact), true);
+    QVERIFY(!parsed.ok);
+}
+
+void TstDriveTransport::nonBearerIsRefused()
+{
+    // Google's token endpoint always says Bearer. A token_type that is not
+    // exactly Bearer is refused - this half reads what it answers, it does
+    // not guess at a bearer it was never shown.
+    const QJsonObject body{
+        {QStringLiteral("access_token"), QStringLiteral("ya.AAAA")},
+        {QStringLiteral("expires_in"), 3599},
+        {QStringLiteral("scope"), QStringLiteral("drive.file")},
+        {QStringLiteral("token_type"), QStringLiteral("mac")},
+    };
+    const DriveParsedToken parsed =
+        driveParseTokenResponse(QJsonDocument(body).toJson(QJsonDocument::Compact),
+                                /*refresh=*/false);
+    QVERIFY(!parsed.ok);
+    QVERIFY(!parsed.refusal.isEmpty());
+}
+
+void TstDriveTransport::driveFileAndTheFullUrlAreAccepted()
+{
+    // Google names the scope two ways - the short drive.file and the full
+    // https://www.googleapis.com/auth/drive.file URL. Both mean the same
+    // drive.file contract, so both are accepted and neither is wider.
+    for (const QString &scope : {
+             QStringLiteral("drive.file"),
+             QStringLiteral("https://www.googleapis.com/auth/drive.file"),
+         }) {
+        const QJsonObject body{
+            {QStringLiteral("access_token"), QStringLiteral("ya.AAAA")},
+            {QStringLiteral("expires_in"), 3599},
+            {QStringLiteral("scope"), scope},
+            {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+        };
+        const DriveParsedToken parsed = driveParseTokenResponse(
+            QJsonDocument(body).toJson(QJsonDocument::Compact), false);
+        QVERIFY2(parsed.ok, qPrintable(scope));
+        QVERIFY(parsed.refusal.isEmpty());
+    }
+}
+
+void TstDriveTransport::aWiderScopeIsRefused()
+{
+    // The token must be drive.file and nothing wider. A scope that names more
+    // than the backup needs - here drive.appfolder or the drive.file URL plus
+    // drive - is refused, so a refresh can never escalate past the consent.
+    for (const QString &scope : {
+             QStringLiteral("drive.file https://www.googleapis.com/auth/drive.appfolder"),
+             QStringLiteral("https://www.googleapis.com/auth/drive.file "
+                            "https://www.googleapis.com/auth/drive"),
+             QStringLiteral("https://www.googleapis.com/auth/drive.appfolder"),
+         }) {
+        const QJsonObject body{
+            {QStringLiteral("access_token"), QStringLiteral("ya.AAAA")},
+            {QStringLiteral("expires_in"), 3599},
+            {QStringLiteral("scope"), scope},
+            {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+        };
+        const DriveParsedToken parsed = driveParseTokenResponse(
+            QJsonDocument(body).toJson(QJsonDocument::Compact), false);
+        QVERIFY2(!parsed.ok, qPrintable(scope));
+        QVERIFY(!parsed.refusal.isEmpty());
+    }
+}
+
+void TstDriveTransport::missingScopeIsRefusedUnlessRefreshing()
+{
+    // Missing scope is the one thing the flag changes: a code exchange answer
+    // without scope is refused - this half will not infer the scope a refresh
+    // would widen. But a refresh answer without scope is accepted, because
+    // the refresh kept the consent's drive.file scope and Google only reports
+    // it back.
+    const QJsonObject body{
+        {QStringLiteral("access_token"), QStringLiteral("ya.AAAA")},
+        {QStringLiteral("expires_in"), 3599},
+        {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+    };
+    const QByteArray json = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    QVERIFY(!driveParseTokenResponse(json, /*refresh=*/false).ok);
+    const DriveParsedToken refreshed =
+        driveParseTokenResponse(json, /*refresh=*/true);
+    QVERIFY(refreshed.ok);
+    QVERIFY(refreshed.refusal.isEmpty());
 }
 
 void TstDriveTransport::acceptLaunchUrlIsCallableWithAString()
