@@ -1,0 +1,8 @@
+{
+  "file": "03-pr-drafts.md",
+  "old_sha256": "2E51AB6818E0FF369EDA0A81E735E6F08E14A3B09E76A0E285932BD690E184CB",
+  "new_sha256": "10B47A1B1883720C5702F68CC34BAD7257961762F0D6CB25D12ADF747FA0393F",
+  "bytes": 17394,
+  "timestamp_pt": "2026-09-25 1:53 AM PT",
+  "note": "r2 revise: closed P1+P2 from 04-pr-review-r1 / j_01M3BTCN00V35AAGG8GH943EAP; nits 1-6 swept; spec not reopened"
+}

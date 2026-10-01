@@ -1,0 +1,12 @@
+{
+  "seam_01_spec_fix_r2": "j_01M3BG5A3X84ANCFAHTEQV1SZZ",
+  "seam_02_review_r1": "j_01M3BAGDB7GTMTGGNFRTQRMPW6",
+  "seam_01_spec_fix_r1": "j_01M3BE4C94809A9N61PZXRA5MM",
+  "seam_02_spec_review_r3": "j_01M3BG5A4SWPNAKG0CHXZ1S7GG",
+  "note": "02-spec-review-r2: 0/6 majors closed (fix-r1 left no trace). Filed fix-r2 + review-r3 depends_on. No prefer/assigned_model. Do not advance 03-pr-drafts until review-r3 clear. Post-save PR #102 stays draft.",
+  "seam_01_spec": "j_01M3BAFR9BPC9X5TC5EDRF9JNS",
+  "post_save_ci": "gate FAILURE (check run completed failure); draft kept; no publish.",
+  "seam_02_spec_review_r2": "j_01M3BE4CAXTDD4RAH9WNSV422X",
+  "post_save_draft_pr": 102,
+  "filed_at_pt": "2026-09-24 22:20 PT"
+}
