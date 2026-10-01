@@ -27,6 +27,7 @@ tp_forbid_network(TripPlannerHost)
 set(TP_NETWORK_SOURCES
     ArtworkSession.cpp
     QNetworkArtworkTransport.cpp
+    DriveHttp.cpp
     DriveUploadTransport.cpp
     DriveOAuth.cpp
     DriveConsentSignIn.cpp

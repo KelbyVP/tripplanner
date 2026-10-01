@@ -154,17 +154,40 @@ bool DriveConsentSignIn::acceptRedirect(const QString &url)
         return true;
     }
 
-    const QString token = m_transport->exchangeCode(decision.code);
-    if (token.isEmpty()) {
-        // The exchange the verifier stood behind did not answer with a token.
-        if (completion)
-            completion(QString(), QString(), QString());
-        return true;
-    }
-
-    const QString folderId = m_transport->ensureOwnFolder(token);
-    const QString accountId = m_transport->accountLabel(token);
-    if (completion)
-        completion(accountId, folderId, token);
+    // The exchange, the folder, and the account ride DriveHttp and come back
+    // asynchronously: acceptRedirect has already returned by the time the
+    // queued finished fires, and the completion still receives the access-token
+    // string. The token, the folder, and the account never block the caller.
+    m_transport->exchangeCode(decision.code,
+        [this, completion](const QString &token) {
+            if (token.isEmpty()) {
+                // The exchange the verifier stood behind did not answer with a
+                // token: no consent, nothing stored.
+                if (completion)
+                    completion(QString(), QString(), QString());
+                return;
+            }
+            m_transport->ensureOwnFolder(token,
+                [this, completion, token](const QString &folderId) {
+                    m_transport->accountLabel(token,
+                        [this, completion, token, folderId](const QString &accountId) {
+                            if (completion)
+                                completion(accountId, folderId, token);
+                        });
+                });
+        });
     return true;
+}
+
+bool DriveConsentSignIn::acceptLaunchUrl(const QString &url)
+{
+    return acceptRedirect(url);
+}
+
+void DriveConsentSignIn::armForTest(
+    const std::function<void(const QString &accountId, const QString &folderId,
+                             const QString &token)> &completion)
+{
+    m_completion = completion;
+    m_pending = true;
 }

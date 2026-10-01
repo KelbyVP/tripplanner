@@ -47,6 +47,18 @@ public:
     /// a stranger VIEW intent never cancels a live sign-in.
     bool acceptRedirect(const QString &url);
 
+    /// A launched consent redirect, scripted or from a desktop browser:
+    /// callable with the same string. The answer is consumed and completed
+    /// exactly as acceptRedirect completes it.
+    bool acceptLaunchUrl(const QString &url);
+
+    /// Test-only: arm the sign-in with a completion and a pending consent
+    /// without opening a page, so a scripted acceptLaunchUrl can prove the
+    /// async ordering. Production never calls it.
+    void armForTest(const std::function<void(const QString &accountId,
+                                             const QString &folderId,
+                                             const QString &token)> &completion);
+
 private:
     bool openConsentPage(const QString &url);
 

@@ -1,0 +1,60 @@
+#pragma once
+
+#include <QHash>
+#include <QNetworkAccessManager>
+#include <QString>
+
+#include <functional>
+
+class QNetworkReply;
+
+/// The Drive HTTP engine. Production Drive traffic lives under host, inside the
+/// same network exception the artwork channel already has: Qt Network compiles
+/// only in TripPlannerNetwork, while the plan that decides stays in client/.
+///
+/// The engine is asynchronous, the same shape as
+/// QNetworkArtworkTransport::onReplyFinished: a call returns before the reply
+/// has arrived, the reply's finished slot does the parsing, and the caller's
+/// completion runs from that slot - never from a nested event loop. So the
+/// consent flow hands the consent page back to the OS, returns, and the token
+/// lands in a later event-loop turn.
+class DriveHttp
+{
+public:
+    explicit DriveHttp(int timeoutMs = 30000);
+    ~DriveHttp();
+
+    /// Exchanges an authorization code for an access token. `completion` gets the
+    /// access-token string, or empty when the exchange was refused.
+    void exchangeCode(const QString &code, const QString &verifier,
+                      const QString &clientId, const QString &redirectUri,
+                      const std::function<void(const QString &accessToken)> &completion);
+
+    /// Finds or makes the traveler's own folder. `completion` gets the folder
+    /// id, or empty when the API refused.
+    void ensureFolder(const QString &accessToken,
+                      const std::function<void(const QString &folderId)> &completion);
+
+    /// The account the token was minted for. `completion` gets the display
+    /// name, falling back to the email address, or empty when Drive does not say.
+    void accountLabel(const QString &accessToken,
+                      const std::function<void(const QString &accountId)> &completion);
+
+    /// Test-only: point the token, files, and about endpoints at a scripted
+    /// local server so a test can prove the async ordering without the real
+    /// Google endpoints. Production never calls it.
+    void setScriptEndpoints(const QString &tokenUrl, const QString &filesUrl,
+                            const QString &aboutUrl);
+
+private:
+    void onReplyFinished(const QString &id, QNetworkReply *reply);
+
+    QNetworkAccessManager m_nam;
+    QHash<QString, std::function<void(QNetworkReply *)>> m_handlers;
+    int m_timeoutMs;
+    QString m_tokenEndpoint;
+    QString m_filesEndpoint;
+    QString m_aboutEndpoint;
+    int m_nextId{0};
+    bool m_dying{false};
+};

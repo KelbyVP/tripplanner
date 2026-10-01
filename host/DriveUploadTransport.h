@@ -1,14 +1,14 @@
 #pragma once
 
 #include "capture/DriveBackupController.h"
+#include "DriveHttp.h"
 
 #include <kvp/auth/secretstore.h>
 
 #include <QByteArray>
-#include <QNetworkAccessManager>
 #include <QString>
 
-class QNetworkReply;
+#include <functional>
 
 /// The capture backup's production wire. It lives in host/, inside the same
 /// network exception the artwork channel already has: Qt Network compiles
@@ -65,35 +65,40 @@ public:
     QString pendingState() const;
 
     /// Exchanges an authorization code for an access token at Google's token
-    /// endpoint: grant_type=authorization_code, the effective client id, the
-    /// redirect, and the verifier the consent URL's challenge was made from.
-    /// The token, or empty when the exchange is refused - lastState says why.
-    QString exchangeCode(const QString &code);
+    /// endpoint. The exchange is asynchronous: the call returns before the
+    /// reply has arrived, and `completion` gets the access-token string, or
+    /// empty when the exchange was refused - lastState says why.
+    void exchangeCode(const QString &code,
+                      const std::function<void(const QString &accessToken)> &completion);
 
     /// The traveler's own Drive folder: found by name before it is made, so
     /// a second consent does not pile up a second folder, created through the
-    /// Drive files API under drive.file when there is none. The folder id, or
-    /// empty when the API refused - the plan records no target and the phone
-    /// keeps every file.
-    QString ensureOwnFolder(const QString &accessToken);
+    /// Drive files API under drive.file when there is none. `completion` gets
+    /// the folder id, or empty when the API refused - the plan records no
+    /// target and the phone keeps every file. Asynchronous like exchangeCode.
+    void ensureOwnFolder(const QString &accessToken,
+                         const std::function<void(const QString &folderId)> &completion);
 
     /// The account the token was minted for, as Drive reports it: the display
-    /// name, falling back to the email address. Empty when Drive does not say
-    /// - the row then carries an account the traveler knows by its folder.
-    QString accountLabel(const QString &accessToken);
+    /// name, falling back to the email address. `completion` gets it, or empty
+    /// when Drive does not say - the row then carries an account the traveler
+    /// knows by its folder. Asynchronous like exchangeCode.
+    void accountLabel(const QString &accessToken,
+                      const std::function<void(const QString &accountId)> &completion);
 
     /// How the last attempt ended: uploaded | no_token | an HTTP status or a
     /// transport error string.
     QString lastState() const;
 
+    /// Test-only: point the DriveHttp endpoints at a scripted local server.
+    void setScriptEndpoints(const QString &tokenUrl, const QString &filesUrl,
+                            const QString &aboutUrl);
+
 private:
     QString resolveToken(const DriveBackupTarget &target) const;
-    QByteArray exchange(const QByteArray &verb, const QUrl &url,
-                        const QString &bearer, const QByteArray &contentType,
-                        const QByteArray &body, int *status);
 
     const kvp::auth::ISecretStore &m_secrets;
-    QNetworkAccessManager m_nam;
+    DriveHttp m_http;
     int m_timeoutMs;
     mutable QString m_lastState;
     QString m_codeVerifier;

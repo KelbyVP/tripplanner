@@ -2,39 +2,20 @@
 
 #include "DriveOAuth.h"
 
-#include <QEventLoop>
-#include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QRandomGenerator>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QUuid>
 
-#include <algorithm>
-
 namespace {
 
-// Google Drive and Google Photos are two different products (product-spec
-// 14.6); this endpoint is Drive's. The consent scope below is drive.file and
-// only drive.file: the token can reach the app's own files and nothing else.
-const char kUploadEndpoint[] =
-    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
-const char kAboutEndpoint[] =
-    "https://www.googleapis.com/drive/v3/about?fields=storageQuota";
+// The consent page and the drive.file scope stay with the plan that consents.
+// The token, folder, and account HTTP moved to DriveHttp (host/DriveHttp.cpp)
+// and land asynchronously; this half mints the consent contract and resolves
+// the token_ref. The upload itself is deferred to a later PR: putFile returns
+// false and freeBytes returns -1, and neither reaches for a socket.
 const char kConsentEndpoint[] = "https://accounts.google.com/o/oauth2/v2/auth";
-const char kTokenEndpoint[] = "https://oauth2.googleapis.com/token";
 const char kDriveScope[] = "drive.file";
-
-// The Drive files API, where the traveler's own backup folder is found and
-// made under the same drive.file scope the upload uses.
-const char kFilesEndpoint[] = "https://www.googleapis.com/drive/v3/files";
-const char kFolderMime[] = "application/vnd.google-apps.folder";
-const char kDriveFolderName[] = "Are We There Yet";
 
 // The Android OAuth client Kelby registered for the package
 // com.kelbyvp.tripplanner, baked in as this build's default. It is a public
@@ -67,6 +48,7 @@ QString mintConsentState()
 DriveUploadTransport::DriveUploadTransport(const kvp::auth::ISecretStore &secrets,
                                            int timeoutMs)
     : m_secrets(secrets)
+    , m_http(timeoutMs)
     , m_timeoutMs(timeoutMs)
 {
 }
@@ -119,95 +101,44 @@ QString DriveUploadTransport::pendingState() const
     return m_pendingState;
 }
 
-QString DriveUploadTransport::exchangeCode(const QString &code)
+void DriveUploadTransport::exchangeCode(
+    const QString &code,
+    const std::function<void(const QString &accessToken)> &completion)
 {
     m_lastState.clear();
     const QString clientId = oauthClientId();
-    const QByteArray body = driveTokenRequestBody(code, m_codeVerifier, clientId,
-                                                  driveRedirectUri(clientId));
-    int status = 0;
-    const QByteArray payload =
-        exchange(QByteArrayLiteral("POST"), QUrl(QLatin1String(kTokenEndpoint)),
-                 QString(), QByteArray("application/x-www-form-urlencoded"),
-                 body, &status);
-    if (status != 200) {
-        if (m_lastState.isEmpty())
-            m_lastState = QStringLiteral("token_http_%1").arg(status);
-        return {};
-    }
-    const QString token = QJsonDocument::fromJson(payload)
-                              .object()
-                              .value(QStringLiteral("access_token"))
-                              .toString();
-    if (token.isEmpty())
-        m_lastState = QStringLiteral("token_refused");
-    return token;
+    // The exchange is asynchronous: the call returns before the reply, and the
+    // completion runs from DriveHttp's finished slot - never from a nested
+    // event loop. A refused exchange names itself in lastState.
+    m_http.exchangeCode(code, m_codeVerifier, clientId,
+                        driveRedirectUri(clientId),
+                        [this, completion](const QString &token) {
+                            if (token.isEmpty() && m_lastState.isEmpty())
+                                m_lastState = QStringLiteral("token_refused");
+                            if (completion)
+                                completion(token);
+                        });
 }
 
-QString DriveUploadTransport::ensureOwnFolder(const QString &accessToken)
+void DriveUploadTransport::setScriptEndpoints(const QString &tokenUrl,
+                                               const QString &filesUrl,
+                                               const QString &aboutUrl)
 {
-    // Found before it is made: one folder of the traveler's own, so a second
-    // consent never piles up a second one. The query rides drive.file too - a
-    // folder this app created is a file this app may see.
-    const QString filter = QStringLiteral(
-        "name = '%1' and mimeType = '%2' and trashed = false")
-        .arg(QLatin1String(kDriveFolderName), QLatin1String(kFolderMime));
-    QUrl findUrl{QLatin1String(kFilesEndpoint)};
-    findUrl.setQuery(QStringLiteral("q=%1&fields=%2")
-                         .arg(QString::fromUtf8(QUrl::toPercentEncoding(filter)),
-                              QString::fromUtf8(
-                                  QUrl::toPercentEncoding(
-                                      QStringLiteral("files(id)")))));
-    int status = 0;
-    const QByteArray found =
-        exchange(QByteArrayLiteral("GET"), findUrl, accessToken,
-                 QByteArray(), QByteArray(), &status);
-    if (status == 200) {
-        const QJsonArray files = QJsonDocument::fromJson(found)
-                                     .object()
-                                     .value(QStringLiteral("files"))
-                                     .toArray();
-        if (!files.isEmpty())
-            return files.first().toObject()
-                .value(QStringLiteral("id")).toString();
-    }
-
-    QJsonObject folder;
-    folder.insert(QStringLiteral("name"), QLatin1String(kDriveFolderName));
-    folder.insert(QStringLiteral("mimeType"), QLatin1String(kFolderMime));
-    const QByteArray made =
-        exchange(QByteArrayLiteral("POST"), QUrl(QLatin1String(kFilesEndpoint)),
-                 accessToken, QByteArray("application/json"),
-                 QJsonDocument(folder).toJson(QJsonDocument::Compact), &status);
-    const QString id = status == 200 || status == 201
-        ? QJsonDocument::fromJson(made)
-              .object()
-              .value(QStringLiteral("id"))
-              .toString()
-        : QString();
-    if (id.isEmpty() && m_lastState.isEmpty())
-        m_lastState = QStringLiteral("folder_http_%1").arg(status);
-    return id;
+    m_http.setScriptEndpoints(tokenUrl, filesUrl, aboutUrl);
 }
 
-QString DriveUploadTransport::accountLabel(const QString &accessToken)
+void DriveUploadTransport::ensureOwnFolder(
+    const QString &accessToken,
+    const std::function<void(const QString &folderId)> &completion)
 {
-    QUrl aboutUrl{QLatin1String(kAboutEndpoint)};
-    aboutUrl.setQuery(QStringLiteral("fields=user"));
-    int status = 0;
-    const QByteArray payload =
-        exchange(QByteArrayLiteral("GET"), aboutUrl, accessToken,
-                 QByteArray(), QByteArray(), &status);
-    if (status != 200)
-        return {};
-    const QJsonObject user = QJsonDocument::fromJson(payload)
-                                 .object()
-                                 .value(QStringLiteral("user"))
-                                 .toObject();
-    const QString name = user.value(QStringLiteral("displayName")).toString();
-    if (!name.isEmpty())
-        return name;
-    return user.value(QStringLiteral("emailAddress")).toString();
+    m_http.ensureFolder(accessToken, completion);
+}
+
+void DriveUploadTransport::accountLabel(
+    const QString &accessToken,
+    const std::function<void(const QString &accountId)> &completion)
+{
+    m_http.accountLabel(accessToken, completion);
 }
 
 QString DriveUploadTransport::lastState() const
@@ -223,109 +154,27 @@ QString DriveUploadTransport::resolveToken(const DriveBackupTarget &target) cons
     return got.ok() ? got.value() : QString();
 }
 
-QByteArray DriveUploadTransport::exchange(const QByteArray &verb, const QUrl &url,
-                                          const QString &bearer,
-                                          const QByteArray &contentType,
-                                          const QByteArray &body, int *status)
-{
-    QNetworkRequest request(url);
-    request.setTransferTimeout(m_timeoutMs);
-    if (!bearer.isEmpty())
-        request.setRawHeader("Authorization", QByteArray("Bearer ") + bearer.toUtf8());
-    if (!contentType.isEmpty())
-        request.setHeader(QNetworkRequest::ContentTypeHeader, contentType);
-
-    QNetworkReply *reply = verb == QByteArrayLiteral("GET")
-        ? m_nam.get(request)
-        : m_nam.post(request, body);
-
-    QEventLoop wait;
-    QObject::connect(reply, &QNetworkReply::finished, &wait, &QEventLoop::quit);
-    wait.exec();
-
-    if (status)
-        *status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QString error = reply->error() == QNetworkReply::NoError
-        ? QString() : reply->errorString();
-    const QByteArray payload = reply->readAll();
-    reply->deleteLater();
-    if (!error.isEmpty())
-        m_lastState = error;
-    return payload;
-}
-
 bool DriveUploadTransport::putFile(const DriveBackupTarget &target,
                                    const CaptureRecord &row,
                                    const QByteArray &bytes)
 {
+    Q_UNUSED(target);
+    Q_UNUSED(row);
+    Q_UNUSED(bytes);
+    // The asynchronous upload is a later PR. Until it lands, the wire
+    // refuses: nothing reaches for a socket, and the plan records `failed`
+    // while the phone keeps the file. The phone file is never deleted by a
+    // failed copy.
     m_lastState.clear();
-    const QString token = resolveToken(target);
-    if (token.isEmpty()) {
-        // A token the store cannot produce means consent never happened.
-        // With the registered client baked in, consent is always offerable,
-        // so an unsent file is no_token and nothing else.
-        m_lastState = QStringLiteral("no_token");
-        return false;
-    }
-
-    // The file is uploaded under its own name, into the traveler's folder,
-    // with the row's own mime type. Nothing consults memories.media.
-    QJsonObject metadata;
-    metadata.insert(QStringLiteral("name"), QFileInfo(row.path).fileName());
-    if (!target.folderId.isEmpty()) {
-        metadata.insert(QStringLiteral("parents"),
-                        QJsonArray{target.folderId});
-    }
-
-    const QByteArray boundary =
-        "tripplanner_drive_" + QUuid::createUuid().toByteArray(QUuid::Id128).toHex();
-    QByteArray body;
-    body += "--" + boundary + "\r\n";
-    body += "Content-Type: application/json; charset=UTF-8\r\n\r\n";
-    body += QJsonDocument(metadata).toJson(QJsonDocument::Compact);
-    body += "\r\n--" + boundary + "\r\n";
-    body += "Content-Type: " + row.mime.toUtf8() + "\r\n\r\n";
-    body += bytes;
-    body += "\r\n--" + boundary + "--\r\n";
-
-    int status = 0;
-    exchange(QByteArrayLiteral("POST"), QUrl(QLatin1String(kUploadEndpoint)), token,
-             "multipart/related; boundary=" + boundary, body, &status);
-    if (status == 200 || status == 201) {
-        m_lastState = QStringLiteral("uploaded");
-        return true;
-    }
-    if (m_lastState.isEmpty())
-        m_lastState = QStringLiteral("http_%1").arg(status);
+    m_lastState = QStringLiteral("upload_deferred");
     return false;
 }
 
 qint64 DriveUploadTransport::freeBytes(const DriveBackupTarget &target)
 {
-    const QString token = resolveToken(target);
-    if (token.isEmpty())
-        return -1;
-
-    int status = 0;
-    const QByteArray payload = exchange(QByteArrayLiteral("GET"),
-                                        QUrl(QLatin1String(kAboutEndpoint)), token,
-                                        QByteArray(), QByteArray(), &status);
-    if (status != 200)
-        return -1;
-
-    const QJsonObject quota = QJsonDocument::fromJson(payload)
-                                  .object()
-                                  .value(QStringLiteral("storageQuota"))
-                                  .toObject();
-    // An account without a limit reports usage only; there is no number to
-    // decide with, so unknown it is.
-    if (!quota.contains(QStringLiteral("limit")))
-        return -1;
-    bool limitOk = false;
-    bool usageOk = false;
-    const qint64 limit = quota.value(QStringLiteral("limit")).toString().toLongLong(&limitOk);
-    const qint64 usage = quota.value(QStringLiteral("usage")).toString().toLongLong(&usageOk);
-    if (!limitOk || !usageOk)
-        return -1;
-    return limit - usage;
+    Q_UNUSED(target);
+    // Unknown space decides nothing: a report without a number cannot mark a
+    // row pending_too_large. Deferred with the upload - no socket is reached.
+    m_lastState.clear();
+    return -1;
 }

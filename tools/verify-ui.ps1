@@ -149,8 +149,29 @@ if (Test-Path $hostRoot) {
     Get-ChildItem -Path $hostRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | Where-Object {
         $_.FullName -notmatch '[\\/]tests[\\/]'
     } | ForEach-Object {
+        # Build the repo-relative path the way the CMake scan above does:
+        # if the path starts with the repo root, take the substring after it
+        # and TrimStart the backslash. PowerShell 5.1 leaves backslashes, so
+        # compare to backslash-joined names, never to a forward-slash suffix.
+        $rel = $_.FullName
+        if ($rel.StartsWith($RepoRoot)) {
+            $rel = $rel.Substring($RepoRoot.Length).TrimStart("\")
+        }
+        $isDriveFile = $rel -eq "host\DriveUploadTransport.cpp" -or $rel -eq "host\DriveHttp.cpp" -or $rel -eq "host\DriveHttp.h"
         $hits = Select-String -Path $_.FullName -Pattern ":8091|100\.102\.12\.105|http://|https://|PocketBase|QWebSocket"
-        foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+        foreach ($h in $hits) {
+            # Only an https:// hit is waived, and only in the three Drive
+            # files. Every other pattern still fails there, and every other
+            # file still records all of them, including client.
+            $waive = $false
+            if ($isDriveFile) {
+                foreach ($m in $h.Matches) {
+                    if ($m.Value -eq "https://") { $waive = $true }
+                }
+            }
+            if ($waive) { continue }
+            $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())"
+        }
     }
 }
 $channelTest = Join-Path $RepoRoot "host\tests\tst_artwork_channel.cpp"

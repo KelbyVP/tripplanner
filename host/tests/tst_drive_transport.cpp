@@ -11,10 +11,16 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QHostAddress>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QUrl>
 #include <QUrlQuery>
 
+#include "DriveConsentSignIn.h"
 #include "DriveOAuth.h"
 #include "DriveUploadTransport.h"
 
@@ -30,6 +36,74 @@ const char kRegisteredRedirect[] =
 // RFC 7636, appendix B. The one vector every S256 implementation answers.
 const char kRfc7636Verifier[] = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const char kRfc7636Challenge[] = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+// A scripted local HTTP server so the async Drive flow can be proven without
+// the real Google endpoints. Each "METHOD path" is answered from a table.
+struct LocalHttpServer
+{
+    QTcpServer server;
+    QHash<QString, QPair<int, QByteArray>> scripts;
+
+    bool start()
+    {
+        QObject::connect(&server, &QTcpServer::newConnection, [this]() {
+            QTcpSocket *sock = server.nextPendingConnection();
+            QObject::connect(sock, &QTcpSocket::readyRead, [this, sock]() {
+                // Buffer until the full request has arrived: for a POST the
+                // body may trail the headers by a packet, and answering before
+                // it is read makes QNetworkAccessManager fail the reply.
+                sock->setProperty("tp_buf",
+                                  sock->property("tp_buf").toByteArray() + sock->readAll());
+                const QByteArray req = sock->property("tp_buf").toByteArray();
+                const int headerEnd = req.indexOf("\r\n\r\n");
+                if (headerEnd < 0)
+                    return;
+                const QByteArray head = req.left(headerEnd);
+                int bodyLen = 0;
+                const QList<QByteArray> lines = head.split('\n');
+                for (const QByteArray &ln : lines) {
+                    const QByteArray tr = ln.trimmed().toLower();
+                    if (tr.startsWith("content-length:"))
+                        bodyLen = tr.mid(15).trimmed().toInt();
+                }
+                if (bodyLen > 0 && req.size() < headerEnd + 4 + bodyLen)
+                    return; // body not fully read yet
+                const int lineEnd = head.indexOf("\r\n");
+                const QString line = QString::fromLatin1(head.left(lineEnd));
+                const int space = line.indexOf(QLatin1Char(' '));
+                const QString method = line.left(space);
+                const int pathStart = space + 1;
+                const int pathEnd = line.indexOf(QLatin1Char(' '), pathStart);
+                QString path = line.mid(pathStart, pathEnd - pathStart);
+                const int qMark = path.indexOf(QLatin1Char('?'));
+                if (qMark >= 0)
+                    path.truncate(qMark);
+                const auto hit = scripts.value(method + QLatin1Char(' ') + path);
+                const int status = hit.first ? hit.first : 404;
+                const QByteArray body = hit.second;
+                const QByteArray hdr = QByteArrayLiteral("HTTP/1.1 ")
+                    + QByteArray::number(status) + QByteArrayLiteral(" OK\r\n")
+                    + QByteArrayLiteral("Content-Type: application/json\r\n")
+                    + QByteArrayLiteral("Content-Length: ") + QByteArray::number(body.size())
+                    + QByteArrayLiteral("\r\nConnection: close\r\n\r\n");
+                sock->write(hdr + body);
+                sock->disconnectFromHost();
+            });
+            QObject::connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+        });
+        return server.listen(QHostAddress::LocalHost, 0);
+    }
+
+    QUrl baseUrl() const
+    {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort()));
+    }
+
+    void script(const QString &method, const QString &path, int status, const QByteArray &body)
+    {
+        scripts.insert(method + QLatin1Char(' ') + path, qMakePair(status, body));
+    }
+};
 
 } // namespace
 
@@ -52,6 +126,8 @@ private slots:
     void redirectParseRejectsAStateMismatch();
     void redirectParseRefusesARedirectWithNoCode();
     void tokenRequestBodyCarriesThePkceExchange();
+    void acceptLaunchUrlIsCallableWithAString();
+    void acceptRedirectReturnsBeforeTheQueuedFinished();
 };
 
 void TstDriveTransport::unsetEnvironmentConsentsAsTheRegisteredClient()
@@ -272,6 +348,83 @@ void TstDriveTransport::tokenRequestBodyCarriesThePkceExchange()
     QCOMPARE(form.queryItemValue(QStringLiteral("code_verifier")),
              QLatin1String(kRfc7636Verifier));
     QVERIFY(form.queryItemValue(QStringLiteral("client_secret")).isEmpty());
+}
+
+void TstDriveTransport::acceptLaunchUrlIsCallableWithAString()
+{
+    qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
+    kvp::auth::NullSecretStore store;
+    DriveUploadTransport transport(store);
+    DriveConsentSignIn signIn(&transport);
+    signIn.armForTest([](const QString &, const QString &, const QString &) {});
+
+    // A scripted call with a plain string: consumed, no crash. The URL is an
+    // answer on the app's own scheme to a consent that is on the table.
+    QVERIFY(signIn.acceptLaunchUrl(QLatin1String(kRegisteredRedirect)
+            + QStringLiteral("?error=access_denied&state=consent-state")));
+}
+
+void TstDriveTransport::acceptRedirectReturnsBeforeTheQueuedFinished()
+{
+    qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    QJsonObject tokenBody;
+    tokenBody.insert(QStringLiteral("access_token"), QStringLiteral("scripted-token"));
+    http.script(QStringLiteral("POST"), QStringLiteral("/token"), 200,
+                QJsonDocument(tokenBody).toJson(QJsonDocument::Compact));
+    QJsonObject folderBody;
+    folderBody.insert(QStringLiteral("files"),
+                      QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("folder-1")}}});
+    http.script(QStringLiteral("GET"), QStringLiteral("/files"), 200,
+                QJsonDocument(folderBody).toJson(QJsonDocument::Compact));
+    QJsonObject aboutBody;
+    aboutBody.insert(QStringLiteral("user"),
+                     QJsonObject{{QStringLiteral("displayName"), QStringLiteral("Kelby")}});
+    http.script(QStringLiteral("GET"), QStringLiteral("/about"), 200,
+                QJsonDocument(aboutBody).toJson(QJsonDocument::Compact));
+
+    kvp::auth::NullSecretStore store;
+    DriveUploadTransport transport(store);
+    transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                 http.baseUrl().toString() + QStringLiteral("/files"),
+                                 http.baseUrl().toString() + QStringLiteral("/about"));
+
+    // The consent on the table mints the verifier and the state this sign-in
+    // must echo back.
+    transport.consentUrl();
+    QString gotAccount;
+    QString gotFolder;
+    QString gotToken;
+    bool got = false;
+    DriveConsentSignIn signIn(&transport);
+    signIn.armForTest([&](const QString &accountId, const QString &folderId,
+                          const QString &token) {
+        gotAccount = accountId;
+        gotFolder = folderId;
+        gotToken = token;
+        got = true;
+    });
+
+    // The consent answered with a code on the app's custom scheme. A state
+    // mismatch would be refused; ours matches.
+    const QString redirect = QLatin1String(kRegisteredRedirect)
+        + QStringLiteral("?code=4%2F0AdQ_scripted&scope=drive.file&state=")
+        + transport.pendingState();
+
+    const bool consumed = signIn.acceptLaunchUrl(redirect);
+    QVERIFY(consumed);
+
+    // acceptRedirect has already returned, so the exchange and the folder and
+    // the account are all still queued - the completion has NOT run yet.
+    QVERIFY(!got);
+
+    // Let the event loop deliver the queued finished signals.
+    QTRY_VERIFY_WITH_TIMEOUT(got, 5000);
+    QCOMPARE(gotAccount, QStringLiteral("Kelby"));
+    QCOMPARE(gotFolder, QStringLiteral("folder-1"));
+    QCOMPARE(gotToken, QStringLiteral("scripted-token"));
 }
 
 QTEST_MAIN(TstDriveTransport)
