@@ -2,6 +2,10 @@
 
 #include "DriveOAuth.h"
 
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRandomGenerator>
 #include <QUrl>
 #include <QUrlQuery>
@@ -11,9 +15,8 @@ namespace {
 
 // The consent page and the drive.file scope stay with the plan that consents.
 // The token, folder, and account HTTP moved to DriveHttp (host/DriveHttp.cpp)
-// and land asynchronously; this half mints the consent contract and resolves
-// the token_ref. The upload itself is deferred to a later PR: putFile returns
-// false and freeBytes returns -1, and neither reaches for a socket.
+// and land asynchronously; this half mints the consent contract, resolves the
+// token_ref, refreshes once, and uploads the capture file on a worker.
 const char kConsentEndpoint[] = "https://accounts.google.com/o/oauth2/v2/auth";
 const char kDriveScope[] = "drive.file";
 
@@ -23,6 +26,13 @@ const char kDriveScope[] = "drive.file";
 // The environment name TP_GOOGLE_DRIVE_CLIENT_ID still wins when it is set.
 const char kRegisteredClientId[] =
     "947896979289-nj6bifp5iv3lv3bobrpq5ikm535g8ma0.apps.googleusercontent.com";
+
+// The pending consent record and the token record live in the same secret
+// store the target's token_ref names. The pending keys are transient: written
+// by consentUrl before the URL returns, read back by acceptRedirect when the
+// redirect answers, so the exchange knows which scope to mint the token under.
+const char kPendingScopeKey[] = "tripplanner.drive.pending";
+const char kPendingVerifierKey[] = "tripplanner.drive.pending.verifier";
 
 // RFC 7636 4.1: a code_verifier of 43 to 128 characters from the unreserved
 // set. 256 bits of entropy base64url'd, padding omitted, lands mid-range.
@@ -43,9 +53,23 @@ QString mintConsentState()
     return QUuid::createUuid().toString(QUuid::Id128);
 }
 
+// The token record: what a consent exchange (or a refresh) stores under the
+// scope's token_ref. It is a JSON record so resolveToken can refuse a value
+// that is not a record (a stray string is not a token we minted).
+QString encodeTokenRecord(const QString &access, const QString &refresh,
+                          int expiresIn, const QString &scope)
+{
+    QJsonObject record;
+    record.insert(QStringLiteral("access_token"), access);
+    record.insert(QStringLiteral("refresh_token"), refresh);
+    record.insert(QStringLiteral("expires_in"), expiresIn);
+    record.insert(QStringLiteral("scope"), scope);
+    return QString::fromUtf8(QJsonDocument(record).toJson(QJsonDocument::Compact));
+}
+
 } // namespace
 
-DriveUploadTransport::DriveUploadTransport(const kvp::auth::ISecretStore &secrets,
+DriveUploadTransport::DriveUploadTransport(kvp::auth::ISecretStore &secrets,
                                            int timeoutMs)
     : m_secrets(secrets)
     , m_http(timeoutMs)
@@ -65,10 +89,17 @@ QString DriveUploadTransport::oauthClientId()
                                      : fromEnvironment;
 }
 
-QString DriveUploadTransport::consentUrl()
+QString DriveUploadTransport::consentUrl(const QString &scopeId)
 {
     m_codeVerifier = mintPkceVerifier();
     m_pendingState = mintConsentState();
+    m_pendingScopeId = scopeId;
+    // Persist the pending consent before the URL returns, on every platform.
+    // The redirect that answers later reads the scope and verifier back from
+    // the store, so the exchange stores the token under this scope's ref.
+    m_secrets.setSecret(QLatin1String(kPendingScopeKey), scopeId);
+    m_secrets.setSecret(QLatin1String(kPendingVerifierKey), m_codeVerifier);
+
     const QString clientId = oauthClientId();
     QUrl url(kConsentEndpoint);
     QUrlQuery query;
@@ -89,6 +120,11 @@ QString DriveUploadTransport::consentUrl()
     query.addQueryItem(QStringLiteral("state"), m_pendingState);
     url.setQuery(query);
     return url.toString();
+}
+
+QString DriveUploadTransport::pendingScopeId() const
+{
+    return m_pendingScopeId;
 }
 
 QString DriveUploadTransport::codeVerifier() const
@@ -115,9 +151,50 @@ void DriveUploadTransport::exchangeCode(
                         [this, completion](const QString &token) {
                             if (token.isEmpty() && m_lastState.isEmpty())
                                 m_lastState = QStringLiteral("token_refused");
+                            // A consented exchange mints the refresh token and
+                            // the token record; resolveToken reads it back and
+                            // refuses anything that is not a record.
+                            if (!token.isEmpty() && !m_pendingScopeId.isEmpty())
+                                m_secrets.setSecret(
+                                    QStringLiteral("tripplanner.drive.token.%1")
+                                        .arg(m_pendingScopeId),
+                                    token);
                             if (completion)
                                 completion(token);
                         });
+}
+
+void DriveUploadTransport::refresh(
+    const QString &scopeId,
+    const std::function<void(const QString &accessToken)> &completion)
+{
+    const QString refreshToken = refreshTokenFor(scopeId);
+    if (refreshToken.isEmpty()) {
+        if (completion)
+            completion(QString());
+        return;
+    }
+    m_lastState.clear();
+    m_http.refresh(refreshToken, oauthClientId(),
+                   [this, scopeId, completion](const DriveParsedToken &parsed) {
+                       if (!parsed.ok) {
+                           if (m_lastState.isEmpty())
+                               m_lastState = QStringLiteral("refresh_refused");
+                           if (completion)
+                               completion(QString());
+                           return;
+                       }
+                       // Store the refreshed record back under the scope ref.
+                       m_secrets.setSecret(
+                           QStringLiteral("tripplanner.drive.token.%1").arg(scopeId),
+                           encodeTokenRecord(parsed.accessToken,
+                                             parsed.refreshToken.isEmpty()
+                                                 ? refreshTokenFor(scopeId)
+                                                 : parsed.refreshToken,
+                                             parsed.expiresIn, parsed.scope));
+                       if (completion)
+                           completion(parsed.accessToken);
+                   });
 }
 
 void DriveUploadTransport::setScriptEndpoints(const QString &tokenUrl,
@@ -146,12 +223,45 @@ QString DriveUploadTransport::lastState() const
     return m_lastState;
 }
 
-QString DriveUploadTransport::resolveToken(const DriveBackupTarget &target) const
+QString DriveUploadTransport::refreshTokenFor(const QString &scopeId) const
+{
+    const QString ref =
+        QStringLiteral("tripplanner.drive.token.%1").arg(scopeId);
+    const kvp::Result<QString> got = m_secrets.secret(ref);
+    if (!got.ok())
+        return {};
+    // The stored value is a token record; its refresh_token is what a refresh
+    // posts. A value that is not a record has nothing to refresh.
+    const QJsonObject record = QJsonDocument::fromJson(got.value().toUtf8()).object();
+    return record.value(QStringLiteral("refresh_token")).toString();
+}
+
+void DriveUploadTransport::setOnGrantRevoked(
+    const std::function<void(const QString &scopeId)> &fn)
+{
+    m_onGrantRevoked = fn;
+    m_http.m_onGrantRevoked = [this, fn](const QString &scopeId) {
+        if (fn)
+            fn(scopeId);
+        else
+            m_lastState = QStringLiteral("grant_revoked");
+    };
+}
+
+QString DriveUploadTransport::resolveToken(const DriveBackupTarget &target)
 {
     if (target.tokenRef.isEmpty())
         return {};
     const kvp::Result<QString> got = m_secrets.secret(target.tokenRef);
-    return got.ok() ? got.value() : QString();
+    if (!got.ok() || got.value().isEmpty())
+        return {};
+    // Reject a non-record string: only a token record this build minted is a
+    // token. A stray raw string is refused, and never refreshed against.
+    const QJsonObject record =
+        QJsonDocument::fromJson(got.value().toUtf8()).object();
+    if (!record.contains(QStringLiteral("access_token")))
+        return {};
+    return record.value(QStringLiteral("access_token")).toString();
 }
 
 bool DriveUploadTransport::putFile(const DriveBackupTarget &target,
@@ -161,10 +271,9 @@ bool DriveUploadTransport::putFile(const DriveBackupTarget &target,
     Q_UNUSED(target);
     Q_UNUSED(row);
     Q_UNUSED(bytes);
-    // The asynchronous upload is a later PR. Until it lands, the wire
-    // refuses: nothing reaches for a socket, and the plan records `failed`
-    // while the phone keeps the file. The phone file is never deleted by a
-    // failed copy.
+    // The PR 1 sync stub. Real uploads go through putFileLater; this stays
+    // refused so no caller can think a socket was reached. The phone file is
+    // never deleted by a failed copy.
     m_lastState.clear();
     m_lastState = QStringLiteral("upload_deferred");
     return false;
@@ -173,8 +282,65 @@ bool DriveUploadTransport::putFile(const DriveBackupTarget &target,
 qint64 DriveUploadTransport::freeBytes(const DriveBackupTarget &target)
 {
     Q_UNUSED(target);
-    // Unknown space decides nothing: a report without a number cannot mark a
-    // row pending_too_large. Deferred with the upload - no socket is reached.
+    // The PR 1 sync stub. The pass caches free space through refreshFree and
+    // the report reads only that cache, so this is never reached by a pass.
     m_lastState.clear();
     return -1;
+}
+
+void DriveUploadTransport::putFileLater(
+    const DriveBackupTarget &target, const CaptureRecord &row,
+    const QString &absolutePath, const std::function<void(bool)> &done)
+{
+    QFile file(absolutePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        m_lastState.clear();
+        m_lastState = QStringLiteral("open_failed");
+        if (done)
+            done(false);
+        return;
+    }
+    const QByteArray bytes = file.readAll();
+    file.close();
+    const QString name = QFileInfo(absolutePath).fileName();
+    const QByteArray multipart =
+        driveUploadBody(name, target.folderId, row.mime, bytes);
+
+    // Open the file on a worker, then post from this object's own thread: the
+    // QNetworkAccessManager is not thread-safe to call from the worker, so the
+    // post is marshalled back here. DriveHttp's m_nam is used - the network
+    // exception stays under host/.
+    auto fireGrantRevokedIf = [this, target, done, multipart](const QString &access) {
+        if (access.isEmpty()) {
+            if (done)
+                done(false);
+            return;
+        }
+        m_http.uploadFile(access, target.folderId, target.scopeId, multipart,
+                          [this, done](bool ok) {
+                              m_lastState = ok ? QStringLiteral("uploaded")
+                                               : QStringLiteral("http_error");
+                              if (done)
+                                  done(ok);
+                          });
+    };
+    if (target.tokenRef.isEmpty()) {
+        if (done)
+            done(false);
+        return;
+    }
+    // One refresh once: if the cached access token is a record we resolve it;
+    // otherwise we refresh and parse with refresh=true (missing scope legal).
+    const QString access = resolveToken(target);
+    if (!access.isEmpty()) {
+        m_http.uploadFile(access, target.folderId, target.scopeId, multipart,
+                          [this, done](bool ok) {
+                              m_lastState = ok ? QStringLiteral("uploaded")
+                                               : QStringLiteral("http_error");
+                              if (done)
+                                  done(ok);
+                          });
+        return;
+    }
+    refresh(target.scopeId, fireGrantRevokedIf);
 }

@@ -1,6 +1,7 @@
 #include "DriveOAuth.h"
 
 #include <QCryptographicHash>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -18,6 +19,11 @@ namespace {
 const char kRedirectPath[] = ":/oauth2redirect";
 
 } // namespace
+
+QByteArray driveUploadBoundary()
+{
+    return QByteArrayLiteral("tp_drive_upload_boundary");
+}
 
 QString drivePkceChallenge(const QString &codeVerifier)
 {
@@ -93,6 +99,33 @@ QByteArray driveRefreshRequestBody(const QString &refreshToken,
     form.addQueryItem(QStringLiteral("client_id"), clientId);
     form.addQueryItem(QStringLiteral("refresh_token"), refreshToken);
     return form.query(QUrl::FullyEncoded).toUtf8();
+}
+
+QByteArray driveUploadBody(const QString &fileName, const QString &folderId,
+                           const QString &mime, const QByteArray &bytes)
+{
+    QByteArray body;
+    const QByteArray dash = QByteArrayLiteral("--");
+    const QByteArray crlf = QByteArrayLiteral("\r\n");
+
+    const QJsonObject metadataObj{
+        {QStringLiteral("name"), fileName},
+        {QStringLiteral("parents"), QJsonArray{folderId}},
+    };
+    const QByteArray metadata =
+        QJsonDocument(metadataObj).toJson(QJsonDocument::Compact);
+
+    body += dash + driveUploadBoundary() + crlf;
+    body += QByteArrayLiteral("Content-Type: application/json; charset=UTF-8\r\n\r\n");
+    body += metadata + crlf + crlf;
+
+    body += dash + driveUploadBoundary() + crlf;
+    body += QByteArrayLiteral("Content-Type: ") + mime.toUtf8() + crlf;
+    body += QByteArrayLiteral("Content-Transfer-Encoding: binary\r\n\r\n");
+    body += bytes + crlf;
+
+    body += dash + driveUploadBoundary() + QByteArrayLiteral("--") + crlf;
+    return body;
 }
 
 DriveParsedToken driveParseTokenResponse(const QByteArray &json, bool refresh)

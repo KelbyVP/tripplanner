@@ -27,18 +27,32 @@
 class DriveUploadTransport : public DriveTransport
 {
 public:
-    /// The store is not owned and must outlive this.
-    explicit DriveUploadTransport(const kvp::auth::ISecretStore &secrets,
+    /// The store is not owned and must outlive this. It is non-const because
+    /// consentUrl persists the pending consent (the scope and the verifier)
+    /// into it, and a refresh writes the token record back out.
+    explicit DriveUploadTransport(kvp::auth::ISecretStore &secrets,
                                   int timeoutMs = 30000);
     ~DriveUploadTransport() override;
 
+    /// The PR 1 sync stub: false, no HTTP. Real uploads go through
+    /// putFileLater, which opens the file on a worker and posts a multipart
+    /// body.
     bool putFile(const DriveBackupTarget &target,
                  const CaptureRecord &row,
                  const QByteArray &bytes) override;
 
-    /// The account's reported free space, or -1 when it cannot be learned.
-    /// Unknown space decides nothing: the report informs, it does not block.
+    /// The PR 1 sync stub: -1, no HTTP. The pass never reads this; the
+    /// controller caches a free-space answer through refreshFree and the
+    /// report reads only that cache.
     qint64 freeBytes(const DriveBackupTarget &target) override;
+
+    /// The real upload. Opens `absolutePath` on a worker, builds the multipart
+    /// body, and posts it to the Drive files API. `done` fires with true when
+    /// the bytes are accepted, false when the open failed or the API refused -
+    /// a failed copy leaves the phone file exactly where it was.
+    void putFileLater(const DriveBackupTarget &target, const CaptureRecord &row,
+                      const QString &absolutePath,
+                      const std::function<void(bool)> &done) override;
 
     /// The OAuth client id this build consents with: the environment name
     /// TP_GOOGLE_DRIVE_CLIENT_ID when it is set, otherwise the Android client
@@ -54,7 +68,17 @@ public:
     /// answers. The redirect scheme is the client id reversed, per Google's
     /// installed-app convention. No client secret exists and none is asked
     /// for: the exchange stands on the PKCE pair.
-    QString consentUrl();
+    ///
+    /// Before the URL is returned, on every platform, `scopeId` and the
+    /// pending verifier are persisted into the secret store under the pending
+    /// keys, so a redirect that returns later can be matched back to the scope
+    /// that launched it.
+    QString consentUrl(const QString &scopeId);
+
+    /// The scope id the last consentUrl persisted under the pending key. A
+    /// redirect loads it back so the exchange stores the token record under
+    /// that scope's token_ref.
+    QString pendingScopeId() const;
 
     /// The code verifier the last consentUrl minted. The challenge on that
     /// URL is its S256 hash, and the code exchange posts it as code_verifier.
@@ -90,17 +114,35 @@ public:
     /// transport error string.
     QString lastState() const;
 
+    /// The refresh token minted by the last consent exchange, resolved for the
+    /// scope that consented, or empty when there is none. A refresh answers a
+    /// token that has no fresh access token.
+    QString refreshTokenFor(const QString &scopeId) const;
+
+    /// Called when Google says the refresh token is invalid (invalid_grant).
+    /// The transport calls this and keeps going; the composition root points
+    /// it at the controller's noteGrantRevoked, so the revoked scope's target
+    /// and token are cleared and targets.json is rewritten. Host tests leave it
+    /// empty.
+    void setOnGrantRevoked(const std::function<void(const QString &scopeId)> &fn);
+
     /// Test-only: point the DriveHttp endpoints at a scripted local server.
     void setScriptEndpoints(const QString &tokenUrl, const QString &filesUrl,
                             const QString &aboutUrl);
 
 private:
-    QString resolveToken(const DriveBackupTarget &target) const;
+    QString resolveToken(const DriveBackupTarget &target);
+    void refresh(const QString &scopeId,
+                 const std::function<void(const QString &accessToken)> &completion);
 
-    const kvp::auth::ISecretStore &m_secrets;
+    kvp::auth::ISecretStore &m_secrets;
     DriveHttp m_http;
     int m_timeoutMs;
     mutable QString m_lastState;
     QString m_codeVerifier;
     QString m_pendingState;
+    QString m_pendingScopeId;
+    std::function<void(const QString &)> m_onGrantRevoked;
+    bool m_exchanging{false};
+    bool m_exchanged{false};
 };

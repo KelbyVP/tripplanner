@@ -55,6 +55,16 @@ QByteArray driveTokenRequestBody(const QString &code,
 QByteArray driveRefreshRequestBody(const QString &refreshToken,
                                    const QString &clientId);
 
+/// The multipart/related boundary this build uses for a Drive upload.
+QByteArray driveUploadBoundary();
+
+/// The multipart/related body for one upload: a JSON metadata part (name and
+/// parents) and a binary media part (the file bytes). Pure: built from the
+/// strings and bytes given, never a socket. The transport opens the capture
+/// file on a worker and posts this.
+QByteArray driveUploadBody(const QString &fileName, const QString &folderId,
+                           const QString &mime, const QByteArray &bytes);
+
 /// What Google's token endpoint returned for one exchange or refresh, read
 /// purely from the JSON. `ok` and `refusal` describe the whole answer;
 /// `accessToken`, `refreshToken`, `expiresIn`, and `scope` carry the parts.

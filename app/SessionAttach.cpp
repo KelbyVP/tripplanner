@@ -65,12 +65,13 @@ void pointFrameAt(ArtworkSession *session)
 // app target compiles, because a wire and a sign-in that live nowhere the app
 // names let the linker drop them - and the baked-in Android client id went
 // with them in 0.6.29, leaving a Connect control that could never start a
-// sign-in. One key/value store serves both sides: the plan writes a token under
-// its token_ref and the transport resolves that same reference at send time.
-// No fake is planted here; the fake lives in the client tests.
+// sign-in. One key/value store serves both sides: the wire writes a token
+// record under its scope's token_ref and the plan resolves that same reference
+// at send time. No fake is planted here; the fake lives in the client tests.
 void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
 {
-    if (!g_driveBackup) {
+    const bool first = !g_driveBackup;
+    if (first) {
         const QString root = index->mediaRoot();
         g_driveFileSecrets = new FileKeyValueStore(QDir(root).filePath("secrets.json"));
         g_driveSecrets = new kvp::auth::KeyValueSecretStore(*g_driveFileSecrets);
@@ -78,9 +79,24 @@ void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
         g_driveSignIn = new DriveConsentSignIn(g_driveTransport);
         g_driveBackup = new DriveBackupController(index, root, *g_driveSecrets);
         g_driveBackup->setTransport(g_driveTransport);
+        // A revoked grant clears the target and the token through the plan -
+        // the wire never reaches into it.
+        g_driveTransport->setOnGrantRevoked(
+            [backup = g_driveBackup](const QString &scopeId) {
+                backup->noteGrantRevoked(scopeId);
+            });
     }
     viewModel->setDriveBackup(g_driveBackup);
     viewModel->setDriveSignIn(g_driveSignIn);
+    if (!first)
+        return;
+    // The device's own captures stamp their scope with the device id; an empty
+    // scope matches only the sole non-declined target. On first attach, point
+    // the offer at the device scope and, when a target was restored, run one
+    // pass so the pending rows start up. A second attach does neither.
+    viewModel->setScope(platformServices()->deviceId());
+    if (g_driveBackup->hasTarget(QString()))
+        g_driveBackup->startPass(QString());
 }
 
 void pointPortsAt(ArtworkSession *session)
@@ -144,6 +160,10 @@ void pointMemoriesAt(ArtworkSession *session)
             if (!g_memories)
                 return;
             g_memories->refresh();
+            // A new capture while a target exists backs up: run the pass for
+            // the device scope. No target, no pass.
+            if (g_driveBackup && g_driveBackup->hasTarget(QString()))
+                g_driveBackup->startPass(QString());
         });
     AssetChannel *ch = session->channel(kMemoriesDescriptor);
     if (!ch)

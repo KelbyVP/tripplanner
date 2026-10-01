@@ -68,13 +68,10 @@ public:
     void startSignIn(const QString &scopeId,
                      const std::function<void(const QString &accountId,
                                               const QString &folderId,
-                                              const QString &token)> &completion) override
+                                              bool ok)> &completion) override
     {
         started.append(scopeId);
-        if (succeed)
-            completion(accountId, folderId, token);
-        else
-            completion(accountId, folderId, QString());
+        completion(accountId, folderId, succeed);
     }
 };
 
@@ -128,6 +125,9 @@ private slots:
     void connectingOwnAccountLiftsAnEarlierDecline();
     void spaceLineInformsAndNeverBlocksTheTakeVerbs();
     void spaceLinePaintsUnknownSpaceAsWhatItIs();
+    void successfulSignInLeavesTheRowUploaded();
+    void failedSignInStoresNoTarget();
+    void emptyScopeRowGoesOnlyToOneTarget();
 };
 
 void TstDriveOffer::fakeSignInWritesGoogleDriveTargetForThatTravelerOnly()
@@ -221,14 +221,17 @@ void TstDriveOffer::spaceLineInformsAndNeverBlocksTheTakeVerbs()
 {
     Harness h;
     h.vm.setScope(QStringLiteral("scope_d"));
+    // The free number must be in place before connectDrive, which calls
+    // refreshFree: leaving it after would cache the fake's 5 GiB default.
+    h.transport.freeQuota = 150;
     h.vm.connectDrive();
     QVERIFY(h.backup.hasTarget(QStringLiteral("scope_d")));
-    h.transport.freeQuota = 150;
     QVERIFY(h.seed(QStringLiteral("video"), QStringLiteral("row_big"),
                    QStringLiteral("scope_d"), 200));
 
     const DriveSpaceReport report =
         h.backup.spaceReport(QStringLiteral("scope_d"));
+    QCOMPARE(report.freeBytes, qint64(150));
     QVERIFY(!report.fits);
 
     // The shortfall is a line a traveler reads, not a gate: the line paints,
@@ -254,15 +257,69 @@ void TstDriveOffer::spaceLinePaintsUnknownSpaceAsWhatItIs()
 {
     Harness h;
     h.vm.setScope(QStringLiteral("scope_d"));
+    // Unknown space must be in place before connectDrive caches it.
+    h.transport.freeQuota = -1;
     h.vm.connectDrive();
     QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_p"),
                    QStringLiteral("scope_d"), 40));
-    h.transport.freeQuota = -1;
 
     // Unknown space decides nothing: the line names what is still to send and
     // claims no free side, and it gates nothing.
     QVERIFY(h.vm.driveSpaceLine().contains(QStringLiteral("to back up")));
     QVERIFY(!h.vm.driveSpaceLine().contains(QStringLiteral("free")));
+}
+
+void TstDriveOffer::successfulSignInLeavesTheRowUploaded()
+{
+    Harness h;
+    h.vm.setScope(QStringLiteral("scope_d"));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_p"),
+                   QStringLiteral("scope_d"), 40));
+
+    h.vm.connectDrive();
+
+    // The consent stored the target and the pass ran: the row is uploaded.
+    QCOMPARE(h.index.get(QStringLiteral("row_p")).backup,
+             QStringLiteral("uploaded"));
+}
+
+void TstDriveOffer::failedSignInStoresNoTarget()
+{
+    Harness h;
+    h.signIn.succeed = false;
+    h.vm.setScope(QStringLiteral("scope_d"));
+    h.vm.connectDrive();
+
+    QVERIFY(h.signIn.started.size() == 1);
+    QVERIFY(!h.backup.hasTarget(QStringLiteral("scope_d")));
+    QVERIFY(!h.vm.driveConnected());
+}
+
+void TstDriveOffer::emptyScopeRowGoesOnlyToOneTarget()
+{
+    Harness h;
+    // Two targets: an empty-scope row goes to neither.
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_a"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_a"),
+                                   QStringLiteral("folder_a"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_b"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_b"),
+                                   QStringLiteral("folder_b"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_x"),
+                   QString(), 40));
+    h.backup.startPass(QString());
+    QCOMPARE(h.index.get(QStringLiteral("row_x")).backup, QStringLiteral("local_only"));
+
+    // One non-declined target: the empty-scope row does go up.
+    h.backup.decline(QStringLiteral("scope_a"));
+    h.backup.startPass(QString());
+    QCOMPARE(h.index.get(QStringLiteral("row_x")).backup, QStringLiteral("uploaded"));
+    QCOMPARE(h.transport.puts.size(), 1);
+    QCOMPARE(h.transport.puts.at(0).scopeId, QStringLiteral("scope_b"));
 }
 
 QTEST_MAIN(TstDriveOffer)

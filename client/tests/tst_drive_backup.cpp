@@ -124,6 +124,9 @@ private slots:
     void storedSecretIsTheStringConnectTargetWasGiven();
     void persistedTargetsFileHasNoTokenField();
     void declinedRowDoesNotDropTheNonDeclinedTarget();
+    void startPassSendsThroughPutFileLater();
+    void noteGrantRevokedClearsTokenAndTargetButNotDeclined();
+    void emptyScopeMatchesOnlyTheSoleNonDeclinedTarget();
 };
 
 void TstDriveBackup::eachScopeBacksUpToItsOwnDrive()
@@ -261,6 +264,8 @@ void TstDriveBackup::spaceReportInformsDoesNotBlock()
     QVERIFY(h.seed(QStringLiteral("video"), QStringLiteral("row_big"),
                    QStringLiteral("scope_d"), 200));
     h.transport.freeQuota = 150;
+    // The report reads only the cache, so the test fills it first.
+    h.backup.refreshFree(QStringLiteral("scope_d"));
 
     const DriveSpaceReport report =
         h.backup.spaceReport(QStringLiteral("scope_d"));
@@ -483,6 +488,71 @@ void TstDriveBackup::persistedTargetsFileHasNoTokenField()
     QVERIFY(doc.contains(QStringLiteral("scope_d")));
     // A connected row is a target, not a decline: no raw token, and no "declined".
     QVERIFY(!doc.value(QStringLiteral("scope_d")).toObject().contains("declined"));
+}
+
+void TstDriveBackup::startPassSendsThroughPutFileLater()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_p"),
+                   QStringLiteral("scope_d"), 40));
+
+    h.backup.startPass(QStringLiteral("scope_d"));
+
+    // The pass ran one put per pending row through the wire's putFileLater.
+    QCOMPARE(h.transport.puts.size(), 1);
+    QCOMPARE(h.transport.puts.at(0).rowId, QStringLiteral("row_p"));
+    QCOMPARE(h.transport.puts.at(0).scopeId, QStringLiteral("scope_d"));
+    QCOMPARE(h.index.get(QStringLiteral("row_p")).backup,
+             QStringLiteral("uploaded"));
+}
+
+void TstDriveBackup::noteGrantRevokedClearsTokenAndTargetButNotDeclined()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.backup.hasTarget(QStringLiteral("scope_d")));
+
+    h.backup.noteGrantRevoked(QStringLiteral("scope_d"));
+
+    QVERIFY(!h.backup.hasTarget(QStringLiteral("scope_d")));
+    // Not declined: the traveler just needs to consent again.
+    QVERIFY(!h.backup.declined(QStringLiteral("scope_d")));
+    const DriveBackupTarget gone =
+        h.backup.targetFor(QStringLiteral("scope_d"));
+    QVERIFY(gone.tokenRef.isEmpty());
+}
+
+void TstDriveBackup::emptyScopeMatchesOnlyTheSoleNonDeclinedTarget()
+{
+    Harness h;
+    QVERIFY(!h.backup.hasTarget(QString()));
+
+    // Two targets: an empty scope matches neither.
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_a"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_a"),
+                                   QStringLiteral("folder_a"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_b"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_b"),
+                                   QStringLiteral("folder_b"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(!h.backup.hasTarget(QString()));
+
+    // One non-declined target: empty scope matches it.
+    h.backup.decline(QStringLiteral("scope_a"));
+    QVERIFY(h.backup.hasTarget(QString()));
+    QCOMPARE(h.backup.targetFor(QString()).scopeId, QStringLiteral("scope_b"));
 }
 
 void TstDriveBackup::declinedRowDoesNotDropTheNonDeclinedTarget()

@@ -414,6 +414,10 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     row.offsetSource = stamped.source;
     row.deviceLocalId = deviceId();
     row.scopeKind = QStringLiteral("personal");
+    // New app captures stamp their scope with the device id, so the backup
+    // pass for the device's own (empty) scope matches exactly this traveler's
+    // rows - never a second traveler's. captureStill is not edited.
+    row.scopeId = deviceId();
     row.backup = QStringLiteral("local_only");
     row.screened = false;
     row.screenState = QStringLiteral("unscreened");

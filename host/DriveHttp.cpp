@@ -181,6 +181,75 @@ void DriveHttp::accountLabel(const QString &accessToken,
                      [this, id, reply]() { onReplyFinished(id, reply); });
 }
 
+void DriveHttp::refresh(const QString &refreshToken, const QString &clientId,
+                        const std::function<void(const DriveParsedToken &)> &completion)
+{
+    QNetworkRequest request{QUrl(m_tokenEndpoint)};
+    request.setTransferTimeout(m_timeoutMs);
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      QByteArrayLiteral("application/x-www-form-urlencoded"));
+    const QByteArray body = driveRefreshRequestBody(refreshToken, clientId);
+
+    QNetworkReply *reply = m_nam.post(request, body);
+    const QString id = QStringLiteral("r%1").arg(++m_nextId);
+    m_handlers.insert(id, [completion](QNetworkReply *r) {
+        const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        // The refresh answer parses as a token response with refresh=true, so
+        // a missing scope is legal (the consent's drive.file scope was kept).
+        const DriveParsedToken parsed = status == 200
+            ? driveParseTokenResponse(r->readAll(), /*refresh=*/true)
+            : DriveParsedToken{};
+        if (completion)
+            completion(parsed);
+        r->deleteLater();
+    });
+    QObject::connect(reply, &QNetworkReply::finished, &m_nam,
+                     [this, id, reply]() { onReplyFinished(id, reply); });
+}
+
+void DriveHttp::uploadFile(const QString &accessToken, const QString &folderId,
+                           const QString &scopeId, const QByteArray &multipart,
+                           const std::function<void(bool)> &done)
+{
+    QUrl url{m_filesEndpoint};
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("uploadType"), QStringLiteral("multipart"));
+    query.addQueryItem(QStringLiteral("fields"), QStringLiteral("id"));
+    url.setQuery(query);
+    QNetworkRequest request(url);
+    request.setTransferTimeout(m_timeoutMs);
+    request.setRawHeader("Authorization", QByteArray("Bearer ") + accessToken.toUtf8());
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      QStringLiteral("multipart/related; boundary=")
+                          + QString::fromLatin1(driveUploadBoundary()));
+
+    QNetworkReply *reply = m_nam.post(request, multipart);
+    const QString id = QStringLiteral("u%1").arg(++m_nextId);
+    const QString scope = scopeId;
+    m_handlers.insert(id, [this, done, scope](QNetworkReply *r) {
+        const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool ok = status == 200 || status == 201;
+        // An invalid_grant means the refresh token is no longer any good: the
+        // scope that owned it must be cleared, and the transport tells the
+        // caller through onGrantRevoked - it never reaches into the plan.
+        if (!ok) {
+            const QByteArray body = r->readAll();
+            const QString error = QJsonDocument::fromJson(body)
+                                      .object()
+                                      .value(QStringLiteral("error"))
+                                      .toString();
+            if (error == QLatin1String("invalid_grant") && m_onGrantRevoked
+                && !scope.isEmpty())
+                m_onGrantRevoked(scope);
+        }
+        if (done)
+            done(ok);
+        r->deleteLater();
+    });
+    QObject::connect(reply, &QNetworkReply::finished, &m_nam,
+                     [this, id, reply]() { onReplyFinished(id, reply); });
+}
+
 void DriveHttp::onReplyFinished(const QString &id, QNetworkReply *reply)
 {
     const auto handler = m_handlers.take(id);

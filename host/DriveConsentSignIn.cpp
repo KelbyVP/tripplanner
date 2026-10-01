@@ -78,24 +78,29 @@ void DriveConsentSignIn::startSignIn(
     const QString &scopeId,
     const std::function<void(const QString &accountId,
                              const QString &folderId,
-                             const QString &token)> &completion)
+                             bool ok)> &completion)
 {
-    // The scope needs no carrying here: the completion the ViewModel wired
-    // already closes over the traveler who asked, and Drive's answer is that
-    // same traveler's own account.
-    Q_UNUSED(scopeId);
+    // The scope is handed to the transport so the pending consent is recorded
+    // for it before the URL returns; a redirect that answers later is matched
+    // back to that scope, and the exchange stores the token under its ref.
     m_completion = completion;
-    m_pending = openConsentPage(m_transport->consentUrl());
+    m_exchanging = false;
+    m_pending = openConsentPage(m_transport->consentUrl(scopeId));
     if (!m_pending) {
         // The consent page never opened: no consent can come back, so the
-        // completion says so with an empty token, and nothing is stored.
+        // completion says so with ok=false, and nothing is stored.
         const auto refused = m_completion;
         m_completion = {};
         if (refused)
-            refused(QString(), QString(), QString());
+            refused(QString(), QString(), false);
         return;
     }
     g_pendingSignIn = this;
+}
+
+QString DriveConsentSignIn::pendingScopeId()
+{
+    return m_transport->pendingScopeId();
 }
 
 bool DriveConsentSignIn::openConsentPage(const QString &url)
@@ -128,6 +133,12 @@ bool DriveConsentSignIn::openConsentPage(const QString &url)
 
 bool DriveConsentSignIn::acceptRedirect(const QString &url)
 {
+    // A second delivery while the first exchange is still in flight is the
+    // same consent arriving twice: ignored, so it never completes twice. This
+    // check precedes the pending check so a duplicate keeps being "consumed"
+    // without ever completing the answer again.
+    if (m_exchanging)
+        return true;
     if (!m_pending)
         return false;
     // A stranger URL on another scheme is somebody else's intent: this
@@ -139,6 +150,7 @@ bool DriveConsentSignIn::acceptRedirect(const QString &url)
         || parsed.scheme().compare(ourRedirect.scheme(), Qt::CaseInsensitive) != 0)
         return false;
 
+    m_exchanging = true;
     m_pending = false;
     if (g_pendingSignIn == this)
         g_pendingSignIn = nullptr;
@@ -150,21 +162,23 @@ bool DriveConsentSignIn::acceptRedirect(const QString &url)
     if (!decision.ok) {
         // An error answer or a state mismatch: no consent, nothing stored.
         if (completion)
-            completion(QString(), QString(), QString());
+            completion(QString(), QString(), false);
         return true;
     }
 
     // The exchange, the folder, and the account ride DriveHttp and come back
     // asynchronously: acceptRedirect has already returned by the time the
-    // queued finished fires, and the completion still receives the access-token
-    // string. The token, the folder, and the account never block the caller.
+    // queued finished fires, and the completion still receives the account, the
+    // folder, and whether it was a consent. The token never blocks the caller
+    // and is never handed to the plan - the transport stores it under the
+    // scope's token_ref and the plan only keeps that ref.
     m_transport->exchangeCode(decision.code,
         [this, completion](const QString &token) {
             if (token.isEmpty()) {
                 // The exchange the verifier stood behind did not answer with a
                 // token: no consent, nothing stored.
                 if (completion)
-                    completion(QString(), QString(), QString());
+                    completion(QString(), QString(), false);
                 return;
             }
             m_transport->ensureOwnFolder(token,
@@ -172,7 +186,7 @@ bool DriveConsentSignIn::acceptRedirect(const QString &url)
                     m_transport->accountLabel(token,
                         [this, completion, token, folderId](const QString &accountId) {
                             if (completion)
-                                completion(accountId, folderId, token);
+                                completion(accountId, folderId, true);
                         });
                 });
         });
@@ -186,8 +200,9 @@ bool DriveConsentSignIn::acceptLaunchUrl(const QString &url)
 
 void DriveConsentSignIn::armForTest(
     const std::function<void(const QString &accountId, const QString &folderId,
-                             const QString &token)> &completion)
+                             bool ok)> &completion)
 {
     m_completion = completion;
     m_pending = true;
+    m_exchanging = false;
 }

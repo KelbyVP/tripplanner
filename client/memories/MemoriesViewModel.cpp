@@ -648,6 +648,12 @@ void MemoriesViewModel::setDriveBackup(DriveBackupController *backup)
     if (m_drive == backup)
         return;
     m_drive = backup;
+    if (backup) {
+        // The controller's own signal forwards as this ViewModel's driveChanged:
+        // a pass, a consent, or a revoked grant all repaint the offer.
+        connect(backup, &DriveBackupController::backupChanged,
+                this, &MemoriesViewModel::driveChanged);
+    }
     emit driveChanged();
 }
 
@@ -665,13 +671,12 @@ void MemoriesViewModel::connectDrive()
     m_driveSignIn->startSignIn(scopeId,
                                [guard, scopeId](const QString &accountId,
                                                 const QString &folderId,
-                                                const QString &token) {
-        // An empty token is no consent: no token, no target, nothing stored.
-        // A target is written for the scope that signed in only - never a
-        // second traveler's id.
-        if (guard && !token.isEmpty() && guard->m_drive)
-            guard->m_drive->connectTarget(scopeId, QStringLiteral("google_drive"),
-                                          accountId, folderId, token);
+                                                bool ok) {
+        // The completion carries no token and the plan's connect is no longer
+        // called here: consent is the wire's to have completed, and the one
+        // thing this lambda does is hand the plan the finished consent.
+        if (guard && guard->m_drive)
+            guard->m_drive->completeConsent(scopeId, accountId, folderId, ok);
         if (guard)
             emit guard->driveChanged();
     });

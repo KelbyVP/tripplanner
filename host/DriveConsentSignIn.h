@@ -38,11 +38,11 @@ public:
     void startSignIn(const QString &scopeId,
                      const std::function<void(const QString &accountId,
                                               const QString &folderId,
-                                              const QString &token)> &completion) override;
+                                              bool ok)> &completion) override;
 
     /// The redirect the consent page returned to the app's custom scheme.
     /// True when this sign-in consumed it - including when the answer is a
-    /// refusal, which completes with an empty token and stores nothing.
+    /// refusal, which completes with ok=false and stores nothing.
     /// False when no consent is pending or the URL is on another scheme, so
     /// a stranger VIEW intent never cancels a live sign-in.
     bool acceptRedirect(const QString &url);
@@ -57,13 +57,15 @@ public:
     /// async ordering. Production never calls it.
     void armForTest(const std::function<void(const QString &accountId,
                                              const QString &folderId,
-                                             const QString &token)> &completion);
+                                             bool ok)> &completion);
 
 private:
     bool openConsentPage(const QString &url);
+    QString pendingScopeId();
 
     DriveUploadTransport *m_transport;
     std::function<void(const QString &accountId, const QString &folderId,
-                       const QString &token)> m_completion;
+                       bool ok)> m_completion;
     bool m_pending{false};
+    bool m_exchanging{false};
 };

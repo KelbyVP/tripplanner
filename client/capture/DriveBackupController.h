@@ -6,6 +6,7 @@
 
 #include <QHash>
 #include <QJsonObject>
+#include <QObject>
 #include <QSet>
 #include <QString>
 #include <QVector>
@@ -53,6 +54,8 @@ public:
 
     /// Puts one capture's bytes into the target's folder. `false` means the
     /// wire refused: the plan records `failed` and the phone keeps the file.
+    /// The production wire keeps this the PR 1 stub (false, no HTTP); real
+    /// uploads go through putFileLater.
     virtual bool putFile(const DriveBackupTarget &target,
                          const CaptureRecord &row,
                          const QByteArray &bytes) = 0;
@@ -60,16 +63,29 @@ public:
     /// The target account's reported free space, or a negative number when it
     /// cannot be determined. Unknown space decides nothing - a report without
     /// a number cannot mark a row `pending_too_large`, and a pass without a
-    /// number still tries the file that is there.
+    /// number still tries the file that is there. The production wire keeps
+    /// this the PR 1 stub (-1, no HTTP); the pass caches free space through
+    /// refreshFree and never reads this.
     virtual qint64 freeBytes(const DriveBackupTarget &target) = 0;
+
+    /// The real upload seam. `absolutePath` is the capture file the plan
+    /// opened; the wire opens it on a worker and posts a multipart body.
+    /// `done(true)` when the bytes were accepted, `done(false)` when the open
+    /// failed or the wire refused. The default here is the client fallback: it
+    /// opens the path itself, calls the sync putFile with the bytes, and runs
+    /// done before returning - so the plan works with or without the wire.
+    virtual void putFileLater(const DriveBackupTarget &target,
+                              const CaptureRecord &row,
+                              const QString &absolutePath,
+                              const std::function<void(bool)> &done);
 };
 
 /// The Drive sign-in, abstract so the offer can start it without a socket,
 /// exactly as the plan decides without one. The client tree refuses Qt
 /// Network, so whatever opens the consent page lives behind this seam; tests
 /// wire a fake that completes in-process. The completion carries the account
-/// and folder the person consented to and the token the consent returned -
-/// or an empty token, which is no consent and must store nothing.
+/// and folder the person consented to and whether the consent was good - the
+/// token stays in the secret store, never crossing this seam (D12).
 class DriveSignIn
 {
 public:
@@ -78,26 +94,27 @@ public:
     virtual void startSignIn(const QString &scopeId,
                              const std::function<void(const QString &accountId,
                                                       const QString &folderId,
-                                                      const QString &token)> &completion) = 0;
+                                                      bool ok)> &completion) = 0;
 };
 
-/// The per-traveler backup plan over a CaptureIndex (product-spec 14.6,
-/// app-spec 3.5, TDD-01 C27/D26). Each traveler's memories back up to that
-/// traveler's own Google Drive; nobody's private media lands in another
-/// person's account. Google Photos is refused as a destination - Drive and
-/// Photos are two different products. Decline is allowed and must never fall
-/// back to anyone else's account (D26). Photo, video, and voice taken in the
-/// app (`source = app_capture`) are included; imported media is nobody's
-/// backup decision to make for them.
-///
-/// The decisions are the four the plan owns: `pending`, `uploaded`, `failed`,
-/// and `pending_too_large`. No target leaves every row `local_only` (Brief 15
-/// K13 base state) - that state is the index's, and the plan does not touch
-/// what it does not decide. The plan never deletes a capture file: the phone
-/// file stays the original, and a copy that failed leaves it exactly where
-/// it was.
-class DriveBackupController
+    /// The per-traveler backup plan over a CaptureIndex (product-spec 14.6,
+    /// app-spec 3.5, TDD-01 C27/D26). Each traveler's memories back up to that
+    /// traveler's own Google Drive; nobody's private media lands in another
+    /// person's account. Google Photos is refused as a destination - Drive and
+    /// Photos are two different products. Decline is allowed and must never fall
+    /// back to anyone else's account (D26). Photo, video, and voice taken in the
+    /// app (`source = app_capture`) are included; imported media is nobody's
+    /// backup decision to make for them.
+    ///
+    /// The decisions are the four the plan owns: `pending`, `uploaded`, `failed`,
+    /// and `pending_too_large`. No target leaves every row `local_only` (Brief 15
+    /// K13 base state) - that state is the index's, and the plan does not touch
+    /// what it does not decide. The plan never deletes a capture file: the phone
+    /// file stays the original, and a copy that failed leaves it exactly where
+    /// it was.
+    class DriveBackupController : public QObject
 {
+    Q_OBJECT
 public:
     /// The index is not owned. Rows are read through it; the capture files
     /// stay exactly where the index put them. `root` is where targets.json and
@@ -125,6 +142,21 @@ public:
                        const QString &accountId, const QString &folderId,
                        const QString &token);
 
+    /// The completion the offer's Connect control calls once the sign-in has
+    /// answered. It carries the account and folder the person consented to and
+    /// whether the consent was good - never a token. On ok it stores the
+    /// google_drive target for `scopeId`, whose token_ref names the record the
+    /// wire already minted for that scope, then refreshes free space and runs
+    /// the pass. On !ok it stores nothing.
+    void completeConsent(const QString &scopeId, const QString &accountId,
+                         const QString &folderId, bool ok);
+
+    /// Called by the wire when Google reports invalid_grant. Clears the token
+    /// the store kept for `scopeId` and forgets its target, but does not set
+    /// declined - the traveler just needs to consent again, and a decline would
+    /// be a false answer. The only writer of targets.json on this path.
+    void noteGrantRevoked(const QString &scopeId);
+
     bool hasTarget(const QString &scopeId) const;
     /// The scope's target, or a default-built one when there is none.
     DriveBackupTarget targetFor(const QString &scopeId) const;
@@ -135,11 +167,26 @@ public:
     void decline(const QString &scopeId);
     bool declined(const QString &scopeId) const;
 
+    /// Fills the free-space cache for `scopeId` by asking the wire. The space
+    /// report reads only that cache, so a call before the report decides the
+    /// number; unknown (negative) space decides nothing.
+    void refreshFree(const QString &scopeId);
+
+    /// The free-space cache for `scopeId`, filled through refreshFree.
+    qint64 queryFreeBytes(const QString &scopeId);
+
     /// The space report for one scope: what is still to send, what the
     /// target account reports free, and whether the two fit. With no target
     /// or no wire the free side is zero and nothing fits - a fact, not a
-    /// block on anything.
+    /// block on anything. Reads only the cache refreshFree filled.
     DriveSpaceReport spaceReport(const QString &scopeId) const;
+
+    /// One pass over one scope, sending each pending row through the wire's
+    /// putFileLater with the absolute path the plan joins from the index's
+    /// media root. Uses the queryFreeBytes result, never freeBytes, and is one
+    /// pass per scope. Marks rows uploaded / failed / pending_too_large as the
+    /// wire answers; a failed copy leaves the phone file untouched.
+    void startPass(const QString &scopeId);
 
     /// One backup pass over one scope, returning every app_capture row of
     /// that scope with its `backup` decided:
@@ -152,7 +199,16 @@ public:
     ///   a target with no wire          -> `pending`
     QVector<CaptureRecord> drain(const QString &scopeId);
 
+signals:
+    /// One signal behind the offer's state: connected, and the space line the
+    /// report answers with. The Memories ViewModel forwards it as driveChanged.
+    void backupChanged();
+
 private:
+    /// An empty scope id matches only the sole non-declined target; otherwise
+    /// the scope itself. Used by the pass and the report so a restored target
+    /// on the device's own (empty) scope still backs up.
+    QString resolveScope(const QString &scopeId) const;
     QVector<CaptureRecord> scopeRows(const QString &scopeId) const;
     void save() const;
     void load();
@@ -163,4 +219,5 @@ private:
     QString m_root;
     QHash<QString, DriveBackupTarget> m_targets;
     QSet<QString> m_declined;
+    QHash<QString, qint64> m_freeCache;
 };

@@ -11,6 +11,7 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDir>
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -23,8 +24,11 @@
 #include "DriveConsentSignIn.h"
 #include "DriveOAuth.h"
 #include "DriveUploadTransport.h"
+#include "store/FileKeyValueStore.h"
 
 #include <kvp/auth/secretstore.h>
+
+#include <QTemporaryDir>
 
 namespace {
 
@@ -136,6 +140,8 @@ private slots:
     void missingScopeIsRefusedUnlessRefreshing();
     void acceptLaunchUrlIsCallableWithAString();
     void acceptRedirectReturnsBeforeTheQueuedFinished();
+    void secondDeliveryIsIgnoredWhileExchanging();
+    void consentUrlPersistsThePendingConsent();
 };
 
 void TstDriveTransport::unsetEnvironmentConsentsAsTheRegisteredClient()
@@ -165,7 +171,7 @@ void TstDriveTransport::consentUrlCarriesTheRegisteredContract()
     kvp::auth::NullSecretStore store;
     DriveUploadTransport transport(store);
 
-    const QUrl url(transport.consentUrl());
+    const QUrl url(transport.consentUrl(QStringLiteral("scope_d")));
     QCOMPARE(url.host(), QStringLiteral("accounts.google.com"));
     const QUrlQuery query(url);
     QCOMPARE(query.queryItemValue(QStringLiteral("client_id")),
@@ -196,7 +202,7 @@ void TstDriveTransport::consentUrlFollowsTheEnvironmentClient()
     kvp::auth::NullSecretStore store;
     DriveUploadTransport transport(store);
 
-    const QUrlQuery query(QUrl(transport.consentUrl()));
+    const QUrlQuery query(QUrl(transport.consentUrl(QStringLiteral("scope_d"))));
     QCOMPARE(query.queryItemValue(QStringLiteral("client_id")),
              QStringLiteral("env-client-id.apps.example.test"));
     // The redirect follows the effective client: its id reversed, the same
@@ -223,7 +229,7 @@ void TstDriveTransport::consentUrlCarriesThePkceChallengeOfTheMintedVerifier()
     kvp::auth::NullSecretStore store;
     DriveUploadTransport transport(store);
 
-    const QUrl first{transport.consentUrl()};
+    const QUrl first{transport.consentUrl(QStringLiteral("scope_d"))};
     const QUrlQuery firstQuery(first);
     QCOMPARE(firstQuery.queryItemValue(QStringLiteral("code_challenge")),
              drivePkceChallenge(transport.codeVerifier()));
@@ -237,13 +243,13 @@ void TstDriveTransport::aFreshConsentMintsANewVerifierAndState()
 
     const QString firstVerifier = transport.codeVerifier();
     const QString firstState = transport.pendingState();
-    transport.consentUrl();
+    transport.consentUrl(QStringLiteral("scope_d"));
 
     // A second consent is a fresh decision: a new verifier and a new state,
     // and a challenge over the new verifier - never a replay of the last pair.
     QVERIFY(transport.codeVerifier() != firstVerifier);
     QVERIFY(transport.pendingState() != firstState);
-    const QUrlQuery secondQuery{QUrl(transport.consentUrl())};
+    const QUrlQuery secondQuery{QUrl(transport.consentUrl(QStringLiteral("scope_d")))};
     QCOMPARE(secondQuery.queryItemValue(QStringLiteral("code_challenge")),
              drivePkceChallenge(transport.codeVerifier()));
     QCOMPARE(secondQuery.queryItemValue(QStringLiteral("state")),
@@ -258,7 +264,7 @@ void TstDriveTransport::consentUrlAsksForNoClientSecret()
 
     // An installed app holds no secret and asks for none: the whole exchange
     // stands on the PKCE pair and the redirect the manifest answers.
-    const QUrlQuery query(QUrl(transport.consentUrl()));
+    const QUrlQuery query(QUrl(transport.consentUrl(QStringLiteral("scope_d"))));
     QVERIFY(query.queryItemValue(QStringLiteral("client_secret")).isEmpty());
 }
 
@@ -267,7 +273,7 @@ void TstDriveTransport::theMintedVerifierIsOneGoogleAccepts()
     qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
     kvp::auth::NullSecretStore store;
     DriveUploadTransport transport(store);
-    transport.consentUrl();
+    transport.consentUrl(QStringLiteral("scope_d"));
 
     // RFC 7636 4.1: 43 to 128 characters of the unreserved set, so the
     // exchange the challenge commits to is one Google will accept.
@@ -283,7 +289,7 @@ void TstDriveTransport::redirectParseAcceptsTheCode()
     qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
     kvp::auth::NullSecretStore store;
     DriveUploadTransport transport(store);
-    transport.consentUrl();
+    transport.consentUrl(QStringLiteral("scope_d"));
 
     const QString url = QLatin1String(kRegisteredRedirect)
         + QStringLiteral("?code=4%2F0AdQ_0987654321&scope=drive.file&state=")
@@ -548,7 +554,7 @@ void TstDriveTransport::acceptLaunchUrlIsCallableWithAString()
     kvp::auth::NullSecretStore store;
     DriveUploadTransport transport(store);
     DriveConsentSignIn signIn(&transport);
-    signIn.armForTest([](const QString &, const QString &, const QString &) {});
+    signIn.armForTest([](const QString &, const QString &, bool) {});
 
     // A scripted call with a plain string: consumed, no crash. The URL is an
     // answer on the app's own scheme to a consent that is on the table.
@@ -585,17 +591,17 @@ void TstDriveTransport::acceptRedirectReturnsBeforeTheQueuedFinished()
 
     // The consent on the table mints the verifier and the state this sign-in
     // must echo back.
-    transport.consentUrl();
+    transport.consentUrl(QStringLiteral("scope_d"));
     QString gotAccount;
     QString gotFolder;
-    QString gotToken;
+    bool gotOk = false;
     bool got = false;
     DriveConsentSignIn signIn(&transport);
     signIn.armForTest([&](const QString &accountId, const QString &folderId,
-                          const QString &token) {
+                          bool ok) {
         gotAccount = accountId;
         gotFolder = folderId;
-        gotToken = token;
+        gotOk = ok;
         got = true;
     });
 
@@ -616,7 +622,71 @@ void TstDriveTransport::acceptRedirectReturnsBeforeTheQueuedFinished()
     QTRY_VERIFY_WITH_TIMEOUT(got, 5000);
     QCOMPARE(gotAccount, QStringLiteral("Kelby"));
     QCOMPARE(gotFolder, QStringLiteral("folder-1"));
-    QCOMPARE(gotToken, QStringLiteral("scripted-token"));
+    QVERIFY(gotOk);
+}
+
+void TstDriveTransport::secondDeliveryIsIgnoredWhileExchanging()
+{
+    qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    QJsonObject tokenBody;
+    tokenBody.insert(QStringLiteral("access_token"), QStringLiteral("scripted-token"));
+    http.script(QStringLiteral("POST"), QStringLiteral("/token"), 200,
+                QJsonDocument(tokenBody).toJson(QJsonDocument::Compact));
+    QJsonObject folderBody;
+    folderBody.insert(QStringLiteral("files"),
+                      QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("folder-1")}}});
+    http.script(QStringLiteral("GET"), QStringLiteral("/files"), 200,
+                QJsonDocument(folderBody).toJson(QJsonDocument::Compact));
+    QJsonObject aboutBody;
+    aboutBody.insert(QStringLiteral("user"),
+                     QJsonObject{{QStringLiteral("displayName"), QStringLiteral("Kelby")}});
+    http.script(QStringLiteral("GET"), QStringLiteral("/about"), 200,
+                QJsonDocument(aboutBody).toJson(QJsonDocument::Compact));
+
+    kvp::auth::NullSecretStore store;
+    DriveUploadTransport transport(store);
+    transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                 http.baseUrl().toString() + QStringLiteral("/files"),
+                                 http.baseUrl().toString() + QStringLiteral("/about"));
+    transport.consentUrl(QStringLiteral("scope_d"));
+
+    int completions = 0;
+    DriveConsentSignIn signIn(&transport);
+    signIn.armForTest([&](const QString &, const QString &, bool) { ++completions; });
+
+    const QString redirect = QLatin1String(kRegisteredRedirect)
+        + QStringLiteral("?code=4%2F0AdQ_scripted&scope=drive.file&state=")
+        + transport.pendingState();
+    QVERIFY(signIn.acceptLaunchUrl(redirect));
+    // The same consent arriving twice while the exchange is in flight is a
+    // duplicate delivery: it is consumed but never completes twice.
+    QVERIFY(signIn.acceptLaunchUrl(redirect));
+    QTRY_VERIFY_WITH_TIMEOUT(completions == 1, 5000);
+    QCOMPARE(completions, 1);
+}
+
+void TstDriveTransport::consentUrlPersistsThePendingConsent()
+{
+    // NullSecretStore rejects every write, so it cannot prove the pending
+    // persisted. Use a real key/value backing the way the plan's tests do:
+    // consentUrl writes the pending scope and verifier before the URL returns.
+    QTemporaryDir tmp;
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+    DriveUploadTransport transport(secrets);
+    transport.consentUrl(QStringLiteral("scope_x"));
+
+    QCOMPARE(transport.pendingScopeId(), QStringLiteral("scope_x"));
+    QVERIFY(!transport.codeVerifier().isEmpty());
+    const auto scope = secrets.secret(QStringLiteral("tripplanner.drive.pending"));
+    QVERIFY(scope.ok());
+    QCOMPARE(scope.value(), QStringLiteral("scope_x"));
+    const auto verifier = secrets.secret(QStringLiteral("tripplanner.drive.pending.verifier"));
+    QVERIFY(verifier.ok());
+    QCOMPARE(verifier.value(), transport.codeVerifier());
 }
 
 QTEST_MAIN(TstDriveTransport)

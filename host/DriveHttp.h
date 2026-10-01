@@ -1,5 +1,7 @@
 #pragma once
 
+#include "DriveOAuth.h"
+
 #include <QHash>
 #include <QNetworkAccessManager>
 #include <QString>
@@ -40,11 +42,29 @@ public:
     void accountLabel(const QString &accessToken,
                       const std::function<void(const QString &accountId)> &completion);
 
+    /// Refreshes a token. `completion` gets the parsed token record (refresh
+    /// response: a missing scope is legal), or a refused record. When Google
+    /// answers invalid_grant, the transport reads it and fires onGrantRevoked.
+    void refresh(const QString &refreshToken, const QString &clientId,
+                 const std::function<void(const DriveParsedToken &)> &completion);
+
+    /// Uploads one capture's bytes to the target folder. `multipart` is the
+    /// full multipart/form-data body with the file bytes. `done` fires true
+    /// when Drive accepts the upload, false on a refused status. Asynchronous
+    /// like the rest.
+    void uploadFile(const QString &accessToken, const QString &folderId,
+                    const QString &scopeId, const QByteArray &multipart,
+                    const std::function<void(bool)> &done);
+
     /// Test-only: point the token, files, and about endpoints at a scripted
     /// local server so a test can prove the async ordering without the real
     /// Google endpoints. Production never calls it.
     void setScriptEndpoints(const QString &tokenUrl, const QString &filesUrl,
                             const QString &aboutUrl);
+
+    /// Called when an upload answers invalid_grant, so the transport can fire
+    /// its onGrantRevoked for the scope that failed. Host tests leave it empty.
+    std::function<void(const QString &scopeId)> m_onGrantRevoked;
 
 private:
     void onReplyFinished(const QString &id, QNetworkReply *reply);
