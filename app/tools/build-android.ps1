@@ -13,6 +13,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Detached publish. Do not draw progress, and do not recurse the gradle tree
+# for an apk whose path gradle already printed.
+$ProgressPreference = "SilentlyContinue"
 
 function Write-Fail([string]$msg) {
     Write-Host ("FAIL  stage 1  {0}" -f $msg)
@@ -48,6 +51,12 @@ function Invoke-Step {
         Write-Fail ("{0} exited {1}" -f $Name, $code)
     }
 }
+
+$stageLib = Join-Path $PSScriptRoot "publish-stage.ps1"
+if (-not (Test-Path -LiteralPath $stageLib)) {
+    Write-Fail ("missing {0}" -f $stageLib)
+}
+. $stageLib
 
 if (-not $ClientRoot) {
     $ClientRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -247,17 +256,17 @@ Invoke-Step -Name "gradle assembleRelease" -File $gradlew -WorkDir $androidBuild
     ("-PtpOnnxRuntimeVersion={0}" -f $ortVersion)
 )
 
-$apks = @(Get-ChildItem -LiteralPath $androidBuild -Recurse -Filter *.apk | Where-Object {
-    $_.FullName -match '\\outputs\\apk\\'
-})
-if ($apks.Count -lt 1) {
-    Write-Fail "no apk under outputs/apk"
+# Gradle always writes this name. Do not recurse android-build for it.
+$pkgPath = Join-Path $androidBuild "build\outputs\apk\release\android-build-release-unsigned.apk"
+if (-not (Test-Path -LiteralPath $pkgPath)) {
+    Write-Fail ("no apk at {0}" -f $pkgPath)
 }
-$pkg = $apks | Sort-Object Length -Descending | Select-Object -First 1
+$pkg = Get-Item -LiteralPath $pkgPath
 $pkgSize = [int64]$pkg.Length
 if ($pkgSize -lt 1) {
     Write-Fail ("package is empty: {0}" -f $pkg.FullName)
 }
+Write-Output ("PACKAGE {0} bytes {1}" -f $pkg.FullName, $pkgSize)
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
@@ -272,42 +281,51 @@ try {
     }
 
     # Qt rcc embeds the models in libTripPlannerApp. Aliases are UTF-16.
-    $needles = @("yunet.onnx", "sface.onnx", "ocec.onnx")
-    $found = @{}
-    foreach ($n in $needles) { $found[$n] = $false }
-    foreach ($n in $needles) {
-        $named = $entryNames | Where-Object { $_ -like ("*{0}" -f $n) }
-        if ($named) { $found[$n] = $true }
+    # Scan the zip entry in chunks. Do not copy the .so into three strings.
+    $needles = @(
+        @{ Name = "yunet.onnx"; Encodings = @("ascii", "utf16le", "utf16be") },
+        @{ Name = "sface.onnx"; Encodings = @("ascii", "utf16le", "utf16be") },
+        @{ Name = "ocec.onnx"; Encodings = @("ascii", "utf16le", "utf16be") }
+    )
+    $found = @{
+        "yunet.onnx" = $false
+        "sface.onnx" = $false
+        "ocec.onnx" = $false
     }
-    if ($found.Values -contains $false) {
-        foreach ($entry in $zip.Entries) {
-            $path = $entry.FullName.Replace("\", "/")
-            $isRcc = $path -match '\.rcc$'
-            $isAppSo = $path -match 'libTripPlannerApp.*\.so$'
-            if (-not $isRcc -and -not $isAppSo) { continue }
-            $stream = $entry.Open()
-            try {
-                $ms = New-Object System.IO.MemoryStream
-                $stream.CopyTo($ms)
-                $bytes = $ms.ToArray()
-                $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
-                $utf16le = [System.Text.Encoding]::Unicode.GetString($bytes)
-                $utf16be = [System.Text.Encoding]::BigEndianUnicode.GetString($bytes)
-                foreach ($n in $needles) {
-                    if ($found[$n]) { continue }
-                    if ($ascii.Contains($n) -or $utf16le.Contains($n) -or $utf16be.Contains($n)) {
-                        $found[$n] = $true
-                    }
-                }
-            } finally {
-                $stream.Dispose()
+    foreach ($n in $needles) {
+        $named = $entryNames | Where-Object { $_ -like ("*{0}" -f $n.Name) }
+        if ($named) { $found[$n.Name] = $true }
+    }
+    $clipRcc = $false
+    $appSoUncomp = [int64]0
+    foreach ($entry in $zip.Entries) {
+        $path = $entry.FullName.Replace("\", "/")
+        $isRcc = $path -match '\.rcc$'
+        $isAppSo = $path -match 'libTripPlannerApp.*\.so$'
+        if (-not $isRcc -and -not $isAppSo) { continue }
+        if ($isAppSo) { $appSoUncomp = [int64]$entry.Length }
+        $specs = @()
+        foreach ($n in $needles) {
+            if (-not $found[$n.Name]) { $specs += $n }
+        }
+        if ($isAppSo) {
+            $specs += @{ Name = "clip_vision_int8.onnx"; Encodings = @("utf16le") }
+        }
+        if ($specs.Count -lt 1) { continue }
+        $stream = $entry.Open()
+        try {
+            $hit = Find-StreamNeedles -Stream $stream -Specs $specs
+            foreach ($n in $needles) {
+                if ($hit[$n.Name]) { $found[$n.Name] = $true }
             }
-            if ($found.Values -notcontains $false) { break }
+            if ($isAppSo -and $hit["clip_vision_int8.onnx"]) { $clipRcc = $true }
+        } finally {
+            $stream.Dispose()
         }
     }
     foreach ($n in $needles) {
-        if (-not $found[$n]) {
-            Write-Fail ("{0} missing from package" -f $n)
+        if (-not $found[$n.Name]) {
+            Write-Fail ("{0} missing from package" -f $n.Name)
         }
     }
 
@@ -315,26 +333,7 @@ try {
     # QtLoader requires every .so named in the deployment list (0.6.10 fatal).
     # OnnxScreenBackend.cpp keeps an ASCII filename literal even when the
     # weights are absent - only Qt RCC stores the alias as UTF-16, so that is
-    # the embedding signal.
-    $clipRcc = $false
-    $appSoUncomp = [int64]0
-    foreach ($entry in $zip.Entries) {
-        $path = $entry.FullName.Replace("\", "/")
-        if ($path -notmatch 'libTripPlannerApp.*\.so$') { continue }
-        $appSoUncomp = [int64]$entry.Length
-        $stream = $entry.Open()
-        try {
-            $ms = New-Object System.IO.MemoryStream
-            $stream.CopyTo($ms)
-            $bytes = $ms.ToArray()
-            $utf16le = [System.Text.Encoding]::Unicode.GetString($bytes)
-            if ($utf16le.Contains("clip_vision_int8.onnx")) {
-                $clipRcc = $true
-            }
-        } finally {
-            $stream.Dispose()
-        }
-    }
+    # the embedding signal. The clip needle above is utf16le only for that reason.
     if ($clipRcc) {
         Write-Fail "clip_vision_int8.onnx is RCC-embedded in libTripPlannerApp (Android must omit it)"
     }

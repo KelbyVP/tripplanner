@@ -11,6 +11,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+. (Join-Path $PSScriptRoot "publish-stage.ps1")
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $cmakeLists = Join-Path $repoRoot "CMakeLists.txt"
@@ -84,16 +86,48 @@ $manifest = [ordered]@{
 
 $manifestJson = ($manifest | ConvertTo-Json -Depth 5)
 $manifestPath = Join-Path $distDir "latest.json"
-Set-Content -LiteralPath $manifestPath -Value $manifestJson -Encoding utf8
+Write-Utf8NoBom -Path $manifestPath -Text $manifestJson
 
-# Publish to server-2019 share if reachable
-if (Test-Path -LiteralPath $ServerShare) {
-    Copy-Item -LiteralPath (Join-Path $distDir $versionedApkName) -Destination (Join-Path $ServerShare $versionedApkName) -Force
-    Copy-Item -LiteralPath (Join-Path $distDir $aliasApkName) -Destination (Join-Path $ServerShare $aliasApkName) -Force
-    Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $ServerShare "latest.json") -Force
-    Write-Host ("`nSuccessfully published release to {0}" -f $ServerShare)
+# The build session is denied on this share (or the call sits there). The copy
+# itself has a deadline. When it does not land, an interactive scheduled task
+# that runs publish-copy.ps1 can. Do not run a task still pointed at an old file.
+$shareResult = Copy-ReleaseShare -Share $ServerShare -Sources @(
+    (Join-Path $distDir $versionedApkName),
+    (Join-Path $distDir $aliasApkName),
+    $manifestPath
+) -TimeoutSec 20
+if ($shareResult -ne "copied") {
+    $taskOk = $false
+    $prevTask = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $query = & schtasks.exe /Query /TN "\TripPlannerPublishCopy" /FO LIST /V 2>&1 | ForEach-Object { $_.ToString() }
+    $ErrorActionPreference = $prevTask
+    $taskLine = @($query | Where-Object { $_ -like "Task To Run:*" } | Select-Object -First 1)
+    if ($taskLine.Count -eq 1 -and $taskLine[0] -like "*publish-copy.ps1*") {
+        $resultFile = Join-Path $repoRoot "_work\publish-copy-result.txt"
+        if (Test-Path -LiteralPath $resultFile) {
+            Remove-Item -LiteralPath $resultFile -Force
+        }
+        $ErrorActionPreference = "Continue"
+        & schtasks.exe /Run /TN "\TripPlannerPublishCopy" | Out-Null
+        $ErrorActionPreference = $prevTask
+        $deadline = (Get-Date).AddSeconds(60)
+        while ((Get-Date) -lt $deadline) {
+            if (Test-Path -LiteralPath $resultFile) {
+                $body = [System.IO.File]::ReadAllText($resultFile)
+                if ($body.StartsWith("COPY-OK")) { $taskOk = $true }
+                break
+            }
+            Start-Sleep -Seconds 1
+        }
+    }
+    if (-not $taskOk) {
+        Write-Warning ("Server share copy {0}. Artifacts staged in {1}. The phone channel is unchanged until publish-copy.ps1 runs." -f $shareResult, $distDir)
+        exit 2
+    }
+    Write-Host ("`nSuccessfully published release via TripPlannerPublishCopy")
 } else {
-    Write-Warning ("Server share not reachable: {0}. Artifacts staged in _work/dist." -f $ServerShare)
+    Write-Host ("`nSuccessfully published release to {0}" -f $ServerShare)
 }
 
 Write-Host ""
