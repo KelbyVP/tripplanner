@@ -133,6 +133,15 @@ public:
     /// day screens every item on it, and one full rewrite of index.json per item
     /// is quadratic in the size of the library for a result that is one pass.
     virtual int setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts);
+    /// The backup plan's only writer. Decides one row's `backup`. The base
+    /// default refuses, and the derived ledger overrides to persist. The base
+    /// default does not promise rollback: a caller that needs rollback on a
+    /// refused save uses the derived implementation, which guarantees it.
+    virtual bool setBackupState(const QString &id, const QString &state) { return false; }
+    /// Record a whole backup pass at once. The default is a loop over the one
+    /// above; the disk ledger overrides to write the file once and roll back
+    /// the whole pass on a failed save.
+    virtual int setBackupStates(const QVector<QPair<QString, QString>> &states);
     virtual bool confirmTrash(const QString &id) = 0;
     virtual bool restore(const QString &id) = 0;
     virtual int purgeExpired() = 0;
@@ -172,6 +181,8 @@ public:
     bool setTranscript(const QString &id, const QString &text) override;
     bool setScreenVerdict(const QString &id, const ScreenVerdict &verdict) override;
     int setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts) override;
+    bool setBackupState(const QString &id, const QString &state) override;
+    int setBackupStates(const QVector<QPair<QString, QString>> &states) override;
     bool confirmTrash(const QString &id) override;
     bool restore(const QString &id) override;
     int purgeExpired() override;

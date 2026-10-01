@@ -185,6 +185,7 @@ QVector<CaptureRecord> DriveBackupController::drain(const QString &scopeId)
     const DriveBackupTarget target = m_targets.value(scopeId);
     const qint64 free = m_transport ? m_transport->freeBytes(target) : -1;
 
+    QVector<QPair<QString, QString>> decided;
     for (CaptureRecord &row : rows) {
         if (row.backup == QLatin1String("uploaded"))
             continue; // already offsite; a pass does not send it twice
@@ -194,11 +195,13 @@ QVector<CaptureRecord> DriveBackupController::drain(const QString &scopeId)
         // keeps it. Unknown space (negative) decides nothing.
         if (free >= 0 && row.bytes > free) {
             row.backup = QStringLiteral("pending_too_large");
+            decided.append({row.id, row.backup});
             continue;
         }
 
         if (!m_transport) {
             row.backup = QStringLiteral("pending");
+            decided.append({row.id, row.backup});
             continue;
         }
 
@@ -211,6 +214,22 @@ QVector<CaptureRecord> DriveBackupController::drain(const QString &scopeId)
             bytes = file.readAll();
         const bool sent = !bytes.isEmpty() && m_transport->putFile(target, row, bytes);
         row.backup = sent ? QStringLiteral("uploaded") : QStringLiteral("failed");
+        decided.append({row.id, row.backup});
+    }
+
+    // One write for the whole pass. A refused save is returned as failed and
+    // the index keeps its prior value: nothing that a later run would read
+    // back was changed, so the returned rows say so too.
+    const int written = decided.isEmpty() ? 0 : m_index->setBackupStates(decided);
+    if (written == 0 && !decided.isEmpty()) {
+        for (CaptureRecord &row : rows) {
+            for (const QPair<QString, QString> &pair : decided) {
+                if (pair.first == row.id) {
+                    row.backup = QStringLiteral("failed");
+                    break;
+                }
+            }
+        }
     }
     return rows;
 }

@@ -43,13 +43,15 @@ public:
     qint64 freeQuota{5LL * 1024 * 1024 * 1024};
     QVector<Put> puts;
 
+    bool putShouldFail{false};
+
     bool putFile(const DriveBackupTarget &target,
                  const CaptureRecord &row,
                  const QByteArray &bytes) override
     {
         puts.append({target.scopeId, target.accountId, target.folderId,
                      row.id, bytes});
-        return true;
+        return !putShouldFail;
     }
 
     qint64 freeBytes(const DriveBackupTarget &target) override
@@ -110,6 +112,9 @@ private slots:
     void fileTooLargeIsPendingTooLargeAndKept();
     void noTargetLeavesEveryRowLocalOnly();
     void inAppPhotosVideoAndVoiceAreIncluded();
+    void drainPersistsUploadedStateToIndex();
+    void drainPersistsPendingTooLargeStateToIndex();
+    void forcedPutFalseKeepsBytesAndMarksIndexFailed();
 };
 
 void TstDriveBackup::eachScopeBacksUpToItsOwnDrive()
@@ -338,6 +343,69 @@ void TstDriveBackup::inAppPhotosVideoAndVoiceAreIncluded()
     QCOMPARE(photos, 1);
     QCOMPARE(videos, 1);
     QCOMPARE(voices, 1);
+}
+
+void TstDriveBackup::drainPersistsUploadedStateToIndex()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_p"),
+                   QStringLiteral("scope_d"), 40));
+
+    h.backup.drain(QStringLiteral("scope_d"));
+
+    QCOMPARE(h.index.get(QStringLiteral("row_p")).backup,
+             QStringLiteral("uploaded"));
+}
+
+void TstDriveBackup::drainPersistsPendingTooLargeStateToIndex()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.seed(QStringLiteral("video"), QStringLiteral("row_big"),
+                   QStringLiteral("scope_d"), 200));
+    h.transport.freeQuota = 150;
+
+    h.backup.drain(QStringLiteral("scope_d"));
+
+    QCOMPARE(h.index.get(QStringLiteral("row_big")).backup,
+             QStringLiteral("pending_too_large"));
+    QCOMPARE(h.transport.puts.size(), 0);
+}
+
+void TstDriveBackup::forcedPutFalseKeepsBytesAndMarksIndexFailed()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_p"),
+                   QStringLiteral("scope_d"), 40));
+    h.transport.putShouldFail = true;
+
+    const QVector<CaptureRecord> out =
+        h.backup.drain(QStringLiteral("scope_d"));
+
+    QCOMPARE(out.size(), 1);
+    QCOMPARE(out.at(0).backup, QStringLiteral("failed"));
+    QCOMPARE(h.index.get(QStringLiteral("row_p")).backup,
+             QStringLiteral("failed"));
+    // The phone file is the original: a copy that failed leaves it exactly
+    // where it was, byte for byte.
+    QFile kept(h.mediaPath(out.at(0)));
+    QVERIFY(kept.open(QIODevice::ReadOnly));
+    QCOMPARE(kept.size(), qint64(40));
+    QCOMPARE(kept.readAll(), QByteArray(40, 'x'));
 }
 
 QTEST_MAIN(TstDriveBackup)

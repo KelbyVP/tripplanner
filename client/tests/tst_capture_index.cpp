@@ -343,6 +343,11 @@ private slots:
     void conflictsNonObjectIsSkipped();
     void baseIndexDefaultsAreEmpty();
     void setTranscriptAndEmptyReviewRoundTrip();
+    void setBackupStatePersistsAndRoundTrips();
+    void setBackupStateRefusesMissingAndBlocked();
+    void setBackupStatesIsOneWriteAndSkipsMissing();
+    void setBackupStateSaveFailureLeavesLocalOnlyInMemoryAndOnDisk();
+    void setBackupStatesSaveFailureLeavesAllLocalOnly();
 };
 
 void TstCaptureIndex::emptyRootDoesNoIoOnConstruction()
@@ -1880,6 +1885,7 @@ public:
         return false;
     }
     QVector<ClockObservation> listClocks() const override { return {}; }
+    bool setBackupState(const QString &, const QString &) override { return false; }
     QVector<CaptureRecord> listVisible() const override { return {}; }
     QVector<CaptureRecord> listTrash() const override { return {}; }
     CaptureRecord get(const QString &) const override { return {}; }
@@ -1900,7 +1906,124 @@ void TstCaptureIndex::baseIndexDefaultsAreEmpty()
     QVERIFY(!bare.isProtected(QStringLiteral("x")));
     QVERIFY(bare.tombstones().isEmpty());
     QVERIFY(bare.conflicts().isEmpty());
+    // The base default does not promise rollback: it simply refuses to
+    // decide anything, so this compiles and this assertion holds.
+    QVERIFY(!bare.setBackupState(QStringLiteral("x"), QStringLiteral("uploaded")));
+    QCOMPARE(bare.setBackupStates({{QStringLiteral("x"), QStringLiteral("uploaded")}}), 0);
 }
+
+void TstCaptureIndex::setBackupStatePersistsAndRoundTrips()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(samplePhoto()));
+
+    QVERIFY(idx.setBackupState(kPhotoId, QStringLiteral("uploaded")));
+    QCOMPARE(idx.get(kPhotoId).backup, QStringLiteral("uploaded"));
+    QCOMPARE(readJson(indexPath(tmp.path())).value(QStringLiteral("entries"))
+                 .toArray()
+                 .at(0)
+                 .toObject()
+                 .value(QStringLiteral("backup"))
+                 .toString(),
+             QStringLiteral("uploaded"));
+
+    FileCaptureIndex loaded(tmp.path(), platform);
+    QCOMPARE(loaded.get(kPhotoId).backup, QStringLiteral("uploaded"));
+}
+
+void TstCaptureIndex::setBackupStateRefusesMissingAndBlocked()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(samplePhoto()));
+
+    QVERIFY(!idx.setBackupState(QStringLiteral("missing"), QStringLiteral("uploaded")));
+
+    const QString scratch = JsonFileStore::tempPathFor(indexPath(tmp.path()));
+    QVERIFY(QDir().mkpath(scratch));
+    QVERIFY(writeRaw(QDir(scratch).filePath(QStringLiteral("block")), QByteArrayLiteral("x")));
+    // No such row and no room to write: both are false.
+    QVERIFY(!idx.setBackupState(kPhotoId, QStringLiteral("uploaded")));
+    QCOMPARE(idx.get(kPhotoId).backup, QStringLiteral("local_only"));
+}
+
+void TstCaptureIndex::setBackupStatesIsOneWriteAndSkipsMissing()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(samplePhoto()));
+    CaptureRecord second = samplePhoto();
+    second.id = QStringLiteral("c0ffee00-0000-4000-8000-000000000002");
+    second.path = QStringLiteral("2026-09-27/") + second.id + QStringLiteral(".jpg");
+    QVERIFY(idx.append(second));
+
+    const QVector<QPair<QString, QString>> states = {
+        {QStringLiteral("missing"), QStringLiteral("uploaded")},
+        {kPhotoId, QStringLiteral("uploaded")},
+        {QStringLiteral("c0ffee00-0000-4000-8000-000000000002"), QStringLiteral("pending")},
+    };
+    QCOMPARE(idx.setBackupStates(states), 2);
+    QCOMPARE(idx.get(kPhotoId).backup, QStringLiteral("uploaded"));
+    QCOMPARE(idx.get(QStringLiteral("c0ffee00-0000-4000-8000-000000000002")).backup,
+             QStringLiteral("pending"));
+}
+
+void TstCaptureIndex::setBackupStateSaveFailureLeavesLocalOnlyInMemoryAndOnDisk()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(samplePhoto()));
+
+    const QString scratch = JsonFileStore::tempPathFor(indexPath(tmp.path()));
+    QVERIFY(QDir().mkpath(scratch));
+    QVERIFY(writeRaw(QDir(scratch).filePath(QStringLiteral("block")), QByteArrayLiteral("x")));
+
+    QVERIFY(!idx.setBackupState(kPhotoId, QStringLiteral("uploaded")));
+    QCOMPARE(idx.get(kPhotoId).backup, QStringLiteral("local_only"));
+    QCOMPARE(readJson(indexPath(tmp.path())).value(QStringLiteral("entries"))
+                 .toArray()
+                 .at(0)
+                 .toObject()
+                 .value(QStringLiteral("backup"))
+                 .toString(),
+             QStringLiteral("local_only"));
+}
+
+void TstCaptureIndex::setBackupStatesSaveFailureLeavesAllLocalOnly()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(samplePhoto()));
+    CaptureRecord second = samplePhoto();
+    second.id = QStringLiteral("c0ffee00-0000-4000-8000-000000000002");
+    second.path = QStringLiteral("2026-09-27/") + second.id + QStringLiteral(".jpg");
+    QVERIFY(idx.append(second));
+
+    const QString scratch = JsonFileStore::tempPathFor(indexPath(tmp.path()));
+    QVERIFY(QDir().mkpath(scratch));
+    QVERIFY(writeRaw(QDir(scratch).filePath(QStringLiteral("block")), QByteArrayLiteral("x")));
+
+    QCOMPARE(idx.setBackupStates({{kPhotoId, QStringLiteral("uploaded")},
+                                  {QStringLiteral("c0ffee00-0000-4000-8000-000000000002"),
+                                   QStringLiteral("pending")}}),
+             0);
+    QCOMPARE(idx.get(kPhotoId).backup, QStringLiteral("local_only"));
+    QCOMPARE(idx.get(QStringLiteral("c0ffee00-0000-4000-8000-000000000002")).backup,
+             QStringLiteral("local_only"));
+}
+
+
 
 void TstCaptureIndex::setTranscriptAndEmptyReviewRoundTrip()
 {

@@ -16,6 +16,10 @@ class FakeCaptureIndex : public CaptureIndex
 {
 public:
     bool failNextAppend{false};
+    /// The backup writer's `save()` seam: when true, setBackupState and
+    /// setBackupStates restore m_entries and report false/0, just like the
+    /// real ledger's refused write.
+    bool failNextSave{false};
     QString root;
     QString lastCommitSrcPath;
 
@@ -187,6 +191,42 @@ public:
             return true;
         }
         return false;
+    }
+
+    bool setBackupState(const QString &id, const QString &state) override
+    {
+        const QVector<CaptureRecord> before = m_entries;
+        const int at = indexOf(id);
+        if (at < 0)
+            return false;
+        m_entries[at].backup = state;
+        if (failNextSave) {
+            failNextSave = false;
+            m_entries = before;
+            return false;
+        }
+        return true;
+    }
+
+    int setBackupStates(const QVector<QPair<QString, QString>> &states) override
+    {
+        const QVector<CaptureRecord> before = m_entries;
+        int written = 0;
+        for (const QPair<QString, QString> &pair : states) {
+            const int at = indexOf(pair.first);
+            if (at < 0)
+                continue;
+            m_entries[at].backup = pair.second;
+            ++written;
+        }
+        if (written < 1)
+            return 0;
+        if (failNextSave) {
+            failNextSave = false;
+            m_entries = before;
+            return 0;
+        }
+        return written;
     }
 
     bool confirmTrash(const QString &id) override

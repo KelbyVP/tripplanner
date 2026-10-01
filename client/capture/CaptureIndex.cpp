@@ -774,6 +774,16 @@ int CaptureIndex::setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>>
     return written;
 }
 
+int CaptureIndex::setBackupStates(const QVector<QPair<QString, QString>> &states)
+{
+    int written = 0;
+    for (const QPair<QString, QString> &pair : states) {
+        if (setBackupState(pair.first, pair.second))
+            ++written;
+    }
+    return written;
+}
+
 bool FileCaptureIndex::setScreenVerdict(const QString &id, const ScreenVerdict &verdict)
 {
     ensureLoaded();
@@ -806,6 +816,50 @@ int FileCaptureIndex::setScreenVerdicts(const QVector<QPair<QString, ScreenVerdi
     if (written < 1)
         return 0;
     return save() ? written : 0;
+}
+
+bool FileCaptureIndex::setBackupState(const QString &id, const QString &state)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    const int at = indexOfId(m_entries, id);
+    if (at < 0)
+        return false;
+    // Copy, save, restore: a refused save leaves the row local_only in memory
+    // and on disk, exactly as it was before the pass.
+    const QVector<CaptureRecord> before = m_entries;
+    m_entries[at].backup = state;
+    if (save())
+        return true;
+    m_entries = before;
+    return false;
+}
+
+int FileCaptureIndex::setBackupStates(const QVector<QPair<QString, QString>> &states)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return 0;
+    const QVector<CaptureRecord> before = m_entries;
+    int written = 0;
+    for (const QPair<QString, QString> &pair : states) {
+        const int at = indexOfId(m_entries, pair.first);
+        if (at < 0)
+            continue;
+        m_entries[at].backup = pair.second;
+        ++written;
+    }
+    // One write for the whole pass, and none at all when the pass changed
+    // nothing. A failed save restores every row: the file on disk is what a
+    // later run reads back, so claiming a count the disk does not carry would
+    // be the same lie the backup key exists to prevent.
+    if (written < 1)
+        return 0;
+    if (save())
+        return written;
+    m_entries = before;
+    return 0;
 }
 
 bool FileCaptureIndex::setTranscript(const QString &id, const QString &text)
