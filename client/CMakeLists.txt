@@ -204,6 +204,7 @@ qt_add_qml_module(TripPlannerPlan
         TripPlanner.Ports
     QML_FILES
         qml/PlanScreen.qml
+        qml/PortsTab.qml
 )
 
 qt_add_qml_module(TripPlannerMoney
@@ -214,6 +215,7 @@ qt_add_qml_module(TripPlannerMoney
         TripPlanner.Skin
     QML_FILES
         qml/money/MoneyScreen.qml
+        qml/money/MoneyTab.qml
         qml/money/CashEnvelopeCard.qml
         qml/money/GlyphChip.qml
         qml/money/ExchangeRateCard.qml
@@ -229,6 +231,7 @@ qt_add_qml_module(TripPlannerPack
     QML_FILES
         qml/PackScreen.qml
         qml/prepare/PrepareScreen.qml
+        qml/prepare/PackTab.qml
 )
 
 qt_add_qml_module(TripPlannerMemories
@@ -290,6 +293,7 @@ qt_add_qml_module(TripPlannerScreening
         TripPlanner.Skin
     QML_FILES
         qml/ScreeningScreen.qml
+        qml/ScreeningHost.qml
 )
 
 qt_add_library(TripPlannerInTown STATIC

@@ -24,9 +24,13 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include <functional>
+#include <utility>
+
 namespace {
 
 QPointer<ArtworkSession> g_session;
+std::function<void()> g_afterFirstFrame;
 QPointer<LeaveByViewModel> g_leaveBy;
 QPointer<PortsViewModel> g_ports;
 QPointer<PackViewModel> g_pack;
@@ -218,13 +222,14 @@ void pointMemoriesAt(ArtworkSession *session)
         if (window)
             break;
     }
+    // A window's first frameSwapped fires before the scene is presented when
+    // the connection is made during engine.load. Hold the index rebuild until
+    // the caller has marked that frame.
     if (!window) {
         wire();
         return;
     }
-    QObject::connect(
-        window, &QQuickWindow::frameSwapped, window, wire,
-        static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+    g_afterFirstFrame = std::move(wire);
 }
 
 void onSessionWillDestroy(ArtworkSession *session)
@@ -240,6 +245,15 @@ void onSessionWillDestroy(ArtworkSession *session)
 }
 
 } // namespace
+
+void ArtworkSession::releaseAfterFirstFrame()
+{
+    if (!g_afterFirstFrame)
+        return;
+    std::function<void()> fn = std::move(g_afterFirstFrame);
+    g_afterFirstFrame = nullptr;
+    fn();
+}
 
 void ArtworkSession::attachTo(TodayViewModel *viewModel)
 {

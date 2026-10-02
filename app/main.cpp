@@ -274,20 +274,24 @@ int main(int argc, char *argv[])
     if (startupWindow) {
         QObject::connect(
             startupWindow, &QQuickWindow::frameSwapped, startupWindow,
-            [probeWorker]() {
+            [probeWorker, startupWindow]() {
                 StartupClock::instance().markFirstFrame();
-                CaptureController::releaseStartupScan();
+                QTimer::singleShot(0, startupWindow, [probeWorker]() {
+                    CaptureController::releaseStartupScan();
+                    ArtworkSession::releaseAfterFirstFrame();
 #ifdef Q_OS_ANDROID
-                if (probeWorker && !probeWorker->isRunning())
-                    probeWorker->start();
+                    if (probeWorker && !probeWorker->isRunning())
+                        probeWorker->start();
 #else
-                Q_UNUSED(probeWorker);
+                    Q_UNUSED(probeWorker);
 #endif
+                });
             },
             static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
     } else {
         StartupClock::instance().markFirstFrame();
         CaptureController::releaseStartupScan();
+        ArtworkSession::releaseAfterFirstFrame();
 #ifdef Q_OS_ANDROID
         if (probeWorker && !probeWorker->isRunning())
             probeWorker->start();

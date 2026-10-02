@@ -55,6 +55,8 @@ public:
     /// overload keeps no pointer and needs no willDestroy hook.
     static void attachTo(ScreeningViewModel *viewModel);
     static void setWillDestroyHook(void (*hook)(ArtworkSession *));
+    /// Runs the Memories index wire that was held off the first frame.
+    static void releaseAfterFirstFrame();
 
 private:
     class Impl;

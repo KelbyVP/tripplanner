@@ -4,13 +4,6 @@ import QtQuick
 import QtQuick.Layouts
 import TripPlanner.Today
 import TripPlanner.LeaveBy
-import TripPlanner.Ports
-import TripPlanner.Plan
-import TripPlanner.Pack
-import TripPlanner.Memories
-import TripPlanner.Screening
-import TripPlanner.Money
-import TripPlanner.InTown
 import TripPlanner.Skin
 import TripPlanner.Update
 
@@ -91,27 +84,27 @@ Item {
         frame.leaveByOpen = false
         frame.captureOpen = false
         frame.screeningOpen = true
+        frame.armScreening()
+    }
+
+    function armScreening() {
+        if (!frame.screeningOpen || screeningLoader.item)
+            return
+        screeningLoader.setSource("qrc:/qt/qml/TripPlanner/Screening/ScreeningHost.qml",
+                                  { "day": frame.screeningDay })
     }
 
     function closeScreening() {
-        // K10. The verdicts and the overrides go with the gallery, by every way
-        // out of it and not only the one the page owns. The bottom nav and the
-        // action table close it too, and while the clearing lived in Back an
-        // override taken on one day was still standing the next time the
-        // gallery opened. Nothing to close asks the singleton nothing, so an
-        // ordinary tab tap does not build a screening model in order to empty
-        // it.
-        if (frame.screeningOpen)
-            Screening.clear()
+        // K10. Dropping the loader destroys the gallery, and that destruction
+        // clears the verdicts. An ordinary tab tap never builds the model.
         frame.screeningOpen = false
         frame.screeningDay = ""
+        screeningLoader.source = ""
     }
 
     // Brief 16 K6. Today.create() must run before Ports.refresh(), including
     // --page ports, so the one repository is already configured.
     readonly property var todayOwner: Today
-    readonly property var packOwner: Pack
-    readonly property var memoriesOwner: Memories
 
     // TDD 01 6.4.4 / gap S20. Structure resolves from the viewport width, not
     // from the operating system. The frame is the one reporter of that width.
@@ -127,6 +120,7 @@ Item {
         if (Onboarding.isOnboarded)
             TripGate.applyLastOpen()
         Chrome.setTripCount(TripGate.tripCount)
+        frame.armScreening()
     }
 
     // TDD 01 6.4.5, gap S29. The shortcut set is built from the action table,
@@ -276,23 +270,36 @@ Item {
                                 onCurrentChanged: {
                                     if (pageLoader.current)
                                         pageLoader.everVisited = true
-                                    if (pageLoader.current && pageLoader.modelData.page === "ports")
-                                        Ports.refresh()
-                                    if (pageLoader.current && pageLoader.modelData.page === "pack")
-                                        Pack.refresh()
-                                    if (pageLoader.current && pageLoader.modelData.page === "memories")
-                                        Memories.refresh()
-                                    if (pageLoader.current && pageLoader.modelData.page === "money")
-                                        Money.refresh()
+                                    pageLoader.openPage()
                                 }
                                 active: pageLoader.current || pageLoader.everVisited
+                                onActiveChanged: pageLoader.openPage()
+                                Component.onCompleted: pageLoader.openPage()
 
-                                sourceComponent: pageLoader.modelData.page === "today" ? todayPage
-                                                 : pageLoader.modelData.page === "ports" ? portsPage
-                                                 : pageLoader.modelData.page === "pack" ? packPage
-                                                 : pageLoader.modelData.page === "money" ? moneyPage
-                                                 : pageLoader.modelData.page === "memories" ? memoriesPage
-                                                 : stubPage
+                                function openPage() {
+                                    if (!pageLoader.active || pageLoader.item)
+                                        return
+                                    var page = pageLoader.modelData.page
+                                    if (page === "today") {
+                                        pageLoader.sourceComponent = todayPage
+                                    } else if (page === "ports") {
+                                        pageLoader.setSource("qrc:/qt/qml/TripPlanner/Plan/PortsTab.qml",
+                                                             { "shell": frame })
+                                    } else if (page === "pack") {
+                                        pageLoader.setSource("qrc:/qt/qml/TripPlanner/Pack/prepare/PackTab.qml",
+                                                             { "activeSubTab": frame.initialPage === "readiness" ? "readiness" : "pack" })
+                                    } else if (page === "money") {
+                                        pageLoader.setSource("qrc:/qt/qml/TripPlanner/Money/money/MoneyTab.qml")
+                                    } else if (page === "memories") {
+                                        pageLoader.setSource("qrc:/qt/qml/TripPlanner/qml/MemoriesHost.qml")
+                                        if (pageLoader.item)
+                                            pageLoader.item.shell = frame
+                                    } else {
+                                        pageLoader.sourceComponent = stubPage
+                                    }
+                                    if (pageLoader.current && pageLoader.item && pageLoader.item.refresh)
+                                        pageLoader.item.refresh()
+                                }
 
                                 Component {
                                     id: stubPage
@@ -318,15 +325,24 @@ Item {
                     }
 
                     Loader {
+                        id: screeningLoader
                         anchors.fill: parent
                         active: frame.screeningOpen
-                        sourceComponent: screeningPage
+                        onLoaded: {
+                            if (item)
+                                item.backRequested.connect(function() { frame.closeScreening() })
+                        }
                     }
 
                     Loader {
+                        id: inTownLoader
                         anchors.fill: parent
                         active: frame.inTownOpen
-                        sourceComponent: inTownPage
+                        source: frame.inTownOpen ? "qrc:/qt/qml/TripPlanner/InTown/InTownScreen.qml" : ""
+                        onLoaded: {
+                            if (item)
+                                item.backRequested.connect(function() { frame.closeInTown() })
+                        }
                     }
                 }
 
@@ -345,8 +361,7 @@ Item {
                         // A pending library scan stays on the Today banner.
                         // Opening the review tray on every return covered the
                         // photos with "Cannot tell" rows.
-                        if (tab !== "memories")
-                            Memories.closeTray()
+                        // MemoriesHost closes its tray when destination leaves the tab.
                     }
                 }
             }
@@ -382,37 +397,6 @@ Item {
     }
 
     Component {
-        id: portsPage
-        PlanScreen {}
-    }
-
-    Component {
-        id: packPage
-        PrepareScreen {
-            activeSubTab: frame.initialPage === "readiness" ? "readiness" : "pack"
-        }
-    }
-
-    Component {
-        id: moneyPage
-        MoneyScreen {}
-    }
-
-    // The tab document imports QtMultimedia. A string URL keeps that import
-    // off the first frame; the Component itself names no video type.
-    Component {
-        id: memoriesPage
-        Loader {
-            anchors.fill: parent
-            source: "qrc:/qt/qml/TripPlanner/qml/MemoriesHost.qml"
-            onLoaded: {
-                if (item)
-                    item.shell = frame
-            }
-        }
-    }
-
-    Component {
         id: leaveByPage
         LeaveByScreen {
             onBackRequested: frame.leaveByOpen = false
@@ -423,32 +407,6 @@ Item {
         id: capturePage
         CaptureScreen {
             onBackRequested: frame.captureOpen = false
-        }
-    }
-
-    Component {
-        id: screeningPage
-        ScreeningScreen {
-            // K11. The screen runs on open, over the set being promoted, and
-            // never on the capture path. A named day is the set the traveler is
-            // promoting; no day is the whole library, which only the developer
-            // route asks for.
-            Component.onCompleted: {
-                if (frame.screeningDay === "")
-                    Screening.screenAll()
-                else
-                    Screening.screenDay(frame.screeningDay)
-            }
-            // The verdicts and the overrides go with the gallery (K10), and
-            // closeScreening() is where that happens for every exit.
-            onBackRequested: frame.closeScreening()
-        }
-    }
-
-    Component {
-        id: inTownPage
-        InTownScreen {
-            onBackRequested: frame.closeInTown()
         }
     }
 
@@ -485,21 +443,6 @@ Item {
     // Brief 19 PR 6, K4. `Share this day with the trip` is live only while the
     // classifier is ready, and the ViewModel refuses the call otherwise, so this
     // handler runs only for a day the app is actually able to screen.
-    Connections {
-        target: Memories
-        function onShareDayRequested(dayDate) {
-            frame.openScreening(dayDate)
-        }
-    }
-
-    Connections {
-        target: Ports
-        function onRowActivated(date) {
-            frame.destination = "today"
-            Today.selectDate(date)
-        }
-    }
-
     Connections {
         target: Onboarding
         function onIsOnboardedChanged() {

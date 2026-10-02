@@ -16,6 +16,12 @@ Item {
         var hit = memoriesRoot.stillIdByUrl[url]
         return hit === undefined ? "" : hit
     }
+    function refresh() {
+        Memories.refresh()
+    }
+    function closeTray() {
+        Memories.closeTray()
+    }
 
     MemoriesScreen {
         anchors.fill: parent
@@ -29,6 +35,20 @@ Item {
     ReviewTray {
         anchors.fill: parent
         visible: Memories.trayOpen
+    }
+    Connections {
+        target: memoriesRoot.shell
+        function onDestinationChanged() {
+            if (memoriesRoot.shell && memoriesRoot.shell.destination !== "memories")
+                Memories.closeTray()
+        }
+    }
+    Connections {
+        target: Memories
+        function onShareDayRequested(dayDate) {
+            if (memoriesRoot.shell)
+                memoriesRoot.shell.openScreening(dayDate)
+        }
     }
     Connections {
         target: Capture

@@ -1,5 +1,7 @@
 #include "TodayViewModel.h"
 
+#include "../../app/StartupClock.h"
+
 #include "SemanticPalette.h"
 #include "AssetChannel.h"
 #include "capture/CaptureClock.h"
@@ -181,12 +183,17 @@ void TodayViewModel::setCreateAttach(CreateAttach fn)
 
 TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
 {
+    StartupClock::instance().mark(QStringLiteral("today_create"));
     auto *viewModel = new TodayViewModel(nullptr);
-    viewModel->setTripRepository(FixtureRepository::instance());
+    auto *repo = FixtureRepository::instance();
+    StartupClock::instance().mark(QStringLiteral("fixture_ready"));
+    viewModel->setTripRepository(repo);
+    StartupClock::instance().mark(QStringLiteral("repo_bound"));
     static DayEventStore dayEvents;
     viewModel->setDayEventStore(&dayEvents);
     if (g_createAttach)
         g_createAttach(viewModel);
+    StartupClock::instance().mark(QStringLiteral("today_created"));
     return viewModel;
 }
 

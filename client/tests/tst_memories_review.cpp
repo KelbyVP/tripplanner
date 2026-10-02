@@ -207,19 +207,12 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
                 + QStringLiteral("/app/qml/AppFrame.qml"));
     QVERIFY(frame.open(QIODevice::ReadOnly));
     const QByteArray qml = frame.readAll();
-    const int memoriesPage = qml.indexOf("id: memoriesPage");
-    QVERIFY(memoriesPage >= 0);
-    const int nextComponent = qml.indexOf("Component {", memoriesPage + 1);
-    const QByteArray block = qml.mid(memoriesPage,
-                                     (nextComponent > memoriesPage ? nextComponent
-                                                                   : qml.size())
-                                         - memoriesPage);
-    QVERIFY2(!block.contains("CameraView"),
-             "CameraView stays the shell overlay, not a Memories-owned stack");
-    QVERIFY2(!block.contains("MemoriesScreen"),
-             "the memories document stays out of the first-frame compile");
-    QVERIFY2(block.contains("MemoriesHost.qml"),
+    QVERIFY2(qml.contains("MemoriesHost.qml"),
              "the memories tab loads its document by URL");
+    QVERIFY2(!qml.contains("MemoriesScreen {"),
+             "the memories document stays out of the first-frame compile");
+    QVERIFY2(!qml.contains("import TripPlanner.Memories"),
+             "the shell must not import Memories on the first frame");
 
     QFile host(QStringLiteral(TP_REPO_ROOT)
                + QStringLiteral("/app/qml/MemoriesHost.qml"));

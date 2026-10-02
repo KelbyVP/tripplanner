@@ -230,14 +230,6 @@ qt_add_qml_module(TripPlannerCore
         QtQuick
         QtQuick.Controls
         TripPlanner.Today
-        TripPlanner.LeaveBy
-        TripPlanner.Plan
-        TripPlanner.Ports
-        TripPlanner.Pack
-        TripPlanner.Money
-        TripPlanner.InTown
-        TripPlanner.Memories
-        TripPlanner.Screening
         TripPlanner.Skin
     QML_FILES
         qml/main.qml

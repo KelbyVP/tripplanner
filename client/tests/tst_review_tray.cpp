@@ -156,7 +156,12 @@ void TstReviewTray::bannerAndMemoriesTabOpenTheTray()
     const QByteArray frameQml = frame.readAll();
     QVERIFY2(!frameQml.contains("Memories.pendingCount > 0"),
              "the Memories tab must not open the review tray over the photos");
-    QVERIFY2(frameQml.contains("Memories.closeTray()"),
+    QVERIFY2(!frameQml.contains("import TripPlanner.Memories"),
+             "the shell must not import Memories on the first frame");
+    QFile host(QStringLiteral(TP_REPO_ROOT)
+               + QStringLiteral("/app/qml/MemoriesHost.qml"));
+    QVERIFY(host.open(QIODevice::ReadOnly));
+    QVERIFY2(host.readAll().contains("Memories.closeTray()"),
              "leaving Memories closes the review tray");
     QVERIFY2(frameQml.contains("parent: todayScreen.bannerSlot"),
              "the banner must live in Today's slot, not as an overlay sibling");
