@@ -26,11 +26,13 @@ public:
     explicit DriveHttp(int timeoutMs = 30000);
     ~DriveHttp();
 
-    /// Exchanges an authorization code for an access token. `completion` gets the
-    /// access-token string, or empty when the exchange was refused.
+    /// Exchanges an authorization code for an access token. The 200 body is
+    /// parsed as a token response with refresh=false - a missing or wider
+    /// scope is refused - and `completion` gets that parsed record, refused
+    /// (ok false) when the exchange did not earn a token.
     void exchangeCode(const QString &code, const QString &verifier,
                       const QString &clientId, const QString &redirectUri,
-                      const std::function<void(const QString &accessToken)> &completion);
+                      const std::function<void(const DriveParsedToken &)> &completion);
 
     /// Finds or makes the traveler's own folder. `completion` gets the folder
     /// id, or empty when the API refused.

@@ -52,7 +52,7 @@ DriveHttp::~DriveHttp()
 void DriveHttp::exchangeCode(const QString &code, const QString &verifier,
                              const QString &clientId,
                              const QString &redirectUri,
-                             const std::function<void(const QString &)> &completion)
+                             const std::function<void(const DriveParsedToken &)> &completion)
 {
     const QUrl url(m_tokenEndpoint);
     QNetworkRequest request(url);
@@ -66,14 +66,14 @@ void DriveHttp::exchangeCode(const QString &code, const QString &verifier,
     const QString id = QStringLiteral("t%1").arg(++m_nextId);
     m_handlers.insert(id, [completion](QNetworkReply *r) {
         const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QString token = status == 200
-            ? QJsonDocument::fromJson(r->readAll())
-                  .object()
-                  .value(QStringLiteral("access_token"))
-                  .toString()
-            : QString();
+        // The exchange answer parses as a token response with refresh=false:
+        // a missing or wider scope is refused here, on the only production
+        // code-exchange path, not just in the pure parser's tests.
+        const DriveParsedToken parsed = status == 200
+            ? driveParseTokenResponse(r->readAll(), /*refresh=*/false)
+            : DriveParsedToken{};
         if (completion)
-            completion(token);
+            completion(parsed);
         r->deleteLater();
     });
     QObject::connect(reply, &QNetworkReply::finished, &m_nam,
