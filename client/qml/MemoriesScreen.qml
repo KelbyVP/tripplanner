@@ -7,6 +7,14 @@ import TripPlanner.Memories
 // Local captures. Take → stamp → list → open → filter → share.
 // Capture writes go through the Capture singleton (Brief 15 host), never a
 // second shutter stack under this screen.
+//
+// memories-layout-1002: the take row is one line of three equal-width cells,
+// Add photos is its own full-width row under them, the kind filters are four
+// equal columns on their own line, the day headers are one 32px line with the
+// can at the end of the first one, and the Drive offer sits in the layout
+// under the photos instead of anchored over them. The cells carry explicit
+// bindings rather than a positioner, so the geometry holds on an import-only
+// machine where the camera cells are invisible but still positioned.
 Item {
     id: screen
     objectName: "memoriesScreen"
@@ -22,9 +30,9 @@ Item {
     }
 
     // Primary take actions — clear words, not an icon-only bar under Enroll.
-    // Step 2: a Flow (not a Row) so the three full-size verbs wrap instead of
-    // being squeezed; Talk stays on screen at full size on a narrow phone.
-    Flow {
+    // One line of three equal cells: Take photo, Take video, Talk. The cells
+    // are never sized to their text and Talk never wraps onto a second line.
+    Item {
         id: takeRow
         objectName: "memoriesTakeRow"
         width: parent.width - (Theme.pageInset * 2)
@@ -32,14 +40,18 @@ Item {
         anchors.leftMargin: Theme.pageInset
         anchors.top: parent.top
         anchors.topMargin: 8
-        spacing: 16
+        height: 48
+        readonly property real cellGap: 12
+        readonly property real cellWidth: (width - 2 * cellGap) / 3
         visible: !Memories.trashOpen
         z: 2
 
         Rectangle {
             visible: Platform.hasCamera
-            implicitWidth: Math.max(takePhotoText.implicitWidth + 28, 48)
-            implicitHeight: 48
+            x: 0
+            y: 0
+            width: parent.cellWidth
+            height: parent.height
             color: Skin.navy
             radius: 4
             Text {
@@ -56,8 +68,8 @@ Item {
                 objectName: "memoriesTakePhotoTap"
                 anchors.fill: parent
                 onClicked: {
-                    // Step 3: the verb means "take a picture", so it forces
-                    // photo mode before the camera opens.
+                    // The verb means "take a picture", so it forces photo
+                    // mode before the camera opens.
                     Capture.mode = "photo"
                     Capture.openCamera()
                 }
@@ -65,8 +77,10 @@ Item {
         }
         Rectangle {
             visible: Platform.hasCamera
-            implicitWidth: Math.max(takeVideoText.implicitWidth + 28, 48)
-            implicitHeight: 48
+            x: parent.cellWidth + parent.cellGap
+            y: 0
+            width: parent.cellWidth
+            height: parent.height
             color: Skin.navy
             radius: 4
             Text {
@@ -89,47 +103,29 @@ Item {
             }
         }
         Rectangle {
-            visible: !Memories.trashOpen
-            implicitWidth: Math.max(addEmptyText.implicitWidth + 28, 48)
-            implicitHeight: 48
-            color: Skin.navy
-            radius: 4
-            border.color: Skin.kraft
-            border.width: 1
-            Text {
-                id: addEmptyText
-                objectName: "memoriesEmptyAdd"
-                anchors.centerIn: parent
-                text: Memories.addPhotosLabel
-                color: Skin.kraft
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(18)
-                font.weight: Font.DemiBold
-            }
-            MouseArea {
-                objectName: "memoriesEmptyAddTap"
-                anchors.fill: parent
-                // Step 4: the system picker, never the in-app import sheet.
-                onClicked: Capture.importPhotos()
-            }
-        }
-        Rectangle {
+            id: talkCell
             readonly property bool live: Capture.state === "recording"
-            implicitWidth: Math.max(takeVoiceText.implicitWidth + 28, 48)
-            implicitHeight: 48
-            color: Skin.navy
+            x: 2 * (parent.cellWidth + parent.cellGap)
+            y: 0
+            width: parent.cellWidth
+            height: parent.height
+            // Live, the cell is the colour-blind-safe amber stop control with
+            // the page ink on it; at rest it wears the navy pill with kraft
+            // text. Both states are palette rows, so the skin decides the
+            // token and the binding repaints on Ctrl+T.
+            color: talkCell.live ? Skin.talkLive : Skin.talkRest
             radius: 4
             Text {
                 id: takeVoiceText
                 objectName: "memoriesTakeVoice"
                 anchors.centerIn: parent
-                // Step 2: Talk becomes a visible Stop control with a timer
-                // while a take records. "Stop" is a bind, never a literal; the
-                // M:SS count is live content, not chrome.
+                // Talk becomes a visible Stop control with a timer while a
+                // take records. "Stop" is a bind, never a literal; the M:SS
+                // count is live content, not chrome.
                 text: parent.live
                     ? Memories.stopLabel + " " + parent.formatElapsed(Capture.voiceElapsedS)
                     : Memories.takeVoiceLabel
-                color: Skin.kraft
+                color: parent.live ? Skin.talkLiveText : Skin.talkRestText
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(18)
                 font.weight: Font.DemiBold
@@ -150,80 +146,82 @@ Item {
         }
     }
 
-    // Step 4: one bind says the pictures live only in this app. It sits under
-    // the filter row so it does not paint on top of Library / Photo / Video / Voice.
-    Text {
-        id: localOnlyLine
-        objectName: "memoriesLocalOnly"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: Theme.pageInset
-        anchors.rightMargin: Theme.pageInset
-        anchors.top: filterRow.visible ? filterRow.bottom : takeRow.bottom
-        anchors.topMargin: 8
-        visible: !Memories.trashOpen && Memories.capturedCount > 0
-        text: Memories.localOnlyLine
-        color: Skin.muted
-        font.family: Skin.fontSans
-        font.pixelSize: Theme.sp(14)
-        horizontalAlignment: Text.AlignLeft
-        z: 2
-    }
-
-    // Step 2: park "Nothing captured." directly under the take buttons, full
-    // width, instead of floating it centered at a fixed offset.
-    Text {
-        objectName: "memoriesEmpty"
+    // memories-layout-1002: Add photos is the next row, one control, the full
+    // width of the page inset. It calls Capture.importPhotos() and is not
+    // repeated per day. It is not a navy pill: ink text on the kraft ground
+    // with a navy border.
+    Rectangle {
+        id: addRow
+        objectName: "memoriesAddRow"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.leftMargin: Theme.pageInset
         anchors.rightMargin: Theme.pageInset
         anchors.top: takeRow.bottom
-        anchors.topMargin: 12
-        visible: screen.showingEmpty
-        text: Memories.emptyLine
-        color: Skin.muted
-        font.family: Skin.fontSans
-        font.pixelSize: Theme.sp(14)
-        horizontalAlignment: Text.AlignLeft
+        anchors.topMargin: 8
+        height: 44
+        visible: !Memories.trashOpen
+        color: "transparent"
+        radius: 4
+        border.color: Skin.navy
+        border.width: 1
+        Text {
+            id: addEmptyText
+            objectName: "memoriesEmptyAdd"
+            anchors.centerIn: parent
+            text: Memories.addPhotosLabel
+            color: Skin.ink
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(16)
+            font.weight: Font.DemiBold
+        }
+        MouseArea {
+            objectName: "memoriesEmptyAddTap"
+            anchors.fill: parent
+            // The system picker, never the in-app import sheet.
+            onClicked: Capture.importPhotos()
+        }
     }
 
     // Kind filter on the same page (Brief 18 K26 / TP-21 §5.5).
-    Row {
+    // memories-layout-1002: four equal columns on their own line, about 44px
+    // tall, never sized to their text. The selected cell is a navy fill with
+    // kraft text; unselected cells read full-strength ink.
+    Item {
         id: filterRow
         objectName: "memoriesFilterRow"
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: takeRow.visible ? takeRow.bottom : parent.top
+        anchors.top: addRow.bottom
         anchors.leftMargin: Theme.pageInset
         anchors.rightMargin: Theme.pageInset
-        anchors.topMargin: takeRow.visible ? 10 : 8
-        spacing: 12
+        anchors.topMargin: 8
+        height: 44
+        readonly property real cellGap: 12
+        readonly property real cellWidth: (width - 3 * cellGap) / 4
         visible: !Memories.trashOpen && Memories.capturedCount > 0
         z: 2
 
         Item {
-            implicitWidth: libraryText.implicitWidth + 8
-            implicitHeight: libraryText.implicitHeight + 8
+            x: 0
+            width: parent.cellWidth
+            height: parent.height
+            Rectangle {
+                objectName: "memoriesFilterLibraryFill"
+                anchors.fill: parent
+                color: Skin.navy
+                radius: 4
+                visible: Memories.kindFilter.length === 0
+            }
             Text {
                 id: libraryText
                 objectName: "memoriesFilterLibrary"
+                anchors.centerIn: parent
                 text: Memories.libraryLabel
-                color: Skin.ink
-                opacity: Memories.kindFilter.length === 0 ? 1 : 0.45
+                color: Memories.kindFilter.length === 0
+                    ? Skin.memoriesFilterOnText : Skin.memoriesFilterOffText
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(18)
-            }
-            Rectangle {
-                objectName: "memoriesFilterLibraryMark"
-                anchors.left: libraryText.left
-                anchors.right: libraryText.right
-                anchors.top: libraryText.bottom
-                anchors.topMargin: 2
-                height: 3
-                radius: 1
-                color: Skin.navy
-                visible: Memories.kindFilter.length === 0
             }
             MouseArea {
                 anchors.fill: parent
@@ -231,27 +229,25 @@ Item {
             }
         }
         Item {
-            implicitWidth: photoText.implicitWidth + 8
-            implicitHeight: photoText.implicitHeight + 8
+            x: parent.cellWidth + parent.cellGap
+            width: parent.cellWidth
+            height: parent.height
+            Rectangle {
+                objectName: "memoriesFilterPhotoFill"
+                anchors.fill: parent
+                color: Skin.navy
+                radius: 4
+                visible: Memories.kindFilter === "photo"
+            }
             Text {
                 id: photoText
                 objectName: "memoriesFilterPhoto"
+                anchors.centerIn: parent
                 text: Memories.photoLabel
-                color: Skin.ink
-                opacity: Memories.kindFilter === "photo" ? 1 : 0.45
+                color: Memories.kindFilter === "photo"
+                    ? Skin.memoriesFilterOnText : Skin.memoriesFilterOffText
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(18)
-            }
-            Rectangle {
-                objectName: "memoriesFilterPhotoMark"
-                anchors.left: photoText.left
-                anchors.right: photoText.right
-                anchors.top: photoText.bottom
-                anchors.topMargin: 2
-                height: 3
-                radius: 1
-                color: Skin.navy
-                visible: Memories.kindFilter === "photo"
             }
             MouseArea {
                 anchors.fill: parent
@@ -259,27 +255,25 @@ Item {
             }
         }
         Item {
-            implicitWidth: videoText.implicitWidth + 8
-            implicitHeight: videoText.implicitHeight + 8
+            x: 2 * (parent.cellWidth + parent.cellGap)
+            width: parent.cellWidth
+            height: parent.height
+            Rectangle {
+                objectName: "memoriesFilterVideoFill"
+                anchors.fill: parent
+                color: Skin.navy
+                radius: 4
+                visible: Memories.kindFilter === "video"
+            }
             Text {
                 id: videoText
                 objectName: "memoriesFilterVideo"
+                anchors.centerIn: parent
                 text: Memories.videoLabel
-                color: Skin.ink
-                opacity: Memories.kindFilter === "video" ? 1 : 0.45
+                color: Memories.kindFilter === "video"
+                    ? Skin.memoriesFilterOnText : Skin.memoriesFilterOffText
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(18)
-            }
-            Rectangle {
-                objectName: "memoriesFilterVideoMark"
-                anchors.left: videoText.left
-                anchors.right: videoText.right
-                anchors.top: videoText.bottom
-                anchors.topMargin: 2
-                height: 3
-                radius: 1
-                color: Skin.navy
-                visible: Memories.kindFilter === "video"
             }
             MouseArea {
                 anchors.fill: parent
@@ -287,27 +281,25 @@ Item {
             }
         }
         Item {
-            implicitWidth: voiceText.implicitWidth + 8
-            implicitHeight: voiceText.implicitHeight + 8
+            x: 3 * (parent.cellWidth + parent.cellGap)
+            width: parent.cellWidth
+            height: parent.height
+            Rectangle {
+                objectName: "memoriesFilterVoiceFill"
+                anchors.fill: parent
+                color: Skin.navy
+                radius: 4
+                visible: Memories.kindFilter === "voice"
+            }
             Text {
                 id: voiceText
                 objectName: "memoriesFilterVoice"
+                anchors.centerIn: parent
                 text: Memories.voiceLabel
-                color: Skin.ink
-                opacity: Memories.kindFilter === "voice" ? 1 : 0.45
+                color: Memories.kindFilter === "voice"
+                    ? Skin.memoriesFilterOnText : Skin.memoriesFilterOffText
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(18)
-            }
-            Rectangle {
-                objectName: "memoriesFilterVoiceMark"
-                anchors.left: voiceText.left
-                anchors.right: voiceText.right
-                anchors.top: voiceText.bottom
-                anchors.topMargin: 2
-                height: 3
-                radius: 1
-                color: Skin.navy
-                visible: Memories.kindFilter === "voice"
             }
             MouseArea {
                 anchors.fill: parent
@@ -352,60 +344,38 @@ Item {
     }
 
     Column {
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.leftMargin: Theme.pageInset
         anchors.rightMargin: Theme.pageInset
-        anchors.topMargin: (takeRow.visible ? takeRow.height + 10 : 0)
-            + (filterRow.visible ? filterRow.height + 8 : 0)
-            + (localOnlyLine.visible ? localOnlyLine.height + 8 : 0)
-        visible: Memories.hasItems || Memories.trashOpen || Memories.trashLabel.length > 0
+        anchors.top: filterRow.visible ? filterRow.bottom
+            : (addRow.visible ? addRow.bottom
+            : (takeRow.visible ? takeRow.bottom : parent.top))
+        anchors.topMargin: 8
+        anchors.bottom: parent.bottom
         spacing: 8
 
-        // The library toggle is the can, not the word Trash (finding 8). While
-        // the bin is open the same control says Back via the existing backLabel
-        // bind, so the traveler is never stranded on the bin.
+        // "Nothing captured." parks under the take row, full width, ahead of
+        // the Drive offer.
+        Text {
+            objectName: "memoriesEmpty"
+            width: parent.width
+            visible: screen.showingEmpty
+            text: Memories.emptyLine
+            color: Skin.muted
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
+            horizontalAlignment: Text.AlignLeft
+        }
+
+        // While the bin is open the toggle row says Back via the existing
+        // backLabel bind, so the traveler is never stranded on the bin. The
+        // can drawing itself lives at the end of the first day line.
         Item {
             objectName: "memoriesTrashToggle"
             width: parent.width
             height: 48
-            visible: Memories.trashOpen || Memories.trashLabel.length > 0
-            Canvas {
-                objectName: "memoriesCan"
-                visible: !Memories.trashOpen
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                width: 44
-                height: 44
-                onPaint: {
-                    const ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.strokeStyle = Skin.penRed
-                    ctx.lineWidth = 2
-                    ctx.lineCap = "round"
-                    ctx.beginPath()
-                    ctx.moveTo(10, 18)
-                    ctx.lineTo(34, 18)
-                    ctx.moveTo(18, 18)
-                    ctx.lineTo(18, 14)
-                    ctx.lineTo(26, 14)
-                    ctx.lineTo(26, 18)
-                    ctx.stroke()
-                    ctx.beginPath()
-                    ctx.moveTo(12, 21)
-                    ctx.lineTo(15, 41)
-                    ctx.lineTo(29, 41)
-                    ctx.lineTo(32, 21)
-                    ctx.closePath()
-                    ctx.stroke()
-                    ctx.beginPath()
-                    ctx.moveTo(19, 26)
-                    ctx.lineTo(19, 37)
-                    ctx.moveTo(25, 26)
-                    ctx.lineTo(25, 37)
-                    ctx.stroke()
-                }
-                Component.onCompleted: requestPaint()
-            }
+            visible: Memories.trashOpen
             Text {
                 objectName: "memoriesTrashBack"
                 visible: Memories.trashOpen
@@ -421,7 +391,7 @@ Item {
             MouseArea {
                 objectName: "memoriesTrashTap"
                 anchors.fill: parent
-                onClicked: Memories.trashOpen ? Memories.closeTrash() : Memories.openTrash()
+                onClicked: Memories.closeTrash()
             }
         }
 
@@ -441,7 +411,14 @@ Item {
             property var model: Memories.items
             visible: !Memories.trashOpen
             width: parent.width
-            height: parent.height - y
+            // The photo list's bottom clears the Drive offer: the flickable
+            // gives up the offer's height plus one gap, and hugs its content
+            // when the library is short, so the offer sits right under
+            // "Nothing captured." on an empty library.
+            height: Math.min(
+                parent.height - y - (driveOffer.visible
+                    ? driveOffer.height + parent.spacing : 0),
+                Math.max(grid.implicitHeight, 0))
             contentWidth: width
             contentHeight: grid.implicitHeight
             clip: true
@@ -457,6 +434,7 @@ Item {
                     model: Memories.items
                     delegate: Item {
                         id: row
+                        required property int index
                         required property string id
                         required property string kind
                         required property string kindLabel
@@ -469,12 +447,15 @@ Item {
                         readonly property int tile: Math.floor((grid.width - 8) / 3)
                         property bool playing: false
                         width: row.isHeader ? grid.width : row.tile
-                        height: row.isHeader ? 64 : row.tile
+                        // memories-layout-1002: a day header is one 32px line,
+                        // not a 64px band.
+                        height: row.isHeader ? 32 : row.tile
 
                 Text {
                     id: dayHeader
                     objectName: "memoriesDayTitle"
                     visible: row.isHeader
+                    anchors.verticalCenter: parent.verticalCenter
                     text: Memories.dayHeading(row.dayDate)
                     color: Skin.muted
                     font.family: Skin.fontSans
@@ -489,12 +470,61 @@ Item {
                     }
                 }
 
+                // The bin's toggle is the can at the end of the first day line
+                // (memories-layout-1002, finding 8): a 44px target drawing the
+                // can in the colour-blind-safe vermilion, never the word
+                // Trash. It shows only while the trash exists.
+                Canvas {
+                    id: can
+                    objectName: "memoriesCan"
+                    visible: row.isHeader && row.index === 0
+                        && !Memories.trashOpen && Memories.trashCount > 0
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 44
+                    height: 44
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        ctx.strokeStyle = Skin.binCanStroke
+                        ctx.lineWidth = 2
+                        ctx.lineCap = "round"
+                        ctx.beginPath()
+                        ctx.moveTo(10, 18)
+                        ctx.lineTo(34, 18)
+                        ctx.moveTo(18, 18)
+                        ctx.lineTo(18, 14)
+                        ctx.lineTo(26, 14)
+                        ctx.lineTo(26, 18)
+                        ctx.stroke()
+                        ctx.beginPath()
+                        ctx.moveTo(12, 21)
+                        ctx.lineTo(15, 41)
+                        ctx.lineTo(29, 41)
+                        ctx.lineTo(32, 21)
+                        ctx.closePath()
+                        ctx.stroke()
+                        ctx.beginPath()
+                        ctx.moveTo(19, 26)
+                        ctx.lineTo(19, 37)
+                        ctx.moveTo(25, 26)
+                        ctx.lineTo(25, 37)
+                        ctx.stroke()
+                    }
+                    Component.onCompleted: requestPaint()
+                    MouseArea {
+                        objectName: "memoriesCanTap"
+                        anchors.fill: parent
+                        onClicked: Memories.openTrash()
+                    }
+                }
 
-                // Share on the day header (fail-closed via shareDayEnabled).
+                // Share on the day header (fail-closed via shareDayEnabled),
+                // left of the can on the first line.
                 Text {
                     objectName: "memoriesShareDay"
                     visible: row.isHeader && !Memories.trashOpen && Memories.shareDayEnabled
-                    anchors.right: parent.right
+                    anchors.right: can.visible ? can.left : parent.right
                     anchors.top: parent.top
                     text: Memories.shareDayLabel
                     color: Skin.ink
@@ -667,93 +697,83 @@ Item {
                 }
             }
         }
-    }
 
-    // Product-spec 14.6. The Drive backup offer, parked at the foot of the
-    // page so it never paints over the take verbs or the filter row. Two
-    // controls and two honest lines, every word a ViewModel bind - not one
-    // QML literal. Not now stores the decline and the same two controls
-    // remain; the space line informs and never blocks a take.
-    Column {
-        id: driveOffer
-        objectName: "memoriesDriveOffer"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.leftMargin: Theme.pageInset
-        anchors.rightMargin: Theme.pageInset
-        anchors.bottomMargin: 12
-        spacing: 8
-        visible: !Memories.trashOpen
-        z: 2
-
-        Text {
-            objectName: "memoriesNoOffPhoneCopy"
+        // Product-spec 14.6, reshaped by memories-layout-1002. The Drive backup
+        // offer sits in the layout under the photos - under "Nothing
+        // captured." on an empty library - and the list's bottom clears it, so
+        // it never paints over the take verbs, the filters, or the grid. Two
+        // controls and two honest lines, every word a ViewModel bind - not one
+        // QML literal. Not now stores the decline and the same two controls
+        // remain; the space line informs and never blocks a take.
+        Column {
+            id: driveOffer
+            objectName: "memoriesDriveOffer"
             width: parent.width
-            visible: !Memories.driveConnected
-                && Memories.noOffPhoneCopyLine.length > 0
-            text: Memories.noOffPhoneCopyLine
-            color: Skin.muted
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(14)
-            horizontalAlignment: Text.AlignLeft
-        }
+            spacing: 8
+            visible: !Memories.trashOpen
 
-        Text {
-            objectName: "memoriesDriveSpace"
-            width: parent.width
-            visible: Memories.driveSpaceLine.length > 0
-            text: Memories.driveSpaceLine
-            color: Skin.muted
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(14)
-            horizontalAlignment: Text.AlignLeft
-        }
+            Text {
+                objectName: "memoriesNoOffPhoneCopy"
+                width: parent.width
+                visible: !Memories.driveConnected
+                    && Memories.noOffPhoneCopyLine.length > 0
+                text: Memories.noOffPhoneCopyLine
+                color: Skin.muted
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(14)
+                horizontalAlignment: Text.AlignLeft
+            }
 
-        Row {
-            // A saved account retires both controls. Not now leaves them up.
-            visible: !Memories.driveConnected
-            objectName: "memoriesDriveActions"
-            spacing: 16
+            Text {
+                objectName: "memoriesDriveSpace"
+                width: parent.width
+                visible: Memories.driveSpaceLine.length > 0
+                text: Memories.driveSpaceLine
+                color: Skin.muted
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(14)
+                horizontalAlignment: Text.AlignLeft
+            }
 
-            Rectangle {
-                implicitWidth: Math.max(connectDriveText.implicitWidth + 28, 48)
-                implicitHeight: 48
-                color: Skin.navy
-                radius: 4
-                Text {
-                    id: connectDriveText
-                    objectName: "memoriesConnectDrive"
-                    anchors.centerIn: parent
-                    text: Memories.connectDriveLabel
-                    color: Skin.kraft
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(18)
-                    font.weight: Font.DemiBold
-                }
-                MouseArea {
-                    objectName: "memoriesConnectDriveTap"
-                    anchors.fill: parent
-                    onClicked: Memories.connectDrive()
+            Row {
+                // A saved account retires both controls. Not now leaves them up.
+                visible: !Memories.driveConnected
+                objectName: "memoriesDriveActions"
+                width: parent.width
+
+                Rectangle {
+                    width: parent.width
+                    height: 48
+                    color: Skin.navy
+                    radius: 4
+                    Text {
+                        id: connectDriveText
+                        objectName: "memoriesConnectDrive"
+                        anchors.centerIn: parent
+                        text: Memories.connectDriveLabel
+                        color: Skin.kraft
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(18)
+                        font.weight: Font.DemiBold
+                    }
+                    MouseArea {
+                        objectName: "memoriesConnectDriveTap"
+                        anchors.fill: parent
+                        onClicked: Memories.connectDrive()
+                    }
                 }
             }
-            Rectangle {
-                implicitWidth: Math.max(notNowText.implicitWidth + 28, 48)
-                implicitHeight: 48
-                color: Skin.navy
-                radius: 4
-                border.color: Skin.kraft
-                border.width: 1
-                Text {
-                    id: notNowText
-                    objectName: "memoriesNotNow"
-                    anchors.centerIn: parent
-                    text: Memories.notNowLabel
-                    color: Skin.kraft
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(18)
-                    font.weight: Font.DemiBold
-                }
+
+            Text {
+                objectName: "memoriesNotNow"
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                visible: !Memories.driveConnected
+                text: Memories.notNowLabel
+                color: Skin.ink
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(16)
+                font.weight: Font.DemiBold
                 MouseArea {
                     objectName: "memoriesNotNowTap"
                     anchors.fill: parent

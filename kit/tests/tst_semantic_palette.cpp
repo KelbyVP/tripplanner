@@ -25,6 +25,7 @@ private slots:
     void theFrameStatesAnswerBothGrounds();
     void navInkResolvesSelectionAndGround();
     void theStatesQmlUsedToComposeAreRows();
+    void theMemoriesLayoutStatesAreRows();
     void everyFrameInkReadsOnTheGroundItSitsOn();
     void derivedAlphasCarryTheirOwnAlpha();
     void anUnknownStateIsInk();
@@ -175,6 +176,28 @@ void TstSemanticPalette::theStatesQmlUsedToComposeAreRows()
              skin.card);
     QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("captureButtonDown")),
              skin.rule);
+}
+
+void TstSemanticPalette::theMemoriesLayoutStatesAreRows()
+{
+    // memories-layout-1002. The Talk cell's live amber and the can's
+    // vermilion are fixed colours - they name a state, not a skin - so they
+    // are decided here like every other state, and the rest states route the
+    // skin tokens the pills always wore.
+    const SkinTokens skin = SkinCatalogue::byId(QStringLiteral("programme"));
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("talkLive")),
+             QColor::fromString("#e69f00"));
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("talkRest")), skin.navy);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("talkLiveText")),
+             skin.ink);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("talkRestText")),
+             skin.kraft);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("memoriesFilterOnText")),
+             skin.kraft);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("memoriesFilterOffText")),
+             skin.ink);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("binCanStroke")),
+             QColor::fromString("#d73027"));
 }
 
 namespace {

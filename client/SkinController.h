@@ -96,6 +96,17 @@ class SkinController : public QObject
     Q_PROPERTY(QColor luggageRoomy READ luggageRoomy NOTIFY skinChanged)
     Q_PROPERTY(QColor luggageNear READ luggageNear NOTIFY skinChanged)
     Q_PROPERTY(QColor luggageOver READ luggageOver NOTIFY skinChanged)
+    // memories-layout-1002. The Memories take row's Talk cell at rest and
+    // while a take records, the filter chips' two text states, and the bin's
+    // can stroke. Properties, not an invokable, so the bindings repaint on
+    // Ctrl+T.
+    Q_PROPERTY(QColor talkLive READ talkLive NOTIFY skinChanged)
+    Q_PROPERTY(QColor talkRest READ talkRest NOTIFY skinChanged)
+    Q_PROPERTY(QColor talkLiveText READ talkLiveText NOTIFY skinChanged)
+    Q_PROPERTY(QColor talkRestText READ talkRestText NOTIFY skinChanged)
+    Q_PROPERTY(QColor memoriesFilterOnText READ memoriesFilterOnText NOTIFY skinChanged)
+    Q_PROPERTY(QColor memoriesFilterOffText READ memoriesFilterOffText NOTIFY skinChanged)
+    Q_PROPERTY(QColor binCanStroke READ binCanStroke NOTIFY skinChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -201,6 +212,19 @@ public:
     QColor luggageRoomy() const { return colorFor(QStringLiteral("luggageRoomy")); }
     QColor luggageNear() const { return colorFor(QStringLiteral("luggageNear")); }
     QColor luggageOver() const { return colorFor(QStringLiteral("luggageOver")); }
+    QColor talkLive() const { return colorFor(QStringLiteral("talkLive")); }
+    QColor talkRest() const { return colorFor(QStringLiteral("talkRest")); }
+    QColor talkLiveText() const { return colorFor(QStringLiteral("talkLiveText")); }
+    QColor talkRestText() const { return colorFor(QStringLiteral("talkRestText")); }
+    QColor memoriesFilterOnText() const
+    {
+        return colorFor(QStringLiteral("memoriesFilterOnText"));
+    }
+    QColor memoriesFilterOffText() const
+    {
+        return colorFor(QStringLiteral("memoriesFilterOffText"));
+    }
+    QColor binCanStroke() const { return colorFor(QStringLiteral("binCanStroke")); }
 
     Q_INVOKABLE void setSkin(const QString &id);
     Q_INVOKABLE void cycle();
