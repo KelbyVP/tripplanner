@@ -216,11 +216,22 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
                                          - memoriesPage);
     QVERIFY2(!block.contains("CameraView"),
              "CameraView stays the shell overlay, not a Memories-owned stack");
-    QVERIFY2(block.contains("Memories.refresh()"),
+    QVERIFY2(!block.contains("MemoriesScreen"),
+             "the memories document stays out of the first-frame compile");
+    QVERIFY2(block.contains("MemoriesHost.qml"),
+             "the memories tab loads its document by URL");
+
+    QFile host(QStringLiteral(TP_REPO_ROOT)
+               + QStringLiteral("/app/qml/MemoriesHost.qml"));
+    QVERIFY(host.open(QIODevice::ReadOnly));
+    const QByteArray hostQml = host.readAll();
+    QVERIFY2(!hostQml.contains("CameraView"),
+             "CameraView stays the shell overlay, not a Memories-owned stack");
+    QVERIFY2(hostQml.contains("Memories.refresh()"),
              "a take from Memories must refresh the list when Capture changes");
-    QVERIFY2(block.contains("cameraWasOpen"),
+    QVERIFY2(hostQml.contains("cameraWasOpen"),
              "closing the camera must know it had been open");
-    QVERIFY2(block.contains("Memories.clearSelection()"),
+    QVERIFY2(hostQml.contains("Memories.clearSelection()"),
              "closing the camera returns to the library, not a photo left open underneath");
 }
 

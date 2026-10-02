@@ -121,7 +121,7 @@ void DriveHttp::ensureFolder(const QString &accessToken,
         QJsonObject folder;
         folder.insert(QStringLiteral("name"), QLatin1String(kDriveFolderName));
         folder.insert(QStringLiteral("mimeType"), QLatin1String(kFolderMime));
-        QNetworkRequest makeReq(findUrl);
+        QNetworkRequest makeReq{QUrl(m_filesEndpoint)};
         makeReq.setTransferTimeout(m_timeoutMs);
         makeReq.setHeader(QNetworkRequest::ContentTypeHeader,
                           QStringLiteral("application/json"));

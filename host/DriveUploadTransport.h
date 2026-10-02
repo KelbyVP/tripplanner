@@ -122,6 +122,20 @@ public:
     /// token that has no fresh access token.
     QString refreshTokenFor(const QString &scopeId) const;
 
+    /// Stores an access token Play Services already granted for the scope
+    /// `consentUrl` persisted. There is no refresh token and no token-endpoint
+    /// exchange: the Android account picker hands the access token over, and a
+    /// later upload asks Play Services again when this one will not do.
+    void storeGrantedAccess(const QString &accessToken, int expiresIn);
+
+    /// When set, an upload asks this for the access token instead of the
+    /// stored refresh token. Android points it at Play Services. Desktop and
+    /// the host tests leave it empty, so the refresh path stays the one they
+    /// already pin. `done` is always called, with an empty token when the
+    /// picker did not grant one.
+    void setAccessRefresher(
+        const std::function<void(const std::function<void(const QString &)> &)> &fn);
+
     /// Called when Google says the refresh token is invalid (invalid_grant).
     /// The transport calls this and keeps going; the composition root points
     /// it at the controller's noteGrantRevoked, so the revoked scope's target
@@ -152,6 +166,7 @@ private:
     QString m_pendingState;
     QString m_pendingScopeId;
     std::function<void(const QString &)> m_onGrantRevoked;
+    std::function<void(const std::function<void(const QString &)> &)> m_accessRefresher;
     bool m_exchanging{false};
     bool m_exchanged{false};
 };

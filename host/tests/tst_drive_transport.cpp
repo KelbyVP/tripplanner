@@ -59,6 +59,8 @@ struct LocalHttpServer
     QTcpServer server;
     QHash<QString, QPair<int, QByteArray>> scripts;
     QByteArray lastBody;
+    QString lastMethod;
+    QString lastTarget;
 
     bool start()
     {
@@ -91,7 +93,9 @@ struct LocalHttpServer
                 const QString method = line.left(space);
                 const int pathStart = space + 1;
                 const int pathEnd = line.indexOf(QLatin1Char(' '), pathStart);
-                QString path = line.mid(pathStart, pathEnd - pathStart);
+                lastMethod = method;
+                lastTarget = line.mid(pathStart, pathEnd - pathStart);
+                QString path = lastTarget;
                 const int qMark = path.indexOf(QLatin1Char('?'));
                 if (qMark >= 0)
                     path.truncate(qMark);
@@ -155,6 +159,10 @@ private slots:
     void acceptRedirectReturnsBeforeTheQueuedFinished();
     void secondDeliveryIsIgnoredWhileExchanging();
     void consentUrlPersistsThePendingConsent();
+    void playServicesGrantIsStoredWithoutARefreshToken();
+    void authRequestCodeFitsInSixteenBits();
+    void folderCreatePostsToTheFilesCollection();
+    void accessRefresherRefusesAnEmptyToken();
     void putFileLaterReturnsBeforeTheFileIsRead();
 };
 
@@ -701,6 +709,102 @@ void TstDriveTransport::consentUrlPersistsThePendingConsent()
     const auto verifier = secrets.secret(QStringLiteral("tripplanner.drive.pending.verifier"));
     QVERIFY(verifier.ok());
     QCOMPARE(verifier.value(), transport.codeVerifier());
+}
+
+void TstDriveTransport::playServicesGrantIsStoredWithoutARefreshToken()
+{
+    QTemporaryDir tmp;
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+    DriveUploadTransport transport(secrets);
+    transport.consentUrl(QStringLiteral("scope_d"));
+
+    transport.storeGrantedAccess(QStringLiteral("ya29.granted"), 3600);
+
+    const auto stored = secrets.secret(QStringLiteral("tripplanner.drive.token.scope_d"));
+    QVERIFY(stored.ok());
+    const QJsonObject record = QJsonDocument::fromJson(stored.value().toUtf8()).object();
+    QCOMPARE(record.value(QStringLiteral("access_token")).toString(),
+             QStringLiteral("ya29.granted"));
+    QCOMPARE(record.value(QStringLiteral("scope")).toString(),
+             QStringLiteral("drive.file"));
+    QVERIFY(record.value(QStringLiteral("refresh_token")).toString().isEmpty());
+    QVERIFY(transport.refreshTokenFor(QStringLiteral("scope_d")).isEmpty());
+}
+
+void TstDriveTransport::authRequestCodeFitsInSixteenBits()
+{
+    const int code = driveAuthRequestCode();
+    QVERIFY(code > 0);
+    QCOMPARE(code & ~0xFFFF, 0);
+    QVERIFY(driveAuthRequestMatches(code));
+    QVERIFY(driveAuthRequestMatches(code & 0xFFFF));
+    QVERIFY(!driveAuthRequestMatches(code + 1));
+    // The code that shipped in 0.6.32. Android handed back the low 16 bits
+    // and the receiver dropped the grant.
+    QVERIFY(!driveAuthRequestMatches(0x445256));
+    QVERIFY(driveAuthRequestMatches(0x5256) == (code == 0x5256));
+}
+
+void TstDriveTransport::folderCreatePostsToTheFilesCollection()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/files"), 200,
+                QByteArrayLiteral("{\"files\":[]}"));
+    http.script(QStringLiteral("POST"), QStringLiteral("/files"), 201,
+                QByteArrayLiteral("{\"id\":\"made-1\"}"));
+
+    QTemporaryDir tmp;
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+    DriveUploadTransport transport(secrets);
+    transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                 http.baseUrl().toString() + QStringLiteral("/files"),
+                                 http.baseUrl().toString() + QStringLiteral("/about"));
+
+    QString folderId;
+    bool got = false;
+    transport.ensureOwnFolder(QStringLiteral("ya29.granted"),
+                              [&](const QString &id) {
+                                  folderId = id;
+                                  got = true;
+                              });
+    QTRY_VERIFY_WITH_TIMEOUT(got, 5000);
+    QCOMPARE(folderId, QStringLiteral("made-1"));
+    QCOMPARE(http.lastMethod, QStringLiteral("POST"));
+    QCOMPARE(http.lastTarget, QStringLiteral("/files"));
+}
+
+void TstDriveTransport::accessRefresherRefusesAnEmptyToken()
+{
+    QTemporaryDir tmp;
+    const QString path = QDir(tmp.path()).filePath(QStringLiteral("shot.jpg"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("jpeg");
+    file.close();
+
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+    DriveUploadTransport transport(secrets);
+    transport.setAccessRefresher([](const std::function<void(const QString &)> &done) {
+        done(QString());
+    });
+
+    DriveBackupTarget target;
+    target.scopeId = QStringLiteral("scope_d");
+    CaptureRecord row;
+    row.mime = QStringLiteral("image/jpeg");
+    bool finished = false;
+    bool uploaded = true;
+    transport.putFileLater(target, row, path, [&](bool ok) {
+        uploaded = ok;
+        finished = true;
+    });
+    QTRY_VERIFY_WITH_TIMEOUT(finished, 3000);
+    QVERIFY(!uploaded);
+    QCOMPARE(transport.lastState(), QStringLiteral("no_token"));
 }
 
 void TstDriveTransport::putFileLaterReturnsBeforeTheFileIsRead()

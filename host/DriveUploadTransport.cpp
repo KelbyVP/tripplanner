@@ -277,6 +277,23 @@ QString DriveUploadTransport::refreshTokenFor(const QString &scopeId) const
     return record.value(QStringLiteral("refresh_token")).toString();
 }
 
+void DriveUploadTransport::storeGrantedAccess(const QString &accessToken,
+                                                int expiresIn)
+{
+    if (m_pendingScopeId.isEmpty() || accessToken.isEmpty() || expiresIn <= 0)
+        return;
+    m_secrets.setSecret(
+        QStringLiteral("tripplanner.drive.token.%1").arg(m_pendingScopeId),
+        encodeTokenRecord(accessToken, QString(), expiresIn,
+                          QStringLiteral("drive.file")));
+}
+
+void DriveUploadTransport::setAccessRefresher(
+    const std::function<void(const std::function<void(const QString &)> &)> &fn)
+{
+    m_accessRefresher = fn;
+}
+
 void DriveUploadTransport::setOnGrantRevoked(
     const std::function<void(const QString &scopeId)> &fn)
 {
@@ -345,6 +362,27 @@ void DriveUploadTransport::deliverRead(const DriveBackupTarget &target, bool ope
 
     // The file was opened on the worker. Post from this object's own thread:
     // the QNetworkAccessManager is not thread-safe to call from the worker.
+    // Android asks Play Services for a current access token. The account
+    // picker already granted drive.file, so a later upload gets a token
+    // without another screen, and there is no refresh token to post.
+    if (m_accessRefresher) {
+        m_accessRefresher([this, target, multipart, done](const QString &access) {
+            if (access.isEmpty()) {
+                m_lastState = QStringLiteral("no_token");
+                if (done)
+                    done(false);
+                return;
+            }
+            m_http.uploadFile(access, target.folderId, target.scopeId, multipart,
+                              [this, done](bool ok) {
+                                  m_lastState = ok ? QStringLiteral("uploaded")
+                                                   : QStringLiteral("http_error");
+                                  if (done)
+                                      done(ok);
+                              });
+        });
+        return;
+    }
     auto fireGrantRevokedIf = [this, target, done, multipart](const QString &access) {
         if (access.isEmpty()) {
             if (done)

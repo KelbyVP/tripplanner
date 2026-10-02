@@ -170,13 +170,10 @@ qt_add_qml_module(TripPlannerClient
     VERSION 1.0
     DEPENDENCIES
         QtQuick
-        QtQuick.Shapes
-        QtMultimedia
     QML_FILES
         qml/Theme.qml
         qml/JournalGrain.qml
         qml/CaptureScreen.qml
-        qml/capture/CameraView.qml
         qml/capture/ImportSheet.qml
         qml/onboarding/OnboardingOverlay.qml
         qml/update/UpdateDialog.qml
@@ -239,8 +236,48 @@ qt_add_qml_module(TripPlannerMemories
     VERSION 1.0
     DEPENDENCIES
         QtQuick
+        TripPlanner.Skin
+)
+
+# CameraView is the only Skin document that imports QtMultimedia. Keeping it
+# in Skin made every cold open load FFmpeg before the first frame. This
+# module is loaded when the viewfinder opens.
+qt_add_library(TripPlannerCaptureUi STATIC)
+target_link_libraries(TripPlannerCaptureUi PUBLIC
+    TripPlannerClient
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+tp_forbid_network(TripPlannerCaptureUi)
+set_source_files_properties(qml/capture/CameraView.qml
+    PROPERTIES QT_RESOURCE_ALIAS CameraView.qml)
+qt_add_qml_module(TripPlannerCaptureUi
+    URI TripPlanner.Capture
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        QtQuick.Shapes
         QtMultimedia
         TripPlanner.Skin
+    QML_FILES
+        qml/capture/CameraView.qml
+)
+
+# MemoriesScreen imports QtMultimedia for playback. The Memories singleton
+# stays on the shell; this document loads with the Memories tab.
+qt_add_library(TripPlannerMemoriesUi STATIC)
+target_link_libraries(TripPlannerMemoriesUi PUBLIC
+    TripPlannerMemories
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+tp_forbid_network(TripPlannerMemoriesUi)
+set_source_files_properties(qml/MemoriesScreen.qml
+    PROPERTIES QT_RESOURCE_ALIAS MemoriesScreen.qml)
+qt_add_qml_module(TripPlannerMemoriesUi
+    URI TripPlanner.MemoriesUi
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        QtMultimedia
+        TripPlanner.Skin
+        TripPlanner.Memories
     QML_FILES
         qml/MemoriesScreen.qml
 )

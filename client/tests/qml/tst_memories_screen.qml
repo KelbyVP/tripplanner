@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import TripPlanner.Memories
+import TripPlanner.MemoriesUi
 import TripPlanner.Skin
 
 TestCase {
@@ -365,6 +366,20 @@ TestCase {
         verify(Memories.noOffPhoneCopyLine.toLowerCase().indexOf("copy") >= 0)
         verify(Memories.noOffPhoneCopyLine.toLowerCase().indexOf("phone") >= 0)
         compare(line.visible, !Memories.driveConnected)
+    }
+
+    // A saved account retires Connect and Not now. Not now, above, leaves them.
+    function test_connect_row_hides_when_drive_is_connected() {
+        var w = createTemporaryObject(hostedScreen, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+        var row = findNamed(item, "memoriesDriveActions")
+        verify(row)
+        compare(row.visible, !Memories.driveConnected)
+        verify(!Memories.driveConnected)
+        verify(row.visible)
     }
 
     // The space line is a bind, and it blocks nothing: the take verbs still

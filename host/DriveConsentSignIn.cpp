@@ -4,9 +4,26 @@
 #include "DriveUploadTransport.h"
 
 #include <QDesktopServices>
+#include <QGuiApplication>
 #include <QUrl>
 
+// Activity results on Android keep 16 bits. 0x445256 came back as 0x5256,
+// the receiver returned without storing the grant, and Connect stayed up.
+constexpr int kDriveAuthRequest = 41;
+
+int driveAuthRequestCode()
+{
+    return kDriveAuthRequest;
+}
+
+bool driveAuthRequestMatches(int received)
+{
+    return received == kDriveAuthRequest
+        || (received & 0xFFFF) == kDriveAuthRequest;
+}
+
 #ifdef Q_OS_ANDROID
+#include <QJniEnvironment>
 #include <QJniObject>
 #include <QtCore/qcoreapplication_platform.h>
 #include <QtCore/private/qandroidextras_p.h>
@@ -56,6 +73,161 @@ QtAndroidPrivate::NewIntentListener *driveIntentPump()
     return &pump;
 }
 
+// Play Services returns the access token. One request at a time: a second
+// call while the account picker is up completes empty rather than stacking
+// two consent screens.
+std::function<void(const QString &)> g_driveAuthDone;
+bool g_resolutionLaunched = false;
+
+void deliverDriveAuthToken(const QString &token);
+void pollGrantedAccess();
+
+void deliverDriveAuthToken(const QString &token)
+{
+    g_resolutionLaunched = false;
+    auto done = std::move(g_driveAuthDone);
+    g_driveAuthDone = nullptr;
+    if (done)
+        done(token);
+}
+
+class DriveAuthResultReceiver final : public QAndroidActivityResultReceiver
+{
+public:
+    void handleActivityResult(int receiverRequestCode, int resultCode,
+                              const QJniObject &data) override
+    {
+        if (!driveAuthRequestMatches(receiverRequestCode))
+            return;
+        // RESULT_OK is -1. Anything else is the traveler closing the sheet.
+        if (resultCode != -1 || !data.isValid()) {
+            // A dropped or cancelled result still asks Play Services. A real
+            // grant comes back as a token; a cancel stays unresolved.
+            pollGrantedAccess();
+            return;
+        }
+        const QJniObject context = QNativeInterface::QAndroidApplication::context();
+        const QJniObject token = QJniObject::callStaticObjectMethod(
+            "com/kelbyvp/tripplanner/DriveAuthorizer", "tokenFromIntent",
+            "(Landroid/content/Context;Landroid/content/Intent;)Ljava/lang/String;",
+            context.object(), data.object());
+        const QString text = token.isValid() ? token.toString() : QString();
+        if (text.isEmpty())
+            pollGrantedAccess();
+        else
+            deliverDriveAuthToken(text);
+    }
+};
+
+DriveAuthResultReceiver *driveAuthReceiver()
+{
+    static DriveAuthResultReceiver receiver;
+    return &receiver;
+}
+
+void nativeOnDriveToken(JNIEnv *, jclass, jstring token)
+{
+    QJniObject text(token);
+    deliverDriveAuthToken(text.isValid() ? text.toString() : QString());
+}
+
+void nativeOnDriveResolution(JNIEnv *, jclass, jobject pending)
+{
+    const QJniObject pendingIntent(pending);
+    const QJniObject sender = pendingIntent.callObjectMethod(
+        "getIntentSender", "()Landroid/content/IntentSender;");
+    if (!sender.isValid()) {
+        deliverDriveAuthToken(QString());
+        return;
+    }
+    g_resolutionLaunched = true;
+    QtAndroidPrivate::startIntentSender(sender, kDriveAuthRequest, driveAuthReceiver());
+}
+
+void nativeOnDriveUnresolved(JNIEnv *, jclass)
+{
+}
+
+void nativeOnDriveFailure(JNIEnv *, jclass, jstring)
+{
+    deliverDriveAuthToken(QString());
+}
+
+void registerDriveAuthorizer()
+{
+    static const bool registered = []() {
+        QJniEnvironment env;
+        JNINativeMethod methods[] = {
+            {"nativeOnToken", "(Ljava/lang/String;)V",
+             reinterpret_cast<void *>(nativeOnDriveToken)},
+            {"nativeOnResolution", "(Landroid/app/PendingIntent;)V",
+             reinterpret_cast<void *>(nativeOnDriveResolution)},
+            {"nativeOnFailure", "(Ljava/lang/String;)V",
+             reinterpret_cast<void *>(nativeOnDriveFailure)},
+            {"nativeOnUnresolved", "()V",
+             reinterpret_cast<void *>(nativeOnDriveUnresolved)},
+        };
+        env.registerNativeMethods("com/kelbyvp/tripplanner/DriveAuthorizer", methods, 4);
+        return true;
+    }();
+    Q_UNUSED(registered);
+}
+
+void pollGrantedAccess()
+{
+    if (!g_driveAuthDone || !g_resolutionLaunched)
+        return;
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+    if (!context.isValid())
+        return;
+    // The consent sheet has closed. authorize() again returns the token the
+    // activity result failed to deliver, and does not open another sheet.
+    QJniObject::callStaticMethod<void>(
+        "com/kelbyvp/tripplanner/DriveAuthorizer", "poll",
+        "(Landroid/content/Context;)V", context.object());
+}
+
+void installResumeProbe()
+{
+    static const bool once = []() {
+        if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+            QObject::connect(app, &QGuiApplication::applicationStateChanged, app,
+                             [](Qt::ApplicationState state) {
+                                 if (state == Qt::ApplicationState::ApplicationActive)
+                                     pollGrantedAccess();
+                             });
+        }
+        return true;
+    }();
+    Q_UNUSED(once);
+}
+
+void requestDriveAccess(const std::function<void(const QString &)> &done)
+{
+    if (g_driveAuthDone && g_resolutionLaunched) {
+        const auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
+        const bool sheetStillUp = !app
+            || app->applicationState() != Qt::ApplicationState::ApplicationActive;
+        if (sheetStillUp) {
+            if (done)
+                done(QString());
+            return;
+        }
+    }
+    registerDriveAuthorizer();
+    installResumeProbe();
+    g_resolutionLaunched = false;
+    g_driveAuthDone = done;
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+    if (!context.isValid()) {
+        deliverDriveAuthToken(QString());
+        return;
+    }
+    QJniObject::callStaticMethod<void>(
+        "com/kelbyvp/tripplanner/DriveAuthorizer", "begin",
+        "(Landroid/content/Context;)V", context.object());
+}
+
 #endif // Q_OS_ANDROID
 
 } // namespace
@@ -65,6 +237,11 @@ DriveConsentSignIn::DriveConsentSignIn(DriveUploadTransport *transport)
 {
 #ifdef Q_OS_ANDROID
     driveIntentPump();
+    // Later uploads ask Play Services for a fresh access token. The grant
+    // from Connect is enough; the traveler is not sent through the browser.
+    m_transport->setAccessRefresher([](const std::function<void(const QString &)> &done) {
+        requestDriveAccess(done);
+    });
 #endif
 }
 
@@ -85,6 +262,40 @@ void DriveConsentSignIn::startSignIn(
     // back to that scope, and the exchange stores the token under its ref.
     m_completion = completion;
     m_exchanging = false;
+#ifdef Q_OS_ANDROID
+    // The browser custom-scheme redirect is what Google answers with
+    // "Custom URI scheme is not enabled". Play Services uses the Android
+    // client (package + signing cert) and shows the account picker instead.
+    m_transport->consentUrl(scopeId);
+    m_pending = true;
+    g_pendingSignIn = this;
+    requestDriveAccess([this](const QString &token) {
+        m_pending = false;
+        if (g_pendingSignIn == this)
+            g_pendingSignIn = nullptr;
+        const auto done = m_completion;
+        m_completion = {};
+        if (token.isEmpty()) {
+            if (done)
+                done(QString(), QString(), false);
+            return;
+        }
+        m_transport->storeGrantedAccess(token, 3600);
+        // The account is saved now. Folder and label lookup must not keep
+        // Connect on screen for another pair of 30-second transfers.
+        if (done)
+            done(QString(), QString(), true);
+        m_transport->ensureOwnFolder(token,
+            [done, token, transport = m_transport](const QString &folderId) {
+                transport->accountLabel(token,
+                    [done, folderId](const QString &accountId) {
+                        if (done && !folderId.isEmpty())
+                            done(accountId, folderId, true);
+                    });
+            });
+    });
+    return;
+#endif
     m_pending = openConsentPage(m_transport->consentUrl(scopeId));
     if (!m_pending) {
         // The consent page never opened: no consent can come back, so the

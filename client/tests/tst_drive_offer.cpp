@@ -11,6 +11,7 @@
 
 #include <QtTest>
 #include <QDir>
+#include <QFile>
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -128,6 +129,8 @@ private slots:
     void successfulSignInLeavesTheRowUploaded();
     void failedSignInStoresNoTarget();
     void emptyScopeRowGoesOnlyToOneTarget();
+    void connectRowHidesWhenTheAccountIsSaved();
+    void consentWithoutAFolderConnectsAndDoesNotUpload();
 };
 
 void TstDriveOffer::fakeSignInWritesGoogleDriveTargetForThatTravelerOnly()
@@ -320,6 +323,37 @@ void TstDriveOffer::emptyScopeRowGoesOnlyToOneTarget()
     QCOMPARE(h.index.get(QStringLiteral("row_x")).backup, QStringLiteral("uploaded"));
     QCOMPARE(h.transport.puts.size(), 1);
     QCOMPARE(h.transport.puts.at(0).scopeId, QStringLiteral("scope_b"));
+}
+
+void TstDriveOffer::connectRowHidesWhenTheAccountIsSaved()
+{
+    const QString path = QString::fromUtf8(TP_CLIENT_ROOT)
+        + QStringLiteral("/qml/MemoriesScreen.qml");
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QString src = QString::fromUtf8(file.readAll());
+    const int name = src.indexOf(QStringLiteral("objectName: \"memoriesDriveActions\""));
+    QVERIFY(name > 0);
+    const int row = src.lastIndexOf(QStringLiteral("Row {"), name);
+    QVERIFY(row >= 0);
+    const QString head = src.mid(row, name - row);
+    QVERIFY2(head.contains(QStringLiteral("visible: !Memories.driveConnected")),
+             qPrintable(head));
+}
+
+void TstDriveOffer::consentWithoutAFolderConnectsAndDoesNotUpload()
+{
+    Harness h;
+    h.vm.setScope(QStringLiteral("scope_d"));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_p"),
+                   QStringLiteral("scope_d"), 40));
+    h.backup.completeConsent(QStringLiteral("scope_d"), QString(), QString(), true);
+    QVERIFY(h.vm.driveConnected());
+    QCOMPARE(h.transport.puts.size(), 0);
+    h.backup.completeConsent(QStringLiteral("scope_d"), QStringLiteral("acct_d"),
+                             QStringLiteral("folder_d"), true);
+    QCOMPARE(h.transport.puts.size(), 1);
+    QCOMPARE(h.transport.puts.at(0).folderId, QStringLiteral("folder_d"));
 }
 
 QTEST_MAIN(TstDriveOffer)

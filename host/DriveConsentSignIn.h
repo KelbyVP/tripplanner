@@ -8,6 +8,15 @@
 
 class DriveUploadTransport;
 
+/// The activity-result code Play Services consent is started with. It has to
+/// fit in 16 bits: a wider code comes back truncated, the receiver drops the
+/// grant, and Connect stays on screen.
+int driveAuthRequestCode();
+
+/// True when `received` is the code this build started, including the low 16
+/// bits Android keeps of it.
+bool driveAuthRequestMatches(int received);
+
 /// The production Drive sign-in: the half the client tree refuses to hold,
 /// because opening a consent page is a URL and a socket and the client is
 /// neither. It opens the transport's consent URL - the PKCE contract the

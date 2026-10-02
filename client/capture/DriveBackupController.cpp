@@ -120,9 +120,14 @@ void DriveBackupController::completeConsent(const QString &scopeId,
     m_targets.insert(scopeId, target);
     m_declined.remove(scopeId);
     save();
+    emit backupChanged();
+    // The account is saved as soon as the grant is. Folder lookup used to
+    // sit in front of that, so Connect stayed up for the whole round trip
+    // and a missed folder id still uploaded into the Drive root.
+    if (folderId.isEmpty())
+        return;
     refreshFree(scopeId);
     startPass(scopeId);
-    emit backupChanged();
 }
 
 void DriveBackupController::noteGrantRevoked(const QString &scopeId)

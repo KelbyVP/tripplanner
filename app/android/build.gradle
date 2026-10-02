@@ -28,6 +28,7 @@ dependencies {
     //noinspection GradleDependency
     implementation 'androidx.core:core:1.17.0'
     implementation "com.microsoft.onnxruntime:onnxruntime-android:${tpOnnxRuntimeVersion}"
+    implementation 'com.google.android.gms:play-services-auth:21.3.0'
 }
 
 android {

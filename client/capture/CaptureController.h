@@ -108,6 +108,11 @@ public:
     void setEye(EyeState *eye); // not owned
     void setTripWindow(const TripWindow &trip);
     void scanOnOpen();
+    // The first frame paints before a library walk. Tests hold the gate
+    // closed with no window; release runs the walk that was waiting.
+    static void deferStartupScan();
+    static void holdStartupScanForTest(bool hold);
+    static void releaseStartupScan();
     void notePositionFix();
 
 signals:

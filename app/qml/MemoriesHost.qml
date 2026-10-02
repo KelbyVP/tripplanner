@@ -1,0 +1,73 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import TripPlanner.Skin
+import TripPlanner.Memories
+import TripPlanner.MemoriesUi
+
+// Loaded when the Memories tab is first shown. It is not part of the
+// first-frame document: MemoriesScreen and MemoryDetail import QtMultimedia.
+Item {
+    id: memoriesRoot
+    property var shell
+
+    property bool cameraWasOpen: false
+    property var stillIdByUrl: ({})
+    function idForStillUrl(url) {
+        var hit = memoriesRoot.stillIdByUrl[url]
+        return hit === undefined ? "" : hit
+    }
+
+    MemoriesScreen {
+        anchors.fill: parent
+    }
+    MemoryDetail {
+        anchors.fill: parent
+    }
+    PersonSearch {
+        anchors.fill: parent
+    }
+    ReviewTray {
+        anchors.fill: parent
+        visible: Memories.trayOpen
+    }
+    Connections {
+        target: Capture
+        function onRecentChanged() {
+            Memories.refresh()
+        }
+        function onStillSaved() {
+            if (memoriesRoot.shell)
+                memoriesRoot.shell.rememberStill()
+        }
+        function onStateChanged() {
+            if (!Capture.cameraOpen) {
+                Memories.refresh()
+                if (memoriesRoot.cameraWasOpen && memoriesRoot.shell) {
+                    if (memoriesRoot.shell.pendingStillOpen.length > 0) {
+                        var id = memoriesRoot.idForStillUrl(memoriesRoot.shell.pendingStillOpen)
+                        memoriesRoot.shell.pendingStillOpen = ""
+                        if (id.length > 0)
+                            Memories.select(id)
+                        else
+                            Memories.clearSelection()
+                    } else {
+                        Memories.clearSelection()
+                    }
+                }
+            }
+            memoriesRoot.cameraWasOpen = Capture.cameraOpen
+        }
+    }
+    Repeater {
+        model: Memories.items
+        delegate: Item {
+            required property string id
+            required property string fileUrl
+            Component.onCompleted: memoriesRoot.stillIdByUrl[fileUrl] = id
+            Component.onDestruction: {
+                if (memoriesRoot.stillIdByUrl[fileUrl] === id)
+                    delete memoriesRoot.stillIdByUrl[fileUrl]
+            }
+        }
+    }
+}

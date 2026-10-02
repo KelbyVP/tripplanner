@@ -243,6 +243,7 @@ qt_add_qml_module(TripPlannerCore
         qml/main.qml
         qml/SplashFrame.qml
         qml/AppFrame.qml
+        qml/MemoriesHost.qml
         qml/StubScreen.qml
         qml/components/JillBottomNav.qml
         qml/components/PersistentFrame.qml
@@ -306,7 +307,7 @@ if(TP_HAS_SCREEN_MODEL)
 endif()
 target_link_libraries(TripPlannerApp PRIVATE
     TripPlannerCore TripPlannerCoreplugin
-    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin TripPlannerClientplugin
+    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerMemoriesUiplugin TripPlannerCaptureUiplugin TripPlannerScreeningplugin TripPlannerClientplugin
     TripPlannerNetwork TripPlannerAttach
     Qt6::Multimedia)
 

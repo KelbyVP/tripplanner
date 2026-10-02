@@ -11,6 +11,10 @@
 namespace {
 
 QString g_productionRoot;
+bool g_startupFrameShown = false;
+bool g_deferStartupScan = false;
+bool g_holdStartupScan = false;
+bool g_scanWaiting = false;
 
 } // namespace
 
@@ -260,8 +264,34 @@ void CaptureController::setEye(EyeState *eye)
     m_scan->setEye(eye);
 }
 
+void CaptureController::deferStartupScan()
+{
+    g_startupFrameShown = false;
+    g_deferStartupScan = true;
+}
+
+void CaptureController::holdStartupScanForTest(bool hold)
+{
+    g_holdStartupScan = hold;
+}
+
+void CaptureController::releaseStartupScan()
+{
+    g_startupFrameShown = true;
+    g_holdStartupScan = false;
+    if (!g_scanWaiting)
+        return;
+    g_scanWaiting = false;
+    instance()->scanOnOpen();
+}
+
 void CaptureController::scanOnOpen()
 {
+    if (g_holdStartupScan || (g_deferStartupScan && !g_startupFrameShown)) {
+        g_scanWaiting = true;
+        return;
+    }
+    g_scanWaiting = false;
     m_scan->open();
     if (!m_scan->toast().isEmpty())
         m_session.setToast(m_scan->toast());

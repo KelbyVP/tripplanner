@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Window
 import QtTest
 import TripPlanner.Skin
+import TripPlanner.Capture
 
 // K18: Photo/Video strip must change the shutter. A tap in video mode
 // starts or stops video; it must not take a photo. Capture has no

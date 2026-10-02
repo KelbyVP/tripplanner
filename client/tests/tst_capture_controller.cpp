@@ -131,6 +131,7 @@ private slots:
     void createWithoutProductionMediaDoesNotSaveFixtureBytes();
     void wireProductionPlantsNoFakeAndMainConstructsGraph();
     void createOpensScanAfterTripWindow();
+    void startupScanWaitsUntilReleased();
     void modeAndQualityRejectUnknown();
     void emptyBytesAndEmptyRootDoNotToastSaved();
     void idleNoOpsAndNullSources();
@@ -591,6 +592,38 @@ void TstCaptureController::createOpensScanAfterTripWindow()
     QVERIFY(rec.daysAtEnumerate > 0);
 
     CaptureController::setProductionRootForTest(QString());
+}
+
+void TstCaptureController::startupScanWaitsUntilReleased()
+{
+    struct RecordingLibraryScanner : FakeLibraryScanner {
+        mutable int enumerateCalls{0};
+        QVector<LibraryItem> enumerate() const override
+        {
+            ++enumerateCalls;
+            return FakeLibraryScanner::enumerate();
+        }
+    };
+
+    RecordingLibraryScanner rec;
+    rec.live = LibraryAccess::Full;
+    ScanSession::instance()->setTripWindow(TripWindow{});
+    CaptureController::instance()->setScanner(&rec);
+    CaptureController::holdStartupScanForTest(true);
+
+    TripWindow window;
+    window.start = QDate(2026, 9, 26);
+    window.end = QDate(2026, 10, 12);
+    BinderDay day;
+    day.date = QDate(2026, 9, 28);
+    day.id = QStringLiteral("day_02");
+    window.days.append(day);
+    CaptureController::instance()->setTripWindow(window);
+    QCOMPARE(rec.enumerateCalls, 0);
+
+    CaptureController::releaseStartupScan();
+    QCOMPARE(rec.enumerateCalls, 1);
+    CaptureController::holdStartupScanForTest(false);
 }
 
 void TstCaptureController::modeAndQualityRejectUnknown()

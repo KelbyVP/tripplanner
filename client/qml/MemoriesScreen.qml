@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtMultimedia
 import TripPlanner.Skin
+import TripPlanner.Memories
 
 // Local captures. Take → stamp → list → open → filter → share.
 // Capture writes go through the Capture singleton (Brief 15 host), never a
@@ -710,6 +711,9 @@ Item {
         }
 
         Row {
+            // A saved account retires both controls. Not now leaves them up.
+            visible: !Memories.driveConnected
+            objectName: "memoriesDriveActions"
             spacing: 16
 
             Rectangle {

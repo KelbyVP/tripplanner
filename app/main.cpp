@@ -264,6 +264,8 @@ int main(int argc, char *argv[])
             QCoreApplication::exit(-1);
         },
         Qt::QueuedConnection);
+    StartupClock::instance().mark(QStringLiteral("before_engine"));
+    CaptureController::deferStartupScan();
     engine.load(url);
     StartupClock::instance().mark(QStringLiteral("engine_loaded"));
     QQuickWindow *startupWindow = nullptr;
@@ -274,6 +276,7 @@ int main(int argc, char *argv[])
             startupWindow, &QQuickWindow::frameSwapped, startupWindow,
             [probeWorker]() {
                 StartupClock::instance().markFirstFrame();
+                CaptureController::releaseStartupScan();
 #ifdef Q_OS_ANDROID
                 if (probeWorker && !probeWorker->isRunning())
                     probeWorker->start();
@@ -284,6 +287,7 @@ int main(int argc, char *argv[])
             static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
     } else {
         StartupClock::instance().markFirstFrame();
+        CaptureController::releaseStartupScan();
 #ifdef Q_OS_ANDROID
         if (probeWorker && !probeWorker->isRunning())
             probeWorker->start();

@@ -162,7 +162,7 @@ Item {
                         x: 22.46; y: 10.92
                         radiusX: 9; radiusY: 9
                         useLargeArc: false
-                        direction: ArcPath.Clockwise
+                        direction: PathArc.Clockwise
                     }
                 }
                 ShapePath {
@@ -183,7 +183,7 @@ Item {
                         x: 5.54; y: 17.08
                         radiusX: 9; radiusY: 9
                         useLargeArc: false
-                        direction: ArcPath.Clockwise
+                        direction: PathArc.Clockwise
                     }
                 }
                 ShapePath {

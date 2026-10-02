@@ -231,7 +231,11 @@ Item {
                 anchors.fill: parent
                 z: 25
                 active: Capture.cameraOpen
-                sourceComponent: cameraViewPage
+                source: "qrc:/qt/qml/TripPlanner/Capture/CameraView.qml"
+                onLoaded: {
+                    if (item)
+                        item.lastStillActivated.connect(frame.openStillFromCamera)
+                }
             }
 
             ColumnLayout {
@@ -394,80 +398,16 @@ Item {
         MoneyScreen {}
     }
 
+    // The tab document imports QtMultimedia. A string URL keeps that import
+    // off the first frame; the Component itself names no video type.
     Component {
         id: memoriesPage
-        Item {
-            id: memoriesRoot
-            // True only after this visit to Memories has shown the camera, so
-            // closing it returns to the library instead of a photo that was
-            // already open underneath.
-            property bool cameraWasOpen: false
-            // Step 3: file URL -> memory id for the last-shot thumbnail open.
-            property var stillIdByUrl: ({})
-            function idForStillUrl(url) {
-                var hit = memoriesRoot.stillIdByUrl[url]
-                return hit === undefined ? "" : hit
-            }
-            // TP-21 §5.1: Memories routes take actions into the Capture
-            // singleton (Photo / Video / Voice on MemoriesScreen). No second
-            // shutter stack under this page.
-            MemoriesScreen {
-                anchors.fill: parent
-            }
-            MemoryDetail {
-                anchors.fill: parent
-            }
-            PersonSearch {
-                anchors.fill: parent
-            }
-            ReviewTray {
-                anchors.fill: parent
-                visible: Memories.trayOpen
-            }
-            Connections {
-                target: Capture
-                function onRecentChanged() {
-                    Memories.refresh()
-                }
-                function onStillSaved() {
-                    frame.rememberStill()
-                }
-                function onStateChanged() {
-                    if (!Capture.cameraOpen) {
-                        Memories.refresh()
-                        if (memoriesRoot.cameraWasOpen) {
-                            // Step 3: closing on a last-shot thumbnail tap opens
-                            // that picture instead of just clearing the
-                            // selection; every other close still clears.
-                            if (frame.pendingStillOpen.length > 0) {
-                                var id = memoriesRoot.idForStillUrl(frame.pendingStillOpen)
-                                frame.pendingStillOpen = ""
-                                if (id.length > 0)
-                                    Memories.select(id)
-                                else
-                                    Memories.clearSelection()
-                            } else {
-                                Memories.clearSelection()
-                            }
-                        }
-                    }
-                    memoriesRoot.cameraWasOpen = Capture.cameraOpen
-                }
-            }
-            // Step 3: build an id-for-file-url lookup so a last-shot thumbnail
-            // can open that picture. Hidden from paint; the MemoryDetail viewer
-            // only needs the id its own select() resolves.
-            Repeater {
-                model: Memories.items
-                delegate: Item {
-                    required property string id
-                    required property string fileUrl
-                    Component.onCompleted: memoriesRoot.stillIdByUrl[fileUrl] = id
-                    Component.onDestruction: {
-                        if (memoriesRoot.stillIdByUrl[fileUrl] === id)
-                            delete memoriesRoot.stillIdByUrl[fileUrl]
-                    }
-                }
+        Loader {
+            anchors.fill: parent
+            source: "qrc:/qt/qml/TripPlanner/qml/MemoriesHost.qml"
+            onLoaded: {
+                if (item)
+                    item.shell = frame
             }
         }
     }
@@ -509,13 +449,6 @@ Item {
         id: inTownPage
         InTownScreen {
             onBackRequested: frame.closeInTown()
-        }
-    }
-
-    Component {
-        id: cameraViewPage
-        CameraView {
-            onLastStillActivated: frame.openStillFromCamera()
         }
     }
 
