@@ -539,6 +539,16 @@ void TstCaptureController::wireProductionPlantsNoFakeAndMainConstructsGraph()
     QVERIFY2(!loc.contains("requestLocationUpdates"), "no live GNSS updates");
     QVERIFY2(!loc.contains("startUpdates"), "no live GNSS updates");
 
+    // GpsFix.current used to wait four seconds on the UI thread for a callback
+    // that only the UI thread could deliver. Cold open froze for that wait.
+    const QByteArray gps = readRepo(QStringLiteral(
+        "app/android/src/com/kelbyvp/tripplanner/GpsFix.java"));
+    QVERIFY2(!gps.isEmpty(), "GpsFix.java is cited and must exist");
+    QVERIFY2(gps.contains("getLastKnownLocation"), "a fix is the last known one");
+    QVERIFY2(!gps.contains("CountDownLatch"), "a fix must not wait on the UI thread");
+    QVERIFY2(!gps.contains("requestLocationUpdates"),
+             "a fix must not request a live update");
+
     const QByteArray today = readRepo(QStringLiteral("features/today/TodayViewModel.cpp"));
     QVERIFY2(today.contains("tripWindowFrom(m_repo->days())"),
              "notifyAll calls tripWindowFrom(m_repo->days())");

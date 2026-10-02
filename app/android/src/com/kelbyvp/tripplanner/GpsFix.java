@@ -3,21 +3,14 @@ package com.kelbyvp.tripplanner;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.location.Location;
-import android.location.LocationListener;
 import android.location.LocationManager;
-import android.os.Bundle;
-import android.os.Looper;
 
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
-
-/** One GPS or network fix. Last-known is empty until something asks. */
+/** The last location the phone already has. Never waits for a new one. */
 public final class GpsFix {
     private GpsFix() {}
 
     @SuppressLint("MissingPermission")
-    public static Location current(Context ctx) {
+    public static Location lastKnown(Context ctx) {
         if (ctx == null)
             return null;
         final LocationManager lm =
@@ -38,36 +31,6 @@ public final class GpsFix {
                 return null;
             }
         }
-        final AtomicReference<Location> box = new AtomicReference<>();
-        final CountDownLatch latch = new CountDownLatch(1);
-        final LocationListener listener = new LocationListener() {
-            @Override
-            public void onLocationChanged(Location location) {
-                box.set(location);
-                latch.countDown();
-            }
-
-            @Override
-            public void onStatusChanged(String provider, int status, Bundle extras) {}
-
-            @Override
-            public void onProviderEnabled(String provider) {}
-
-            @Override
-            public void onProviderDisabled(String provider) {}
-        };
-        try {
-            lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0, 0,
-                    listener, Looper.getMainLooper());
-            latch.await(4, TimeUnit.SECONDS);
-        } catch (Exception ignored) {
-            return null;
-        } finally {
-            try {
-                lm.removeUpdates(listener);
-            } catch (Exception ignored) {
-            }
-        }
-        return box.get();
+        return null;
     }
 }

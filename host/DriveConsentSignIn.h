@@ -17,6 +17,12 @@ int driveAuthRequestCode();
 /// bits Android keeps of it.
 bool driveAuthRequestMatches(int received);
 
+/// Delays after the consent sheet closes, in milliseconds. Attempt 0 is the
+/// immediate read. A negative answer means that attempt is past the budget:
+/// one read was missing the grant Play Services writes a moment later, and
+/// Connect stayed on screen.
+int driveGrantPollDelayMs(int attempt);
+
 /// The production Drive sign-in: the half the client tree refuses to hold,
 /// because opening a consent page is a URL and a socket and the client is
 /// neither. It opens the transport's consent URL - the PKCE contract the
@@ -26,11 +32,10 @@ bool driveAuthRequestMatches(int received);
 ///
 /// Desktop opens the page with QDesktopServices and waits for nothing: the
 /// redirect has no desktop reader yet, and a consent that cannot come back is
-/// a consent that stores nothing. Android opens the page the way
-/// host/UpdateApplier.cpp starts an activity - an ACTION_VIEW intent the
-/// browser answers - and reads the VIEW redirect back through the existing
-/// QtActivity, whose new-intent listeners receive every intent the manifest's
-/// intent-filter answers. No second activity is created.
+/// a consent that stores nothing. Android asks Play Services for the account
+/// sheet. That sheet returns to DriveConsentActivity, which reads the grant.
+/// A missed result is polled again until the budget in driveGrantPollDelayMs
+/// runs out. The browser custom-scheme path remains for desktop tests.
 ///
 /// The HTTP stays in the transport: the token exchange and the folder are
 /// its calls, this half only decides what the redirect said and hands the

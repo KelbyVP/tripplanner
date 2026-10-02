@@ -12,6 +12,7 @@
 
 #include <QtTest>
 #include <QDir>
+#include <QFile>
 #include <QElapsedTimer>
 #include <QHostAddress>
 #include <QJsonDocument>
@@ -161,6 +162,7 @@ private slots:
     void consentUrlPersistsThePendingConsent();
     void playServicesGrantIsStoredWithoutARefreshToken();
     void authRequestCodeFitsInSixteenBits();
+    void grantPollKeepsAskingAfterTheSheetCloses();
     void folderCreatePostsToTheFilesCollection();
     void accessRefresherRefusesAnEmptyToken();
     void putFileLaterReturnsBeforeTheFileIsRead();
@@ -744,6 +746,35 @@ void TstDriveTransport::authRequestCodeFitsInSixteenBits()
     // and the receiver dropped the grant.
     QVERIFY(!driveAuthRequestMatches(0x445256));
     QVERIFY(driveAuthRequestMatches(0x5256) == (code == 0x5256));
+}
+
+void TstDriveTransport::grantPollKeepsAskingAfterTheSheetCloses()
+{
+    QCOMPARE(driveGrantPollDelayMs(0), 0);
+    QVERIFY(driveGrantPollDelayMs(1) > driveGrantPollDelayMs(0));
+    QVERIFY(driveGrantPollDelayMs(5) > driveGrantPollDelayMs(1));
+    QCOMPARE(driveGrantPollDelayMs(6), -1);
+    QCOMPARE(driveGrantPollDelayMs(-1), -1);
+
+    QFile cpp(QStringLiteral(TP_REPO_ROOT)
+              + QStringLiteral("/host/DriveConsentSignIn.cpp"));
+    QVERIFY(cpp.open(QIODevice::ReadOnly));
+    const QByteArray signIn = cpp.readAll();
+    QVERIFY2(signIn.count("driveGrantPollDelayMs(") >= 2,
+             "the sheet-closed path has to use the poll budget");
+
+    QFile java(QStringLiteral(TP_REPO_ROOT)
+               + QStringLiteral("/app/android/src/com/kelbyvp/tripplanner/DriveConsentActivity.java"));
+    QVERIFY2(java.open(QIODevice::ReadOnly),
+             "the consent sheet must return to our activity");
+    const QByteArray activity = java.readAll();
+    QVERIFY(activity.contains("onActivityResult"));
+    QVERIFY(activity.contains("deliverResult"));
+
+    QFile manifest(QStringLiteral(TP_REPO_ROOT)
+                   + QStringLiteral("/app/android/AndroidManifest.xml"));
+    QVERIFY(manifest.open(QIODevice::ReadOnly));
+    QVERIFY(manifest.readAll().contains("DriveConsentActivity"));
 }
 
 void TstDriveTransport::folderCreatePostsToTheFilesCollection()

@@ -1,10 +1,54 @@
 #include "capture/QtLocationSource.h"
 
+#include <QMutexLocker>
+
 #ifdef Q_OS_ANDROID
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <QtCore/private/qandroidextras_p.h>
+
+#include <thread>
 #endif
+
+namespace {
+
+#ifdef Q_OS_ANDROID
+QString geocodePlace(double lat, double lon)
+{
+    QJniEnvironment env;
+    const QJniObject ctx = QtAndroidPrivate::context();
+    if (!ctx.isValid())
+        return {};
+    QJniObject geocoder("android/location/Geocoder",
+                        "(Landroid/content/Context;)V", ctx.object());
+    if (!geocoder.isValid())
+        return {};
+    const QJniObject list = geocoder.callObjectMethod(
+        "getFromLocation", "(DDI)Ljava/util/List;", lat, lon, jint(1));
+    if (env.checkAndClearExceptions() || !list.isValid()
+        || list.callMethod<jboolean>("isEmpty"))
+        return {};
+    const QJniObject addr = list.callObjectMethod("get", "(I)Ljava/lang/Object;", jint(0));
+    if (!addr.isValid() || env.checkAndClearExceptions())
+        return {};
+    const auto part = [](const QJniObject &o, const char *method) {
+        const QJniObject s = o.callObjectMethod(method, "()Ljava/lang/String;");
+        return s.isValid() ? s.toString().trimmed() : QString();
+    };
+    const QString locality = part(addr, "getLocality");
+    const QString area = part(addr, "getAdminArea");
+    const QString feature = part(addr, "getFeatureName");
+    if (!locality.isEmpty() && !area.isEmpty())
+        return locality + QStringLiteral(", ") + area;
+    if (!locality.isEmpty())
+        return locality;
+    if (!area.isEmpty())
+        return area;
+    return feature;
+}
+#endif
+
+} // namespace
 
 void QtLocationSource::refresh() const
 {
@@ -23,58 +67,40 @@ void QtLocationSource::refresh() const
         if (coarseState != QtAndroidPrivate::Authorized)
             return;
     }
-    QJniObject ctx = QtAndroidPrivate::context();
+    const QJniObject ctx = QtAndroidPrivate::context();
     if (!ctx.isValid())
         return;
     QJniEnvironment env;
-    QJniObject loc = QJniObject::callStaticObjectMethod(
-        "com/kelbyvp/tripplanner/GpsFix", "current",
+    const QJniObject loc = QJniObject::callStaticObjectMethod(
+        "com/kelbyvp/tripplanner/GpsFix", "lastKnown",
         "(Landroid/content/Context;)Landroid/location/Location;",
         ctx.object());
     if (env.checkAndClearExceptions() || !loc.isValid())
         return;
-    {
-        CaptureCoords c;
-        c.lat = loc.callMethod<jdouble>("getLatitude");
-        c.lon = loc.callMethod<jdouble>("getLongitude");
-        if (env.checkAndClearExceptions())
-            return;
-        m_coords = c;
-        m_accuracyM = loc.callMethod<jfloat>("getAccuracy");
-        QJniObject geocoder("android/location/Geocoder",
-                            "(Landroid/content/Context;)V", ctx.object());
-        if (geocoder.isValid()) {
-            QJniObject list = geocoder.callObjectMethod(
-                "getFromLocation", "(DDI)Ljava/util/List;", c.lat, c.lon, jint(1));
-            if (!env.checkAndClearExceptions() && list.isValid()
-                && !list.callMethod<jboolean>("isEmpty")) {
-                QJniObject addr = list.callObjectMethod("get", "(I)Ljava/lang/Object;", jint(0));
-                auto part = [](const QJniObject &o, const char *method) {
-                    QJniObject s = o.callObjectMethod(method, "()Ljava/lang/String;");
-                    return s.isValid() ? s.toString().trimmed() : QString();
-                };
-                const QString locality = part(addr, "getLocality");
-                const QString area = part(addr, "getAdminArea");
-                const QString feature = part(addr, "getFeatureName");
-                if (!locality.isEmpty() && !area.isEmpty())
-                    m_placeName = locality + QStringLiteral(", ") + area;
-                else if (!locality.isEmpty())
-                    m_placeName = locality;
-                else if (!area.isEmpty())
-                    m_placeName = area;
-                else
-                    m_placeName = feature;
-            }
-        }
-        // The Location object's time field is deliberately never read here.
-        // W5, struck 2026-09-06: Android fills it from the system clock and Qt
-        // exposes no raw GNSS clock, so the value would confirm the wall clock
-        // against itself. Reading it at all is what let a copy be filed as
-        // corroboration. tst_clock_anchor::noCapturePathCanSetGnssTrust fails
-        // on the accessor's name appearing anywhere in this file.
-        env.checkAndClearExceptions();
+    CaptureCoords c;
+    c.lat = loc.callMethod<jdouble>("getLatitude");
+    c.lon = loc.callMethod<jdouble>("getLongitude");
+    if (env.checkAndClearExceptions())
         return;
+    m_coords = c;
+    m_accuracyM = loc.callMethod<jfloat>("getAccuracy");
+    env.checkAndClearExceptions();
+    {
+        QMutexLocker lock(&m_placeLock);
+        if (m_placeStarted || !m_placeName.isEmpty())
+            return;
+        m_placeStarted = true;
     }
+    // The place lookup is a network call. It used to run on the UI thread,
+    // after a four-second wait for a fix the UI thread could not deliver.
+    std::thread([this, lat = c.lat, lon = c.lon] {
+        const QString place = geocodePlace(lat, lon);
+        QMutexLocker lock(&m_placeLock);
+        if (place.isEmpty())
+            m_placeStarted = false;
+        else
+            m_placeName = place;
+    }).detach();
 #else
     return;
 #endif
@@ -95,5 +121,6 @@ double QtLocationSource::accuracyM() const
 QString QtLocationSource::placeName() const
 {
     refresh();
+    QMutexLocker lock(&m_placeLock);
     return m_placeName;
 }

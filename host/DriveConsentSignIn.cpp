@@ -3,8 +3,10 @@
 #include "DriveOAuth.h"
 #include "DriveUploadTransport.h"
 
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QGuiApplication>
+#include <QTimer>
 #include <QUrl>
 
 // Activity results on Android keep 16 bits. 0x445256 came back as 0x5256,
@@ -20,6 +22,26 @@ bool driveAuthRequestMatches(int received)
 {
     return received == kDriveAuthRequest
         || (received & 0xFFFF) == kDriveAuthRequest;
+}
+
+int driveGrantPollDelayMs(int attempt)
+{
+    switch (attempt) {
+    case 0:
+        return 0;
+    case 1:
+        return 400;
+    case 2:
+        return 1000;
+    case 3:
+        return 2000;
+    case 4:
+        return 4000;
+    case 5:
+        return 8000;
+    default:
+        return -1;
+    }
 }
 
 #ifdef Q_OS_ANDROID
@@ -78,17 +100,30 @@ QtAndroidPrivate::NewIntentListener *driveIntentPump()
 // two consent screens.
 std::function<void(const QString &)> g_driveAuthDone;
 bool g_resolutionLaunched = false;
+bool g_grantPollsScheduled = false;
 
 void deliverDriveAuthToken(const QString &token);
 void pollGrantedAccess();
+void scheduleGrantPolls();
 
 void deliverDriveAuthToken(const QString &token)
 {
     g_resolutionLaunched = false;
+    g_grantPollsScheduled = false;
     auto done = std::move(g_driveAuthDone);
     g_driveAuthDone = nullptr;
     if (done)
         done(token);
+}
+
+void postDriveAuth(const std::function<void()> &fn)
+{
+    QObject *app = QCoreApplication::instance();
+    if (!app) {
+        fn();
+        return;
+    }
+    QMetaObject::invokeMethod(app, fn, Qt::QueuedConnection);
 }
 
 class DriveAuthResultReceiver final : public QAndroidActivityResultReceiver
@@ -127,30 +162,57 @@ DriveAuthResultReceiver *driveAuthReceiver()
 
 void nativeOnDriveToken(JNIEnv *, jclass, jstring token)
 {
-    QJniObject text(token);
-    deliverDriveAuthToken(text.isValid() ? text.toString() : QString());
+    QString text;
+    if (token) {
+        const QJniObject wrapped(token);
+        if (wrapped.isValid())
+            text = wrapped.toString();
+    }
+    postDriveAuth([text] { deliverDriveAuthToken(text); });
 }
 
 void nativeOnDriveResolution(JNIEnv *, jclass, jobject pending)
 {
-    const QJniObject pendingIntent(pending);
-    const QJniObject sender = pendingIntent.callObjectMethod(
-        "getIntentSender", "()Landroid/content/IntentSender;");
-    if (!sender.isValid()) {
-        deliverDriveAuthToken(QString());
+    if (!pending) {
+        postDriveAuth([] { deliverDriveAuthToken(QString()); });
         return;
     }
-    g_resolutionLaunched = true;
-    QtAndroidPrivate::startIntentSender(sender, kDriveAuthRequest, driveAuthReceiver());
+    // The consent sheet is ours. Qt's receiver was handed a result it did
+    // not keep, and Connect stayed up after Allow.
+    const QJniObject held(pending);
+    postDriveAuth([held] {
+        g_resolutionLaunched = true;
+        const QJniObject context = QNativeInterface::QAndroidApplication::context();
+        if (!context.isValid()) {
+            deliverDriveAuthToken(QString());
+            return;
+        }
+        QJniObject::callStaticMethod<void>(
+            "com/kelbyvp/tripplanner/DriveAuthorizer", "launchConsent",
+            "(Landroid/content/Context;Landroid/app/PendingIntent;)V",
+            context.object(), held.object());
+    });
 }
 
 void nativeOnDriveUnresolved(JNIEnv *, jclass)
 {
 }
 
-void nativeOnDriveFailure(JNIEnv *, jclass, jstring)
+void nativeOnDriveSheetClosed(JNIEnv *, jclass)
 {
-    deliverDriveAuthToken(QString());
+    postDriveAuth([] { scheduleGrantPolls(); });
+}
+
+void nativeOnDriveFailure(JNIEnv *, jclass, jstring message)
+{
+    QString text;
+    if (message) {
+        const QJniObject wrapped(message);
+        if (wrapped.isValid())
+            text = wrapped.toString();
+    }
+    qWarning("drive auth: %s", qPrintable(text));
+    postDriveAuth([] { deliverDriveAuthToken(QString()); });
 }
 
 void registerDriveAuthorizer()
@@ -166,11 +228,35 @@ void registerDriveAuthorizer()
              reinterpret_cast<void *>(nativeOnDriveFailure)},
             {"nativeOnUnresolved", "()V",
              reinterpret_cast<void *>(nativeOnDriveUnresolved)},
+            {"nativeOnSheetClosed", "()V",
+             reinterpret_cast<void *>(nativeOnDriveSheetClosed)},
         };
-        env.registerNativeMethods("com/kelbyvp/tripplanner/DriveAuthorizer", methods, 4);
+        env.registerNativeMethods("com/kelbyvp/tripplanner/DriveAuthorizer", methods, 5);
         return true;
     }();
     Q_UNUSED(registered);
+}
+
+void scheduleGrantPolls()
+{
+    if (g_grantPollsScheduled || !g_driveAuthDone)
+        return;
+    g_grantPollsScheduled = true;
+    QObject *owner = QCoreApplication::instance();
+    if (!owner)
+        return;
+    for (int attempt = 0;; ++attempt) {
+        const int delay = driveGrantPollDelayMs(attempt);
+        if (delay < 0)
+            break;
+        QTimer::singleShot(delay, owner, [] { pollGrantedAccess(); });
+    }
+    const int last = driveGrantPollDelayMs(5);
+    QTimer::singleShot(last + 4000, owner, [] {
+        if (!g_driveAuthDone || !g_resolutionLaunched)
+            return;
+        deliverDriveAuthToken(QString());
+    });
 }
 
 void pollGrantedAccess()
@@ -217,6 +303,7 @@ void requestDriveAccess(const std::function<void(const QString &)> &done)
     registerDriveAuthorizer();
     installResumeProbe();
     g_resolutionLaunched = false;
+    g_grantPollsScheduled = false;
     g_driveAuthDone = done;
     const QJniObject context = QNativeInterface::QAndroidApplication::context();
     if (!context.isValid()) {
