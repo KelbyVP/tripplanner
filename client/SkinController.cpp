@@ -1,5 +1,6 @@
 #include "SkinController.h"
 
+#include "../app/StartupClock.h"
 #include "SemanticPalette.h"
 
 #include <QQmlEngine>
@@ -28,6 +29,7 @@ SkinController *SkinController::instance()
 
 SkinController *SkinController::create(QQmlEngine *, QJSEngine *)
 {
+    StartupClock::instance().mark(QStringLiteral("skin_create"));
     SkinController *skin = instance();
     QQmlEngine::setObjectOwnership(skin, QQmlEngine::CppOwnership);
     return skin;

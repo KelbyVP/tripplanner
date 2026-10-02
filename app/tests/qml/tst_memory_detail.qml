@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 import TripPlanner
 import TripPlanner.Memories
+import TripPlanner.MemoryOverlays
 import TripPlanner.Skin
 
 TestCase {

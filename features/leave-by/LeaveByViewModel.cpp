@@ -1,5 +1,7 @@
 #include "LeaveByViewModel.h"
 
+#include "../../app/StartupClock.h"
+
 #include "SemanticPalette.h"
 #include "FixtureRepository.h"
 #include "ITripRepository.h"
@@ -220,6 +222,7 @@ void LeaveByViewModel::setCreateAttach(CreateAttach fn)
 
 LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
 {
+    StartupClock::instance().mark(QStringLiteral("leaveby_create"));
     auto *viewModel = new LeaveByViewModel(nullptr);
     // K4. The composition root names the one place last-good leave-by
     // snapshots live, the same writable location every other cache on this

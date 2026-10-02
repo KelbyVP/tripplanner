@@ -4,6 +4,7 @@ import QtQuick.Window
 import QtTest
 import TripPlanner
 import TripPlanner.Memories
+import TripPlanner.MemoryOverlays
 import TripPlanner.Skin
 
 // The Today banner is the control app-spec 6.1 names for import review.

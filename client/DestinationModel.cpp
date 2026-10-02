@@ -1,5 +1,7 @@
 #include "DestinationModel.h"
 
+#include "../app/StartupClock.h"
+
 #include "DestinationCatalogue.h"
 
 #include <QSettings>
@@ -35,6 +37,7 @@ DestinationModel::DestinationModel(QObject *parent)
 
 DestinationModel *DestinationModel::create(QQmlEngine *, QJSEngine *)
 {
+    StartupClock::instance().mark(QStringLiteral("dest_create"));
     // One instance for every engine, on C++ ownership. The table is stateless,
     // but a per-engine instance would still be a second object answering one
     // question, and the shortcut set and the nav bar must agree.

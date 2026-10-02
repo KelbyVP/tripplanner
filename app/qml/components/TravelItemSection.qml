@@ -95,7 +95,7 @@ Column {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: travelSheet.openForNew(Today.currentDateIso, "flight")
+                    onClicked: section.openTravelNew(Today.currentDateIso, "flight")
                 }
             }
 
@@ -117,7 +117,7 @@ Column {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: travelSheet.openForNew(Today.currentDateIso, "hotel")
+                    onClicked: section.openTravelNew(Today.currentDateIso, "hotel")
                 }
             }
         }
@@ -129,13 +129,57 @@ Column {
         delegate: TravelItemCard {
             width: section.width
             itemData: modelData
-            onEditRequested: function(id) { travelSheet.openForEdit(id) }
-            onCloneRequested: function(id) { travelSheet.openForClone(id) }
+            onEditRequested: function(id) { section.openTravelEdit(id) }
+            onCloneRequested: function(id) { section.openTravelClone(id) }
             onShareRequested: function(id) { Travel.shareItem(id) }
         }
     }
 
-    TravelItemSheet {
-        id: travelSheet
+    property string travelMode: ""
+    property string travelDate: ""
+    property string travelType: ""
+    property string travelId: ""
+
+    function openTravelNew(date, type) {
+        section.travelMode = "new"
+        section.travelDate = date
+        section.travelType = type
+        if (travelLoader.item) {
+            travelLoader.item.openForNew(date, type)
+            return
+        }
+        travelLoader.active = true
+    }
+    function openTravelEdit(id) {
+        section.travelMode = "edit"
+        section.travelId = id
+        if (travelLoader.item) {
+            travelLoader.item.openForEdit(id)
+            return
+        }
+        travelLoader.active = true
+    }
+    function openTravelClone(id) {
+        section.travelMode = "clone"
+        section.travelId = id
+        if (travelLoader.item) {
+            travelLoader.item.openForClone(id)
+            return
+        }
+        travelLoader.active = true
+    }
+
+    Loader {
+        id: travelLoader
+        active: false
+        source: "qrc:/qt/qml/TripPlanner/Overlays/qml/travel/TravelItemSheet.qml"
+        onLoaded: {
+            if (section.travelMode === "new")
+                item.openForNew(section.travelDate, section.travelType)
+            else if (section.travelMode === "edit")
+                item.openForEdit(section.travelId)
+            else if (section.travelMode === "clone")
+                item.openForClone(section.travelId)
+        }
     }
 }

@@ -90,7 +90,7 @@ Item {
     function armScreening() {
         if (!frame.screeningOpen || screeningLoader.item)
             return
-        screeningLoader.setSource("qrc:/qt/qml/TripPlanner/Screening/ScreeningHost.qml",
+        screeningLoader.setSource("qrc:/qt/qml/TripPlanner/Screening/qml/ScreeningHost.qml",
                                   { "day": frame.screeningDay })
     }
 
@@ -180,7 +180,9 @@ Item {
                 anchors.fill: parent
                 z: 10
                 active: !Onboarding.isOnboarded
-                sourceComponent: onboardingOverlayPage
+                source: !Onboarding.isOnboarded
+                        ? "qrc:/qt/qml/TripPlanner/Overlays/qml/onboarding/OnboardingOverlay.qml"
+                        : ""
             }
 
             // TP-13. After onboarding: empty plate, or select/create sheets.
@@ -188,35 +190,45 @@ Item {
                 anchors.fill: parent
                 z: 11
                 active: Onboarding.isOnboarded && TripGate.needsEmptyPlate
-                sourceComponent: tripEmptyPage
+                source: (Onboarding.isOnboarded && TripGate.needsEmptyPlate)
+                        ? "qrc:/qt/qml/TripPlanner/Overlays/qml/trip/TripEmptyPlate.qml"
+                        : ""
             }
 
             Loader {
                 anchors.fill: parent
                 z: 12
                 active: Onboarding.isOnboarded && TripGate.selectOpen
-                sourceComponent: tripSelectPage
+                source: (Onboarding.isOnboarded && TripGate.selectOpen)
+                        ? "qrc:/qt/qml/TripPlanner/Overlays/qml/trip/TripSelectSheet.qml"
+                        : ""
             }
 
             Loader {
                 anchors.fill: parent
                 z: 13
                 active: Onboarding.isOnboarded && TripGate.createOpen
-                sourceComponent: tripCreatePage
+                source: (Onboarding.isOnboarded && TripGate.createOpen)
+                        ? "qrc:/qt/qml/TripPlanner/Overlays/qml/trip/TripCreateSheet.qml"
+                        : ""
             }
 
             Loader {
                 anchors.fill: parent
                 z: 14
                 active: Onboarding.isOnboarded && TripGate.aboutOpen
-                sourceComponent: aboutSheetPage
+                source: (Onboarding.isOnboarded && TripGate.aboutOpen)
+                        ? "qrc:/qt/qml/TripPlanner/Overlays/qml/trip/AboutSheet.qml"
+                        : ""
             }
 
             Loader {
                 anchors.fill: parent
                 z: 20
                 active: Update.hasUpdate
-                sourceComponent: updateDialogPage
+                source: Update.hasUpdate
+                        ? "qrc:/qt/qml/TripPlanner/Overlays/qml/update/UpdateDialog.qml"
+                        : ""
             }
 
             // Above onboarding (10) and update (20): a live viewfinder must
@@ -283,13 +295,13 @@ Item {
                                     if (page === "today") {
                                         pageLoader.sourceComponent = todayPage
                                     } else if (page === "ports") {
-                                        pageLoader.setSource("qrc:/qt/qml/TripPlanner/Plan/PortsTab.qml",
+                                        pageLoader.setSource("qrc:/qt/qml/TripPlanner/Plan/qml/PortsTab.qml",
                                                              { "shell": frame })
                                     } else if (page === "pack") {
-                                        pageLoader.setSource("qrc:/qt/qml/TripPlanner/Pack/prepare/PackTab.qml",
+                                        pageLoader.setSource("qrc:/qt/qml/TripPlanner/Pack/qml/prepare/PackTab.qml",
                                                              { "activeSubTab": frame.initialPage === "readiness" ? "readiness" : "pack" })
                                     } else if (page === "money") {
-                                        pageLoader.setSource("qrc:/qt/qml/TripPlanner/Money/money/MoneyTab.qml")
+                                        pageLoader.setSource("qrc:/qt/qml/TripPlanner/Money/qml/money/MoneyTab.qml")
                                     } else if (page === "memories") {
                                         pageLoader.setSource("qrc:/qt/qml/TripPlanner/qml/MemoriesHost.qml")
                                         if (pageLoader.item)
@@ -313,15 +325,31 @@ Item {
                     }
 
                     Loader {
+                        id: leaveByLoader
                         anchors.fill: parent
                         active: frame.leaveByOpen
-                        sourceComponent: leaveByPage
+                        source: frame.leaveByOpen
+                                ? "qrc:/qt/qml/TripPlanner/LeaveByUi/qml/LeaveByScreen.qml"
+                                : ""
+                    }
+                    Connections {
+                        target: leaveByLoader.item
+                        ignoreUnknownSignals: true
+                        function onBackRequested() { frame.leaveByOpen = false }
                     }
 
                     Loader {
+                        id: captureLoader
                         anchors.fill: parent
                         active: frame.captureOpen
-                        sourceComponent: capturePage
+                        source: frame.captureOpen
+                                ? "qrc:/qt/qml/TripPlanner/Skin/qml/CaptureScreen.qml"
+                                : ""
+                    }
+                    Connections {
+                        target: captureLoader.item
+                        ignoreUnknownSignals: true
+                        function onBackRequested() { frame.captureOpen = false }
                     }
 
                     Loader {
@@ -338,7 +366,7 @@ Item {
                         id: inTownLoader
                         anchors.fill: parent
                         active: frame.inTownOpen
-                        source: frame.inTownOpen ? "qrc:/qt/qml/TripPlanner/InTown/InTownScreen.qml" : ""
+                        source: frame.inTownOpen ? "qrc:/qt/qml/TripPlanner/InTown/qml/InTownScreen.qml" : ""
                         onLoaded: {
                             if (item)
                                 item.backRequested.connect(function() { frame.closeInTown() })
@@ -394,50 +422,6 @@ Item {
                 anchors.right: parent.right
             }
         }
-    }
-
-    Component {
-        id: leaveByPage
-        LeaveByScreen {
-            onBackRequested: frame.leaveByOpen = false
-        }
-    }
-
-    Component {
-        id: capturePage
-        CaptureScreen {
-            onBackRequested: frame.captureOpen = false
-        }
-    }
-
-    Component {
-        id: onboardingOverlayPage
-        OnboardingOverlay {}
-    }
-
-    Component {
-        id: tripEmptyPage
-        TripEmptyPlate {}
-    }
-
-    Component {
-        id: tripSelectPage
-        TripSelectSheet {}
-    }
-
-    Component {
-        id: tripCreatePage
-        TripCreateSheet {}
-    }
-
-    Component {
-        id: aboutSheetPage
-        AboutSheet {}
-    }
-
-    Component {
-        id: updateDialogPage
-        UpdateDialog {}
     }
 
     // Brief 19 PR 6, K4. `Share this day with the trip` is live only while the

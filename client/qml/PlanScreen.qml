@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import TripPlanner.Skin
+import TripPlanner.Overlays
 import TripPlanner.Ports
 import TripPlanner.Plan
 

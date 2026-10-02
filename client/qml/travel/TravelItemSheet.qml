@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import TripPlanner.Skin
 import TripPlanner.Travel
+import TripPlanner.RouteMap
 
 Popup {
     id: sheet

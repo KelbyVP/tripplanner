@@ -213,6 +213,12 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
              "the memories document stays out of the first-frame compile");
     QVERIFY2(!qml.contains("import TripPlanner.Memories"),
              "the shell must not import Memories on the first frame");
+    QVERIFY2(!qml.contains("LeaveByScreen {"),
+             "Leave-by screen stays out of the first-frame compile");
+    QVERIFY2(qml.contains("LeaveByUi/qml/LeaveByScreen.qml"),
+             "Leave-by loads its screen by URL");
+    QVERIFY2(qml.contains("Plan/qml/PortsTab.qml"),
+             "Ports loads by its module resource path");
 
     QFile host(QStringLiteral(TP_REPO_ROOT)
                + QStringLiteral("/app/qml/MemoriesHost.qml"));

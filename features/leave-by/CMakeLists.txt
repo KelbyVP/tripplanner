@@ -21,7 +21,21 @@ qt_add_qml_module(TripPlannerLeaveBy
     VERSION 1.0
     DEPENDENCIES
         QtQuick
+)
+
+# The screen is a second module so importing the singleton does not register it.
+qt_add_library(TripPlannerLeaveByUi STATIC)
+target_link_libraries(TripPlannerLeaveByUi PUBLIC
+    TripPlannerLeaveBy
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+tp_forbid_network(TripPlannerLeaveByUi)
+qt_add_qml_module(TripPlannerLeaveByUi
+    URI TripPlanner.LeaveByUi
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
         TripPlanner.Skin
+        TripPlanner.LeaveBy
     QML_FILES
         qml/LeaveByScreen.qml
 )

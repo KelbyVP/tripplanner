@@ -134,13 +134,22 @@ Rectangle {
             wrapMode: Text.WordWrap
         }
 
-        // Cute cartoon route map
-        FlightRouteMap {
+        // The map document loads only for a flight that has legs.
+        Loader {
+            id: routeMap
             visible: card.itemData.itemType === "flight" && card.itemData.legs && card.itemData.legs.length > 0
-            legs: card.itemData.legs ? card.itemData.legs : []
+            active: routeMap.visible
+            source: "qrc:/qt/qml/TripPlanner/RouteMap/qml/travel/FlightRouteMap.qml"
             Layout.fillWidth: true
+            Layout.preferredHeight: routeMap.item ? routeMap.item.implicitHeight : 0
             Layout.topMargin: 2
             Layout.bottomMargin: 2
+        }
+        Binding {
+            target: routeMap.item
+            property: "legs"
+            when: routeMap.item !== null
+            value: card.itemData.legs ? card.itemData.legs : []
         }
 
         // Notes if present

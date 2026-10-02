@@ -240,9 +240,6 @@ qt_add_qml_module(TripPlannerCore
         qml/components/JillBottomNav.qml
         qml/components/PersistentFrame.qml
         qml/components/NavIcon.qml
-        qml/components/MemoryDetail.qml
-        qml/components/PersonSearch.qml
-        qml/components/ReviewTray.qml
         qml/components/ReviewBanner.qml
         qml/components/TravelItemSection.qml
     RESOURCES
@@ -284,6 +281,28 @@ target_include_directories(TripPlannerAttach PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerAttach PUBLIC TripPlannerNetwork TripPlannerCore)
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
+
+# Detail, search, and the review tray open from the Memories tab. They used
+# to register with the shell module, so every cold open paid for them.
+qt_add_library(TripPlannerMemoryOverlays STATIC)
+target_link_libraries(TripPlannerMemoryOverlays PUBLIC
+    TripPlannerMemories
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Multimedia)
+tp_forbid_network(TripPlannerMemoryOverlays)
+qt_add_qml_module(TripPlannerMemoryOverlays
+    URI TripPlanner.MemoryOverlays
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        QtMultimedia
+        TripPlanner.Skin
+        TripPlanner.Memories
+    QML_FILES
+        qml/components/MemoryDetail.qml
+        qml/components/PersonSearch.qml
+        qml/components/ReviewTray.qml
+)
+
 qt_add_executable(TripPlannerApp main.cpp)
 target_compile_definitions(TripPlannerApp PRIVATE TP_APP_VERSION="${PROJECT_VERSION}")
 target_sources(TripPlannerApp PRIVATE
@@ -299,7 +318,7 @@ if(TP_HAS_SCREEN_MODEL)
 endif()
 target_link_libraries(TripPlannerApp PRIVATE
     TripPlannerCore TripPlannerCoreplugin
-    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerMemoriesUiplugin TripPlannerCaptureUiplugin TripPlannerScreeningplugin TripPlannerClientplugin
+    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerLeaveByUiplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerMemoriesUiplugin TripPlannerMemoryOverlaysplugin TripPlannerCaptureUiplugin TripPlannerScreeningplugin TripPlannerClientplugin TripPlannerOverlaysplugin TripPlannerRouteMapplugin
     TripPlannerNetwork TripPlannerAttach
     Qt6::Multimedia)
 

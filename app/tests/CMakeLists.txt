@@ -59,7 +59,7 @@ tp_add_qml_test(tst_qml_app
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
     LIBRARIES
         TripPlannerCore TripPlannerCoreplugin
-        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin TripPlannerClientplugin
+        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerLeaveByUiplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerMemoryOverlaysplugin TripPlannerScreeningplugin TripPlannerClientplugin TripPlannerOverlaysplugin TripPlannerRouteMapplugin
         TripPlannerNetwork)
 
 # TDD 01 step 3.12, gap S32. The width-class matrix is its own ctest so
@@ -70,5 +70,5 @@ tp_add_qml_test(tst_qml_width_matrix
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml-matrix"
     LIBRARIES
         TripPlannerCore TripPlannerCoreplugin
-        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin TripPlannerClientplugin
+        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerLeaveByUiplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerMemoryOverlaysplugin TripPlannerScreeningplugin TripPlannerClientplugin TripPlannerOverlaysplugin TripPlannerRouteMapplugin
         TripPlannerNetwork)

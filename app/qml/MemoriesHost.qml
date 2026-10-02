@@ -3,6 +3,7 @@ import QtQuick
 import TripPlanner.Skin
 import TripPlanner.Memories
 import TripPlanner.MemoriesUi
+import TripPlanner.MemoryOverlays
 
 // Loaded when the Memories tab is first shown. It is not part of the
 // first-frame document: MemoriesScreen and MemoryDetail import QtMultimedia.

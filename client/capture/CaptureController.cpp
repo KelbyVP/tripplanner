@@ -1,5 +1,7 @@
 #include "capture/CaptureController.h"
 
+#include "../../app/StartupClock.h"
+
 #include "capture/CaptureStorage.h"
 #include "capture/ScanState.h"
 #include "capture/DayBinder.h"
@@ -65,6 +67,7 @@ CaptureController *CaptureController::instance()
 
 CaptureController *CaptureController::create(QQmlEngine *, QJSEngine *)
 {
+    StartupClock::instance().mark(QStringLiteral("capture_create"));
     CaptureController *cap = instance();
     cap->wireProduction();
     cap->notePositionFix();

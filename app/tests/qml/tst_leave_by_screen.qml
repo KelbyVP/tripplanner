@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import TripPlanner.LeaveBy
+import TripPlanner.LeaveByUi
 import TripPlanner.Skin
 
 // YOUR GROUP rows. C++ and look-lock pin the ViewModel; this is the QML seam.
