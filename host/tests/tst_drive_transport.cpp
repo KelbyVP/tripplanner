@@ -141,6 +141,8 @@ private slots:
     void acceptLaunchUrlIsCallableWithAString();
     void acceptRedirectReturnsBeforeTheQueuedFinished();
     void secondDeliveryIsIgnoredWhileExchanging();
+    void anExchangeAnswerMissingOrWiderScopeIsRefusedByTheWire();
+    void theExchangeStoresTheRecordTheWireMinted();
     void consentUrlPersistsThePendingConsent();
 };
 
@@ -570,6 +572,10 @@ void TstDriveTransport::acceptRedirectReturnsBeforeTheQueuedFinished()
 
     QJsonObject tokenBody;
     tokenBody.insert(QStringLiteral("access_token"), QStringLiteral("scripted-token"));
+    tokenBody.insert(QStringLiteral("refresh_token"), QStringLiteral("1//scripted-refresh"));
+    tokenBody.insert(QStringLiteral("expires_in"), 3599);
+    tokenBody.insert(QStringLiteral("scope"), QStringLiteral("drive.file"));
+    tokenBody.insert(QStringLiteral("token_type"), QStringLiteral("Bearer"));
     http.script(QStringLiteral("POST"), QStringLiteral("/token"), 200,
                 QJsonDocument(tokenBody).toJson(QJsonDocument::Compact));
     QJsonObject folderBody;
@@ -633,6 +639,10 @@ void TstDriveTransport::secondDeliveryIsIgnoredWhileExchanging()
 
     QJsonObject tokenBody;
     tokenBody.insert(QStringLiteral("access_token"), QStringLiteral("scripted-token"));
+    tokenBody.insert(QStringLiteral("refresh_token"), QStringLiteral("1//scripted-refresh"));
+    tokenBody.insert(QStringLiteral("expires_in"), 3599);
+    tokenBody.insert(QStringLiteral("scope"), QStringLiteral("drive.file"));
+    tokenBody.insert(QStringLiteral("token_type"), QStringLiteral("Bearer"));
     http.script(QStringLiteral("POST"), QStringLiteral("/token"), 200,
                 QJsonDocument(tokenBody).toJson(QJsonDocument::Compact));
     QJsonObject folderBody;
@@ -666,6 +676,125 @@ void TstDriveTransport::secondDeliveryIsIgnoredWhileExchanging()
     QVERIFY(signIn.acceptLaunchUrl(redirect));
     QTRY_VERIFY_WITH_TIMEOUT(completions == 1, 5000);
     QCOMPARE(completions, 1);
+}
+
+void TstDriveTransport::anExchangeAnswerMissingOrWiderScopeIsRefusedByTheWire()
+{
+    // The production code exchange must refuse the answer the pure parser
+    // refuses: driveParseTokenResponse(body, refresh=false) runs on the 200
+    // body inside DriveHttp::exchangeCode, so a missing scope - or one wider
+    // than the consent asked - completes with no token, names itself in
+    // lastState, and stores nothing. The refusal cannot live only in the
+    // parser's own tests.
+    qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    // Missing scope: an exchange answer must say what it earned.
+    QJsonObject noScope{
+        {QStringLiteral("access_token"), QStringLiteral("scripted-token")},
+        {QStringLiteral("expires_in"), 3599},
+        {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+    };
+    http.script(QStringLiteral("POST"), QStringLiteral("/token-no-scope"), 200,
+                QJsonDocument(noScope).toJson(QJsonDocument::Compact));
+    // Wider than the consent: drive.file plus drive is more than the backup
+    // needs, and the exchange may not widen past the consent.
+    QJsonObject wider{
+        {QStringLiteral("access_token"), QStringLiteral("scripted-token")},
+        {QStringLiteral("expires_in"), 3599},
+        {QStringLiteral("scope"),
+         QStringLiteral("drive.file https://www.googleapis.com/auth/drive")},
+        {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+    };
+    http.script(QStringLiteral("POST"), QStringLiteral("/token-wider"), 200,
+                QJsonDocument(wider).toJson(QJsonDocument::Compact));
+
+    QTemporaryDir tmp;
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+
+    DriveUploadTransport noScopeTransport(secrets);
+    noScopeTransport.setScriptEndpoints(
+        http.baseUrl().toString() + QStringLiteral("/token-no-scope"),
+        http.baseUrl().toString() + QStringLiteral("/files"),
+        http.baseUrl().toString() + QStringLiteral("/about"));
+    noScopeTransport.consentUrl(QStringLiteral("scope_nos"));
+    DriveUploadTransport widerTransport(secrets);
+    widerTransport.setScriptEndpoints(
+        http.baseUrl().toString() + QStringLiteral("/token-wider"),
+        http.baseUrl().toString() + QStringLiteral("/files"),
+        http.baseUrl().toString() + QStringLiteral("/about"));
+    widerTransport.consentUrl(QStringLiteral("scope_wide"));
+
+    QString noScopeToken = QStringLiteral("unset");
+    QString widerToken = QStringLiteral("unset");
+    noScopeTransport.exchangeCode(QStringLiteral("4/0AdQ_scripted"),
+        [&](const QString &token) { noScopeToken = token; });
+    widerTransport.exchangeCode(QStringLiteral("4/0AdQ_scripted"),
+        [&](const QString &token) { widerToken = token; });
+    QTRY_VERIFY_WITH_TIMEOUT(noScopeToken.isEmpty() && widerToken.isEmpty(), 5000);
+    QCOMPARE(noScopeTransport.lastState(), QStringLiteral("token_refused"));
+    QCOMPARE(widerTransport.lastState(), QStringLiteral("token_refused"));
+    // A refused exchange stores nothing under either scope's token ref.
+    QVERIFY(!secrets.secret(QStringLiteral("tripplanner.drive.token.scope_nos")).ok());
+    QVERIFY(!secrets.secret(QStringLiteral("tripplanner.drive.token.scope_wide")).ok());
+}
+
+void TstDriveTransport::theExchangeStoresTheRecordTheWireMinted()
+{
+    // The exchange completion stores the token record - access, refresh,
+    // expiry, scope - under the consented scope's token_ref, the record
+    // resolveToken and refreshTokenFor read back. Storing the bare
+    // access-token string left nothing a putFileLater could resolve and
+    // nothing a refresh could refresh, so every upload died done(false) and
+    // the backup died with the access token's expiry.
+    qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    QJsonObject tokenBody{
+        {QStringLiteral("access_token"), QStringLiteral("scripted-token")},
+        {QStringLiteral("refresh_token"), QStringLiteral("1//scripted-refresh")},
+        {QStringLiteral("expires_in"), 3599},
+        {QStringLiteral("scope"), QStringLiteral("drive.file")},
+        {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+    };
+    http.script(QStringLiteral("POST"), QStringLiteral("/token"), 200,
+                QJsonDocument(tokenBody).toJson(QJsonDocument::Compact));
+
+    QTemporaryDir tmp;
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+    DriveUploadTransport transport(secrets);
+    transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                 http.baseUrl().toString() + QStringLiteral("/files"),
+                                 http.baseUrl().toString() + QStringLiteral("/about"));
+    transport.consentUrl(QStringLiteral("scope_d"));
+
+    QString gotToken;
+    transport.exchangeCode(QStringLiteral("4/0AdQ_scripted"),
+        [&](const QString &token) { gotToken = token; });
+    QTRY_VERIFY_WITH_TIMEOUT(!gotToken.isEmpty(), 5000);
+    QCOMPARE(gotToken, QStringLiteral("scripted-token"));
+
+    // What consent wrote is a record, not a bare string.
+    const auto stored =
+        secrets.secret(QStringLiteral("tripplanner.drive.token.scope_d"));
+    QVERIFY(stored.ok());
+    const QJsonObject record =
+        QJsonDocument::fromJson(stored.value().toUtf8()).object();
+    QCOMPARE(record.value(QStringLiteral("access_token")).toString(),
+             QStringLiteral("scripted-token"));
+    QCOMPARE(record.value(QStringLiteral("refresh_token")).toString(),
+             QStringLiteral("1//scripted-refresh"));
+    QCOMPARE(record.value(QStringLiteral("expires_in")).toInt(), 3599);
+    QCOMPARE(record.value(QStringLiteral("scope")).toString(),
+             QStringLiteral("drive.file"));
+    // refreshTokenFor reads back what consent wrote, so the token survives
+    // its access expiry.
+    QCOMPARE(transport.refreshTokenFor(QStringLiteral("scope_d")),
+             QStringLiteral("1//scripted-refresh"));
 }
 
 void TstDriveTransport::consentUrlPersistsThePendingConsent()

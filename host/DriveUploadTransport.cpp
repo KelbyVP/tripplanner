@@ -148,19 +148,29 @@ void DriveUploadTransport::exchangeCode(
     // event loop. A refused exchange names itself in lastState.
     m_http.exchangeCode(code, m_codeVerifier, clientId,
                         driveRedirectUri(clientId),
-                        [this, completion](const QString &token) {
-                            if (token.isEmpty() && m_lastState.isEmpty())
-                                m_lastState = QStringLiteral("token_refused");
+                        [this, completion](const DriveParsedToken &parsed) {
+                            if (!parsed.ok) {
+                                // A refused exchange names itself in lastState
+                                // and completes with no token.
+                                if (m_lastState.isEmpty())
+                                    m_lastState = QStringLiteral("token_refused");
+                                if (completion)
+                                    completion(QString());
+                                return;
+                            }
                             // A consented exchange mints the refresh token and
-                            // the token record; resolveToken reads it back and
-                            // refuses anything that is not a record.
-                            if (!token.isEmpty() && !m_pendingScopeId.isEmpty())
+                            // the token record: what is stored is the record
+                            // resolveToken and refreshTokenFor read back, so
+                            // the token survives its access expiry.
+                            if (!m_pendingScopeId.isEmpty())
                                 m_secrets.setSecret(
                                     QStringLiteral("tripplanner.drive.token.%1")
                                         .arg(m_pendingScopeId),
-                                    token);
+                                    encodeTokenRecord(
+                                        parsed.accessToken, parsed.refreshToken,
+                                        parsed.expiresIn, parsed.scope));
                             if (completion)
-                                completion(token);
+                                completion(parsed.accessToken);
                         });
 }
 
