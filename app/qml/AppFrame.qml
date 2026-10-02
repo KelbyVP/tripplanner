@@ -60,6 +60,8 @@ Item {
     property bool readinessOpen: frame.initialPage === "readiness"
     // Brief 20 K1, K2. In Town overlay over Ports.
     property bool inTownOpen: frame.initialPage === "intown"
+    // The §2.7 skin-category map's settings screen, an overlay over Today.
+    property bool settingsOpen: frame.initialPage === "settings"
     // The day being promoted, or "" for the whole set. It decides which of the
     // two screening calls the page makes, so it is set BEFORE the loader runs.
     property string screeningDay: ""
@@ -154,6 +156,7 @@ Item {
             frame.captureOpen = false
             frame.closeScreening()
             frame.closeInTown()
+            frame.settingsOpen = false
         }
     }
 
@@ -372,6 +375,12 @@ Item {
                                 item.backRequested.connect(function() { frame.closeInTown() })
                         }
                     }
+
+                    Loader {
+                        anchors.fill: parent
+                        active: frame.settingsOpen
+                        sourceComponent: settingsPage
+                    }
                 }
 
                 JillBottomNav {
@@ -386,6 +395,7 @@ Item {
                         frame.captureOpen = false
                         frame.closeScreening()
                         frame.closeInTown()
+                        frame.settingsOpen = false
                         // A pending library scan stays on the Today banner.
                         // Opening the review tray on every return covered the
                         // photos with "Cannot tell" rows.
@@ -421,6 +431,13 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
             }
+        }
+    }
+
+    Component {
+        id: settingsPage
+        SettingsScreen {
+            onBackRequested: frame.settingsOpen = false
         }
     }
 

@@ -40,6 +40,8 @@ tp_add_cpp_test(tst_skin_controller tst_skin_controller.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_last_date_store tst_last_date_store.cpp
     LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_skin_category_map tst_skin_category_map.cpp
+    LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_destination_model tst_destination_model.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_layout_service tst_layout_service.cpp

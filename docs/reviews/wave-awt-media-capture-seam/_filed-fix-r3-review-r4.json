@@ -1,0 +1,11 @@
+{
+  "note": "Do not advance 03-pr-drafts until review-r4 clear. No prefer/assigned_model.",
+  "post_save_draft_pr": 102,
+  "pre_fix_sha256": "3933C224434133319489EE9B6804B89157D29F4A9522CFE9B0E8F7BEB328C95F",
+  "filed_at_pt": "2026-09-24 22:48 PT",
+  "seam_01_spec_fix_r3": "j_01M3BHWV5YVS9WF82S5YKGNHZ9",
+  "pre_fix_backup": "01-spec-pre-fix-r3.md",
+  "seam_02_spec_review_r4": "j_01M3BHWV6V55ZQB4SKQ08TQK5D",
+  "post_save_ci": "gate FAILURE; draft kept; mergeable MERGEABLE but unstable; no publish",
+  "premise": "ResultPath was pre-existing large 01-spec.md so no-op Door-succeeded twice; deleted 01-spec.md and kept 01-spec-pre-fix-r3.md hash 3933C224..."
+}

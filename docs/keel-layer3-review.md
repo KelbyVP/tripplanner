@@ -40,6 +40,7 @@ Each durable device value has one Client executor and one originating Feature or
 | `leaveby/yyyy-MM-dd.alarms.json` | `LeaveByNotifier` → `JsonFileStore` | Leave-by `LeaveByViewModel` (`m_notifier.sync`) |
 | `artwork/` files, manifest, pending | `ArtworkCache` | Host `ArtworkEnsure` / `AssetChannel` |
 | QSettings `skin/id` | `SkinController` | Client `setSkin` / `cycle` (Ctrl+T); look-lock skips persist |
+| `skin/category-map.json` | `SkinCategoryMap` → `JsonFileStore` | Client `Settings` screen (the settings control writes through SkinCategoryMap); device-local, does not sync |
 | `logs/artwork-pipeline.log` | Host `ArtworkPipelineLog` | Host session sets the path; Today writes `today-hero` lines |
 
 A new durable key needs a row here. Host publication is Host, not a Feature write.

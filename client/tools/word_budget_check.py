@@ -201,6 +201,22 @@ CHROME = {
     "Money.emptyLine",
     # Brief 22 K9. Prepare readiness empty copy.
     "Prepare.emptyLine",
+    # The §2.7 skin-category map settings screen. The title, the two buttons,
+    # the None a row shows while it proposes nothing, and the eight category
+    # labels — all binds, so a rename fails this gate instead of painting an
+    # unknown name. Skin choice chips are catalogue display names, not chrome.
+    "Settings.mapTitle",
+    "Settings.backLabel",
+    "Settings.resetLabel",
+    "Settings.noneLabel",
+    "Settings.sunDayAtplaceLabel",
+    "Settings.sunDayIntransitLabel",
+    "Settings.brightDayIntransitLabel",
+    "Settings.indoorDayDuskLabel",
+    "Settings.indoorNightIntransitLabel",
+    "Settings.darkNightAtplaceLabel",
+    "Settings.darkNightIntransitLabel",
+    "Settings.leavebySunLabel",
     # TDD 01 6.4.13 / step 3.10. app-spec 4.2's persistent frame. Four binds,
     # every one of them silent when the client has nothing to say: no trip, no
     # scope row, no inbox, a synced day. They are binds rather than literals so
