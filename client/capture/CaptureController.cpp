@@ -377,6 +377,7 @@ void CaptureController::wireProduction()
                     StartupClock::instance().mark(QStringLiteral("capture_index"));
                     setIndex(index);
                     notePositionFix();
+                    emit productionIndexReady();
                     if (!g_scanWaiting)
                         return;
                     g_scanWaiting = false;

@@ -133,6 +133,10 @@ signals:
     /// binds the line needs a notification the model itself does not
     /// give it.
     void recentChanged();
+    /// The deferred ledger read finished and index() is set. Memories and
+    /// Drive wait for this; they used to read index() in the same turn as
+    /// the first frame, and that pointer was still null.
+    void productionIndexReady();
 
 private:
     void wireProduction();

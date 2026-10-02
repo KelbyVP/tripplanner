@@ -5,6 +5,7 @@
 #include <QtTest>
 #include <QFile>
 #include <QQmlEngine>
+#include <QQuickWindow>
 #include <QTemporaryDir>
 
 #include "ArtworkSession.h"
@@ -49,6 +50,7 @@ private slots:
     void destroyingTheSessionLeavesNoDanglingRepositoryInPrepare();
     void packingEnvWiresASeparateIdentity();
     void memoriesEnvWiresASeparateIdentity();
+    void releaseAfterTheFrameWaitsForTheCaptureIndex();
     void bothAttachOrdersHandMemoriesTheIndex();
     void memoriesWithoutASessionStaysEmpty();
     void memoriesReattachDisconnectsAndIdleRefreshGuards();
@@ -418,6 +420,35 @@ void TstSessionAttach::memoriesEnvWiresASeparateIdentity()
     AssetChannel *blocked = denied.channel(kMemoriesDescriptor);
     QVERIFY(blocked);
     QVERIFY(blocked->password().isEmpty());
+}
+
+void TstSessionAttach::releaseAfterTheFrameWaitsForTheCaptureIndex()
+{
+    // The photo ledger loads after the first frame. Memories and Drive used
+    // to read the index in that same turn, and a null index aborted the
+    // process before Today stayed on screen.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+    CaptureController::deferStartupScan();
+    QQmlEngine engine;
+    CaptureController *cap = CaptureController::create(&engine, nullptr);
+    QVERIFY(cap->index() == nullptr);
+
+    QQuickWindow window;
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    MemoriesViewModel memories(nullptr);
+    ArtworkSession::attachTo(&memories);
+
+    CaptureController::releaseStartupScan();
+    QVERIFY(cap->index() == nullptr);
+    ArtworkSession::releaseAfterFirstFrame();
+    QVERIFY(memories.index() == nullptr);
+    QTRY_VERIFY(memories.index() != nullptr);
+
+    CaptureController::cancelStartupHoldForTest();
+    CaptureController::setProductionRootForTest(QString());
 }
 
 void TstSessionAttach::bothAttachOrdersHandMemoriesTheIndex()

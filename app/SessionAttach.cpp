@@ -177,44 +177,56 @@ void pointMemoriesAt(ArtworkSession *session)
     auto wire = [held]() {
         if (!g_memories || !held)
             return;
-        StartupClock::instance().mark(QStringLiteral("memories_wired"));
         auto *cap = CaptureController::instance();
         cap->ensureProduction();
-        pointDriveAt(g_memories, cap->index());
-        g_memories->setIndex(cap->index());
-        g_memories->setLocation(cap->locationSource());
-        g_memories->setFaceIndex(cap->faceIndex());
-        g_memories->setCapture(cap);
-        // A capture commit must land in the memories list with no tab switch and
-        // no restart. The memories document is not in the first frame; this
-        // direct connection does not depend on which page is alive.
-        if (g_memoriesRecentConn)
-            QObject::disconnect(g_memoriesRecentConn);
-        g_memoriesRecentConn = QObject::connect(
-            cap, &CaptureController::recentChanged, g_memories, []() {
-                if (!g_memories)
-                    return;
-                g_memories->refresh();
-                // A new capture while a target exists backs up: run the pass for
-                // the device scope. No target, no pass.
-                if (g_driveBackup && g_driveBackup->hasTarget(QString()))
-                    g_driveBackup->startPass(QString());
-            });
-        AssetChannel *ch = held->channel(kMemoriesDescriptor);
-        if (!ch)
-            return;
-        if (g_memoriesConn)
-            QObject::disconnect(g_memoriesConn);
-        g_memoriesConn = QObject::connect(ch->channelSignals(), &AssetChannelSignals::changed,
-                                          g_memories, [ch]() {
-                                              if (!g_memories || !g_memories->index())
-                                                  return;
-                                              for (const MemoryFetch &row : ch->memoryRows())
-                                                  g_memories->index()->ingestRemote(row.record,
-                                                                                   row.bytes);
-                                              g_memories->refresh();
-                                          });
-        ch->ensureMemories();
+        auto finish = [held]() {
+            if (!g_memories || !held)
+                return;
+            auto *ready = CaptureController::instance();
+            if (!ready->index())
+                return;
+            StartupClock::instance().mark(QStringLiteral("memories_wired"));
+            pointDriveAt(g_memories, ready->index());
+            g_memories->setIndex(ready->index());
+            g_memories->setLocation(ready->locationSource());
+            g_memories->setFaceIndex(ready->faceIndex());
+            g_memories->setCapture(ready);
+            // A capture commit must land in the memories list with no tab switch and
+            // no restart. The memories document is not in the first frame; this
+            // direct connection does not depend on which page is alive.
+            if (g_memoriesRecentConn)
+                QObject::disconnect(g_memoriesRecentConn);
+            g_memoriesRecentConn = QObject::connect(
+                ready, &CaptureController::recentChanged, g_memories, []() {
+                    if (!g_memories)
+                        return;
+                    g_memories->refresh();
+                    // A new capture while a target exists backs up: run the pass for
+                    // the device scope. No target, no pass.
+                    if (g_driveBackup && g_driveBackup->hasTarget(QString()))
+                        g_driveBackup->startPass(QString());
+                });
+            AssetChannel *ch = held->channel(kMemoriesDescriptor);
+            if (!ch)
+                return;
+            if (g_memoriesConn)
+                QObject::disconnect(g_memoriesConn);
+            g_memoriesConn = QObject::connect(ch->channelSignals(), &AssetChannelSignals::changed,
+                                              g_memories, [ch]() {
+                                                  if (!g_memories || !g_memories->index())
+                                                      return;
+                                                  for (const MemoryFetch &row : ch->memoryRows())
+                                                      g_memories->index()->ingestRemote(row.record,
+                                                                                       row.bytes);
+                                                  g_memories->refresh();
+                                              });
+            ch->ensureMemories();
+        };
+        if (cap->index())
+            finish();
+        else
+            QObject::connect(cap, &CaptureController::productionIndexReady, cap, finish,
+                             Qt::SingleShotConnection);
     };
     QQuickWindow *window = nullptr;
     const QList<QWindow *> windows = QGuiApplication::allWindows();
