@@ -20,6 +20,7 @@ bool g_deferStartupScan = false;
 bool g_holdStartupScan = false;
 bool g_scanWaiting = false;
 bool g_wireWaiting = false;
+bool g_indexLoading = false;
 
 } // namespace
 
@@ -299,6 +300,11 @@ void CaptureController::cancelStartupHoldForTest()
     g_scanWaiting = false;
 }
 
+bool CaptureController::productionIndexLoading()
+{
+    return g_indexLoading;
+}
+
 void CaptureController::releaseStartupScan()
 {
     const bool wire = g_wireWaiting;
@@ -370,10 +376,16 @@ void CaptureController::wireProduction()
     // After the first frame, read the ledger off the UI thread. setIndex
     // lists it again, and the second read is then a no-op.
     if (g_deferStartupScan && g_startupFrameShown) {
+        // The object exists. Its directory is known. The file walk is the
+        // slow part, and Drive only needs the directory to start a sign-in.
+        m_session.adoptIndex(&idx);
+        m_scan->setIndex(&idx);
+        g_indexLoading = true;
         std::thread([this, index = &idx] {
             index->listVisible();
             QMetaObject::invokeMethod(
                 this, [this, index] {
+                    g_indexLoading = false;
                     StartupClock::instance().mark(QStringLiteral("capture_index"));
                     setIndex(index);
                     notePositionFix();

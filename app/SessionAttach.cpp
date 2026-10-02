@@ -50,6 +50,7 @@ kvp::auth::KeyValueSecretStore *g_driveSecrets{nullptr};
 DriveUploadTransport *g_driveTransport{nullptr};
 DriveConsentSignIn *g_driveSignIn{nullptr};
 DriveBackupController *g_driveBackup{nullptr};
+bool g_drivePassAfterIndex = false;
 
 void pointLeaveByAt(ArtworkSession *session)
 {
@@ -79,6 +80,8 @@ void pointFrameAt(ArtworkSession *session)
 // at send time. No fake is planted here; the fake lives in the client tests.
 void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
 {
+    if (!viewModel || !index)
+        return;
     const bool first = !g_driveBackup;
     if (first) {
         const QString root = index->mediaRoot();
@@ -97,6 +100,8 @@ void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
     }
     viewModel->setDriveBackup(g_driveBackup);
     viewModel->setDriveSignIn(g_driveSignIn);
+    if (first)
+        StartupClock::instance().mark(QStringLiteral("drive_wired"));
     if (!first)
         return;
     // The device's own captures stamp their scope with the device id; an empty
@@ -108,6 +113,13 @@ void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
     // has been swapped so that read is not inside engine.load.
     if (!g_driveBackup->hasTarget(QString()))
         return;
+    // A pass lists every capture. That walk is already running off the UI
+    // thread; listing again here races it. The memories wire runs the pass
+    // once the walk has finished.
+    if (CaptureController::productionIndexLoading()) {
+        g_drivePassAfterIndex = true;
+        return;
+    }
     QTimer::singleShot(0, viewModel, []() {
         QQuickWindow *window = nullptr;
         const QList<QWindow *> windows = QGuiApplication::allWindows();
@@ -179,6 +191,11 @@ void pointMemoriesAt(ArtworkSession *session)
             return;
         auto *cap = CaptureController::instance();
         cap->ensureProduction();
+        // Sign-in only needs the captures directory, which exists before the
+        // ledger walk. Waiting for the walk left Connect dead for that whole
+        // read.
+        if (cap->index())
+            pointDriveAt(g_memories, cap->index());
         auto finish = [held]() {
             if (!g_memories || !held)
                 return;
@@ -206,6 +223,11 @@ void pointMemoriesAt(ArtworkSession *session)
                     if (g_driveBackup && g_driveBackup->hasTarget(QString()))
                         g_driveBackup->startPass(QString());
                 });
+            if (g_drivePassAfterIndex) {
+                g_drivePassAfterIndex = false;
+                if (g_driveBackup && g_driveBackup->hasTarget(QString()))
+                    g_driveBackup->startPass(QString());
+            }
             AssetChannel *ch = held->channel(kMemoriesDescriptor);
             if (!ch)
                 return;
@@ -222,7 +244,7 @@ void pointMemoriesAt(ArtworkSession *session)
                                               });
             ch->ensureMemories();
         };
-        if (cap->index())
+        if (cap->index() && !CaptureController::productionIndexLoading())
             finish();
         else
             QObject::connect(cap, &CaptureController::productionIndexReady, cap, finish,

@@ -198,6 +198,11 @@ void CaptureSession::setIndex(CaptureIndex *index)
     refreshRecent();
 }
 
+void CaptureSession::adoptIndex(CaptureIndex *index)
+{
+    m_index = index;
+}
+
 void CaptureSession::setFaceIndex(FaceIndex *index)
 {
     m_faceIndex = index;

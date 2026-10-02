@@ -114,6 +114,7 @@ public:
     static void holdStartupScanForTest(bool hold);
     static void cancelStartupHoldForTest();
     static void releaseStartupScan();
+    static bool productionIndexLoading();
     void notePositionFix();
 
 signals:

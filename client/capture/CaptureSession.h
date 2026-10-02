@@ -89,6 +89,10 @@ public:
     void setMedia(MediaSource *media);
     void setLocation(LocationSource *location);
     void setIndex(CaptureIndex *index);
+    /// Points the session at an index without listing it. The startup path
+    /// does this so Drive can read the captures directory while the ledger
+    /// loads on another thread.
+    void adoptIndex(CaptureIndex *index);
     void setFaceIndex(FaceIndex *index);
     void setSpeech(ISpeechController *speech);
     void indexIdle();

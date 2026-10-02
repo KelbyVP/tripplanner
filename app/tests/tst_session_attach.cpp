@@ -442,7 +442,7 @@ void TstSessionAttach::releaseAfterTheFrameWaitsForTheCaptureIndex()
     ArtworkSession::attachTo(&memories);
 
     CaptureController::releaseStartupScan();
-    QVERIFY(cap->index() == nullptr);
+    QVERIFY(cap->index() != nullptr);
     ArtworkSession::releaseAfterFirstFrame();
     QVERIFY(memories.index() == nullptr);
     QTRY_VERIFY(memories.index() != nullptr);
