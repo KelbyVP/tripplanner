@@ -127,6 +127,7 @@ private slots:
     void anEmptyTakeListSaysSoAndAFullOneDoesNot();
     void theEmptyLineIsTheOneTheScreenPaints();
     void clipCapToastsLimit();
+    void productionIndexWaitsForTheFirstFrame();
     void createReturnsIdleSingleton();
     void createWithoutProductionMediaDoesNotSaveFixtureBytes();
     void wireProductionPlantsNoFakeAndMainConstructsGraph();
@@ -449,6 +450,15 @@ void TstCaptureController::clipCapToastsLimit()
     h.cap.stopVideo();
     QCOMPARE(h.cap.toast(), QStringLiteral("Clip limit 3 min"));
     QCOMPARE(h.index.listVisible().last().kind, QStringLiteral("video"));
+}
+
+void TstCaptureController::productionIndexWaitsForTheFirstFrame()
+{
+    CaptureController::deferStartupScan();
+    QQmlEngine engine;
+    CaptureController *cap = CaptureController::create(&engine, nullptr);
+    QVERIFY(cap->index() == nullptr);
+    CaptureController::cancelStartupHoldForTest();
 }
 
 void TstCaptureController::createReturnsIdleSingleton()

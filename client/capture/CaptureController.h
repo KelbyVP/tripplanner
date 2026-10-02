@@ -112,6 +112,7 @@ public:
     // closed with no window; release runs the walk that was waiting.
     static void deferStartupScan();
     static void holdStartupScanForTest(bool hold);
+    static void cancelStartupHoldForTest();
     static void releaseStartupScan();
     void notePositionFix();
 

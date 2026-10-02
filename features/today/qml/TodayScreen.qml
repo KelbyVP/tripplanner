@@ -18,6 +18,12 @@ Item {
     readonly property alias bannerSlot: bannerSlotItem
     readonly property alias travelSlot: travelSlotItem
 
+    Item {
+        width: 0
+        height: 0
+        Component.onCompleted: Skin.markStartup("today_screen")
+    }
+
     Rectangle {
         anchors.fill: parent
         color: Skin.kraft

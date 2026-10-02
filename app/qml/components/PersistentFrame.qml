@@ -13,6 +13,12 @@ Column {
     id: bar
     objectName: "persistentFrame"
 
+    Item {
+        width: 0
+        height: 0
+        Component.onCompleted: Skin.markStartup("persistent_frame")
+    }
+
     property bool dark: false
     // TDD 01 6.4.10, gap S6. These three were composed here from raw tokens,
     // which is the same split the step that drew this file set out to end, and

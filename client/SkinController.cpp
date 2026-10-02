@@ -35,6 +35,19 @@ SkinController *SkinController::create(QQmlEngine *, QJSEngine *)
     return skin;
 }
 
+void SkinController::markStartup(const QString &name) const
+{
+    StartupClock::instance().mark(name);
+}
+
+void SkinController::releaseStartupPaint()
+{
+    if (m_startupPaint)
+        return;
+    m_startupPaint = true;
+    emit startupPaintChanged();
+}
+
 void SkinController::setLookLock(bool lookLock)
 {
     g_lookLock = lookLock;

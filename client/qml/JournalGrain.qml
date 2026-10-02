@@ -8,13 +8,21 @@ Canvas {
     property color light: Skin.grainLight
     property color dark: Skin.grainDark
 
-    function refresh() { grain.requestPaint() }
+    function refresh() {
+        if (!Skin.startupPaint || grain.width < 2 || grain.height < 2)
+            return
+        grain.requestPaint()
+    }
 
     onAvailableChanged: grain.refresh()
     onWidthChanged: grain.refresh()
     onHeightChanged: grain.refresh()
     onLightChanged: grain.refresh()
     onDarkChanged: grain.refresh()
+    Connections {
+        target: Skin
+        function onStartupPaintChanged() { grain.refresh() }
+    }
 
     onPaint: {
         let g = getContext("2d")

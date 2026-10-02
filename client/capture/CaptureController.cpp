@@ -10,6 +10,8 @@
 #include <QQmlEngine>
 #include <QStandardPaths>
 
+#include <thread>
+
 namespace {
 
 QString g_productionRoot;
@@ -17,6 +19,7 @@ bool g_startupFrameShown = false;
 bool g_deferStartupScan = false;
 bool g_holdStartupScan = false;
 bool g_scanWaiting = false;
+bool g_wireWaiting = false;
 
 } // namespace
 
@@ -69,9 +72,18 @@ CaptureController *CaptureController::create(QQmlEngine *, QJSEngine *)
 {
     StartupClock::instance().mark(QStringLiteral("capture_create"));
     CaptureController *cap = instance();
-    cap->wireProduction();
-    cap->notePositionFix();
-    cap->scanOnOpen();
+    // The ledger walk (index.json plus every file under captures/) is seconds
+    // on a phone that already has photos. Today does not read it. Hold the
+    // wire until the first frame has been marked.
+    if (g_deferStartupScan && !g_startupFrameShown) {
+        g_wireWaiting = true;
+        g_scanWaiting = true;
+    } else {
+        cap->wireProduction();
+        cap->notePositionFix();
+        cap->scanOnOpen();
+    }
+    StartupClock::instance().mark(QStringLiteral("capture_ready"));
     QQmlEngine::setObjectOwnership(cap, QQmlEngine::CppOwnership);
     return cap;
 }
@@ -278,10 +290,25 @@ void CaptureController::holdStartupScanForTest(bool hold)
     g_holdStartupScan = hold;
 }
 
+void CaptureController::cancelStartupHoldForTest()
+{
+    g_deferStartupScan = false;
+    g_startupFrameShown = false;
+    g_holdStartupScan = false;
+    g_wireWaiting = false;
+    g_scanWaiting = false;
+}
+
 void CaptureController::releaseStartupScan()
 {
+    const bool wire = g_wireWaiting;
     g_startupFrameShown = true;
     g_holdStartupScan = false;
+    g_wireWaiting = false;
+    if (wire) {
+        instance()->wireProduction();
+        return;
+    }
     if (!g_scanWaiting)
         return;
     g_scanWaiting = false;
@@ -331,7 +358,6 @@ void CaptureController::wireProduction()
     setMediaRoot(captures);
     setPlatform(platformServices());
     static FileCaptureIndex idx(captures, *platformServices());
-    setIndex(&idx);
     static SystemClockSource clock;
     static CaptureStorage storage;
     storage.setRoot(captures);
@@ -341,6 +367,26 @@ void CaptureController::wireProduction()
     m_faceIdle.setInterval(15000);
     connect(&m_faceIdle, &QTimer::timeout, this, &CaptureController::indexIdle);
     m_faceIdle.start();
+    // After the first frame, read the ledger off the UI thread. setIndex
+    // lists it again, and the second read is then a no-op.
+    if (g_deferStartupScan && g_startupFrameShown) {
+        std::thread([this, index = &idx] {
+            index->listVisible();
+            QMetaObject::invokeMethod(
+                this, [this, index] {
+                    StartupClock::instance().mark(QStringLiteral("capture_index"));
+                    setIndex(index);
+                    notePositionFix();
+                    if (!g_scanWaiting)
+                        return;
+                    g_scanWaiting = false;
+                    scanOnOpen();
+                },
+                Qt::QueuedConnection);
+        }).detach();
+        return;
+    }
+    setIndex(&idx);
 }
 
 void CaptureController::drain()

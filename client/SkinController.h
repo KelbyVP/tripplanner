@@ -38,6 +38,9 @@ class SkinController : public QObject
     Q_PROPERTY(QString fontSerif READ fontSerif CONSTANT)
     Q_PROPERTY(QString fontSans READ fontSans CONSTANT)
     Q_PROPERTY(QString fontScript READ fontScript CONSTANT)
+    // False until the first frame has been marked, so the grain canvas does not
+    // paint its loop on the open path.
+    Q_PROPERTY(bool startupPaint READ startupPaint NOTIFY startupPaintChanged)
     // TDD 01 6.4.10, gap S6. The two derived alphas Theme.qml used to compose.
     // They are palette rows now, so nothing in QML writes Qt.rgba() over a skin
     // token.
@@ -201,9 +204,14 @@ public:
 
     Q_INVOKABLE void setSkin(const QString &id);
     Q_INVOKABLE void cycle();
+    Q_INVOKABLE void markStartup(const QString &name) const;
+
+    bool startupPaint() const { return m_startupPaint; }
+    void releaseStartupPaint();
 
 signals:
     void skinChanged();
+    void startupPaintChanged();
 
 private:
     void apply(const SkinTokens &tokens);
@@ -211,4 +219,5 @@ private:
     void restore();
 
     SkinTokens m_tokens;
+    bool m_startupPaint = false;
 };

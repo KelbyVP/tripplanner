@@ -15,6 +15,7 @@
 #include "store/FileKeyValueStore.h"
 #include "prepare/PrepareViewModel.h"
 #include "screening/ScreeningViewModel.h"
+#include "SkinController.h"
 #include "StartupClock.h"
 
 #include <QDir>
@@ -248,6 +249,7 @@ void onSessionWillDestroy(ArtworkSession *session)
 
 void ArtworkSession::releaseAfterFirstFrame()
 {
+    SkinController::instance()->releaseStartupPaint();
     if (!g_afterFirstFrame)
         return;
     std::function<void()> fn = std::move(g_afterFirstFrame);
