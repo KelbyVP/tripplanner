@@ -356,16 +356,84 @@ Item {
         spacing: 8
 
         // "Nothing captured." parks under the take row, full width, ahead of
-        // the Drive offer.
-        Text {
-            objectName: "memoriesEmpty"
+        // the Drive offer. memories-layout-1002 fix (review finding 2): with
+        // an empty library no day line exists, so when the trash still holds
+        // memories the same 44px can rides the end of this line - the only
+        // way left to open the bin and restore the last deleted memory. The
+        // Loader keeps the can absent, not merely invisible, whenever the
+        // trash is empty or the library has rows (the first day line carries
+        // it then), and the line keeps the text's height while it is absent.
+        Item {
+            objectName: "memoriesEmptyLine"
             width: parent.width
+            height: Math.max(emptyText.implicitHeight,
+                canLoader.active ? 44 : 0)
             visible: screen.showingEmpty
-            text: Memories.emptyLine
-            color: Skin.muted
-            font.family: Skin.fontSans
-            font.pixelSize: Theme.sp(14)
-            horizontalAlignment: Text.AlignLeft
+
+            Text {
+                id: emptyText
+                objectName: "memoriesEmpty"
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width
+                text: Memories.emptyLine
+                color: Skin.muted
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(14)
+                horizontalAlignment: Text.AlignLeft
+            }
+
+            Loader {
+                id: canLoader
+                objectName: "memoriesEmptyCan"
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: 44
+                height: 44
+                // Reachable restore (review finding 2): the can exists only
+                // for a non-empty trash on an empty library; every other
+                // trash state is covered by the first day line's can.
+                active: screen.showingEmpty && Memories.trashCount > 0
+                    && Memories.capturedCount === 0
+                sourceComponent: Canvas {
+                    objectName: "memoriesCan"
+                    width: 44
+                    height: 44
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        ctx.strokeStyle = Skin.binCanStroke
+                        ctx.lineWidth = 2
+                        ctx.lineCap = "round"
+                        ctx.beginPath()
+                        ctx.moveTo(10, 18)
+                        ctx.lineTo(34, 18)
+                        ctx.moveTo(18, 18)
+                        ctx.lineTo(18, 14)
+                        ctx.lineTo(26, 14)
+                        ctx.lineTo(26, 18)
+                        ctx.stroke()
+                        ctx.beginPath()
+                        ctx.moveTo(12, 21)
+                        ctx.lineTo(15, 41)
+                        ctx.lineTo(29, 41)
+                        ctx.lineTo(32, 21)
+                        ctx.closePath()
+                        ctx.stroke()
+                        ctx.beginPath()
+                        ctx.moveTo(19, 26)
+                        ctx.lineTo(19, 37)
+                        ctx.moveTo(25, 26)
+                        ctx.lineTo(25, 37)
+                        ctx.stroke()
+                    }
+                    Component.onCompleted: requestPaint()
+                    MouseArea {
+                        objectName: "memoriesCanTap"
+                        anchors.fill: parent
+                        onClicked: Memories.openTrash()
+                    }
+                }
+            }
         }
 
         // While the bin is open the toggle row says Back via the existing

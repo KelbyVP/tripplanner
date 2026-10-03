@@ -384,8 +384,12 @@ TestCase {
 
     // Step 6 (finding 8) as reshaped by memories-layout-1002: the toggle row
     // is the Back control while the bin is open, and the can drawing lives at
-    // the end of the first day line - so on an empty library, with no day
-    // line, the can is not on the page at all. The tap still leaves the bin.
+    // the end of the first day line - so with no day line and an empty trash,
+    // no can object is on the page at all. The tap still leaves the bin. When
+    // the trash holds memories and the library is empty, the same can rides
+    // the "Nothing captured." line instead - pinned by
+    // test_empty_line_carries_the_can_seat_for_a_non_empty_trash and
+    // tst_memories_chrome.cpp.
     function test_trash_toggle_says_back_and_the_can_lives_on_the_first_day_line() {
         var w = createTemporaryObject(hostedScreen, this)
         verify(w)
@@ -407,6 +411,35 @@ TestCase {
         verify(tap)
         tap.clicked(null)
         compare(Memories.trashOpen, false)
+    }
+
+    // memories-layout-1002 fix (review finding 2): with an empty library and
+    // a non-empty trash no day line exists, so the day-line can would never
+    // be created and the last deleted memory could never be restored. The
+    // empty line carries the same 44px can seat for exactly that state. While
+    // the trash is empty - the only trash state this empty-library harness can
+    // produce - the seat stays inactive, so no can object is on the page at
+    // all and the line does not grow a gap for one.
+    function test_empty_line_carries_the_can_seat_for_a_non_empty_trash() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        compare(item.showingEmpty, true)
+        compare(Memories.trashCount, 0)
+        var seat = findNamed(item, "memoriesEmptyCan")
+        verify(seat)
+        verify(seat instanceof Loader)
+        compare(seat.active, false)
+        compare(seat.width, 44)
+        compare(seat.height, 44)
+        // The seat rides the end of the "Nothing captured." line - the same
+        // line as the empty text, right-anchored, never a full-width target -
+        // and the line keeps the text's height while the seat is inactive.
+        var empty = findNamed(item, "memoriesEmpty")
+        verify(empty)
+        compare(seat.parent, empty.parent)
+        verify(Math.abs(seat.x + seat.width - seat.parent.width) < 0.5)
+        verify(Math.abs(seat.parent.height - empty.height) < 1)
+        verify(seat.parent !== findNamed(item, "memoriesTrashToggle"))
     }
 
     // Step 4: an empty library gets a real Add photos control below the take

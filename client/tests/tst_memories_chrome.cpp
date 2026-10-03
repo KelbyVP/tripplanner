@@ -27,6 +27,7 @@ private slots:
     void voyageHeaderAndMetricLabels();
     void driveOfferControlsAreBinds();
     void memoriesScreenPaintsTheNewLayout();
+    void theCanIsReachableOnAnEmptyLibraryWithANonEmptyTrash();
 };
 
 namespace {
@@ -263,7 +264,10 @@ void TstMemoriesChrome::memoriesScreenPaintsTheNewLayout()
              "the 64px day band is gone");
     const int dayTitle = src.indexOf(QLatin1String("objectName: \"memoriesDayTitle\""));
     const int shareDay = src.indexOf(QLatin1String("objectName: \"memoriesShareDay\""));
-    const int can = src.indexOf(QLatin1String("objectName: \"memoriesCan\""));
+    // Search from the day title: the empty library carries its own
+    // loader-gated can (review finding 2) earlier in the source; this pin
+    // holds the day-line can.
+    const int can = src.indexOf(QLatin1String("objectName: \"memoriesCan\""), dayTitle);
     QVERIFY(dayTitle > 0);
     QVERIFY(shareDay > dayTitle);
     QVERIFY2(can > dayTitle && can < shareDay,
@@ -341,6 +345,49 @@ void TstMemoriesChrome::memoriesScreenPaintsTheNewLayout()
              "Add photos carries the navy border");
     QVERIFY2(addBlock.count(QLatin1String("Skin.navy")) == 1,
              "Add photos is not a navy pill: the navy is its border only");
+}
+
+void TstMemoriesChrome::theCanIsReachableOnAnEmptyLibraryWithANonEmptyTrash()
+{
+    // Review finding 2 (memories-layout-1002): with an empty library and a
+    // non-empty trash the first day line never exists, so the day-line can is
+    // never created and the last deleted memory could never be restored - the
+    // record would simply age out. The "Nothing captured." line carries the
+    // same can in exactly that state: same stroke, same 44px target, never a
+    // full-width hit target, and loader-gated so the can is absent - not
+    // merely invisible - while the trash is empty or the library has rows.
+    QFile screen(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/qml/MemoriesScreen.qml"));
+    QVERIFY(screen.open(QIODevice::ReadOnly));
+    const QString src = QString::fromUtf8(screen.readAll());
+
+    const int emptyLine = src.indexOf(QLatin1String("objectName: \"memoriesEmptyLine\""));
+    const int emptyCan = src.indexOf(QLatin1String("objectName: \"memoriesEmptyCan\""));
+    const int toggle = src.indexOf(QLatin1String("objectName: \"memoriesTrashToggle\""));
+    QVERIFY(emptyLine > 0 && emptyCan > emptyLine && toggle > emptyCan);
+    // The whole line block, from its first token; the seat span starts at the
+    // Loader's objectName, past the Loader keyword, so the never-full-width
+    // check reads the seat alone.
+    const QString line = src.mid(emptyLine, toggle - emptyLine);
+    const QString seat = src.mid(emptyCan, toggle - emptyCan);
+    QVERIFY2(line.contains(QLatin1String("Loader")),
+             "the empty-line can is loader-gated: absent, not invisible, while the trash is empty");
+    QVERIFY2(line.contains(QLatin1String("Memories.trashCount > 0"))
+                  && line.contains(QLatin1String("Memories.capturedCount === 0")),
+             "the empty-line can exists only for a non-empty trash on an empty library");
+    QVERIFY2(line.contains(QLatin1String("anchors.right: parent.right")),
+             "the empty-line can sits at the end of the Nothing captured. line");
+    QVERIFY2(line.contains(QLatin1String("width: 44"))
+                  && line.contains(QLatin1String("height: 44")),
+             "the empty-line can is the same 44px target");
+    QVERIFY2(!seat.contains(QLatin1String("width: parent.width")),
+             "the empty-line can is never a full-width hit target");
+    QVERIFY2(line.contains(QLatin1String("Skin.binCanStroke")),
+             "the empty-line can strokes the same colour-blind-safe vermilion");
+    QVERIFY2(line.contains(QLatin1String("Memories.openTrash()")),
+             "the empty-line can opens the bin");
+    QVERIFY2(!line.contains(QLatin1String("Memories.trashLabel")),
+             "the word Trash paints nowhere on the empty line either");
 }
 
 QTEST_MAIN(TstMemoriesChrome)
