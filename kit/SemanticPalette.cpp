@@ -122,6 +122,25 @@ const QHash<QString, TokenOf> &table()
         {QStringLiteral("luggageNear"), [](const SkinTokens &t) { return t.warn; }},
         {QStringLiteral("luggageOver"), [](const SkinTokens &t) { return t.alert; }},
 
+        // memories-layout-1002. The Memories take row's Talk cell is a stop
+        // control while a take records: a colour-blind-safe amber ground with
+        // the page ink on it, and the navy pill with kraft text at rest. The
+        // amber is fixed, not a skin token - it names the recording state, so
+        // it is decided here like every other state. The filter chips are a
+        // navy fill with kraft text when selected and full-strength ink when
+        // not, and the bin's can strokes the colour-blind-safe vermilion.
+        {QStringLiteral("talkLive"),
+         [](const SkinTokens &) { return QColor::fromString("#e69f00"); }},
+        {QStringLiteral("talkRest"), [](const SkinTokens &t) { return t.navy; }},
+        {QStringLiteral("talkLiveText"), [](const SkinTokens &t) { return t.ink; }},
+        {QStringLiteral("talkRestText"), [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("memoriesFilterOnText"),
+         [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("memoriesFilterOffText"),
+         [](const SkinTokens &t) { return t.ink; }},
+        {QStringLiteral("binCanStroke"),
+         [](const SkinTokens &) { return QColor::fromString("#d73027"); }},
+
         // Derived alphas. Both carry no glyph, so contrast_check.py skips them
         // and the alpha is stated here rather than in a QML expression.
         {QStringLiteral("marginRule"),

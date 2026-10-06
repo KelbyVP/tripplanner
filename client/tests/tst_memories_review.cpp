@@ -181,15 +181,15 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
     QVERIFY2(screenQml.contains("objectName: \"memoriesTakeRow\""),
              "Memories must show a labeled take row, not enroll-empty alone");
     QVERIFY2(screenQml.contains("objectName: \"memoriesEmptyAdd\""),
-             "Add photos is one control on the take row");
+             "Add photos is one control on its own row below the take row");
     QVERIFY2(screenQml.contains("Capture.importPhotos()"),
              "Add photos opens the system picker");
     QVERIFY2(!screenQml.contains("importPhotosToDay"),
              "a day header does not file the photo on that day");
     QVERIFY2(!screenQml.contains("memoriesDayAdd"),
              "Add photos is not repeated on every day");
-    QVERIFY2(screenQml.contains("filterRow.bottom"),
-             "the library sentence sits under the filter row");
+    QVERIFY2(!screenQml.contains("memoriesLocalOnly"),
+             "memories-layout-1002: the upper local-only sentence is gone from the page");
     QVERIFY2(screenQml.contains("Memories.setKindFilter"),
              "kind filter must live on the Memories page");
     QVERIFY2(screenQml.contains("Memories.takePhotoLabel"),

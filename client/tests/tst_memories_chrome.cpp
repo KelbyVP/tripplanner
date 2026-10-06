@@ -2,6 +2,7 @@
 
 #include <QtTest>
 #include <QLocale>
+#include <QFile>
 #include <QRegularExpression>
 
 #include "fake/FakeCaptureIndex.h"
@@ -25,6 +26,8 @@ private slots:
     void voyageStatsVanishWhenTheRepositoryLeaves();
     void voyageHeaderAndMetricLabels();
     void driveOfferControlsAreBinds();
+    void memoriesScreenPaintsTheNewLayout();
+    void theCanIsReachableOnAnEmptyLibraryWithANonEmptyTrash();
 };
 
 namespace {
@@ -232,6 +235,159 @@ void TstMemoriesChrome::driveOfferControlsAreBinds()
     QVERIFY(!vm.noOffPhoneCopyLine().contains(QLatin1Char('%')));
     QVERIFY(vm.driveSpaceLine().isEmpty());
     QVERIFY(!vm.driveConnected());
+}
+
+void TstMemoriesChrome::memoriesScreenPaintsTheNewLayout()
+{
+    // memories-layout-1002. The geometry itself is pinned by the QML test
+    // (tst_memories_screen.qml), which runs against the empty library these
+    // binds produce; these pins hold the screen source to the same shape on
+    // the parts the empty library cannot instantiate - the day header line
+    // and the can at its end.
+    QFile screen(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/qml/MemoriesScreen.qml"));
+    QVERIFY(screen.open(QIODevice::ReadOnly));
+    const QByteArray bytes = screen.readAll();
+    const QString src = QString::fromUtf8(bytes);
+
+    // 4. The upper "Pictures live only in this app" line is gone from the
+    // page, and no sentence took its place.
+    QVERIFY2(!src.contains(QLatin1String("memoriesLocalOnly")),
+             "the local-only line is removed from the page");
+
+    // 5. Day headers are one line (about 32px), not a 64px band, and the can
+    // is a 44px target at the end of the first day line, drawn with the
+    // colour-blind-safe vermilion, opening the bin. Not the word Trash.
+    QVERIFY2(src.contains(QLatin1String("row.isHeader ? 32 : row.tile")),
+             "a day header is a 32px line");
+    QVERIFY2(!src.contains(QLatin1String("row.isHeader ? 64")),
+             "the 64px day band is gone");
+    const int dayTitle = src.indexOf(QLatin1String("objectName: \"memoriesDayTitle\""));
+    const int shareDay = src.indexOf(QLatin1String("objectName: \"memoriesShareDay\""));
+    // Search from the day title: the empty library carries its own
+    // loader-gated can (review finding 2) earlier in the source; this pin
+    // holds the day-line can.
+    const int can = src.indexOf(QLatin1String("objectName: \"memoriesCan\""), dayTitle);
+    QVERIFY(dayTitle > 0);
+    QVERIFY(shareDay > dayTitle);
+    QVERIFY2(can > dayTitle && can < shareDay,
+             "the can sits on the first day line, between the title and Share");
+    const QString canBlock = src.mid(can, shareDay - can);
+    QVERIFY2(canBlock.contains(QLatin1String("row.index === 0")),
+             "the can is the first day line's control, not every day's");
+    QVERIFY2(canBlock.contains(QLatin1String("width: 44"))
+                 && canBlock.contains(QLatin1String("height: 44")),
+             "the can is a 44px target");
+    QVERIFY2(canBlock.contains(QLatin1String("Skin.binCanStroke")),
+             "the can strokes the colour-blind-safe vermilion");
+    QVERIFY2(canBlock.contains(QLatin1String("Memories.openTrash()")),
+             "the can opens the bin");
+    QVERIFY2(!canBlock.contains(QLatin1String("Memories.trashLabel")),
+             "the can is the control; the word Trash paints nowhere");
+    const int toggle = src.indexOf(QLatin1String("objectName: \"memoriesTrashToggle\""));
+    const int back = src.indexOf(QLatin1String("objectName: \"memoriesTrashBack\""));
+    QVERIFY(toggle > 0 && back > toggle);
+    QVERIFY2(!src.mid(toggle, back - toggle).contains(QLatin1String("memoriesCan")),
+             "the toggle holds Back only; the can lives on the day line");
+
+    // 6. The Drive block sits in the layout under the photos, never anchored
+    // to the bottom of the screen, and the list's bottom clears it. Connect is
+    // full width; Not now is text, not a second navy pill.
+    const int offer = src.indexOf(QLatin1String("objectName: \"memoriesDriveOffer\""));
+    const int toast = src.indexOf(QLatin1String("objectName: \"memoriesCaptureToast\""));
+    QVERIFY(offer > 0 && toast > offer);
+    QVERIFY2(!src.mid(offer, toast - offer).contains(QLatin1String("anchors.bottom")),
+             "the Drive offer is not bottom-anchored");
+    const int list = src.indexOf(QLatin1String("objectName: \"memoriesList\""));
+    const int trashList = src.indexOf(QLatin1String("objectName: \"memoriesTrashList\""));
+    QVERIFY(list > 0 && trashList > list);
+    QVERIFY2(src.mid(list, trashList - list).contains(QLatin1String("driveOffer.height")),
+             "the photo list's bottom clears the Drive block");
+    const int actions = src.indexOf(QLatin1String("objectName: \"memoriesDriveActions\""));
+    const int notNow = src.indexOf(QLatin1String("objectName: \"memoriesNotNow\""));
+    QVERIFY(actions > 0 && notNow > actions);
+    const QString connectBlock = src.mid(actions, notNow - actions);
+    QVERIFY2(connectBlock.contains(QLatin1String("width: parent.width")),
+             "Connect Google Drive is full width");
+    QVERIFY2(connectBlock.contains(QLatin1String("Skin.navy")),
+             "Connect Google Drive stays the navy pill");
+    const int notNowTap = src.indexOf(QLatin1String("objectName: \"memoriesNotNowTap\""));
+    QVERIFY(notNowTap > notNow);
+    const QString notNowBlock = src.mid(notNow, notNowTap - notNow);
+    QVERIFY2(!notNowBlock.contains(QLatin1String("Rectangle")),
+             "Not now is text, not a second navy pill");
+    QVERIFY2(!notNowBlock.contains(QLatin1String("Skin.navy")),
+             "Not now paints no navy pill");
+    QVERIFY2(src.mid(notNowTap, 200).contains(QLatin1String("Memories.notNow()")),
+             "Not now still calls Memories.notNow()");
+
+    // 1/2/3. The take row is one line of three equal cells; Add photos is its
+    // own full-width row with a navy border, not a navy pill.
+    const int takeRow = src.indexOf(QLatin1String("objectName: \"memoriesTakeRow\""));
+    const int addRow = src.indexOf(QLatin1String("objectName: \"memoriesAddRow\""));
+    const int filterRow = src.indexOf(QLatin1String("objectName: \"memoriesFilterRow\""));
+    QVERIFY(takeRow > 0 && addRow > takeRow && filterRow > addRow);
+    const QString takeBlock = src.mid(takeRow, addRow - takeRow);
+    QVERIFY2(!takeBlock.contains(QLatin1String("Flow {")),
+             "the take verbs do not wrap");
+    QVERIFY2(!takeBlock.contains(QLatin1String("Row {")),
+             "the take cells carry explicit equal widths, not a positioner");
+    QVERIFY2(takeBlock.contains(QLatin1String("Memories.takePhotoLabel"))
+                 && takeBlock.contains(QLatin1String("Memories.takeVideoLabel"))
+                 && takeBlock.contains(QLatin1String("Memories.takeVoiceLabel")),
+             "the three take cells bind their existing labels");
+    QVERIFY2(!takeBlock.contains(QLatin1String("Memories.addPhotosLabel")),
+             "Add photos is not a fourth cell of the take row");
+    const QString addBlock = src.mid(addRow, filterRow - addRow);
+    QVERIFY2(addBlock.contains(QLatin1String("Capture.importPhotos()")),
+             "Add photos calls Capture.importPhotos()");
+    QVERIFY2(addBlock.contains(QLatin1String("border.color: Skin.navy")),
+             "Add photos carries the navy border");
+    QVERIFY2(addBlock.count(QLatin1String("Skin.navy")) == 1,
+             "Add photos is not a navy pill: the navy is its border only");
+}
+
+void TstMemoriesChrome::theCanIsReachableOnAnEmptyLibraryWithANonEmptyTrash()
+{
+    // Review finding 2 (memories-layout-1002): with an empty library and a
+    // non-empty trash the first day line never exists, so the day-line can is
+    // never created and the last deleted memory could never be restored - the
+    // record would simply age out. The "Nothing captured." line carries the
+    // same can in exactly that state: same stroke, same 44px target, never a
+    // full-width hit target, and loader-gated so the can is absent - not
+    // merely invisible - while the trash is empty or the library has rows.
+    QFile screen(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/qml/MemoriesScreen.qml"));
+    QVERIFY(screen.open(QIODevice::ReadOnly));
+    const QString src = QString::fromUtf8(screen.readAll());
+
+    const int emptyLine = src.indexOf(QLatin1String("objectName: \"memoriesEmptyLine\""));
+    const int emptyCan = src.indexOf(QLatin1String("objectName: \"memoriesEmptyCan\""));
+    const int toggle = src.indexOf(QLatin1String("objectName: \"memoriesTrashToggle\""));
+    QVERIFY(emptyLine > 0 && emptyCan > emptyLine && toggle > emptyCan);
+    // The whole line block, from its first token; the seat span starts at the
+    // Loader's objectName, past the Loader keyword, so the never-full-width
+    // check reads the seat alone.
+    const QString line = src.mid(emptyLine, toggle - emptyLine);
+    const QString seat = src.mid(emptyCan, toggle - emptyCan);
+    QVERIFY2(line.contains(QLatin1String("Loader")),
+             "the empty-line can is loader-gated: absent, not invisible, while the trash is empty");
+    QVERIFY2(line.contains(QLatin1String("Memories.trashCount > 0"))
+                  && line.contains(QLatin1String("Memories.capturedCount === 0")),
+             "the empty-line can exists only for a non-empty trash on an empty library");
+    QVERIFY2(line.contains(QLatin1String("anchors.right: parent.right")),
+             "the empty-line can sits at the end of the Nothing captured. line");
+    QVERIFY2(line.contains(QLatin1String("width: 44"))
+                  && line.contains(QLatin1String("height: 44")),
+             "the empty-line can is the same 44px target");
+    QVERIFY2(!seat.contains(QLatin1String("width: parent.width")),
+             "the empty-line can is never a full-width hit target");
+    QVERIFY2(line.contains(QLatin1String("Skin.binCanStroke")),
+             "the empty-line can strokes the same colour-blind-safe vermilion");
+    QVERIFY2(line.contains(QLatin1String("Memories.openTrash()")),
+             "the empty-line can opens the bin");
+    QVERIFY2(!line.contains(QLatin1String("Memories.trashLabel")),
+             "the word Trash paints nowhere on the empty line either");
 }
 
 QTEST_MAIN(TstMemoriesChrome)
