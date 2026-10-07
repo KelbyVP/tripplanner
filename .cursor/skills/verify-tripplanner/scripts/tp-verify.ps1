@@ -115,11 +115,14 @@ function Save-Active($Record, [string]$Repo) {
 $Repo = Get-RepoRoot
 $OnWindows = ($env:OS -eq "Windows_NT")
 
+$HostOs = [string]$env:OS
+if (-not $HostOs) { $HostOs = "unset" }
+$HostPlatform = [System.Environment]::OSVersion.Platform.ToString()
 $Blocked = @(
     "FAIL verify-tripplanner: this host cannot drive TripPlanner."
     "The traveler-facing app is Qt Quick. Window title: Are We There Yet. Android package: com.kelbyvp.tripplanner. Activity: org.qtproject.qt.android.bindings.QtActivity."
     "The in-repo desktop harness is app/tools/launch.ps1 plus client/tools/capture-look-lock.ps1, which start _work/build/TripPlannerApp.exe (Qt 6.11.1 msvc2022_64, cmake -S . -B _work/build)."
-    "This process sees OS='$env:OS'. TripPlannerApp.exe is a Windows binary. This script does not build it here."
+    "This process sees OS='$HostOs' platform=$HostPlatform. TripPlannerApp.exe is a Windows binary. This script does not build it here."
     "The repo has no Maestro, Espresso, or Playwright project. .github/workflows/ci.yml runs tools/verify.ps1 and tools/verify-ui.ps1; those are not this drive."
     "adb is not used on this host. A serial that does not start with emulator- is never a target. Do not run app/tools/fetch-phone-apk.ps1 against a handset."
     "Run this same script on a Windows box that has built _work/build/TripPlannerApp.exe."
@@ -141,8 +144,11 @@ if (-not $OnWindows) {
         Write-Host $line
         exit 0
     }
-    $evidence = Read-LastEvidence $Repo
-    if (-not $evidence) { $evidence = New-EvidenceDir $Repo }
+    if ($Command -eq "launch" -or -not (Read-LastEvidence $Repo)) {
+        $evidence = New-EvidenceDir $Repo
+    } else {
+        $evidence = Read-LastEvidence $Repo
+    }
     $log = "$Command.log"
     Stop-With 2 $Blocked $evidence $log
 }
