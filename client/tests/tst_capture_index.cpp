@@ -273,6 +273,10 @@ private slots:
     void setCaptionRefusesFiveHundredOne();
     void setCaptionEmptyIsLegal();
     void widePhotoIsTurnedOnce();
+    void importedPhotoIsMarkedUprightWithoutADecode();
+    void anEmptyRootRefusesTheRepairAndTheBackupWrite();
+    void aMissingPhotoFileIsLeftUnmarked();
+    void aNoteIsNotGivenTheGpsPlace();
     void newTakePersistsCaptureHoldDegrees();
     void uprightPortraitIsNotTurned();
     void tallUnmarkedPortraitStaysTall();
@@ -2115,6 +2119,122 @@ void TstCaptureIndex::widePhotoIsTurnedOnce()
     QVERIFY(!turned.isNull());
     QVERIFY(turned.height() > turned.width());
     QCOMPARE(again.get(kPhotoId).pixelsUpright, true);
+}
+
+void TstCaptureIndex::importedPhotoIsMarkedUprightWithoutADecode()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        CaptureRecord row = samplePhoto();
+        QVERIFY(idx.commitFile(row, jpegOf(QImage(2, 2, QImage::Format_RGB32)),
+                                QByteArray(), QString(), sampleClock()));
+    }
+    const QString indexPath = QDir(tmp.path()).filePath(QStringLiteral("index.json"));
+    QFile indexFile(indexPath);
+    QVERIFY(indexFile.open(QIODevice::ReadOnly));
+    QJsonObject body = QJsonDocument::fromJson(indexFile.readAll()).object();
+    indexFile.close();
+    QJsonArray entries = body.value(QStringLiteral("entries")).toArray();
+    QVERIFY(!entries.isEmpty());
+    QJsonObject entry = entries.at(0).toObject();
+    entry.insert(QStringLiteral("source"), QStringLiteral("imported"));
+    entry.insert(QStringLiteral("pixels_upright"), false);
+    entry.insert(QStringLiteral("hold_baked"), false);
+    entries.replace(0, entry);
+    body.insert(QStringLiteral("entries"), entries);
+    QVERIFY(indexFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    indexFile.write(QJsonDocument(body).toJson(QJsonDocument::Compact));
+    indexFile.close();
+
+    FileCaptureIndex again(tmp.path(), platform);
+    QCOMPARE(again.repairSidewaysLandscapes(), 0);
+    QCOMPARE(again.get(kPhotoId).source, QStringLiteral("imported"));
+    QCOMPARE(again.get(kPhotoId).pixelsUpright, true);
+    QCOMPARE(again.get(kPhotoId).holdBaked, true);
+}
+
+void TstCaptureIndex::anEmptyRootRefusesTheRepairAndTheBackupWrite()
+{
+    FakePlatformServices platform(kDevice);
+    FileCaptureIndex idx(QString(), platform);
+    QCOMPARE(idx.repairSidewaysLandscapes(), 0);
+    QCOMPARE(idx.fillEmptyPlaces(44.6, -63.5, QStringLiteral("Halifax")), 0);
+    QVERIFY(!idx.setBackupState(kPhotoId, QStringLiteral("uploaded")));
+    QCOMPARE(idx.setBackupStates({{kPhotoId, QStringLiteral("uploaded")}}), 0);
+}
+
+void TstCaptureIndex::aMissingPhotoFileIsLeftUnmarked()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    QString rel;
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        CaptureRecord row = samplePhoto();
+        QVERIFY(idx.commitFile(row, jpegOf(QImage(2, 2, QImage::Format_RGB32)),
+                                QByteArray(), QString(), sampleClock()));
+        rel = idx.get(kPhotoId).path;
+    }
+    QVERIFY(QFile::remove(QDir(tmp.path()).filePath(rel)));
+    const QString indexPath = QDir(tmp.path()).filePath(QStringLiteral("index.json"));
+    QFile indexFile(indexPath);
+    QVERIFY(indexFile.open(QIODevice::ReadOnly));
+    QJsonObject body = QJsonDocument::fromJson(indexFile.readAll()).object();
+    indexFile.close();
+    QJsonArray entries = body.value(QStringLiteral("entries")).toArray();
+    QJsonObject entry = entries.at(0).toObject();
+    entry.insert(QStringLiteral("pixels_upright"), false);
+    entry.insert(QStringLiteral("hold_baked"), false);
+    entries.replace(0, entry);
+    body.insert(QStringLiteral("entries"), entries);
+    QVERIFY(indexFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    indexFile.write(QJsonDocument(body).toJson(QJsonDocument::Compact));
+    indexFile.close();
+
+    FileCaptureIndex again(tmp.path(), platform);
+    QCOMPARE(again.repairSidewaysLandscapes(), 0);
+    QCOMPARE(again.get(kPhotoId).pixelsUpright, false);
+    QCOMPARE(again.get(kPhotoId).holdBaked, false);
+}
+
+void TstCaptureIndex::aNoteIsNotGivenTheGpsPlace()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        CaptureRecord row = samplePhoto();
+        row.coords.reset();
+        row.placeName.clear();
+        QVERIFY(idx.commitFile(row, jpegOf(QImage(2, 2, QImage::Format_RGB32)),
+                                QByteArray(), QString(), sampleClock()));
+    }
+    const QString indexPath = QDir(tmp.path()).filePath(QStringLiteral("index.json"));
+    QFile indexFile(indexPath);
+    QVERIFY(indexFile.open(QIODevice::ReadOnly));
+    QJsonObject body = QJsonDocument::fromJson(indexFile.readAll()).object();
+    indexFile.close();
+    QJsonArray entries = body.value(QStringLiteral("entries")).toArray();
+    QJsonObject entry = entries.at(0).toObject();
+    entry.insert(QStringLiteral("kind"), QStringLiteral("note"));
+    entry.remove(QStringLiteral("coords"));
+    entry.insert(QStringLiteral("place_name"), QString());
+    entries.replace(0, entry);
+    body.insert(QStringLiteral("entries"), entries);
+    QVERIFY(indexFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    indexFile.write(QJsonDocument(body).toJson(QJsonDocument::Compact));
+    indexFile.close();
+
+    FileCaptureIndex again(tmp.path(), platform);
+    QCOMPARE(again.fillEmptyPlaces(44.6, -63.5, QStringLiteral("Halifax")), 0);
+    QVERIFY(again.get(kPhotoId).placeName.isEmpty());
+    QCOMPARE(again.setBackupStates({{QStringLiteral("missing-id"), QStringLiteral("uploaded")}}), 0);
+    QCOMPARE(again.get(kPhotoId).backup, QStringLiteral("local_only"));
 }
 
 void TstCaptureIndex::newTakePersistsCaptureHoldDegrees()

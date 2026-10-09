@@ -7,6 +7,7 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QSignalSpy>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -15,6 +16,7 @@
 #include <QTemporaryDir>
 
 #include "JsonFileStore.h"
+#include "SettingsModel.h"
 #include "SkinCatalogue.h"
 #include "SkinCategoryMap.h"
 
@@ -49,6 +51,7 @@ private slots:
     void emptyRootDoesNoFileIo();
     void resetRestoresTheTableDefaults();
     void setCategorySkinRefusesAnUnknownCategoryOrSkin();
+    void theSettingsModelPublishesTheMap();
     void resolveTakesNoSensorAndNoNetworkObject();
     void rowsProjectTheProposalTable();
 };
@@ -219,6 +222,36 @@ void TstSkinCategoryMap::resetRestoresTheTableDefaults()
     SkinCategoryMap reader(root.path());
     QCOMPARE(reader.skinFor(QStringLiteral("dark_night_intransit")),
              QStringLiteral("deck"));
+}
+
+void TstSkinCategoryMap::theSettingsModelPublishesTheMap()
+{
+    SettingsModel model(nullptr);
+    QSignalSpy changed(&model, &SettingsModel::categoriesChanged);
+    model.setCategorySkin(QStringLiteral("sun_day_atplace"), QStringLiteral("deck"));
+    QCOMPARE(changed.count(), 1);
+    bool saw = false;
+    for (const QVariant &row : model.categories()) {
+        const QVariantMap entry = row.toMap();
+        if (entry.value(QStringLiteral("id")).toString() == QStringLiteral("sun_day_atplace")) {
+            QCOMPARE(entry.value(QStringLiteral("skinId")).toString(), QStringLiteral("deck"));
+            saw = true;
+        }
+    }
+    QVERIFY(saw);
+    model.setCategorySkin(QStringLiteral("festival_deck"), QStringLiteral("port"));
+    QCOMPARE(changed.count(), 1);
+    model.resetMap();
+    QCOMPARE(changed.count(), 2);
+    bool restored = false;
+    for (const QVariant &row : model.categories()) {
+        const QVariantMap entry = row.toMap();
+        if (entry.value(QStringLiteral("id")).toString() == QStringLiteral("sun_day_atplace")) {
+            QCOMPARE(entry.value(QStringLiteral("skinId")).toString(), QStringLiteral("port"));
+            restored = true;
+        }
+    }
+    QVERIFY(restored);
 }
 
 void TstSkinCategoryMap::setCategorySkinRefusesAnUnknownCategoryOrSkin()

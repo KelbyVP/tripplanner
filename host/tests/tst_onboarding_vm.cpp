@@ -58,6 +58,8 @@ private slots:
     void testDeviceLabelSetter();
     void testUnknownTravelerSelect();
     void testCreateReturnsSingleton();
+    void anIdleWatchSettlesImmediately();
+    void pollWhileTheChannelIsBusyDoesNothing();
 };
 
 void TstOnboardingVm::initTestCase()
@@ -212,6 +214,31 @@ void TstOnboardingVm::testErrorTransformations()
     QTRY_COMPARE(vm.errorMessage(),
                  QStringLiteral("No connection. Check Wi-Fi or cellular."));
     QVERIFY(!vm.inFlight());
+}
+
+void TstOnboardingVm::anIdleWatchSettlesImmediately()
+{
+    FakeArtworkTransport fake;
+    DeviceRegisterChannel channel(fake);
+    OnboardingViewModel vm(channel);
+    vm.redeemCode(QStringLiteral("no-host-four"));
+    QVERIFY(!vm.inFlight());
+    QVERIFY(!vm.errorMessage().isEmpty());
+}
+
+void TstOnboardingVm::pollWhileTheChannelIsBusyDoesNothing()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    DeviceRegisterChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    OnboardingViewModel vm(channel);
+    vm.redeemCode(QStringLiteral("first-code-one-two"));
+    QVERIFY(vm.inFlight());
+    QVERIFY(channel.inFlight());
+    QTest::qWait(40);
+    QVERIFY(channel.inFlight());
+    QVERIFY(vm.inFlight());
 }
 
 void TstOnboardingVm::testHeadlessBootstrap()

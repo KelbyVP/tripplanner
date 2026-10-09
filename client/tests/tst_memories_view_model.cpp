@@ -13,6 +13,7 @@
 #include <QVector>
 
 #include "capture/CaptureController.h"
+#include "capture/CaptureSources.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakeFaceBackend.h"
 #include "fake/FakeFaceIndex.h"
@@ -57,6 +58,7 @@ private slots:
     void neighborOfVideoIsItsPosterNotTheFile();
     void memoriesScreenPaintsThumbnailsNotKindWords();
     void stopControlHasItsOwnWordAwayFromTheFilterNouns();
+    void coldChromeAndDriveEdgesStayQuiet();
 };
 
 namespace {
@@ -1019,11 +1021,52 @@ void TstMemoriesViewModel::neighborOfVideoIsItsPosterNotTheFile()
     vm.setIndex(&fake);
     // Order within a day is id descending: v first, then a. Select a, whose
     // only neighbor (-1) is the video v, and its neighbor must be the poster.
+    vm.select(QStringLiteral("v"));
+    QVERIFY2(vm.neighborSource(1).endsWith(QLatin1String("a.jpg")),
+             qPrintable(vm.neighborSource(1)));
     vm.select(QStringLiteral("a"));
     QVERIFY2(vm.neighborSource(-1).endsWith(QLatin1String("clip.poster.jpg")),
              qPrintable(vm.neighborSource(-1)));
     QVERIFY2(!vm.neighborSource(-1).endsWith(QLatin1String("clip.mp4")),
              "a swipe must not preview the video file as a photo");
+}
+
+void TstMemoriesViewModel::coldChromeAndDriveEdgesStayQuiet()
+{
+    QCOMPARE(MemoriesViewModel(nullptr).localOnlyLine(),
+             QStringLiteral("Pictures live only in this app"));
+    MemoriesViewModel vm(nullptr);
+    QCOMPARE(vm.libraryLabel(), QStringLiteral("Library"));
+    QCOMPARE(vm.backLabel(), QStringLiteral("Back"));
+    MemoriesViewModel::setProductionScreening(nullptr);
+    vm.connectDrive();
+    vm.notNow();
+    vm.setScope(QStringLiteral("scope_d"));
+    vm.connectDrive();
+    vm.notNow();
+    QVERIFY(!vm.selectNeighbor(0));
+    QVERIFY(vm.neighborSource(0).isEmpty());
+    vm.openDay(QString());
+    QVERIFY(vm.selectedCaption().isEmpty());
+
+    FakeCaptureIndex fake;
+    fake.append(photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                      QStringLiteral("2026-10-01")));
+    vm.setIndex(&fake);
+    vm.select(QString());
+    QVERIFY(vm.neighborSource(1).isEmpty());
+    vm.select(QStringLiteral("a"));
+    QVERIFY(vm.neighborSource(1).isEmpty());
+
+    FakeLocationSource location;
+    CaptureCoords fix;
+    fix.lat = 44.65;
+    fix.lon = -63.57;
+    location.setCoords(fix);
+    location.setPlaceName(QStringLiteral("Halifax"));
+    vm.setLocation(&location);
+    vm.refresh();
+    QCOMPARE(vm.capturedCount(), 1);
 }
 
 void TstMemoriesViewModel::memoriesScreenPaintsThumbnailsNotKindWords()

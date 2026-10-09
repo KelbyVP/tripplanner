@@ -24,6 +24,11 @@ private slots:
     void testAshoreHoursOnly();
     void testAssemblePlacesDiningNearMorning();
     void testAssembleTwoHighEnergyUsesSecondPass();
+    void testAdjacentPlacesOpenSeparateWindows();
+    void testAshoreEmptyAndWholeHours();
+    void testSkipMarkLowersDiningScore();
+    void testOutingThatMissesBothSlotsStaysUnplaced();
+    void testMissingVoteAllowsTheSplit();
 };
 
 void tst_intown_fit::testHalifaxH1()
@@ -431,6 +436,125 @@ void tst_intown_fit::testAssembleTwoHighEnergyUsesSecondPass()
     const InTownAssemblyResult result = assembleInTown(window, {a, b}, {vote},
                                                        {QStringLiteral("kelby")}, 44.64, -63.57);
     QVERIFY(result.togetherPlan.totalScore > 0);
+}
+
+void tst_intown_fit::testAdjacentPlacesOpenSeparateWindows()
+{
+    // Two eligible days in a row, different place: the first window closes
+    // and the second starts without a sea day between them.
+    InTownDay halifax;
+    halifax.date = QDate(2026, 9, 28);
+    halifax.placeName = QStringLiteral("Halifax");
+    halifax.country = QStringLiteral("Canada");
+    halifax.isMoving = false;
+    halifax.spendsLocalCash = true;
+
+    InTownDay barcelona = halifax;
+    barcelona.date = QDate(2026, 9, 29);
+    barcelona.placeName = QStringLiteral("Barcelona");
+    barcelona.country = QStringLiteral("Spain");
+
+    const QVector<PlaceWindow> windows = groupInTownWindows({halifax, barcelona});
+    QCOMPARE(windows.size(), 2);
+    QCOMPARE(windows.at(0).id, QStringLiteral("Halifax_Canada_20260928"));
+    QCOMPARE(windows.at(0).days.size(), 1);
+    QCOMPARE(windows.at(1).placeName, QStringLiteral("Barcelona"));
+    QCOMPARE(windows.at(1).country, QStringLiteral("Spain"));
+    QCOMPARE(windows.at(1).id, QStringLiteral("Barcelona_Spain_20260929"));
+}
+
+void tst_intown_fit::testAshoreEmptyAndWholeHours()
+{
+    QCOMPARE(inTownAshore(PlaceWindow{}, 17), QString());
+
+    PlaceWindow port;
+    InTownDay day;
+    day.hasDepartureDeadline = true;
+    day.arrivalMin = 8 * 60;
+    day.allAboardMin = 10 * 60;
+    port.days.append(day);
+    // 120 min ashore, no remainder, so the numeral is hours only.
+    QCOMPARE(inTownAshore(port, 0, 0), QStringLiteral("2 h"));
+}
+
+void tst_intown_fit::testSkipMarkLowersDiningScore()
+{
+    // A skip with no rank subtracts 2. Score stays negative, so the meal
+    // is not placed even when it is close enough to be eligible.
+    PlaceWindow window;
+    window.id = QStringLiteral("skip_meal");
+    InTownDay day;
+    day.date = QDate(2026, 9, 28);
+    day.hasDepartureDeadline = false;
+    window.days.append(day);
+
+    InTownOption lunch;
+    lunch.id = QStringLiteral("lunch");
+    lunch.kind = QStringLiteral("dining");
+    lunch.durationMin = 40;
+    lunch.lat = 44.65;
+    lunch.lon = -63.58;
+
+    InTownVoteInfo other;
+    other.travelerId = QStringLiteral("jill");
+    other.markTypes.insert(lunch.id, QStringLiteral("up"));
+    InTownVoteInfo vote;
+    vote.travelerId = QStringLiteral("kelby");
+    vote.markTypes.insert(lunch.id, QStringLiteral("skip"));
+
+    const InTownAssemblyResult result = assembleInTown(window, {lunch}, {other, vote},
+                                                       {QStringLiteral("kelby")}, 44.65, -63.58);
+    QVERIFY(result.togetherPlan.days.first().stops.isEmpty());
+    QCOMPARE(result.togetherPlan.totalScore, 0);
+}
+
+void tst_intown_fit::testOutingThatMissesBothSlotsStaysUnplaced()
+{
+    // All-aboard is before either slot's end, so morning and afternoon both
+    // refuse the outing.
+    PlaceWindow window;
+    window.id = QStringLiteral("too_tight");
+    InTownDay day;
+    day.date = QDate(2026, 9, 28);
+    day.hasDepartureDeadline = true;
+    day.allAboardMin = 60;
+    window.days.append(day);
+
+    InTownOption hike;
+    hike.id = QStringLiteral("hike");
+    hike.kind = QStringLiteral("activity");
+    hike.durationMin = 90;
+    hike.lat = 44.65;
+    hike.lon = -63.58;
+    hike.activityLevel = QStringLiteral("low");
+
+    InTownVoteInfo vote;
+    vote.travelerId = QStringLiteral("kelby");
+    vote.ranks.insert(hike.id, 1);
+
+    const InTownAssemblyResult result = assembleInTown(window, {hike}, {vote},
+                                                       {QStringLiteral("kelby")}, 44.64, -63.57);
+    QCOMPARE(result.togetherPlan.totalScore, 0);
+    QVERIFY(result.togetherPlan.days.first().stops.isEmpty());
+}
+
+void tst_intown_fit::testMissingVoteAllowsTheSplit()
+{
+    // A traveler with no vote row is treated as split-ok. Three travelers
+    // therefore get a 1-3 split plan.
+    PlaceWindow window;
+    window.id = QStringLiteral("split_default");
+    InTownDay day;
+    day.date = QDate(2026, 9, 28);
+    window.days.append(day);
+
+    const InTownAssemblyResult result = assembleInTown(
+        window, {}, {},
+        {QStringLiteral("solo"), QStringLiteral("a"), QStringLiteral("b")},
+        44.64, -63.57);
+    QVERIFY(result.splitPlan.isSplit);
+    QCOMPARE(result.splitPlan.days.size(), 1);
+    QVERIFY(!result.preferSplit);
 }
 
 QTEST_MAIN(tst_intown_fit)

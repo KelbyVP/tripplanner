@@ -56,6 +56,9 @@ private slots:
     void aPrefetchOnADescriptorWithoutADiaryIsANoop();
     void thePrefetchWalkStopsAtSeventeenOtherDays();
     void aFailedPrefetchStoresNothingAndLeavesTheDiaryAlone();
+    void aPrefetchOfAStoredDayAsksNothingAndASecondPrefetchStaysQuiet();
+    void aPrefetchAuthFailureDropsTheDateSoTheNextOneCanAsk();
+    void aFreshListedDayWithAMissingStoreGoesBackToTheServer();
     void aRepositoryWithoutADiaryChannelPrefetchesNothing();
 
     void aDayFlipToAPrefetchedDatePaintsItsRowsWithNoNewGet();
@@ -753,6 +756,99 @@ void TstOccasionRepository::aFailedPrefetchStoresNothingAndLeavesTheDiaryAlone()
     QCOMPARE(repo.occasions().size(), 6);
     QCOMPARE(repo.occasionState(), QStringLiteral("ready"));
     QCOMPARE(repo.occasionSource(), QStringLiteral("live"));
+}
+
+void TstOccasionRepository::aPrefetchOfAStoredDayAsksNothingAndASecondPrefetchStaysQuiet()
+{
+    // A day already in the store is not a day to list again, and the hit marks
+    // the date fresh so the next prefetch of it asks nothing either.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(kOccasionDescriptor.occasions.cacheWrite(diaryRoot(dir), kSeaKey, kSeaDayId,
+                                                     seaTemplateItems()));
+    FakeArtworkTransport fake;
+    scriptAuth(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                listBody(seaTemplateItems()));
+
+    AssetChannel channel(fake, kOccasionDescriptor);
+    configure(channel, diaryRoot(dir));
+    channel.setOccasionDay(kHalifax, kDayId, QStringLiteral("16:30"));
+    channel.prefetchOccasions(kSeaDate, kSeaDayId);
+    QCOMPARE(fake.calls().size(), 0);
+    QCOMPARE(storedCount(diaryRoot(dir), kSeaKey), 3);
+
+    channel.prefetchOccasions(kSeaDate, kSeaDayId);
+    QCOMPARE(fake.calls().size(), 0);
+    QCOMPARE(channel.occasionRows().size(), 0);
+    QCOMPARE(channel.occasionState(), QStringLiteral("idle"));
+}
+
+void TstOccasionRepository::aPrefetchAuthFailureDropsTheDateSoTheNextOneCanAsk()
+{
+    // One request per date while a prefetch is in flight, and a login that
+    // fails drops that hold. The next prefetch is allowed to ask again.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptStatus(fake, QStringLiteral("POST"), kAuthPath, 401);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                listBody(seaTemplateItems()));
+
+    AssetChannel channel(fake, kOccasionDescriptor);
+    configure(channel, diaryRoot(dir));
+    channel.setOccasionDay(kHalifax, kDayId, QStringLiteral("16:30"));
+    channel.prefetchOccasions(kSeaDate, kSeaDayId);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+    channel.prefetchOccasions(kSeaDate, kSeaDayId);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 0);
+
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 0);
+    QCOMPARE(storedCount(diaryRoot(dir), kSeaKey), -1);
+    QCOMPARE(channel.occasionRows().size(), 0);
+
+    scriptAuth(fake);
+    channel.prefetchOccasions(kSeaDate, kSeaDayId);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
+    fake.deliverAll();
+    fake.deliverAll();
+    QCOMPARE(storedCount(diaryRoot(dir), kSeaKey), 3);
+    QCOMPARE(channel.occasionRows().size(), 0);
+    QCOMPARE(channel.occasionSource(), QStringLiteral("none"));
+}
+
+void TstOccasionRepository::aFreshListedDayWithAMissingStoreGoesBackToTheServer()
+{
+    // The freshness mark outlives the file. A date listed moments ago whose
+    // store row is gone is a miss, so the visible ensure lists it again
+    // instead of painting an empty diary from a hit it does not have.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptAuth(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                listBody(seaTemplateItems()));
+
+    AssetChannel channel(fake, kOccasionDescriptor);
+    configure(channel, diaryRoot(dir));
+    channel.setOccasionDay(kHalifax, kDayId, QStringLiteral("16:30"));
+    channel.prefetchOccasions(kSeaDate, kSeaDayId);
+    QTRY_COMPARE(storedCount(diaryRoot(dir), kSeaKey), 3);
+    QVERIFY(QFile::remove(QDir(diaryRoot(dir)).filePath(QStringLiteral("occasion_days.json"))));
+    QCOMPARE(storedCount(diaryRoot(dir), kSeaKey), -1);
+
+    const int before = fake.count(QStringLiteral("GET"), kOccasionsPath);
+    channel.setOccasionDay(kSeaDate, kSeaDayId, QString());
+    channel.ensureOccasions();
+    QTRY_COMPARE(channel.occasionState(), QStringLiteral("ready"));
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), before + 1);
+    QCOMPARE(channel.occasionSource(), QStringLiteral("live"));
+    QCOMPARE(channel.occasionRows().size(), 3);
+    QCOMPARE(channel.occasionRows().at(0).name, QStringLiteral("Pool / open deck"));
+    QCOMPARE(storedCount(diaryRoot(dir), kSeaKey), 3);
 }
 
 void TstOccasionRepository::aRepositoryWithoutADiaryChannelPrefetchesNothing()

@@ -92,6 +92,9 @@ private slots:
     void aTapIsAProposalThroughTheOrdinaryPush();
     void proposingAnUncontestedFieldIsRefused();
     void noQueueRefusesEveryProposal();
+    void setWriteQueueIsTheSamePathAsTheConstructor();
+    void versionsSkipAMismatchedFieldANonArrayAndAForeignVersion();
+    void aRefusedEnqueueNamesTheQueueRefusal();
 
 private:
     QJsonObject m_pack;
@@ -197,6 +200,49 @@ void TstContestedSheet::noQueueRefusesEveryProposal()
     sheet.load(m_synced, contestedRow(), QJsonArray{openConflict(m_synced)});
     QVERIFY(!sheet.propose(QStringLiteral("note"), QJsonValue(QStringLiteral("x"))));
     QVERIFY(!sheet.lastRefusal().isEmpty());
+}
+
+void TstContestedSheet::setWriteQueueIsTheSamePathAsTheConstructor()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    ContestedSheetModel sheet;
+    sheet.setWriteQueue(&queue);
+    sheet.load(m_synced, contestedRow(), QJsonArray{openConflict(m_synced)});
+    QVERIFY(sheet.propose(QStringLiteral("note"), QJsonValue(QStringLiteral("via-setter"))));
+    QCOMPARE(queue.outbound(m_synced).size(), 1);
+}
+
+void TstContestedSheet::versionsSkipAMismatchedFieldANonArrayAndAForeignVersion()
+{
+    QJsonObject wrongField = openConflict(m_synced);
+    wrongField.insert(QStringLiteral("field"), QStringLiteral("title"));
+    QJsonObject noList = openConflict(m_synced);
+    noList.insert(QStringLiteral("versions"), QStringLiteral("not-a-list"));
+    QJsonObject foreign = openConflict(m_synced);
+    QJsonArray versions = foreign.value(QStringLiteral("versions")).toArray();
+    QJsonObject other;
+    other.insert(QStringLiteral("field"), QStringLiteral("title"));
+    other.insert(QStringLiteral("by"), QStringLiteral("u-cy"));
+    versions.append(other);
+    foreign.insert(QStringLiteral("versions"), versions);
+
+    ContestedSheetModel sheet;
+    sheet.load(m_synced, contestedRow(), QJsonArray{wrongField, noList, foreign});
+    const QVariantList shown = sheet.versions(QStringLiteral("note"));
+    QCOMPARE(shown.size(), 2);
+    QCOMPARE(shown.at(0).toMap().value(QStringLiteral("by")).toString(),
+             QStringLiteral("u-amy"));
+}
+
+void TstContestedSheet::aRefusedEnqueueNamesTheQueueRefusal()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QString());
+    ContestedSheetModel sheet(queue);
+    sheet.load(m_synced, contestedRow(), QJsonArray{openConflict(m_synced)});
+    QVERIFY(!sheet.propose(QStringLiteral("note"), QJsonValue(QStringLiteral("x"))));
+    QVERIFY(sheet.lastRefusal().contains(QStringLiteral("device id")));
 }
 
 QTEST_MAIN(TstContestedSheet)

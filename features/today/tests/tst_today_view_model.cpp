@@ -170,6 +170,7 @@ private slots:
     void pollTimerReadyPrefetchesOtherDays();
     void pollTimerClearedChannelDoesNotCrash();
     void heroSourceRejectsRemoteAndMissingCache();
+    void heroSourceStripsAFileUrlQtCannotMap();
     void heroSourceAcceptsBareLocalPath();
     void duplicateSettersDoNotRetrigger();
     void skinChangeRefreshesOccasionColors();
@@ -2542,6 +2543,21 @@ void TstTodayViewModel::heroSourceRejectsRemoteAndMissingCache()
     QCOMPARE(vm.heroSource(), bundle);
 
     vm.setCacheFileUrl(QStringLiteral("file:///sadf1sakj/no-such-cache.webp"));
+    QCOMPARE(vm.heroSource(), bundle);
+}
+
+void TstTodayViewModel::heroSourceStripsAFileUrlQtCannotMap()
+{
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    const QString bundle = vm.heroSource();
+    QVERIFY(bundle.startsWith(QStringLiteral("qrc:")));
+
+    vm.setCacheFileUrl(QStringLiteral("file://"));
+    QCOMPARE(vm.heroSource(), bundle);
+    vm.setCacheFileUrl(QStringLiteral("file://remote.example/missing-plate.webp"));
+    QCOMPARE(vm.heroSource(), bundle);
+    vm.setCacheFileUrl(QStringLiteral("file:not-a-path"));
     QCOMPARE(vm.heroSource(), bundle);
 }
 

@@ -42,6 +42,8 @@ private slots:
     void hardConflictAutoCantsOnOpen();
     void cardFitsUsesTheKitDeadlinePhysics();
     void chromeWordsArePinned();
+    void heroDeadlineAndUnknownPlace();
+    void interviewMutatorsRoundTrip();
 };
 
 void TstInTownChrome::emptyPlateShowsStandardHonestCopy()
@@ -305,6 +307,128 @@ void TstInTownChrome::cardFitsUsesTheKitDeadlinePhysics()
     QVERIFY(!InTownViewModel::cardFits(far, 36.7500, -3.5200, 990, 510, false));
     // The same far card is legal on a stay day with its 12 h and 30 min margin.
     QVERIFY(InTownViewModel::cardFits(far, 36.7500, -3.5200, 1260, 540, true));
+}
+
+void TstInTownChrome::heroDeadlineAndUnknownPlace()
+{
+    InTownViewModel vm;
+    QCOMPARE(vm.heroLine(), QString());
+    vm.setAshore(QStringLiteral("7 h 41 m"), QStringLiteral("ashore"));
+    QCOMPARE(vm.heroLine(), QStringLiteral("7 h 41 m ashore"));
+
+    InTownOption any;
+    any.durationMin = 30;
+    QVERIFY(!InTownViewModel::cardFits(any, 44.6, -63.5, 0, 0, false));
+    QVERIFY(!InTownViewModel::cardFits(any, 44.6, -63.5, -1, 0, true));
+
+    QVERIFY(vm.cards().isEmpty());
+    vm.setPackPath(packPath());
+    vm.openPlace(QStringLiteral("Halifax"), QStringLiteral("Canada"), 0, 0);
+    const QVariantMap citadel = vm.cards().first().toMap();
+    QCOMPARE(citadel.value(QStringLiteral("fitLine")).toString(), QString());
+    vm.setPlaceName(QStringLiteral("Nowhere"));
+    QVERIFY(vm.shortlistReady());
+    QVERIFY(vm.cards().isEmpty());
+}
+
+void TstInTownChrome::interviewMutatorsRoundTrip()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    InTownViewModel vm(dir.path());
+    vm.setPackPath(packPath());
+
+    vm.toggleInterviewChip(QStringLiteral("museum"));
+    vm.setInterviewChoice(QStringLiteral("love it"));
+    vm.setInterviewNumber(10);
+    vm.setInterviewText(QStringLiteral("x"));
+    vm.nextInterviewQuestion();
+    vm.backInterviewQuestion();
+    vm.finishInterview();
+    QVERIFY(!vm.hasProfile());
+    QVERIFY(!vm.interviewActive());
+
+    vm.retakeInterview();
+    QVERIFY(vm.interviewActive());
+    QCOMPARE(vm.interviewType(), QStringLiteral("chips"));
+    QCOMPARE(vm.progressLine(), QStringLiteral("1 of 14"));
+    QCOMPARE(vm.interviewQuestionNumber(), 1);
+
+    vm.toggleInterviewChip(QStringLiteral("museum"));
+    vm.toggleInterviewChip(QStringLiteral("beach"));
+    bool museumOn = false;
+    for (const QVariant &row : vm.interviewChips()) {
+        const QVariantMap chip = row.toMap();
+        if (chip.value(QStringLiteral("label")).toString() == QStringLiteral("museum")) {
+            museumOn = chip.value(QStringLiteral("selected")).toBool();
+            QCOMPARE(chip.value(QStringLiteral("badge")).toString(), QString());
+        }
+    }
+    QVERIFY(museumOn);
+    vm.toggleInterviewChip(QStringLiteral("museum"));
+
+    vm.nextInterviewQuestion();
+    QCOMPARE(vm.interviewType(), QStringLiteral("rank"));
+    vm.toggleInterviewChip(QStringLiteral("beach"));
+    vm.toggleInterviewChip(QStringLiteral("cafe"));
+    vm.toggleInterviewChip(QStringLiteral("market"));
+    vm.toggleInterviewChip(QStringLiteral("hike"));
+    const QVariantList ranked = vm.interviewChips();
+    QCOMPARE(ranked.size(), 3);
+    QCOMPARE(ranked.at(0).toMap().value(QStringLiteral("badge")).toString(), QStringLiteral("1"));
+    QCOMPARE(ranked.at(0).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("beach"));
+    QCOMPARE(ranked.at(1).toMap().value(QStringLiteral("badge")).toString(), QStringLiteral("2"));
+    QCOMPARE(ranked.at(2).toMap().value(QStringLiteral("badge")).toString(), QStringLiteral("3"));
+    QVERIFY(ranked.at(0).toMap().value(QStringLiteral("selected")).toBool());
+    vm.toggleInterviewChip(QStringLiteral("cafe"));
+    QCOMPARE(vm.interviewChips().size(), 2);
+    QCOMPARE(vm.interviewChips().at(1).toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("market"));
+    QCOMPARE(vm.interviewChips().at(1).toMap().value(QStringLiteral("badge")).toString(),
+             QStringLiteral("2"));
+
+    vm.nextInterviewQuestion();
+    QCOMPARE(vm.interviewType(), QStringLiteral("choice"));
+    vm.setInterviewChoice(QStringLiteral("not-a-choice"));
+    vm.setInterviewNumber(12);
+    vm.setInterviewText(QStringLiteral("nope"));
+    vm.setInterviewChoice(QStringLiteral("love it"));
+
+    vm.nextInterviewQuestion();
+    vm.setInterviewChoice(QStringLiteral("quiet"));
+    vm.nextInterviewQuestion();
+    vm.toggleInterviewChip(QStringLiteral("fish"));
+    while (vm.interviewType() != QLatin1String("number"))
+        vm.nextInterviewQuestion();
+    QCOMPARE(vm.interviewNumberValue(), 20);
+    vm.setInterviewNumber(3);
+    QCOMPARE(vm.interviewNumberValue(), 5);
+    vm.backInterviewQuestion();
+    QCOMPARE(vm.interviewType(), QStringLiteral("chips"));
+    vm.nextInterviewQuestion();
+    while (vm.interviewType() != QLatin1String("text"))
+        vm.nextInterviewQuestion();
+    vm.setInterviewText(QStringLiteral("Jill"));
+    vm.nextInterviewQuestion();
+    vm.setInterviewText(QStringLiteral("Shade."));
+    vm.nextInterviewQuestion();
+    QCOMPARE(vm.interviewQuestionNumber(), 14);
+
+    vm.finishInterview();
+    QVERIFY(vm.hasProfile());
+    QVERIFY(!vm.interviewActive());
+    const TasteProfile saved = TasteProfileService(dir.path()).loadProfile(QStringLiteral("kelby"));
+    QCOMPARE(saved.mobility, QStringLiteral("high"));
+    QVERIFY(saved.softFood.contains(QStringLiteral("fish")));
+    QCOMPARE(saved.maxWalkMin, 5);
+    QCOMPARE(saved.pairWith, QStringLiteral("Jill"));
+    QCOMPARE(saved.notes, QStringLiteral("Shade."));
+    QVERIFY(saved.interestTags.contains(QStringLiteral("beach")));
+    QVERIFY(saved.interestTags.contains(QStringLiteral("quiet")));
+
+    vm.retakeInterview();
+    QVERIFY(vm.interviewActive());
+    QCOMPARE(vm.interviewQuestionNumber(), 1);
 }
 
 void TstInTownChrome::chromeWordsArePinned()

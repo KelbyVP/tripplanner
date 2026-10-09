@@ -127,6 +127,15 @@ private slots:
     void startPassSendsThroughPutFileLater();
     void noteGrantRevokedClearsTokenAndTargetButNotDeclined();
     void emptyScopeMatchesOnlyTheSoleNonDeclinedTarget();
+    void theBaseReaderReportsAMissingFile();
+    void emptyScopeOrTokenIsNotATarget();
+    void anEmptyRevokeChangesNothing();
+    void aDeclinedScopeReportsNoSpace();
+    void refreshFreeWithoutAWireCachesUnknown();
+    void startPassMarksAFileThatDoesNotFit();
+    void aSecondDrainSkipsWhatAlreadyUploaded();
+    void drainWithoutAWireLeavesTheRowPending();
+    void aRefusedSaveMarksTheReturnedRowsFailed();
 };
 
 void TstDriveBackup::eachScopeBacksUpToItsOwnDrive()
@@ -553,6 +562,137 @@ void TstDriveBackup::emptyScopeMatchesOnlyTheSoleNonDeclinedTarget()
     h.backup.decline(QStringLiteral("scope_a"));
     QVERIFY(h.backup.hasTarget(QString()));
     QCOMPARE(h.backup.targetFor(QString()).scopeId, QStringLiteral("scope_b"));
+}
+
+void TstDriveBackup::theBaseReaderReportsAMissingFile()
+{
+    Harness h;
+    bool called = false;
+    bool opened = true;
+    h.transport.DriveTransport::putFileLater(
+        {}, {}, QStringLiteral("C:/no/such/tripplanner-backup.dat"),
+        [&](bool ok) {
+            called = true;
+            opened = ok;
+        });
+    QVERIFY(called);
+    QVERIFY(!opened);
+}
+
+void TstDriveBackup::emptyScopeOrTokenIsNotATarget()
+{
+    Harness h;
+    QVERIFY(!h.backup.connectTarget(QString(), QStringLiteral("google_drive"),
+                                    QStringLiteral("acct"), QStringLiteral("folder"),
+                                    QLatin1String(kRawToken)));
+    QVERIFY(!h.backup.connectTarget(QStringLiteral("scope_d"), QStringLiteral("google_drive"),
+                                    QStringLiteral("acct"), QStringLiteral("folder"),
+                                    QString()));
+    QVERIFY(!h.backup.hasTarget(QStringLiteral("scope_d")));
+}
+
+void TstDriveBackup::anEmptyRevokeChangesNothing()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    h.backup.noteGrantRevoked(QString());
+    QVERIFY(h.backup.hasTarget(QStringLiteral("scope_d")));
+}
+
+void TstDriveBackup::aDeclinedScopeReportsNoSpace()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    h.backup.decline(QStringLiteral("scope_d"));
+    const DriveSpaceReport report = h.backup.spaceReport(QStringLiteral("scope_d"));
+    QCOMPARE(report.freeBytes, qint64(0));
+    QVERIFY(!report.fits);
+}
+
+void TstDriveBackup::refreshFreeWithoutAWireCachesUnknown()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    h.backup.setTransport(nullptr);
+    h.backup.refreshFree(QStringLiteral("scope_d"));
+    QCOMPARE(h.backup.queryFreeBytes(QStringLiteral("scope_d")), qint64(-1));
+}
+
+void TstDriveBackup::startPassMarksAFileThatDoesNotFit()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.seed(QStringLiteral("video"), QStringLiteral("row_big"),
+                   QStringLiteral("scope_d"), 200));
+    h.transport.freeQuota = 10;
+    h.backup.startPass(QStringLiteral("scope_d"));
+    QCOMPARE(h.index.get(QStringLiteral("row_big")).backup,
+             QStringLiteral("pending_too_large"));
+    QCOMPARE(h.transport.puts.size(), 0);
+}
+
+void TstDriveBackup::aSecondDrainSkipsWhatAlreadyUploaded()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_p"),
+                   QStringLiteral("scope_d"), 40));
+    h.backup.drain(QStringLiteral("scope_d"));
+    QCOMPARE(h.transport.puts.size(), 1);
+    h.backup.drain(QStringLiteral("scope_d"));
+    QCOMPARE(h.transport.puts.size(), 1);
+}
+
+void TstDriveBackup::drainWithoutAWireLeavesTheRowPending()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_p"),
+                   QStringLiteral("scope_d"), 40));
+    h.backup.setTransport(nullptr);
+    const QVector<CaptureRecord> out = h.backup.drain(QStringLiteral("scope_d"));
+    QCOMPARE(out.size(), 1);
+    QCOMPARE(out.at(0).backup, QStringLiteral("pending"));
+}
+
+void TstDriveBackup::aRefusedSaveMarksTheReturnedRowsFailed()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_p"),
+                   QStringLiteral("scope_d"), 40));
+    h.index.failNextSave = true;
+    const QVector<CaptureRecord> out = h.backup.drain(QStringLiteral("scope_d"));
+    QCOMPARE(out.size(), 1);
+    QCOMPARE(out.at(0).backup, QStringLiteral("failed"));
 }
 
 void TstDriveBackup::declinedRowDoesNotDropTheNonDeclinedTarget()

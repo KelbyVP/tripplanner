@@ -49,6 +49,12 @@ private slots:
 
     void saveAndReloadRoundTrip();
     void hasProfileFollowsTheSavedRow();
+
+    void inactiveAndWrongControlsAreRefused();
+    void chipRemovalAndRankCap();
+    void retreatAndStoredNumber();
+    void mobilityAndLikedFoodProject();
+    void missingQuestionDoesNotInventMobility();
 };
 
 void tst_intown_interview::packLoadsFourteenQuestions()
@@ -339,6 +345,121 @@ void tst_intown_interview::saveAndReloadRoundTrip()
     const TasteProfile loaded = service.loadProfile(QStringLiteral("jill"));
     QCOMPARE(loaded.interestTags, (QStringList{QStringLiteral("museum")}));
     QCOMPARE(loaded.hardFood, (QStringList{QStringLiteral("shellfish")}));
+}
+
+void tst_intown_interview::inactiveAndWrongControlsAreRefused()
+{
+    // A session that never started, and the wrong control for the question
+    // on screen, both leave the answers untouched.
+    InTownInterviewSession idle;
+    idle.toggleChip(QStringLiteral("museum"));
+    idle.setChoice(QStringLiteral("quiet"));
+    idle.setNumber(10);
+    idle.setText(QStringLiteral("x"));
+    idle.advance();
+    idle.retreat();
+    QVERIFY(!idle.isActive());
+    QCOMPARE(idle.currentNumber(), 0);
+    QVERIFY(idle.answersJson().isEmpty());
+
+    InTownPack pack = InTownPack::load(packPath());
+    InTownInterviewSession session;
+    session.reset(pack.interview, QStringLiteral("kelby"));
+    session.setChoice(QStringLiteral("quiet"));
+    session.setNumber(10);
+    session.setText(QStringLiteral("x"));
+    QVERIFY(session.answersJson().isEmpty());
+
+    while (session.currentQuestion().id != 3)
+        session.advance();
+    session.toggleChip(QStringLiteral("museum"));
+    session.setNumber(10);
+    session.setText(QStringLiteral("x"));
+    session.setChoice(QStringLiteral("not-a-choice"));
+    QCOMPARE(session.buildProfile().mobility, QStringLiteral("moderate"));
+    QVERIFY(session.answersJson().value(QStringLiteral("3")).isUndefined());
+}
+
+void tst_intown_interview::chipRemovalAndRankCap()
+{
+    // A second tap drops the chip. Q2 accepts at most three, and removing
+    // the later one walks past the one that stays.
+    InTownPack pack = InTownPack::load(packPath());
+    InTownInterviewSession session;
+    session.reset(pack.interview, QStringLiteral("kelby"));
+    session.toggleChip(QStringLiteral("museum"));
+    session.toggleChip(QStringLiteral("museum"));
+    QVERIFY(!session.answersJson().value(QStringLiteral("1")).toArray().contains(QStringLiteral("museum")));
+
+    session.advance();
+    QCOMPARE(session.currentQuestion().type, QStringLiteral("rank"));
+    session.toggleChip(QStringLiteral("beach"));
+    session.toggleChip(QStringLiteral("museum"));
+    session.toggleChip(QStringLiteral("market"));
+    session.toggleChip(QStringLiteral("cafe"));
+    QCOMPARE(session.answersJson().value(QStringLiteral("2")).toArray().size(), 3);
+    session.toggleChip(QStringLiteral("museum"));
+    const QJsonArray ranked = session.answersJson().value(QStringLiteral("2")).toArray();
+    QCOMPARE(ranked.size(), 2);
+    QCOMPARE(ranked.at(0).toString(), QStringLiteral("beach"));
+    QCOMPARE(ranked.at(1).toString(), QStringLiteral("market"));
+}
+
+void tst_intown_interview::retreatAndStoredNumber()
+{
+    InTownPack pack = InTownPack::load(packPath());
+    InTownInterviewSession session;
+    session.reset(pack.interview, QStringLiteral("kelby"));
+    session.retreat();
+    QCOMPARE(session.currentQuestion().id, 1);
+
+    while (session.currentQuestion().id != 10)
+        session.advance();
+    QCOMPARE(session.numberValueOrDefault(), 20);
+    session.setNumber(3);
+    QCOMPARE(session.numberValueOrDefault(), 5);
+    session.retreat();
+    QCOMPARE(session.currentQuestion().id, 9);
+    session.advance();
+    while (session.currentQuestion().id != 14)
+        session.advance();
+    session.advance();
+    QCOMPARE(session.currentQuestion().id, 14);
+}
+
+void tst_intown_interview::mobilityAndLikedFoodProject()
+{
+    // Q3's choice is the mobility word. Q5 likes land in soft food when
+    // Q7 never promotes them to a hard no.
+    InTownPack pack = InTownPack::load(packPath());
+    InTownInterviewSession session;
+    session.reset(pack.interview, QStringLiteral("kelby"));
+    while (session.currentQuestion().id != 3)
+        session.advance();
+    session.setChoice(QStringLiteral("love it"));
+    while (session.currentQuestion().id != 5)
+        session.advance();
+    session.toggleChip(QStringLiteral("fish"));
+    const TasteProfile profile = session.buildProfile();
+    QCOMPARE(profile.mobility, QStringLiteral("high"));
+    QVERIFY(profile.softFood.contains(QStringLiteral("fish")));
+    QVERIFY(profile.hardFood.isEmpty());
+}
+
+void tst_intown_interview::missingQuestionDoesNotInventMobility()
+{
+    // buildProfile looks up questions by id. A pack that lacks Q3 does not
+    // invent a mobility word.
+    InTownPack pack = InTownPack::load(packPath());
+    for (int i = 0; i < pack.interview.questions.size(); ++i) {
+        if (pack.interview.questions.at(i).id == 3) {
+            pack.interview.questions.removeAt(i);
+            break;
+        }
+    }
+    InTownInterviewSession session;
+    session.reset(pack.interview, QStringLiteral("kelby"));
+    QCOMPARE(session.buildProfile().mobility, QStringLiteral("moderate"));
 }
 
 void tst_intown_interview::hasProfileFollowsTheSavedRow()

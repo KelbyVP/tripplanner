@@ -128,6 +128,8 @@ private slots:
     void theEmptyLineIsTheOneTheScreenPaints();
     void clipCapToastsLimit();
     void productionIndexWaitsForTheFirstFrame();
+    void aShownFrameLoadsTheIndexOffTheUiThread();
+    void importPhotosToDayCopiesTheMatchingBinderDay();
     void createReturnsIdleSingleton();
     void createWithoutProductionMediaDoesNotSaveFixtureBytes();
     void wireProductionPlantsNoFakeAndMainConstructsGraph();
@@ -459,6 +461,26 @@ void TstCaptureController::productionIndexWaitsForTheFirstFrame()
     CaptureController *cap = CaptureController::create(&engine, nullptr);
     QVERIFY(cap->index() == nullptr);
     CaptureController::cancelStartupHoldForTest();
+}
+
+void TstCaptureController::aShownFrameLoadsTheIndexOffTheUiThread()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::cancelStartupHoldForTest();
+    CaptureController::setProductionRootForTest(tmp.path());
+    CaptureController::deferStartupScan();
+    CaptureController::releaseStartupScan();
+    QVERIFY(!CaptureController::productionIndexLoading());
+
+    QSignalSpy ready(CaptureController::instance(), &CaptureController::productionIndexReady);
+    QQmlEngine engine;
+    CaptureController *cap = CaptureController::create(&engine, nullptr);
+    QVERIFY(ready.wait(5000));
+    QVERIFY(cap->index() != nullptr);
+    QVERIFY(!CaptureController::productionIndexLoading());
+    CaptureController::cancelStartupHoldForTest();
+    CaptureController::setProductionRootForTest(QString());
 }
 
 void TstCaptureController::createReturnsIdleSingleton()
@@ -966,6 +988,33 @@ void TstCaptureController::importPhotosToDayGuardsEmptyAndBusy()
     QCOMPARE(picker.pickCount, 0);
     QCOMPARE(h.index.listVisible().size(), 0);
     h.cap.stopVoice();
+}
+
+void TstCaptureController::importPhotosToDayCopiesTheMatchingBinderDay()
+{
+    Harness h;
+    TripWindow window;
+    BinderDay day;
+    day.date = QDate(2026, 9, 20);
+    day.id = QStringLiteral("day_halifax");
+    day.shipOffsetMin = -180;
+    window.days.append(day);
+    h.cap.setTripWindow(window);
+
+    FakePhotoPicker picker;
+    PickedPhoto shot;
+    shot.bytes = QByteArrayLiteral("\xFF\xD8\xFF\xD9") + QByteArrayLiteral("BIND");
+    shot.filename = QStringLiteral("bind.jpg");
+    picker.photos = {shot};
+    h.cap.setPicker(&picker);
+    h.cap.importPhotosToDay(QStringLiteral("2026-09-20"));
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.dayDate, QStringLiteral("2026-09-20"));
+    QCOMPARE(row.dayId, QStringLiteral("day_halifax"));
+    QVERIFY(row.shipOffsetMin.has_value());
+    QCOMPARE(*row.shipOffsetMin, -180);
+    QCOMPARE(row.offsetSource, QStringLiteral("day_field"));
 }
 
 

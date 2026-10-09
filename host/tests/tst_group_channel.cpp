@@ -85,6 +85,7 @@ private slots:
     void aMissingOrCorruptStoreIsAMiss();
 
     void anUnconfiguredBuildNeverTicks();
+    void anArtworkChannelIsNotConfiguredAndAnIdleCheckinCannotRun();
     void aDeniedActorStillAnswersWithAnUnlistedFeed();
     void aDeniedActorStopsTheTick();
     void theRepositoryHandsOverTheSnapshotIdsAndNeverListsADay();
@@ -1215,6 +1216,24 @@ void TstGroupChannel::anUnconfiguredBuildNeverTicks()
     QVERIFY(repo.hasGroupChannel());
     QVERIFY(!repo.groupFeed().has_value());
     QVERIFY(!repo.groupTickIsRunning());
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstGroupChannel::anArtworkChannelIsNotConfiguredAndAnIdleCheckinCannotRun()
+{
+    // No group ops is not a configured group channel, and a check-in channel
+    // with nowhere to send a request cannot run. Both stay off the wire.
+    FakeArtworkTransport fake;
+    QTemporaryDir dir;
+    AssetChannel artwork(fake, kArtworkDescriptor);
+    configure(artwork, dir.path());
+    QVERIFY(!artwork.groupIsConfigured());
+    QVERIFY(!artwork.groupCanRun());
+
+    AssetChannel idle(fake, kCheckinDescriptor);
+    idle.setEmail(kTraveler);
+    QVERIFY(!idle.groupIsConfigured());
+    QVERIFY(!idle.groupCanRun());
     QCOMPARE(fake.calls().size(), 0);
 }
 

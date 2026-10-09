@@ -70,6 +70,8 @@ private slots:
     void aDayWithNoAllAboardStillPaintsOneRedRow();
     void aCorrectedAllAboardOnTheSameDayIsANewDay();
     void aReplyForADayTheUserHasLeftNeverPaintsOrPoisonsTheStore();
+    void anAuthReplyForADayTheUserHasLeftFetchesTheNewDay();
+    void aFailedListForADayTheUserHasLeftDoesNotFailTheNewDay();
     void aStoredEntryFromAnotherDayIdIsAMiss();
 
     void theCacheRoundTripsRawItemsAndRemapsOnLoad();
@@ -110,6 +112,15 @@ void scriptReply(FakeArtworkTransport &fake, const QString &method, const QStrin
     reply.status = status;
     reply.body = body;
     fake.script(method, path, reply);
+}
+
+void scriptOnce(FakeArtworkTransport &fake, const QString &method, const QString &path,
+                int status, const QByteArray &body)
+{
+    ArtworkReply reply;
+    reply.status = status;
+    reply.body = body;
+    fake.scriptOnce(method, path, reply);
 }
 
 void scriptStatus(FakeArtworkTransport &fake, const QString &method, const QString &path,
@@ -197,6 +208,17 @@ void configure(AssetChannel &channel, const QString &cacheRoot)
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(cacheRoot);
+}
+
+QString lastOccasionFilter(const FakeArtworkTransport &fake)
+{
+    QString filter;
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method == QStringLiteral("GET") && call.url.path() == kOccasionsPath)
+            filter = QUrlQuery(call.url).queryItemValue(QStringLiteral("filter"),
+                                                        QUrl::FullyDecoded);
+    }
+    return filter;
 }
 
 QString cacheFile(const QString &root)
@@ -869,6 +891,89 @@ void TstOccasionDescriptor::aReplyForADayTheUserHasLeftNeverPaintsOrPoisonsTheSt
     fake.deliverAll(); // Sydney auth
     fake.deliverAll(); // Sydney list
     QTRY_COMPARE(channel.occasionState(), QStringLiteral("ready"));
+    QCOMPARE(channel.occasionRows().size(), 6);
+    QCOMPARE(cacheRecord(dir.path(), sydneyKey).value(QStringLiteral("day_id")).toString(),
+             sydneyId);
+}
+
+void TstOccasionDescriptor::anAuthReplyForADayTheUserHasLeftFetchesTheNewDay()
+{
+    // The day flips while the login is still in flight. The auth reply belongs
+    // to Halifax, so it must not list Halifax, and it must release the flag so
+    // Sydney - refused its own ensure - is the day that is listed.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                listBody(portTemplateItems()));
+
+    AssetChannel channel(fake, kOccasionDescriptor);
+    configure(channel, dir.path());
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
+    channel.ensureOccasions();
+
+    const QDate sydney(2026, 9, 29);
+    const QString sydneyKey = QStringLiteral("2026-09-29");
+    const QString sydneyId = QStringLiteral("day-04");
+    channel.setOccasionDay(sydney, sydneyId, QStringLiteral("15:00"));
+    channel.ensureOccasions();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 0);
+
+    fake.deliverAll(); // Halifax's auth arrives under Sydney
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    const QString filter = lastOccasionFilter(fake);
+    QVERIFY2(filter.contains(sydneyId), qPrintable(filter));
+    QVERIFY2(!filter.contains(kDayId), qPrintable(filter));
+    QCOMPARE(channel.occasionState(), QStringLiteral("checking"));
+    QVERIFY(cacheRecord(dir.path(), kHalifaxKey).isEmpty());
+
+    fake.deliverAll(); // Sydney's list
+    QTRY_COMPARE(channel.occasionState(), QStringLiteral("ready"));
+    QCOMPARE(channel.occasionRows().size(), 6);
+    QCOMPARE(cacheRecord(dir.path(), sydneyKey).value(QStringLiteral("day_id")).toString(),
+             sydneyId);
+    QVERIFY(cacheRecord(dir.path(), kHalifaxKey).isEmpty());
+}
+
+void TstOccasionDescriptor::aFailedListForADayTheUserHasLeftDoesNotFailTheNewDay()
+{
+    // A non-200 for the day the user has left is not a failure of the day they
+    // are looking at. The chip must not say "occasion list failed", and the
+    // new day still gets its own list.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptAuthOk(fake);
+    scriptOnce(fake, QStringLiteral("GET"), kOccasionsPath, 500,
+               QByteArrayLiteral("{\"message\":\"no\"}"));
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                listBody(portTemplateItems()));
+
+    AssetChannel channel(fake, kOccasionDescriptor);
+    configure(channel, dir.path());
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
+    channel.ensureOccasions();
+    fake.deliverAll(); // auth; Halifax's list is now in flight
+
+    const QDate sydney(2026, 9, 29);
+    const QString sydneyKey = QStringLiteral("2026-09-29");
+    const QString sydneyId = QStringLiteral("day-04");
+    channel.setOccasionDay(sydney, sydneyId, QStringLiteral("15:00"));
+    channel.ensureOccasions();
+
+    fake.deliverAll(); // Halifax's 500 arrives under Sydney
+    QCOMPARE(channel.occasionState(), QStringLiteral("checking"));
+    QCOMPARE(channel.occasionLastError(), QString());
+    QVERIFY(cacheRecord(dir.path(), kHalifaxKey).isEmpty());
+    const QString filter = lastOccasionFilter(fake);
+    QVERIFY2(filter.contains(sydneyId), qPrintable(filter));
+
+    fake.deliverAll(); // Sydney's list
+    QTRY_COMPARE(channel.occasionState(), QStringLiteral("ready"));
+    QCOMPARE(channel.occasionLastError(), QString());
     QCOMPARE(channel.occasionRows().size(), 6);
     QCOMPARE(cacheRecord(dir.path(), sydneyKey).value(QStringLiteral("day_id")).toString(),
              sydneyId);

@@ -72,6 +72,7 @@ private slots:
     // Review round 1. AssetIdentityOps is eight slots now; the path is gated on
     // one of them, so a descriptor that fills some is a null call.
     void aHalfWiredIdentityDescriptorFailsByNameAndMakesNoRequest();
+    void aHalfWiredIdentityDescriptorFailsRefreshByNameAndMakesNoRequest();
 
     // Review round 2. Both pagers read `items` by coercion, so a 200 that is
     // not a list page at all reads as a page with no rows.
@@ -1122,6 +1123,26 @@ void TstDayIdentityDescriptor::aHalfWiredIdentityDescriptorFailsByNameAndMakesNo
     configure(good, dir.path());
     good.ensureIdentity();
     QTRY_COMPARE(good.identityState(), QStringLiteral("ready"));
+}
+
+void TstDayIdentityDescriptor::aHalfWiredIdentityDescriptorFailsRefreshByNameAndMakesNoRequest()
+{
+    // refresh() is the other caller of the incomplete-ops guard. ensureIdentity()
+    // does not reach it, and a refresh must fail by name rather than start a list.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptHappyPath(fake);
+
+    AssetDescriptor holed = kDayIdentityDescriptor;
+    holed.identity.segmentListUrl = nullptr;
+
+    AssetChannel channel(fake, holed);
+    configure(channel, dir.path());
+    channel.refresh();
+    QCOMPARE(channel.identityState(), QStringLiteral("failed"));
+    QCOMPARE(channel.identityLastError(), QStringLiteral("identity ops incomplete"));
+    QCOMPARE(fake.calls().size(), 0);
 }
 
 void TstDayIdentityDescriptor::aTwoHundredThatIsNotAListPageFailsTheSegmentWalk_data()

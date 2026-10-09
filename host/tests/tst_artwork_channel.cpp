@@ -323,13 +323,17 @@ private slots:
     void ensureOccasionEmptyIdLookupMissIsSilent();
     void ensureOccasionEmptyIdMismatchedLabelIsSilent();
     void ensureOccasionEmptyIdMatchesStartWhenLabelEmpty();
+    void ensureOccasionEmptyLabelMissesADifferentStart();
     void ensureOccasionAuthFailureDoesNotFailHero_data();
     void ensureOccasionAuthFailureDoesNotFailHero();
     void prefetchDayOccasionIndexReadsEnsuredKey();
     void ensureOccasionEmptyLabelAdoptsServerSubjectKey();
     void prefetchHeroLookupMissSkipsPort();
+    void prefetchHeroDayLookupFailureSkipsPort_data();
+    void prefetchHeroDayLookupFailureSkipsPort();
     void failedPrefetchRetryDoesNotClobberHero();
     void retryPendingWithTokenRunsEnsure();
+    void retryPendingVisibleHeroBindsTheHeroHost();
     void emptyOccasionIdAuthFailIsQuiet();
     void tickWhenIdleDoesNotList();
     void emptyOccasionIdListNon200IsQuiet();
@@ -3452,6 +3456,29 @@ void TstAssetChannel::ensureOccasionEmptyIdMatchesStartWhenLabelEmpty()
              QStringLiteral("scope-row"));
 }
 
+void TstAssetChannel::ensureOccasionEmptyLabelMissesADifferentStart()
+{
+    // An empty label falls through to the start match. A row whose start is a
+    // different clock is not that occasion, so the lookup creates nothing.
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"occ-t\",\"start\":\"18:30\","
+                    "\"label\":\"Dinner\",\"scope\":\"scope-row\"}]}"));
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+    AssetChannel channel(fake, kArtworkDescriptor);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QString(), QStringLiteral("day4"), QDate(2026, 10, 1),
+                           QStringLiteral("08:00"), QString(), QString());
+    QTRY_VERIFY(!channel.isBusy());
+    QCOMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 0);
+}
+
 void TstAssetChannel::ensureOccasionAuthFailureDoesNotFailHero_data()
 {
     QTest::addColumn<int>("status");
@@ -3713,6 +3740,34 @@ void TstAssetChannel::prefetchHeroLookupMissSkipsPort()
     QCOMPARE(channel.portName(), QStringLiteral("Halifax"));
 }
 
+void TstAssetChannel::prefetchHeroDayLookupFailureSkipsPort_data()
+{
+    QTest::addColumn<int>("status");
+    QTest::newRow("offline") << 0;
+    QTest::newRow("server") << 500;
+}
+
+void TstAssetChannel::prefetchHeroDayLookupFailureSkipsPort()
+{
+    QFETCH(int, status);
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    if (status == 0)
+        scriptOffline(fake, QStringLiteral("GET"), kDaysPath);
+    else
+        scriptReply(fake, QStringLiteral("GET"), kDaysPath, status,
+                    QByteArrayLiteral("{\"message\":\"no\"}"));
+    AssetChannel channel(fake, kArtworkDescriptor);
+    configureHalifax(channel);
+    const QString heroState = channel.artworkState();
+    channel.prefetchPostcard();
+    QTRY_COMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 1);
+    QTRY_VERIFY(!channel.isBusy());
+    QCOMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 0);
+    QCOMPARE(channel.artworkState(), heroState);
+    QCOMPARE(channel.portName(), QStringLiteral("Halifax"));
+}
+
 void TstAssetChannel::failedPrefetchRetryDoesNotClobberHero()
 {
     QTemporaryDir tmp;
@@ -3790,6 +3845,50 @@ void TstAssetChannel::retryPendingWithTokenRunsEnsure()
     channel.retryPending();
     QTRY_VERIFY(fake.count(QStringLiteral("GET"), kArtworksPath) > artGets
                 || fake.count(QStringLiteral("POST"), kArtworksPath) > artPosts);
+}
+
+void TstAssetChannel::retryPendingVisibleHeroBindsTheHeroHost()
+{
+    // A stored hero for the visible subject is driven on the hero host. The
+    // prefetch host would leave artworkState failed and paint the file only
+    // into the scratch slot.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 403,
+                QByteArrayLiteral("{\"message\":\"forbidden\"}"));
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                QByteArrayLiteral("{\"items\":[]}"));
+    AssetChannel channel(fake, kArtworkDescriptor);
+    configureHalifax(channel);
+    channel.setVisibleDate(QDate(2026, 9, 28));
+    channel.setCacheRoot(tmp.path());
+    channel.ensurePostcard();
+    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("artwork lookup failed"));
+    QTRY_VERIFY(!channel.isBusy());
+    QCOMPARE(channel.subjectKey(), QStringLiteral("days:canada/halifax"));
+    QVERIFY(!channel.token().isEmpty());
+
+    ArtworkCache seed(tmp.path());
+    QVERIFY(seed.pathIfPresent(channel.subjectKey(), QStringLiteral("postcard")).isEmpty());
+    QJsonObject pending;
+    pending.insert(QStringLiteral("subject_key"), channel.subjectKey());
+    pending.insert(QStringLiteral("subject_collection"), QStringLiteral("days"));
+    pending.insert(QStringLiteral("subject_id"), QStringLiteral("day-h"));
+    pending.insert(QStringLiteral("role"), QStringLiteral("postcard"));
+    pending.insert(QStringLiteral("scope"), QStringLiteral("scope-1"));
+    seed.enqueuePending(pending);
+
+    scriptArtworks(fake, kLiveCard);
+    scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
+    channel.retryPending();
+    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QVERIFY(channel.cachedFileUrl().startsWith(QStringLiteral("file:")));
+    ArtworkCache after(tmp.path());
+    QVERIFY(after.pendingRequests().isEmpty());
 }
 
 void TstAssetChannel::emptyOccasionIdAuthFailIsQuiet()

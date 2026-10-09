@@ -38,6 +38,8 @@ private slots:
     void cacheRoundTripAndGetters();
     void persistMergePollContinueAndWriteFail();
     void aBlockedCommitLeavesThePreviousCaptionIntact();
+    void anEmptyProjectionDoesNotPaintOrStore();
+    void aDescriptorWithNoStorePaintsTheLiveTextAndWritesNothing();
 };
 
 namespace {
@@ -663,6 +665,54 @@ void TstCaptionChannel::aBlockedCommitLeavesThePreviousCaptionIntact()
     reopened.setCacheRoot(dir.path());
     reopened.ensureHeroCaption();
     QTRY_COMPARE(reopened.cachedText(), QStringLiteral("We sat on the rail."));
+}
+
+QString projectNoText(const QJsonObject &)
+{
+    return {};
+}
+
+void TstCaptionChannel::anEmptyProjectionDoesNotPaintOrStore()
+{
+    // pickLiveCaption accepts the row because its text is non-empty. The
+    // descriptor's projector is what the channel paints, and an empty
+    // projection is not a caption: no ready state, no stored text, no create.
+    AssetDescriptor descriptor = kCaptionDescriptor;
+    descriptor.project = projectNoText;
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake);
+    scriptCaptions(fake, QByteArrayLiteral(
+        "[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
+        "\"subject_key\":\"days:2026-09-28\",\"text\":\"We sat on the rail.\"}]"));
+    QTemporaryDir dir;
+    AssetChannel channel(fake, descriptor);
+    configure(channel, dir.path());
+    channel.ensureHeroCaption();
+    QTRY_VERIFY(!channel.isBusy());
+    QCOMPARE(channel.cachedText(), QString());
+    QCOMPARE(channel.captionState(), QStringLiteral("checking"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kCaptionsPath), 0);
+    QVERIFY(!QFile::exists(QDir(dir.path()).filePath(QStringLiteral("caption_last_good.json"))));
+}
+
+void TstCaptionChannel::aDescriptorWithNoStorePaintsTheLiveTextAndWritesNothing()
+{
+    AssetDescriptor descriptor = kCaptionDescriptor;
+    descriptor.cache.store = nullptr;
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake);
+    scriptCaptions(fake, QByteArrayLiteral(
+        "[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
+        "\"subject_key\":\"days:2026-09-28\",\"text\":\"We sat on the rail.\"}]"));
+    QTemporaryDir dir;
+    AssetChannel channel(fake, descriptor);
+    configure(channel, dir.path());
+    channel.ensureHeroCaption();
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("ready"));
+    QVERIFY(!QFile::exists(QDir(dir.path()).filePath(QStringLiteral("caption_last_good.json"))));
 }
 
 QTEST_MAIN(TstCaptionChannel)

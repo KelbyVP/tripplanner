@@ -3,10 +3,22 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QCoreApplication>
+#include <QDir>
 #include <QFile>
+#include <QHash>
+#include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMetaObject>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QWindow>
 
 #include "ArtworkSession.h"
 #include "AssetChannel.h"
@@ -36,6 +48,18 @@ class TstSessionAttach : public QObject
 
 private slots:
     void init();
+    // Declared first. pointDriveAt's backup objects are process-lifetime, and
+    // the pass under lines 119-142 runs only on that first attach.
+    void nullViewModelSkipsTheDriveWire();
+    void firstDriveAttachRunsThePassAfterTheFrame();
+    void aPlainWindowIsNotTheQuickWindow();
+    void wireAfterTheSessionIsGone();
+    void finishReturnsWhenTheIndexIsGone();
+    void recentChangedBailsWhenMemoriesIsGone();
+    void aSecondWireReplacesTheRefreshConnection();
+    void recentChangedStartsTheBackupPass();
+    void channelChangeWithNoIndexDoesNotIngest();
+    void aRemoteRowIsIngestedIntoTheOpenIndex();
     void sessionBindsRepositoryToToday();
     void bothAttachOrdersHandOutTheOneRepository();
     void destroyingTheSessionLeavesNoDanglingRepositoryInLeaveBy();
@@ -88,7 +112,352 @@ void createLeaveByLike(LeaveByViewModel *leaveBy)
     ArtworkSession::attachTo(leaveBy);
 }
 
+// The production CaptureIndex is a function-local static whose directory is
+// fixed by the first wireProduction. Keep that directory for the process.
+QTemporaryDir &pinnedProductionRoot()
+{
+    static QTemporaryDir dir;
+    return dir;
+}
+
+void activateSignal(QObject *sender, const char *signature)
+{
+    const int index = sender->metaObject()->indexOfSignal(signature);
+    if (index < 0)
+        QFAIL(signature);
+    QMetaObject::activate(sender, index, nullptr);
+}
+
+// One scripted HTTP listener. Enough for the memories list the session channel
+// pulls; unknown paths answer 404.
+struct ScriptHttp
+{
+    QTcpServer server;
+    QHash<QString, QByteArray> scripts;
+
+    bool start()
+    {
+        QObject::connect(&server, &QTcpServer::newConnection, [this]() {
+            QTcpSocket *sock = server.nextPendingConnection();
+            QObject::connect(sock, &QTcpSocket::readyRead, [this, sock]() {
+                sock->setProperty("tp_buf",
+                                  sock->property("tp_buf").toByteArray() + sock->readAll());
+                const QByteArray req = sock->property("tp_buf").toByteArray();
+                const int headerEnd = req.indexOf("\r\n\r\n");
+                if (headerEnd < 0)
+                    return;
+                const QByteArray head = req.left(headerEnd);
+                int bodyLen = 0;
+                for (const QByteArray &ln : head.split('\n')) {
+                    const QByteArray tr = ln.trimmed().toLower();
+                    if (tr.startsWith("content-length:"))
+                        bodyLen = tr.mid(15).trimmed().toInt();
+                }
+                if (bodyLen > 0 && req.size() < headerEnd + 4 + bodyLen)
+                    return;
+                const int lineEnd = head.indexOf("\r\n");
+                const QString line = QString::fromLatin1(head.left(lineEnd));
+                const int space = line.indexOf(QLatin1Char(' '));
+                const QString method = line.left(space);
+                const int pathStart = space + 1;
+                const int pathEnd = line.indexOf(QLatin1Char(' '), pathStart);
+                QString path = line.mid(pathStart, pathEnd - pathStart);
+                const int qMark = path.indexOf(QLatin1Char('?'));
+                if (qMark >= 0)
+                    path.truncate(qMark);
+                const QByteArray body = scripts.value(method + QLatin1Char(' ') + path);
+                const int status = body.isEmpty() && !scripts.contains(method + QLatin1Char(' ') + path)
+                    ? 404 : 200;
+                const QByteArray payload = body;
+                const QByteArray hdr = QByteArrayLiteral("HTTP/1.1 ")
+                    + QByteArray::number(status) + QByteArrayLiteral(" OK\r\n")
+                    + QByteArrayLiteral("Content-Type: application/json\r\n")
+                    + QByteArrayLiteral("Content-Length: ") + QByteArray::number(payload.size())
+                    + QByteArrayLiteral("\r\nConnection: close\r\n\r\n");
+                sock->write(hdr + payload);
+                sock->disconnectFromHost();
+            });
+            QObject::connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+        });
+        return server.listen(QHostAddress::LocalHost, 0);
+    }
+
+    QString baseUrl() const
+    {
+        return QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+    }
+
+    void script(const QString &method, const QString &path, const QJsonObject &body)
+    {
+        scripts.insert(method + QLatin1Char(' ') + path,
+                       QJsonDocument(body).toJson(QJsonDocument::Compact));
+    }
+};
+
 } // namespace
+
+void TstSessionAttach::nullViewModelSkipsTheDriveWire()
+{
+    // ensureProduction's setIndex emits recentChanged before pointDriveAt.
+    // Dropping the view model there is the one way into the null return:
+    // both call sites otherwise pass a live view model and a live index.
+    QVERIFY(pinnedProductionRoot().isValid());
+    CaptureController::setProductionRootForTest(pinnedProductionRoot().path());
+    auto *cap = CaptureController::instance();
+    auto *memories = new MemoriesViewModel(nullptr);
+    bool armed = true;
+    bool saw = false;
+    const QMetaObject::Connection killer = QObject::connect(
+        cap, &CaptureController::recentChanged, cap, [&armed, &saw, memories]() {
+            if (!armed)
+                return;
+            armed = false;
+            saw = true;
+            delete memories;
+        });
+
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    ArtworkSession::attachTo(memories);
+    QObject::disconnect(killer);
+    QVERIFY(saw);
+    QVERIFY(cap->index() != nullptr);
+}
+
+void TstSessionAttach::firstDriveAttachRunsThePassAfterTheFrame()
+{
+    auto *cap = CaptureController::instance();
+    QVERIFY(cap->index() != nullptr);
+    const QString root = cap->index()->mediaRoot();
+    QVERIFY(QDir().mkpath(root));
+    const QString scope = platformServices()->deviceId();
+    QJsonObject target;
+    target.insert(QStringLiteral("scope"), scope);
+    target.insert(QStringLiteral("provider"), QStringLiteral("google_drive"));
+    target.insert(QStringLiteral("account_id"), QStringLiteral("kelby"));
+    target.insert(QStringLiteral("folder_id"), QStringLiteral("folder-1"));
+    target.insert(QStringLiteral("token_ref"),
+                  QStringLiteral("tripplanner.drive.token.") + scope);
+    QJsonObject doc;
+    doc.insert(scope, target);
+    QFile file(QDir(root).filePath(QStringLiteral("targets.json")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QJsonDocument(doc).toJson(QJsonDocument::Compact));
+    file.close();
+
+    QQuickWindow window;
+    window.show();
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    MemoriesViewModel memories(nullptr);
+    QSignalSpy drive(&memories, &MemoriesViewModel::driveChanged);
+    ArtworkSession::attachTo(&memories);
+    QCOMPARE(memories.index(), nullptr);
+
+    ArtworkSession::releaseAfterFirstFrame();
+    QCoreApplication::processEvents();
+    activateSignal(&window, "frameSwapped()");
+    QCoreApplication::processEvents();
+    QVERIFY(drive.count() >= 2);
+    QVERIFY(memories.driveConnected());
+
+    ArtworkSession::releaseAfterFirstFrame();
+    QCOMPARE(memories.index(), cap->index());
+}
+
+void TstSessionAttach::aPlainWindowIsNotTheQuickWindow()
+{
+    QWindow plain;
+    plain.show();
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    MemoriesViewModel memories(nullptr);
+    ArtworkSession::attachTo(&memories);
+    QCOMPARE(memories.index(), CaptureController::instance()->index());
+}
+
+void TstSessionAttach::wireAfterTheSessionIsGone()
+{
+    QQuickWindow window;
+    window.show();
+    auto *today = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(today);
+    MemoriesViewModel memories(nullptr);
+    ArtworkSession::attachTo(&memories);
+    QCOMPARE(memories.index(), nullptr);
+    delete today;
+    ArtworkSession::releaseAfterFirstFrame();
+    QCOMPARE(memories.index(), nullptr);
+}
+
+void TstSessionAttach::finishReturnsWhenTheIndexIsGone()
+{
+    auto *cap = CaptureController::instance();
+    CaptureIndex *saved = cap->index();
+    cap->setIndex(nullptr);
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    MemoriesViewModel memories(nullptr);
+    ArtworkSession::attachTo(&memories);
+    QCOMPARE(memories.index(), nullptr);
+    activateSignal(cap, "productionIndexReady()");
+    QCOMPARE(memories.index(), nullptr);
+    cap->setIndex(saved);
+}
+
+void TstSessionAttach::recentChangedBailsWhenMemoriesIsGone()
+{
+    auto *cap = CaptureController::instance();
+    CaptureIndex *saved = cap->index();
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FileCaptureIndex idx(tmp.path(), *platformServices());
+    cap->setIndex(&idx);
+
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    auto *first = new MemoriesViewModel(nullptr);
+    ArtworkSession::attachTo(first);
+    QCOMPARE(first->index(), static_cast<CaptureIndex *>(&idx));
+
+    cap->setIndex(nullptr);
+    auto *second = new MemoriesViewModel(nullptr);
+    ArtworkSession::attachTo(second);
+    delete second;
+
+    QSignalSpy items(first, &MemoriesViewModel::itemsChanged);
+    CaptureRecord row;
+    row.id = QStringLiteral("local-kept");
+    row.kind = QStringLiteral("photo");
+    row.dayDate = QStringLiteral("2026-09-28");
+    QVERIFY(idx.append(row));
+    cap->setIndex(&idx);
+    QCOMPARE(items.count(), 0);
+    QCOMPARE(first->count(), 0);
+
+    delete first;
+    cap->setIndex(saved);
+}
+
+void TstSessionAttach::aSecondWireReplacesTheRefreshConnection()
+{
+    auto *cap = CaptureController::instance();
+    CaptureIndex *saved = cap->index();
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FileCaptureIndex idx(tmp.path(), *platformServices());
+    cap->setIndex(&idx);
+
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    MemoriesViewModel first(nullptr);
+    ArtworkSession::attachTo(&first);
+    MemoriesViewModel second(nullptr);
+    ArtworkSession::attachTo(&second);
+    QCOMPARE(second.index(), static_cast<CaptureIndex *>(&idx));
+
+    CaptureRecord row;
+    row.id = QStringLiteral("local-2");
+    row.kind = QStringLiteral("photo");
+    row.dayDate = QStringLiteral("2026-09-28");
+    QVERIFY(idx.append(row));
+    cap->setIndex(&idx);
+    QVERIFY(second.hasItems());
+    QCOMPARE(second.count(), 1);
+    QCOMPARE(first.count(), 0);
+
+    cap->setIndex(saved);
+}
+
+void TstSessionAttach::recentChangedStartsTheBackupPass()
+{
+    auto *cap = CaptureController::instance();
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    MemoriesViewModel memories(nullptr);
+    ArtworkSession::attachTo(&memories);
+    QSignalSpy drive(&memories, &MemoriesViewModel::driveChanged);
+    cap->setIndex(cap->index());
+    // refresh() emits one driveChanged; the pass emits the second.
+    QVERIFY(drive.count() >= 2);
+}
+
+void TstSessionAttach::channelChangeWithNoIndexDoesNotIngest()
+{
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    auto *session = today.findChild<ArtworkSession *>();
+    QVERIFY(session);
+    MemoriesViewModel memories(nullptr);
+    ArtworkSession::attachTo(&memories);
+    QVERIFY(memories.index() != nullptr);
+    memories.setIndex(nullptr);
+    AssetChannel *ch = session->channel(kMemoriesDescriptor);
+    QVERIFY(ch);
+    ch->refreshMemories();
+    QCOMPARE(memories.index(), nullptr);
+}
+
+void TstSessionAttach::aRemoteRowIsIngestedIntoTheOpenIndex()
+{
+    ScriptHttp http;
+    QVERIFY(http.start());
+    QJsonObject record;
+    record.insert(QStringLiteral("id"), QStringLiteral("u1"));
+    QJsonObject auth;
+    auth.insert(QStringLiteral("token"), QStringLiteral("tok"));
+    auth.insert(QStringLiteral("record"), record);
+    http.script(QStringLiteral("POST"),
+                QStringLiteral("/api/collections/users/auth-with-password"), auth);
+
+    QJsonObject row;
+    row.insert(QStringLiteral("id"), QStringLiteral("m0"));
+    row.insert(QStringLiteral("created_by"), QStringLiteral("u1"));
+    row.insert(QStringLiteral("kind"), QStringLiteral("photo"));
+    row.insert(QStringLiteral("caption"), QStringLiteral("from ship"));
+    row.insert(QStringLiteral("media"), QStringLiteral("a.jpg"));
+    QJsonArray items;
+    items.append(row);
+    QJsonObject list;
+    list.insert(QStringLiteral("items"), items);
+    list.insert(QStringLiteral("totalPages"), 1);
+    http.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/memories/records"), list);
+    QJsonObject token;
+    token.insert(QStringLiteral("token"), QStringLiteral("ft"));
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/files/token"), token);
+    QJsonObject fileBody;
+    fileBody.insert(QStringLiteral("ok"), true);
+    http.script(QStringLiteral("GET"),
+                QStringLiteral("/api/files/memories/m0/a.jpg"), fileBody);
+
+    qputenv("TP_URL", http.baseUrl().toUtf8());
+    qputenv("TP_MEMORIES_EMAIL", "kelby@example.com");
+    qputenv("TP_MEMORIES_PASSWORD", "secret");
+
+    auto *cap = CaptureController::instance();
+    CaptureIndex *saved = cap->index();
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FileCaptureIndex idx(tmp.path(), *platformServices());
+    CaptureRecord local;
+    local.id = QStringLiteral("local-1");
+    local.remoteId = QStringLiteral("m0");
+    local.kind = QStringLiteral("photo");
+    local.dayDate = QStringLiteral("2026-09-28");
+    QVERIFY(idx.append(local));
+    cap->setIndex(&idx);
+
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    MemoriesViewModel memories(nullptr);
+    ArtworkSession::attachTo(&memories);
+    ArtworkSession::releaseAfterFirstFrame();
+    QTRY_COMPARE(idx.get(QStringLiteral("local-1")).caption, QStringLiteral("from ship"));
+    QCOMPARE(idx.get(QStringLiteral("local-1")).bytes, qint64(QByteArrayLiteral("{\"ok\":true}").size()));
+
+    cap->setIndex(saved);
+}
 
 void TstSessionAttach::init()
 {
@@ -433,6 +802,22 @@ void TstSessionAttach::releaseAfterTheFrameWaitsForTheCaptureIndex()
     CaptureController::deferStartupScan();
     QQmlEngine engine;
     CaptureController *cap = CaptureController::create(&engine, nullptr);
+    if (cap->index()) {
+        // wireProduction already ran. The deferred ledger walk cannot be
+        // staged again. A window still holds the memories wire until release.
+        QQuickWindow window;
+        window.show();
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        MemoriesViewModel memories(nullptr);
+        ArtworkSession::attachTo(&memories);
+        QCOMPARE(memories.index(), nullptr);
+        ArtworkSession::releaseAfterFirstFrame();
+        QVERIFY(memories.index() != nullptr);
+        CaptureController::cancelStartupHoldForTest();
+        CaptureController::setProductionRootForTest(QString());
+        return;
+    }
     QVERIFY(cap->index() == nullptr);
 
     QQuickWindow window;
