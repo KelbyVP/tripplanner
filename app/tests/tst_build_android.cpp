@@ -214,12 +214,14 @@ void TstBuildAndroid::scriptPageAlignsStoredNativeLibraries()
 
 void TstBuildAndroid::scriptSearchesUtf16InAppLibrary()
 {
-    // Qt rcc stores qrc aliases as UTF-16 in libTripPlannerApp, not as
-    // ASCII zip names or a standalone .rcc of the models.
+    // Qt rcc stores qrc aliases as UTF-16 in libTripPlannerApp. The scan
+    // lives in publish-stage.ps1 and this script calls it on the app .so.
     const QByteArray text = readScript();
     QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
-    QVERIFY(text.contains("Unicode"));
-    QVERIFY(text.contains("BigEndianUnicode"));
+    QVERIFY(text.contains("publish-stage.ps1"));
+    QVERIFY(text.contains("Find-StreamNeedles"));
+    QVERIFY(text.contains("utf16le"));
+    QVERIFY(text.contains("utf16be"));
     QVERIFY(text.contains("libTripPlannerApp"));
 }
 

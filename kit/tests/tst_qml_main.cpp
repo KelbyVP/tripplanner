@@ -5,6 +5,8 @@
 
 #include <QtQuickTest>
 #include <QCoreApplication>
+#include <QQmlContext>
+#include <QQmlEngine>
 #include <QSettings>
 
 class TpQmlSetup : public QObject
@@ -17,6 +19,12 @@ public slots:
         QCoreApplication::setOrganizationName(QStringLiteral("TripPlannerTest"));
         QCoreApplication::setApplicationName(QStringLiteral("QmlTest"));
         QSettings().clear();
+    }
+
+    void qmlEngineAvailable(QQmlEngine *engine)
+    {
+        engine->rootContext()->setContextProperty(
+            QStringLiteral("tpRepoRoot"), QStringLiteral(TP_REPO_ROOT));
     }
 };
 

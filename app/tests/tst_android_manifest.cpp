@@ -1,4 +1,4 @@
-// Android package source: manifest, eight permissions, and the ORT gradle pin.
+// Android package source: manifest, the required permissions, and the ORT gradle pin.
 // Source-tree files, not qrc.
 #include "TpNoModalDialogs.h"
 
@@ -17,7 +17,7 @@ private slots:
     void manifestExists();
     void manifestDeclaresPackage();
     void manifestOmitsUsesSdk();
-    void manifestDeclaresAllEightPermissions();
+    void manifestDeclaresRequiredPermissions();
     void manifestRefusesForbiddenPermissions();
     void gradleFilesExist();
     void gradleDeclaresOnnxRuntimeCoordinate();
@@ -93,7 +93,7 @@ void TstAndroidManifest::manifestOmitsUsesSdk()
     QVERIFY(!text.contains("<uses-sdk"));
 }
 
-void TstAndroidManifest::manifestDeclaresAllEightPermissions()
+void TstAndroidManifest::manifestDeclaresRequiredPermissions()
 {
     const QByteArray text = readManifest();
     const char *perms[] = {
@@ -105,6 +105,9 @@ void TstAndroidManifest::manifestDeclaresAllEightPermissions()
         "android.permission.INTERNET",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.ACCESS_NETWORK_STATE",
+        // QtLocationSource requests these for the camera geotag.
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
     };
     for (const char *perm : perms) {
         const QByteArray needle = QByteArray("android:name=\"") + perm + '"';
@@ -118,8 +121,6 @@ void TstAndroidManifest::manifestRefusesForbiddenPermissions()
     const QByteArray text = readManifest();
     QVERIFY(!text.contains("READ_EXTERNAL_STORAGE"));
     QVERIFY(!text.contains("WRITE_EXTERNAL_STORAGE"));
-    QVERIFY(!text.contains("ACCESS_FINE_LOCATION"));
-    QVERIFY(!text.contains("ACCESS_COARSE_LOCATION"));
     QVERIFY(!text.contains("ACCESS_BACKGROUND_LOCATION"));
     QVERIFY(!text.contains("ACCESS_MEDIA_LOCATION"));
 }

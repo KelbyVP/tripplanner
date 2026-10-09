@@ -355,6 +355,16 @@ target_link_libraries(TripPlannerInTown PUBLIC
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 tp_forbid_network(TripPlannerInTown)
 
+# The interview pack has to travel with this library. TripPlannerCore used to
+# own the file, so a QML test that links InTown and not Core loaded an empty
+# pack and the interview never started.
+set(TP_INTOWN_PACK "${CMAKE_SOURCE_DIR}/kit/data/intown/packs/2026.08.1.json")
+set_source_files_properties("${TP_INTOWN_PACK}"
+    PROPERTIES QT_RESOURCE_ALIAS "kit/data/intown/packs/2026.08.1.json")
+qt_add_resources(TripPlannerInTown "intownpack"
+    PREFIX "/qt/qml/TripPlanner"
+    FILES "${TP_INTOWN_PACK}")
+
 qt_add_qml_module(TripPlannerInTown
     URI TripPlanner.InTown
     VERSION 1.0

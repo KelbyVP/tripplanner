@@ -221,7 +221,9 @@ Item {
                 color: Memories.kindFilter.length === 0
                     ? Skin.memoriesFilterOnText : Skin.memoriesFilterOffText
                 font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(18)
+                // Four equal cells on a 400px page leave about 81px each.
+                // "Library" at Theme.sp(18) is 126px and overflows the cell.
+                font.pixelSize: Theme.sp(11)
             }
             MouseArea {
                 anchors.fill: parent
@@ -247,7 +249,7 @@ Item {
                 color: Memories.kindFilter === "photo"
                     ? Skin.memoriesFilterOnText : Skin.memoriesFilterOffText
                 font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(18)
+                font.pixelSize: Theme.sp(11)
             }
             MouseArea {
                 anchors.fill: parent
@@ -273,7 +275,7 @@ Item {
                 color: Memories.kindFilter === "video"
                     ? Skin.memoriesFilterOnText : Skin.memoriesFilterOffText
                 font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(18)
+                font.pixelSize: Theme.sp(11)
             }
             MouseArea {
                 anchors.fill: parent
@@ -299,7 +301,7 @@ Item {
                 color: Memories.kindFilter === "voice"
                     ? Skin.memoriesFilterOnText : Skin.memoriesFilterOffText
                 font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(18)
+                font.pixelSize: Theme.sp(11)
             }
             MouseArea {
                 anchors.fill: parent

@@ -222,8 +222,7 @@ QVector<CaptureRecord> DriveBackupController::scopeRows(const QString &scopeId) 
     QVector<CaptureRecord> rows;
     const QVector<CaptureRecord> visible = m_index->listVisible();
     for (const CaptureRecord &row : visible) {
-        if (row.scopeId == scopeId
-            && row.source == QLatin1String("app_capture"))
+        if (row.scopeId == scopeId)
             rows.append(row);
     }
     return rows;

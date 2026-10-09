@@ -14,14 +14,10 @@
 class QQmlEngine;
 class QJSEngine;
 
-// Brief 20 PR 2, K3. Test builds read the curated pack straight from the tree
-// (TP_REPO_ROOT comes from the tp_add_*_test helpers); production reads the
-// pack embedded on the app resources at the same alias (app/CMakeLists.txt).
-#ifdef TP_REPO_ROOT
-#define TP_INTOWN_PACK_DEFAULT TP_REPO_ROOT "/kit/data/intown/packs/2026.08.1.json"
-#else
-#define TP_INTOWN_PACK_DEFAULT ":/kit/data/intown/packs/2026.08.1.json"
-#endif
+// Brief 20 PR 2, K3. The pack is a resource of TripPlannerInTown, under the
+// TripPlanner QML prefix. C++ tests that need a different file call setPackPath.
+#define TP_INTOWN_PACK_DEFAULT \
+    ":/qt/qml/TripPlanner/kit/data/intown/packs/2026.08.1.json"
 
 // Brief 20 K1, K25, K26. In Town ViewModel for the place window overlay.
 // QML binds InTown.* exclusively; at-rest copy is "No plan for this place yet."
@@ -183,7 +179,7 @@ private:
     TasteProfileService m_taste;
     InTownVoteService m_votes;
     InTownPack m_pack;
-    QString m_packPath{QStringLiteral(":/kit/data/intown/packs/2026.08.1.json")};
+    QString m_packPath{QStringLiteral(TP_INTOWN_PACK_DEFAULT)};
     bool m_packLoaded{false};
     QString m_travelerId{QStringLiteral("kelby")};
     QStringList m_roster;

@@ -122,16 +122,6 @@ QVector<ScanOffer> CaptureController::rankedOffers() const
     return m_scan->offers();
 }
 
-QString CaptureController::toast() const { return m_session.toast(); }
-QString CaptureController::state() const { return m_session.state(); }
-QString CaptureController::mode() const { return m_session.mode(); }
-QString CaptureController::quality() const { return m_session.quality(); }
-bool CaptureController::voiceLocked() const { return m_session.voiceLocked(); }
-bool CaptureController::cameraOpen() const { return m_session.cameraOpen(); }
-int CaptureController::clipRemainS() const { return m_session.clipRemainS(); }
-int CaptureController::voiceElapsedS() const { return m_session.voiceElapsedS(); }
-double CaptureController::level() const { return m_session.level(); }
-
 QAbstractItemModel *CaptureController::recentModel() const
 {
     return const_cast<CaptureRecentModel *>(&m_recent);
@@ -145,11 +135,6 @@ void CaptureController::setMode(const QString &mode)
 void CaptureController::setQuality(const QString &quality)
 {
     m_session.setQuality(quality);
-}
-
-QString CaptureController::facing() const
-{
-    return m_session.facing();
 }
 
 void CaptureController::setFacing(const QString &facing)
@@ -338,14 +323,6 @@ void CaptureController::notePositionFix()
     m_session.notePositionFix();
 }
 
-void CaptureController::startVoice() { m_session.startVoice(); }
-void CaptureController::stopVoice() { m_session.stopVoice(); }
-void CaptureController::lockVoice() { m_session.lockVoice(); }
-void CaptureController::openCamera() { m_session.openCamera(); }
-void CaptureController::closeCamera() { m_session.closeCamera(); }
-void CaptureController::takePhoto() { m_session.takePhoto(); }
-void CaptureController::startVideo() { m_session.startVideo(); }
-void CaptureController::stopVideo() { m_session.stopVideo(); }
 void CaptureController::setVideoOutput(QObject *output)
 {
     m_session.setVideoOutput(output);

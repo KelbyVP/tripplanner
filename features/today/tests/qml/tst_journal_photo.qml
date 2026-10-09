@@ -49,12 +49,13 @@ TestCase {
         // checkout roots (Dad desk + GitHub windows-2022) instead of a
         // single hard-coded path that only exists on one machine.
         var rel = "/client/assets/artwork/day4-halifax.830fb332.webp"
-        var roots = [
-            "D:/a/tripplanner/tripplanner",
-            "D:/projects/tripplanner",
-            "D:/Projects/TripPlanner",
-            "D:/Projects/TripPlanner-wt-pr102"
-        ]
+        var roots = []
+        if (typeof tpRepoRoot === "string" && tpRepoRoot.length > 0)
+            roots.push(tpRepoRoot)
+        roots.push("D:/a/tripplanner/tripplanner")
+        roots.push("D:/projects/tripplanner")
+        roots.push("D:/Projects/TripPlanner")
+        roots.push("D:/Projects/TripPlanner-wt-pr102")
         var probe = Qt.createQmlObject(
                     "import QtQuick; Image { asynchronous: false }",
                     suite, "halifaxProbe")

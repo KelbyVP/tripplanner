@@ -8,7 +8,7 @@ import TripPlanner.InTown
 // nothing - every string arrives finished from InTown.
 Rectangle {
     id: root
-    color: Skin.canvas
+    color: Skin.kraft
 
     signal backRequested()
 
@@ -383,6 +383,7 @@ Rectangle {
 
         ListView {
             id: shortlist
+            objectName: "intownShortlist"
             width: parent.width
             height: parent.height - headingRow.height - statusText.height - 2 * Theme.sp(14)
             clip: true

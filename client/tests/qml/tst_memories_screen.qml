@@ -135,6 +135,12 @@ TestCase {
         waitForRendering(w.contentItem)
         var item = w.contentItem.children[0]
         verify(item)
+        // An empty library hides the row, and a hidden row has no cell width.
+        // The pin is the chips, so this instance shows the row.
+        var row = findNamed(item, "memoriesFilterRow")
+        verify(row)
+        row.visible = true
+        waitForRendering(w.contentItem)
         // No underline mark survives: the fill is the selection shape now.
         var marks = [findNamed(item, "memoriesFilterLibraryMark"),
                      findNamed(item, "memoriesFilterPhotoMark"),

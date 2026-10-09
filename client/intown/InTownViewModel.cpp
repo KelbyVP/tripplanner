@@ -89,6 +89,7 @@ void InTownViewModel::refresh()
 void InTownViewModel::ensurePackLoaded()
 {
     if (!m_packLoaded) {
+        Q_INIT_RESOURCE(intownpack);
         m_pack = InTownPack::load(m_packPath);
         m_packLoaded = true;
     }

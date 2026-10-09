@@ -48,34 +48,34 @@ public:
     /// developer capture store. Empty restores AppDataLocation.
     static void setProductionRootForTest(const QString &root);
 
-    QString toast() const;
-    QString state() const;
-    QString mode() const;
+    QString toast() const { return m_session.toast(); }
+    QString state() const { return m_session.state(); }
+    QString mode() const { return m_session.mode(); }
     void setMode(const QString &mode);
-    QString quality() const;
+    QString quality() const { return m_session.quality(); }
     void setQuality(const QString &quality);
-    QString facing() const;
+    QString facing() const { return m_session.facing(); }
     void setFacing(const QString &facing);
     QString lastStillUrl() const;
-    bool voiceLocked() const;
-    bool cameraOpen() const;
-    int clipRemainS() const;
-    int voiceElapsedS() const;
-    double level() const;
+    bool voiceLocked() const { return m_session.voiceLocked(); }
+    bool cameraOpen() const { return m_session.cameraOpen(); }
+    int clipRemainS() const { return m_session.clipRemainS(); }
+    int voiceElapsedS() const { return m_session.voiceElapsedS(); }
+    double level() const { return m_session.level(); }
     QAbstractItemModel *recentModel() const;
     QString backLabel() const;
     QString emptyLine() const;
     bool importOpen() const;
     QVector<ScanOffer> rankedOffers() const;
 
-    Q_INVOKABLE void startVoice();
-    Q_INVOKABLE void stopVoice();
-    Q_INVOKABLE void lockVoice();
-    Q_INVOKABLE void openCamera();
-    Q_INVOKABLE void closeCamera();
-    Q_INVOKABLE void takePhoto();
-    Q_INVOKABLE void startVideo();
-    Q_INVOKABLE void stopVideo();
+    Q_INVOKABLE void startVoice() { m_session.startVoice(); }
+    Q_INVOKABLE void stopVoice() { m_session.stopVoice(); }
+    Q_INVOKABLE void lockVoice() { m_session.lockVoice(); }
+    Q_INVOKABLE void openCamera() { m_session.openCamera(); }
+    Q_INVOKABLE void closeCamera() { m_session.closeCamera(); }
+    Q_INVOKABLE void takePhoto() { m_session.takePhoto(); }
+    Q_INVOKABLE void startVideo() { m_session.startVideo(); }
+    Q_INVOKABLE void stopVideo() { m_session.stopVideo(); }
     Q_INVOKABLE void setVideoOutput(QObject *output);
     Q_INVOKABLE void openImport();
     Q_INVOKABLE void closeImport();
