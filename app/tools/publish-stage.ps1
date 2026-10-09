@@ -160,3 +160,16 @@ function Copy-ReleaseShare {
     if ($out.Count -lt 1) { return "error" }
     return [string]$out[$out.Count - 1]
 }
+
+function Test-ScheduledCopyCommand {
+    param(
+        [Parameter(Mandatory = $true)][string]$TaskToRun
+    )
+    if ($TaskToRun -like "*publish-copy.ps1*") { return $true }
+    $match = [regex]::Match($TaskToRun, '(?i)-File\s+"?([^"\s]+\.ps1)"?')
+    if (-not $match.Success) { return $false }
+    $path = $match.Groups[1].Value
+    if (-not (Test-Path -LiteralPath $path)) { return $false }
+    $text = [System.IO.File]::ReadAllText($path)
+    return $text -like "*publish-copy.ps1*"
+}

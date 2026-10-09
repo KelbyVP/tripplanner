@@ -195,6 +195,35 @@ describe("publish stage", () => {
     assert.doesNotMatch(text, /Encoding\]::BigEndianUnicode\.GetString/)
   })
 
+  it("the copy task runs when its script calls publish-copy and an old copier does not", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-copytask-"))
+    const caller = join(dir, "tp-copy-0626.ps1")
+    const oldCopy = join(dir, "old-copy.ps1")
+    const missing = join(dir, "missing.ps1")
+    writeFileSync(caller, "& 'D:\\projects\\TripPlanner\\app\\tools\\publish-copy.ps1'\n", "ascii")
+    writeFileSync(oldCopy, "Copy-Item TripPlanner-0.6.28-arm64.apk\n", "ascii")
+    const q = (p) => p.replace(/'/g, "''")
+    const ps = [
+      "$ErrorActionPreference = 'Stop'",
+      ". '" + q(stage) + "'",
+      "if (-not (Test-ScheduledCopyCommand -TaskToRun ('powershell.exe -File " + q(caller) + "'))) { throw 'caller should run' }",
+      "if (Test-ScheduledCopyCommand -TaskToRun ('powershell.exe -File " + q(oldCopy) + "')) { throw 'old copier must not run' }",
+      "if (Test-ScheduledCopyCommand -TaskToRun ('powershell.exe -File " + q(missing) + "')) { throw 'missing caller must not run' }",
+      "if (-not (Test-ScheduledCopyCommand -TaskToRun 'powershell.exe -File D:\\app\\tools\\publish-copy.ps1')) { throw 'direct publish-copy should run' }",
+      "Write-Output 'COPYTASK_OK'",
+    ].join("\n")
+    try {
+      const r = runPs(ps)
+      assert.equal(r.status, 0, r.out)
+      assert.match(r.out, /COPYTASK_OK/)
+      const release = readFileSync(publishRelease, "utf8")
+      assert.match(release, /Test-ScheduledCopyCommand -TaskToRun \$taskLine\[0\]/)
+      assert.doesNotMatch(release, /\$taskLine\[0\] -like "\*publish-copy\.ps1\*"/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it("publish-release writes a BOM-free manifest and cannot block on the share", () => {
     const text = readFileSync(publishRelease, "utf8")
     assert.match(text, /Write-Utf8NoBom/)

@@ -103,7 +103,7 @@ if ($shareResult -ne "copied") {
     $query = & schtasks.exe /Query /TN "\TripPlannerPublishCopy" /FO LIST /V 2>&1 | ForEach-Object { $_.ToString() }
     $ErrorActionPreference = $prevTask
     $taskLine = @($query | Where-Object { $_ -like "Task To Run:*" } | Select-Object -First 1)
-    if ($taskLine.Count -eq 1 -and $taskLine[0] -like "*publish-copy.ps1*") {
+    if ($taskLine.Count -eq 1 -and (Test-ScheduledCopyCommand -TaskToRun $taskLine[0])) {
         $resultFile = Join-Path $repoRoot "_work\publish-copy-result.txt"
         if (Test-Path -LiteralPath $resultFile) {
             Remove-Item -LiteralPath $resultFile -Force
