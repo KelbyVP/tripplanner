@@ -275,8 +275,8 @@ Item {
                     width: 64
                     height: 64
                     radius: 32
-                    color: Capture.state === "recording" ? Skin.navy : Skin.kraft
-                    border.color: Capture.state === "recording" ? Skin.kraft : Skin.navy
+                    color: Capture.state === "recording" ? Skin.shutterLive : Skin.shutterRest
+                    border.color: Capture.state === "recording" ? Skin.shutterLiveEdge : Skin.shutterRestEdge
                     border.width: 3
                     // Step 3: a tap takes or stops the mode that is showing. A
                     // long press must not start video - recording begins only on

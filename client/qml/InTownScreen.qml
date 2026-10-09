@@ -101,8 +101,8 @@ Rectangle {
                     width: chipRow.implicitWidth + 24
                     height: Theme.sp(32)
                     radius: 4
-                    color: chip.modelData.selected ? Skin.kraft : Skin.card
-                    border.color: chip.modelData.selected ? Skin.ink : Skin.rule
+                    color: chip.modelData.selected ? Skin.intownSelected : Skin.intownIdle
+                    border.color: chip.modelData.selected ? Skin.intownSelectedEdge : Skin.intownIdleEdge
                     border.width: 1
 
                     Row {
@@ -405,8 +405,8 @@ Rectangle {
                 width: shortlist.width
                 height: Theme.sp(56)
                 radius: 6
-                color: plate.mark === "cant" ? Skin.kraft : Skin.card
-                border.color: plate.rank > 0 ? Skin.navy : Skin.rule
+                color: plate.mark === "cant" ? Skin.intownSelected : Skin.intownIdle
+                border.color: plate.rank > 0 ? Skin.intownRankedEdge : Skin.intownIdleEdge
                 border.width: 1
                 opacity: plate.greyed ? 0.45 : 1
 
@@ -461,7 +461,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: plate.fitLine.length > 0
                         text: plate.fitLine
-                        color: plate.fitLine === "Too far" ? Skin.penRed : Skin.muted
+                        color: plate.fitLine === "Too far" ? Skin.intownTooFar : Skin.intownFit
                         font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(11)
                     }

@@ -103,6 +103,20 @@ const QHash<QString, TokenOf> &table()
         {QStringLiteral("captureButtonDown"),
          [](const SkinTokens &t) { return t.rule; }},
 
+        // The shutter and the In Town chips name a state. The colours are the
+        // same roles the screens used to pick in a ternary.
+        {QStringLiteral("shutterLive"), [](const SkinTokens &t) { return t.navy; }},
+        {QStringLiteral("shutterRest"), [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("shutterLiveEdge"), [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("shutterRestEdge"), [](const SkinTokens &t) { return t.navy; }},
+        {QStringLiteral("intownSelected"), [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("intownIdle"), [](const SkinTokens &t) { return t.card; }},
+        {QStringLiteral("intownSelectedEdge"), [](const SkinTokens &t) { return t.ink; }},
+        {QStringLiteral("intownIdleEdge"), [](const SkinTokens &t) { return t.rule; }},
+        {QStringLiteral("intownRankedEdge"), [](const SkinTokens &t) { return t.navy; }},
+        {QStringLiteral("intownTooFar"), [](const SkinTokens &t) { return t.penRed; }},
+        {QStringLiteral("intownFit"), [](const SkinTokens &t) { return t.muted; }},
+
         // Action and flight lookup button states.
         {QStringLiteral("actionButtonOn"), [](const SkinTokens &t) { return t.navy; }},
         {QStringLiteral("actionButtonOff"), [](const SkinTokens &t) { return t.kraft; }},

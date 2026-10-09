@@ -84,6 +84,17 @@ class SkinController : public QObject
     Q_PROPERTY(QColor tabChoiceOffText READ tabChoiceOffText NOTIFY skinChanged)
     Q_PROPERTY(QColor captureButton READ captureButton NOTIFY skinChanged)
     Q_PROPERTY(QColor captureButtonDown READ captureButtonDown NOTIFY skinChanged)
+    Q_PROPERTY(QColor shutterLive READ shutterLive NOTIFY skinChanged)
+    Q_PROPERTY(QColor shutterRest READ shutterRest NOTIFY skinChanged)
+    Q_PROPERTY(QColor shutterLiveEdge READ shutterLiveEdge NOTIFY skinChanged)
+    Q_PROPERTY(QColor shutterRestEdge READ shutterRestEdge NOTIFY skinChanged)
+    Q_PROPERTY(QColor intownSelected READ intownSelected NOTIFY skinChanged)
+    Q_PROPERTY(QColor intownIdle READ intownIdle NOTIFY skinChanged)
+    Q_PROPERTY(QColor intownSelectedEdge READ intownSelectedEdge NOTIFY skinChanged)
+    Q_PROPERTY(QColor intownIdleEdge READ intownIdleEdge NOTIFY skinChanged)
+    Q_PROPERTY(QColor intownRankedEdge READ intownRankedEdge NOTIFY skinChanged)
+    Q_PROPERTY(QColor intownTooFar READ intownTooFar NOTIFY skinChanged)
+    Q_PROPERTY(QColor intownFit READ intownFit NOTIFY skinChanged)
     Q_PROPERTY(QColor actionButtonOn READ actionButtonOn NOTIFY skinChanged)
     Q_PROPERTY(QColor actionButtonOff READ actionButtonOff NOTIFY skinChanged)
     Q_PROPERTY(QColor actionButtonOnText READ actionButtonOnText NOTIFY skinChanged)
@@ -201,6 +212,17 @@ public:
     {
         return colorFor(QStringLiteral("captureButtonDown"));
     }
+    QColor shutterLive() const { return colorFor(QStringLiteral("shutterLive")); }
+    QColor shutterRest() const { return colorFor(QStringLiteral("shutterRest")); }
+    QColor shutterLiveEdge() const { return colorFor(QStringLiteral("shutterLiveEdge")); }
+    QColor shutterRestEdge() const { return colorFor(QStringLiteral("shutterRestEdge")); }
+    QColor intownSelected() const { return colorFor(QStringLiteral("intownSelected")); }
+    QColor intownIdle() const { return colorFor(QStringLiteral("intownIdle")); }
+    QColor intownSelectedEdge() const { return colorFor(QStringLiteral("intownSelectedEdge")); }
+    QColor intownIdleEdge() const { return colorFor(QStringLiteral("intownIdleEdge")); }
+    QColor intownRankedEdge() const { return colorFor(QStringLiteral("intownRankedEdge")); }
+    QColor intownTooFar() const { return colorFor(QStringLiteral("intownTooFar")); }
+    QColor intownFit() const { return colorFor(QStringLiteral("intownFit")); }
     QColor actionButtonOn() const { return colorFor(QStringLiteral("actionButtonOn")); }
     QColor actionButtonOff() const { return colorFor(QStringLiteral("actionButtonOff")); }
     QColor actionButtonOnText() const { return colorFor(QStringLiteral("actionButtonOnText")); }

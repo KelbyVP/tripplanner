@@ -176,6 +176,18 @@ void TstSemanticPalette::theStatesQmlUsedToComposeAreRows()
              skin.card);
     QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("captureButtonDown")),
              skin.rule);
+
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("shutterLive")), skin.navy);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("shutterRest")), skin.kraft);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("shutterLiveEdge")), skin.kraft);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("shutterRestEdge")), skin.navy);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("intownSelected")), skin.kraft);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("intownIdle")), skin.card);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("intownSelectedEdge")), skin.ink);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("intownIdleEdge")), skin.rule);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("intownRankedEdge")), skin.navy);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("intownTooFar")), skin.penRed);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("intownFit")), skin.muted);
 }
 
 void TstSemanticPalette::theMemoriesLayoutStatesAreRows()

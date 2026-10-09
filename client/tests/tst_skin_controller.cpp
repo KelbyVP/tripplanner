@@ -218,6 +218,17 @@ void TstSkinController::theStatesQmlUsedToComposeReachQml()
     QCOMPARE(read("cameraChoiceOff"), t.rule);
     QCOMPARE(read("captureButton"), t.card);
     QCOMPARE(read("captureButtonDown"), t.rule);
+    QCOMPARE(read("shutterLive"), t.navy);
+    QCOMPARE(read("shutterRest"), t.kraft);
+    QCOMPARE(read("shutterLiveEdge"), t.kraft);
+    QCOMPARE(read("shutterRestEdge"), t.navy);
+    QCOMPARE(read("intownSelected"), t.kraft);
+    QCOMPARE(read("intownIdle"), t.card);
+    QCOMPARE(read("intownSelectedEdge"), t.ink);
+    QCOMPARE(read("intownIdleEdge"), t.rule);
+    QCOMPARE(read("intownRankedEdge"), t.navy);
+    QCOMPARE(read("intownTooFar"), t.penRed);
+    QCOMPARE(read("intownFit"), t.muted);
 }
 
 void TstSkinController::theQmlGateRefusesARawRoleInAConditionalBranch()
