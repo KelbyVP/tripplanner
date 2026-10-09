@@ -17,21 +17,30 @@ void InTownVoteService::cycleRank(const QString &optionId)
 {
     InTownVoteMark current = getMark(optionId);
 
-    if (current.mark == QStringLiteral("up")) {
-        if (current.rank == 1) {
-            ensureUniqueRank(2, optionId);
-            setMark(optionId, QStringLiteral("up"), 2);
-        } else if (current.rank == 2) {
-            ensureUniqueRank(3, optionId);
-            setMark(optionId, QStringLiteral("up"), 3);
-        } else {
-            // Rank 3 -> unmarked
-            setMark(optionId, QStringLiteral("unmarked"), 0);
+    if (current.mark != QStringLiteral("up")) {
+        // K24: a fourth up is refused. Three ranks exist; a fourth card cannot
+        // take one, and the existing marks stay exactly where they are.
+        int upCount = 0;
+        for (auto it = m_marks.constBegin(); it != m_marks.constEnd(); ++it) {
+            if (it.value().mark == QStringLiteral("up"))
+                ++upCount;
         }
-    } else {
-        // Unmarked / Skip / Can't -> Rank 1
+        if (upCount >= 3)
+            return;
         ensureUniqueRank(1, optionId);
         setMark(optionId, QStringLiteral("up"), 1);
+        return;
+    }
+
+    if (current.rank == 1) {
+        ensureUniqueRank(2, optionId);
+        setMark(optionId, QStringLiteral("up"), 2);
+    } else if (current.rank == 2) {
+        ensureUniqueRank(3, optionId);
+        setMark(optionId, QStringLiteral("up"), 3);
+    } else {
+        // Rank 3 -> unmarked
+        setMark(optionId, QStringLiteral("unmarked"), 0);
     }
 }
 

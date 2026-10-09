@@ -2,13 +2,31 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
+
+#include "InTownInterviewSession.h"
+#include "InTownPack.h"
+#include "InTownVoteService.h"
+#include "TasteProfileService.h"
 
 class QQmlEngine;
 class QJSEngine;
 
+// Brief 20 PR 2, K3. Test builds read the curated pack straight from the tree
+// (TP_REPO_ROOT comes from the tp_add_*_test helpers); production reads the
+// pack embedded on the app resources at the same alias (app/CMakeLists.txt).
+#ifdef TP_REPO_ROOT
+#define TP_INTOWN_PACK_DEFAULT TP_REPO_ROOT "/kit/data/intown/packs/2026.08.1.json"
+#else
+#define TP_INTOWN_PACK_DEFAULT ":/kit/data/intown/packs/2026.08.1.json"
+#endif
+
 // Brief 20 K1, K25, K26. In Town ViewModel for the place window overlay.
 // QML binds InTown.* exclusively; at-rest copy is "No plan for this place yet."
+// The interview (PR 2) and the pack-backed ballot (PR 5 client half) both land
+// here so the screen computes nothing.
 class InTownViewModel : public QObject
 {
     Q_OBJECT
@@ -25,8 +43,39 @@ class InTownViewModel : public QObject
     Q_PROPERTY(QString currentSkin READ currentSkin NOTIFY currentSkinChanged)
     Q_PROPERTY(QStringList availableSkins READ availableSkins CONSTANT)
 
+    // Brief 20 K25/K26. The one at-rest line a window paints, and the fixed
+    // control labels. Word budget holds the bind names; this file pins the words.
+    Q_PROPERTY(bool hasProfile READ hasProfile NOTIFY stateChanged)
+    Q_PROPERTY(QString statusLine READ statusLine NOTIFY stateChanged)
+    Q_PROPERTY(QString offlineNote READ offlineNote CONSTANT)
+    Q_PROPERTY(QString beginLabel READ beginLabel CONSTANT)
+    Q_PROPERTY(QString retakeLabel READ retakeLabel CONSTANT)
+    Q_PROPERTY(QString cantLabel READ cantLabel CONSTANT)
+    Q_PROPERTY(QString skipLabel READ skipLabel CONSTANT)
+
+    // Interview plate: one question at a time, driven by the pack.
+    Q_PROPERTY(bool interviewActive READ interviewActive NOTIFY stateChanged)
+    Q_PROPERTY(int interviewQuestionCount READ interviewQuestionCount NOTIFY stateChanged)
+    Q_PROPERTY(int interviewQuestionNumber READ interviewQuestionNumber NOTIFY stateChanged)
+    Q_PROPERTY(QString interviewPrompt READ interviewPrompt NOTIFY stateChanged)
+    Q_PROPERTY(QString interviewType READ interviewType NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList interviewChips READ interviewChips NOTIFY stateChanged)
+    Q_PROPERTY(QStringList interviewOptionLabels READ interviewOptionLabels NOTIFY stateChanged)
+    Q_PROPERTY(QString progressLine READ progressLine NOTIFY stateChanged)
+    Q_PROPERTY(QString interviewNextLabel READ interviewNextLabel CONSTANT)
+    Q_PROPERTY(QString interviewBackLabel READ interviewBackLabel CONSTANT)
+    Q_PROPERTY(QString interviewDoneLabel READ interviewDoneLabel CONSTANT)
+    Q_PROPERTY(QString interviewMinusLabel READ interviewMinusLabel CONSTANT)
+    Q_PROPERTY(QString interviewPlusLabel READ interviewPlusLabel CONSTANT)
+
+    // Shortlist plate: pack-backed drawn cards and this traveler's ballot.
+    Q_PROPERTY(bool shortlistReady READ shortlistReady NOTIFY stateChanged)
+    Q_PROPERTY(QString placeHeading READ placeHeading NOTIFY stateChanged)
+    Q_PROPERTY(QString heroLine READ heroLine NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList cards READ cards NOTIFY stateChanged)
+
 public:
-    explicit InTownViewModel(QObject *parent = nullptr);
+    explicit InTownViewModel(const QString &profileStorageDir = QString(), QObject *parent = nullptr);
     ~InTownViewModel() override;
 
     static InTownViewModel *instance();
@@ -51,6 +100,63 @@ public:
     void applyLookLock(const QString &skin = QStringLiteral("ocean"));
     void clearLookLock();
 
+    // Brief 20 PR 2 / PR 5. All copy below is fixed chrome or composed state;
+    // per-place words come from the pack through the interview and cards binds.
+    bool hasProfile() const;
+    QString statusLine() const;
+    QString offlineNote() const { return QStringLiteral("Offline"); }
+    QString beginLabel() const { return QStringLiteral("Begin"); }
+    QString retakeLabel() const { return QStringLiteral("Retake"); }
+    QString cantLabel() const { return QStringLiteral("Can't"); }
+    QString skipLabel() const { return QStringLiteral("Skip"); }
+
+    bool interviewActive() const { return m_session.isActive(); }
+    int interviewQuestionCount() const { return m_session.questionCount(); }
+    int interviewQuestionNumber() const { return m_session.currentNumber(); }
+    QString interviewPrompt() const;
+    QString interviewType() const;
+    QVariantList interviewChips() const;
+    QStringList interviewOptionLabels() const;
+    QString progressLine() const;
+    QString interviewNextLabel() const { return QStringLiteral("Next"); }
+    QString interviewBackLabel() const { return QStringLiteral("Back"); }
+    QString interviewDoneLabel() const { return QStringLiteral("Done"); }
+    QString interviewMinusLabel() const { return QStringLiteral("-"); }
+    QString interviewPlusLabel() const { return QStringLiteral("+"); }
+
+    bool shortlistReady() const { return m_placeOpen; }
+    QString placeHeading() const;
+    QString heroLine() const;
+    QVariantList cards() const;
+
+    // K19/K18 through kit: budgeted duration plus return travel against that
+    // day's deadline. Pure so tests pin it without a window.
+    static bool cardFits(const InTownOption &option, double townLat, double townLon,
+                         int deadlineMin, int earliestStartMin, bool stayDay);
+
+    Q_INVOKABLE void setTravelerRoster(const QStringList &roster);
+    Q_INVOKABLE void setCurrentTraveler(const QString &travelerId);
+    Q_INVOKABLE void setOffline(bool offline);
+    Q_INVOKABLE void setPackPath(const QString &path);
+
+    Q_INVOKABLE void openPlace(const QString &placeName, const QString &country,
+                               int deadlineMin = 0, int earliestStartMin = 0);
+    Q_INVOKABLE void beginInterview();
+    Q_INVOKABLE void toggleInterviewChip(const QString &label);
+    Q_INVOKABLE void setInterviewChoice(const QString &label);
+    Q_INVOKABLE void setInterviewNumber(int minutes);
+    Q_INVOKABLE void setInterviewText(const QString &text);
+    Q_INVOKABLE void nextInterviewQuestion();
+    Q_INVOKABLE void backInterviewQuestion();
+    Q_INVOKABLE void finishInterview();
+    Q_INVOKABLE void retakeInterview();
+    Q_INVOKABLE void tapCard(const QString &optionId); // K24 cycle
+    Q_INVOKABLE void cantCard(const QString &optionId); // K6
+    Q_INVOKABLE void skipCard(const QString &optionId);
+    Q_INVOKABLE int rankFor(const QString &optionId) const;
+    Q_INVOKABLE QString markFor(const QString &optionId) const;
+    Q_INVOKABLE int interviewNumberValue() const;
+
 signals:
     void emptyLineChanged();
     void titleChanged();
@@ -60,8 +166,12 @@ signals:
     void isEmptyChanged();
     void lookLockedChanged();
     void currentSkinChanged();
+    void stateChanged();
 
 private:
+    void refresh();
+    void ensurePackLoaded();
+
     static InTownViewModel *s_instance;
     QString m_placeName;
     QString m_ashoreNumeral;
@@ -69,5 +179,18 @@ private:
     bool m_isEmpty{true};
     bool m_isLookLocked{false};
     QString m_currentSkin{QStringLiteral("ocean")};
-};
 
+    TasteProfileService m_taste;
+    InTownVoteService m_votes;
+    InTownPack m_pack;
+    QString m_packPath{QStringLiteral(":/kit/data/intown/packs/2026.08.1.json")};
+    bool m_packLoaded{false};
+    QString m_travelerId{QStringLiteral("kelby")};
+    QStringList m_roster;
+    bool m_offline{false};
+    bool m_placeOpen{false};
+    QString m_country;
+    int m_deadlineMin{0};
+    int m_earliestStartMin{0};
+    InTownInterviewSession m_session;
+};

@@ -341,6 +341,8 @@ qt_add_qml_module(TripPlannerScreening
 
 qt_add_library(TripPlannerInTown STATIC
     intown/InTownViewModel.cpp
+    intown/InTownPack.cpp
+    intown/InTownInterviewSession.cpp
     intown/TasteProfileService.cpp
     intown/InTownVoteService.cpp
 )

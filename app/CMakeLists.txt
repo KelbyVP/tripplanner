@@ -48,6 +48,11 @@ tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_rest.webp" "ass
 # tree, and with no registry nothing may leave it.
 set(TP_SYNC_PACK "${CMAKE_SOURCE_DIR}/kit/data/sync_collections/packs/2026.09.1.json")
 tp_alias_resource("${TP_SYNC_PACK}" "assets/sync/synced_collections.json")
+# Brief 20 PR 2, K3. The interview and option pack rides the app resources at
+# the same alias InTownViewModel reads, so the interview is useful with no
+# server; tests read the tree file instead.
+set(TP_INTOWN_PACK "${CMAKE_SOURCE_DIR}/kit/data/intown/packs/2026.08.1.json")
+tp_alias_resource("${TP_INTOWN_PACK}" "kit/data/intown/packs/2026.08.1.json")
 # ONNX Runtime discovery. One block, every platform, answered before anything
 # decides what to ship - because what this build can RUN decides what it may
 # CARRY, and the two questions used to be asked in the wrong order.
@@ -248,6 +253,7 @@ qt_add_qml_module(TripPlannerCore
         ${TP_CLIENT_ASSETS}/fixtures/roadtrip_west.json
         ${TP_CLIENT_ASSETS}/assets/leaveby/walk_manifest.json
         ${TP_SYNC_PACK}
+        ${TP_INTOWN_PACK}
         ${TP_CLIENT_ASSETS}/assets/artwork/artwork_manifest.json
         ${TP_CLIENT_ASSETS}/assets/captions/captions_manifest.json
         ${TP_CLIENT_ASSETS}/assets/artwork/day4-halifax.830fb332.webp

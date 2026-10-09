@@ -12,6 +12,7 @@ class tst_intown_vote : public QObject
 private slots:
     void testRankCyclingK24();
     void testUniqueRanksK24();
+    void testFourthUpIsRefusedK24();
     void testHardTagProjectionK41();
     void testJsonRoundtrip();
 };
@@ -60,6 +61,23 @@ void tst_intown_vote::testUniqueRanksK24()
     votes.cycleRank(optB);
     QCOMPARE(votes.getRankForOption(optB), 1);
     QCOMPARE(votes.getRankForOption(optA), 0); // Demoted!
+}
+
+void tst_intown_vote::testFourthUpIsRefusedK24()
+{
+    InTownVoteService votes;
+    const QStringList four = {QStringLiteral("a"), QStringLiteral("b"),
+                              QStringLiteral("c"), QStringLiteral("d")};
+    votes.setMark(four[0], QStringLiteral("up"), 1);
+    votes.setMark(four[1], QStringLiteral("up"), 2);
+    votes.setMark(four[2], QStringLiteral("up"), 3);
+
+    // K24: a fourth up is refused - the three standing ranks do not move.
+    votes.cycleRank(four[3]);
+    QCOMPARE(votes.getMarkTypeForOption(four[3]), QStringLiteral("unmarked"));
+    QCOMPARE(votes.getRankForOption(four[0]), 1);
+    QCOMPARE(votes.getRankForOption(four[1]), 2);
+    QCOMPARE(votes.getRankForOption(four[2]), 3);
 }
 
 void tst_intown_vote::testHardTagProjectionK41()
