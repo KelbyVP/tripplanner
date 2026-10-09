@@ -6,7 +6,7 @@ import TripPlanner.MemoriesUi
 import TripPlanner.MemoryOverlays
 
 // Loaded when the Memories tab is first shown. It is not part of the
-// first-frame document: MemoriesScreen and MemoryDetail import QtMultimedia.
+// first-frame document. The memories list and the detail sheet play a captured take.
 Item {
     id: memoriesRoot
     property var shell

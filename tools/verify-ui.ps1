@@ -216,9 +216,10 @@ if ($netHits.Count -gt 0) {
 }
 Write-Host "PASS no-network"
 
-# 1d) Qt Multimedia is allowed only under client/capture (K27) and the two
-# CMake files that link Qt6::Multimedia onto TripPlannerApp and
-# tst_qt_capture_sources. Network stays forbidden there.
+# 1d) Qt Multimedia recording stays under client/capture (K27). Playback of a
+# captured take is MemoriesScreen.qml and MemoryDetail.qml. The CMake files
+# that link Qt6::Multimedia are TripPlannerApp and tst_qt_capture_sources.
+# Network stays forbidden there.
 $mediaHits = @()
 $mediaPattern = "QtMultimedia|QMediaRecorder|QAudioInput|Qt6::Multimedia"
 foreach ($keelHome in @("kit", "client", "features", "app", "host")) {
@@ -235,6 +236,9 @@ foreach ($keelHome in @("kit", "client", "features", "app", "host")) {
         $allow = $false
         if ($relFwd -match '(?i)^client/capture/') { $allow = $true }
         if ($relFwd -match '(?i)^client/qml/capture/') { $allow = $true }
+        # Playback of a captured take. Recording stays under client/capture.
+        if ($relFwd -ieq "client/qml/MemoriesScreen.qml") { $allow = $true }
+        if ($relFwd -ieq "app/qml/components/MemoryDetail.qml") { $allow = $true }
         if ($relFwd -ieq "app/CMakeLists.txt") { $allow = $true }
         if ($relFwd -ieq "client/CMakeLists.txt") { $allow = $true }
         if ($relFwd -ieq "client/tests/CMakeLists.txt") { $allow = $true }
