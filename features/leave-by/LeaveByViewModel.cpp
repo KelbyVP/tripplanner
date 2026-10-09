@@ -1,6 +1,6 @@
 #include "LeaveByViewModel.h"
 
-#include "../../app/StartupClock.h"
+#include "StartupClock.h"
 
 #include "SemanticPalette.h"
 #include "FixtureRepository.h"

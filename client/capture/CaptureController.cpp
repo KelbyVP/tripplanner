@@ -1,6 +1,6 @@
 #include "capture/CaptureController.h"
 
-#include "../../app/StartupClock.h"
+#include "StartupClock.h"
 
 #include "capture/CaptureStorage.h"
 #include "capture/ScanState.h"
