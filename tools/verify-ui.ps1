@@ -263,7 +263,14 @@ foreach ($keelHome in @("kit", "client", "host", "features", "app")) {
         $_.FullName -notmatch '[\\/]tests[\\/]'
     } | ForEach-Object {
         $hits = Select-String -Path $_.FullName -Pattern "QEventLoop"
-        foreach ($h in $hits) { $loopHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+        foreach ($h in $hits) {
+            # The ExcludeUserInputEvents flag is not a nested loop. C7 still
+            # fails a QEventLoop object or exec().
+            $line = $h.Line
+            if ($line -match '#include\s*<QEventLoop>') { continue }
+            if ($line -match 'QEventLoop::ExcludeUserInputEvents' -and $line -notmatch 'QEventLoop\s+\w') { continue }
+            $loopHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())"
+        }
     }
 }
 if ($loopHits.Count -gt 0) {
