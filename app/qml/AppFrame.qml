@@ -300,6 +300,10 @@ Item {
                                     } else if (page === "ports") {
                                         pageLoader.setSource("qrc:/qt/qml/TripPlanner/Plan/qml/PortsTab.qml",
                                                              { "shell": frame })
+                                        if (pageLoader.item)
+                                            pageLoader.item.dateChosen.connect(function (date) {
+                                                Today.selectDate(date)
+                                            })
                                     } else if (page === "pack") {
                                         pageLoader.setSource("qrc:/qt/qml/TripPlanner/Pack/qml/prepare/PackTab.qml",
                                                              { "activeSubTab": frame.initialPage === "readiness" ? "readiness" : "pack" })

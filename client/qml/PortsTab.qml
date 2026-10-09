@@ -2,11 +2,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import TripPlanner.Plan
 import TripPlanner.Ports
-import TripPlanner.Today
 
 PlanScreen {
     id: root
     property var shell
+
+    signal dateChosen(string date)
 
     function refresh() {
         Ports.refresh()
@@ -20,7 +21,7 @@ PlanScreen {
             if (!root.shell)
                 return
             root.shell.destination = "today"
-            Today.selectDate(date)
+            root.dateChosen(date)
         }
     }
 }

@@ -1,6 +1,6 @@
 #include "DestinationModel.h"
 
-#include "../app/StartupClock.h"
+#include "StartupClock.h"
 
 #include "DestinationCatalogue.h"
 
