@@ -37,6 +37,7 @@ qt_add_library(TripPlannerClient STATIC
     sync/SyncedCollections.cpp
     sync/WriteProject.cpp
     sync/WriteQueue.cpp
+    conflict/ContestedSheetModel.cpp
     capture/CaptureIndex.cpp
     capture/DriveBackupController.cpp
     capture/CaptureHash.cpp
@@ -224,6 +225,7 @@ qt_add_qml_module(TripPlannerOverlays
         qml/trip/TripSelectSheet.qml
         qml/trip/TripCreateSheet.qml
         qml/trip/AboutSheet.qml
+        qml/conflict/ContestedFieldSheet.qml
 )
 
 qt_add_qml_module(TripPlannerPorts

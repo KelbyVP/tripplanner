@@ -72,6 +72,9 @@ tp_add_cpp_test(tst_sync_queue_wiring tst_sync_queue_wiring.cpp
 tp_add_cpp_test(tst_write_queue tst_write_queue.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_contested_sheet tst_contested_sheet.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_capture_clock tst_capture_clock.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
