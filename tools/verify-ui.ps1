@@ -157,12 +157,14 @@ if (Test-Path $hostRoot) {
         if ($rel.StartsWith($RepoRoot)) {
             $rel = $rel.Substring($RepoRoot.Length).TrimStart("\")
         }
-        $isDriveFile = $rel -eq "host\DriveUploadTransport.cpp" -or $rel -eq "host\DriveHttp.cpp" -or $rel -eq "host\DriveHttp.h"
+        # DriveOAuth must compare Google's full scope URL. The other three
+        # name the token, about, files, and consent endpoints. https:// only.
+        $isDriveFile = $rel -eq "host\DriveUploadTransport.cpp" -or $rel -eq "host\DriveHttp.cpp" -or $rel -eq "host\DriveHttp.h" -or $rel -eq "host\DriveOAuth.cpp" -or $rel -eq "host\DriveOAuth.h"
         $hits = Select-String -Path $_.FullName -Pattern ":8091|100\.102\.12\.105|http://|https://|PocketBase|QWebSocket"
         foreach ($h in $hits) {
-            # Only an https:// hit is waived, and only in the three Drive
-            # files. Every other pattern still fails there, and every other
-            # file still records all of them, including client.
+            # Only an https:// hit is waived, and only in the Drive files
+            # named above. Every other pattern still fails there, and every
+            # other file still records all of them, including client.
             $waive = $false
             if ($isDriveFile) {
                 foreach ($m in $h.Matches) {
