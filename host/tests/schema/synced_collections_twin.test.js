@@ -138,6 +138,34 @@ describe("synced-collection pack vs the schema (step 3.6)", () => {
     }
   })
 
+  it("intown_windows carries the named full unique index the pack declares (reverse)", () => {
+    // Reverse of the direction above: the pack declares intown_windows' natural
+    // key, so the schema must back that claim. The forward test above skips
+    // collections without a full index, so deleting idx_intown_windows_natural
+    // from 022 would stay green without this check.
+    const row = pack.syncs.find((r) => r.name === "intown_windows")
+    assert.ok(row, "intown_windows missing from pack syncs")
+    const spec = specs.get("intown_windows")
+    assert.ok(spec, "no migration creates intown_windows")
+    const full = uniqueIndexes("intown_windows").filter((i) => !i.partial)
+    assert.equal(
+      full.length,
+      1,
+      "intown_windows must carry exactly one full unique index, found " + full.length
+    )
+    assert.match(
+      full[0].sql,
+      /CREATE UNIQUE INDEX idx_intown_windows_natural ON intown_windows/,
+      "index name drifted from idx_intown_windows_natural"
+    )
+    assert.deepEqual(
+      full[0].columns,
+      ["scope", "place_name", "country", "first_date", "last_date"],
+      "idx_intown_windows_natural column list drifted"
+    )
+    assert.deepEqual(full[0].columns, row.natural_key)
+  })
+
   it("a basis that cites a file cites one that exists", () => {
     for (const row of pack.syncs) {
       const cited = citedPaths(row.basis)
