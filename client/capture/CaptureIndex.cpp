@@ -227,6 +227,8 @@ CaptureRecord recordFromJson(const QJsonObject &json)
     return row;
 }
 
+
+
 QJsonObject clockToJson(const ClockObservation &obs, const QString &deviceId)
 {
     QJsonObject json;
@@ -348,6 +350,162 @@ bool arrayOrAbsent(const QJsonObject &body, const QString &key)
 }
 
 } // namespace
+
+QStringList captureWireAllowList()
+{
+    return {
+        QStringLiteral("id"),
+        QStringLiteral("kind"),
+        QStringLiteral("source"),
+        QStringLiteral("import_filename"),
+        QStringLiteral("import_captured_at"),
+        QStringLiteral("import_device"),
+        QStringLiteral("path"),
+        QStringLiteral("poster"),
+        QStringLiteral("duration_ms"),
+        QStringLiteral("sha256"),
+        QStringLiteral("bytes"),
+        QStringLiteral("mime"),
+        QStringLiteral("wall_at"),
+        QStringLiteral("ship_at"),
+        QStringLiteral("port_at"),
+        QStringLiteral("day_date"),
+        QStringLiteral("day_id"),
+        QStringLiteral("occasion_id"),
+        QStringLiteral("coords"),
+        QStringLiteral("fix_accuracy_m"),
+        QStringLiteral("place_name"),
+        QStringLiteral("pixels_upright"),
+        QStringLiteral("hold_baked"),
+        QStringLiteral("hold_degrees"),
+        QStringLiteral("ship_offset_min"),
+        QStringLiteral("clock_confidence"),
+        QStringLiteral("offset_source"),
+        QStringLiteral("device_local_id"),
+        QStringLiteral("scope_kind"),
+        QStringLiteral("scope_id"),
+        QStringLiteral("caption"),
+        QStringLiteral("transcript"),
+        QStringLiteral("import_route"),
+        QStringLiteral("review_state"),
+        QStringLiteral("trash_after"),
+        QStringLiteral("backup"),
+        QStringLiteral("remote_id"),
+    };
+}
+
+std::optional<QJsonValue> captureWireField(const CaptureRecord &row, const QString &name)
+{
+    if (name == QLatin1String("id"))
+        return row.id;
+    if (name == QLatin1String("kind"))
+        return row.kind;
+    if (name == QLatin1String("source"))
+        return row.source;
+    if (name == QLatin1String("import_filename"))
+        return row.importFilename;
+    if (name == QLatin1String("import_captured_at"))
+        return row.importCapturedAt;
+    if (name == QLatin1String("import_device"))
+        return row.importDevice;
+    if (name == QLatin1String("path"))
+        return row.path;
+    if (name == QLatin1String("poster"))
+        return row.poster;
+    if (name == QLatin1String("duration_ms"))
+        return row.durationMs;
+    if (name == QLatin1String("sha256"))
+        return row.sha256;
+    if (name == QLatin1String("bytes"))
+        return row.bytes;
+    if (name == QLatin1String("mime"))
+        return row.mime;
+    if (name == QLatin1String("wall_at"))
+        return row.wallAt;
+    if (name == QLatin1String("ship_at"))
+        return row.shipAt;
+    if (name == QLatin1String("port_at"))
+        return row.portAt;
+    if (name == QLatin1String("day_date"))
+        return row.dayDate;
+    if (name == QLatin1String("day_id"))
+        return row.dayId;
+    if (name == QLatin1String("occasion_id"))
+        return row.occasionId;
+    if (name == QLatin1String("coords")) {
+        // Null when the row has no fix, the same shape the ledger writes, so
+        // the receiving side reads one spelling of "no coords".
+        if (!row.coords.has_value())
+            return QJsonValue(QJsonValue::Null);
+        QJsonObject coords;
+        coords.insert(QStringLiteral("lat"), row.coords->lat);
+        coords.insert(QStringLiteral("lon"), row.coords->lon);
+        return coords;
+    }
+    if (name == QLatin1String("fix_accuracy_m"))
+        return row.fixAccuracyM;
+    if (name == QLatin1String("place_name"))
+        return row.placeName;
+    if (name == QLatin1String("pixels_upright"))
+        return row.pixelsUpright;
+    if (name == QLatin1String("hold_baked"))
+        return row.holdBaked;
+    if (name == QLatin1String("hold_degrees"))
+        return row.holdDegrees;
+    if (name == QLatin1String("ship_offset_min")) {
+        // Undefined, not null: an absent offset must read as absent on the
+        // far side, and `recordFromJson` reads any present key as an int,
+        // which would turn an unset offset into a real zero.
+        if (row.shipOffsetMin.has_value())
+            return *row.shipOffsetMin;
+        return QJsonValue(QJsonValue::Undefined);
+    }
+    if (name == QLatin1String("clock_confidence"))
+        return row.clockConfidence;
+    if (name == QLatin1String("offset_source"))
+        return row.offsetSource;
+    if (name == QLatin1String("device_local_id"))
+        return row.deviceLocalId;
+    if (name == QLatin1String("scope_kind"))
+        return row.scopeKind;
+    if (name == QLatin1String("scope_id"))
+        return row.scopeId;
+    if (name == QLatin1String("caption"))
+        return row.caption;
+    if (name == QLatin1String("transcript"))
+        return row.transcript;
+    if (name == QLatin1String("import_route"))
+        return row.importRoute;
+    if (name == QLatin1String("review_state"))
+        return row.reviewState;
+    if (name == QLatin1String("trash_after"))
+        return row.trashAfter;
+    if (name == QLatin1String("backup"))
+        return row.backup;
+    if (name == QLatin1String("remote_id"))
+        return row.remoteId;
+    // Fail closed. `screen`, `screen_state`, `screened`, a `screens[]` array
+    // and any name this build has never heard of all land here: nothing is
+    // emitted for them, and the document below refuses outright rather than
+    // carry a hole or pass the field through.
+    return std::nullopt;
+}
+
+std::optional<QJsonObject> captureWireJson(const CaptureRecord &row)
+{
+    QJsonObject json;
+    for (const QString &name : captureWireAllowList()) {
+        const std::optional<QJsonValue> value = captureWireField(row, name);
+        if (!value.has_value())
+            return std::nullopt;
+        if (value->isUndefined())
+            continue;
+        json.insert(name, *value);
+    }
+    return json;
+}
+
+
 
 FileCaptureIndex::FileCaptureIndex(const QString &root, IPlatformServices &platform)
     : m_root(root)

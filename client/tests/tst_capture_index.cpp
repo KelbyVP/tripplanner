@@ -352,6 +352,8 @@ private slots:
     void setBackupStatesIsOneWriteAndSkipsMissing();
     void setBackupStateSaveFailureLeavesLocalOnlyInMemoryAndOnDisk();
     void setBackupStatesSaveFailureLeavesAllLocalOnly();
+    void wireJsonCarriesExactlyTheAllowListAndNeverScreening();
+    void wireFieldRefusesNamesOutsideTheAllowList();
 };
 
 void TstCaptureIndex::emptyRootDoesNoIoOnConstruction()
@@ -2406,6 +2408,78 @@ void TstCaptureIndex::emptyPlaceTakesTheGpsFix()
     QCOMPARE(idx.get(kPhotoId).placeName, QStringLiteral("Boston, Massachusetts"));
     QVERIFY(idx.get(kPhotoId).coords.has_value());
     QCOMPARE(idx.get(kPhotoId).coords->lat, 41.5);
+}
+
+void TstCaptureIndex::wireJsonCarriesExactlyTheAllowListAndNeverScreening()
+{
+    // Step 4.7. The wire row is not the ledger row: the serializer may emit
+    // the allow-list and nothing else, so the screening trio cannot ride
+    // along no matter what the row carries. Set all three, plus the optional
+    // offset, and demand the key set answer the allow-list exactly.
+    CaptureRecord row = samplePhoto();
+    row.screened = true;
+    row.screenState = QStringLiteral("screened");
+    ScreenVerdict verdict;
+    verdict.outcome = ScreenOutcome::Proposed;
+    verdict.classified = true;
+    verdict.model.modelId = QStringLiteral("test-model");
+    verdict.model.modelSha256 = QStringLiteral("sha");
+    verdict.model.promptsVersion = QStringLiteral("v1");
+    row.screen = verdict;
+    row.shipOffsetMin = -180;
+
+    const std::optional<QJsonObject> wire = captureWireJson(row);
+    QVERIFY(wire.has_value());
+
+    QStringList keys = wire->keys();
+    keys.sort();
+    QStringList allowed = captureWireAllowList();
+    allowed.sort();
+    QCOMPARE(keys, allowed);
+
+    QVERIFY(!wire->contains(QStringLiteral("screen")));
+    QVERIFY(!wire->contains(QStringLiteral("screen_state")));
+    QVERIFY(!wire->contains(QStringLiteral("screened")));
+    QVERIFY(!wire->contains(QStringLiteral("screens")));
+    for (const QString &key : wire->keys())
+        QVERIFY2(!wire->value(key).isArray(),
+                 qPrintable(QStringLiteral("wire row carries an array at %1").arg(key)));
+}
+
+void TstCaptureIndex::wireFieldRefusesNamesOutsideTheAllowList()
+{
+    const CaptureRecord row = samplePhoto();
+
+    // An unknown field fails closed: a name the allow-list does not carry is
+    // refused outright, never passed through with whatever value it had. The
+    // screening trio and the screens[] shape are the names the whole step
+    // exists to refuse.
+    QVERIFY(!captureWireField(row, QStringLiteral("screen")).has_value());
+    QVERIFY(!captureWireField(row, QStringLiteral("screen_state")).has_value());
+    QVERIFY(!captureWireField(row, QStringLiteral("screened")).has_value());
+    QVERIFY(!captureWireField(row, QStringLiteral("screens")).has_value());
+    QVERIFY(!captureWireField(row, QStringLiteral("server_id")).has_value());
+    QVERIFY(!captureWireField(row, QStringLiteral("created_by")).has_value());
+    QVERIFY(!captureWireField(row, QStringLiteral("made_up_field")).has_value());
+
+    // Known names answer with the row's own value.
+    QCOMPARE(captureWireField(row, QStringLiteral("id"))->toString(), row.id);
+    QCOMPARE(captureWireField(row, QStringLiteral("caption"))->toString(), row.caption);
+
+    // An unset optional is absent, not refused: the wire simply omits it.
+    CaptureRecord bare;
+    const std::optional<QJsonValue> absent =
+        captureWireField(bare, QStringLiteral("ship_offset_min"));
+    QVERIFY(absent.has_value());
+    QVERIFY(absent->isUndefined());
+
+    const std::optional<QJsonObject> minimal = captureWireJson(bare);
+    QVERIFY(minimal.has_value());
+    QVERIFY(!minimal->contains(QStringLiteral("ship_offset_min")));
+    QVERIFY(!minimal->contains(QStringLiteral("screen")));
+    QVERIFY(!minimal->contains(QStringLiteral("screen_state")));
+    QVERIFY(!minimal->contains(QStringLiteral("screened")));
+    QVERIFY(!minimal->contains(QStringLiteral("screens")));
 }
 
 QTEST_MAIN(TstCaptureIndex)

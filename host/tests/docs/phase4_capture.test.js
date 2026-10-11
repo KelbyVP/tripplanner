@@ -46,6 +46,12 @@
  * says "Behind.". Citing a path that exists proved the row was about something
  * real; nothing checked the sentence beside the path.
  *
+ * 4.7 left this table on 2026-10-11: TP-10 shipped the outbound serializer
+ * allow-list (`captureWireJson` in `client/capture/CaptureIndex.cpp`) and the
+ * pull route it had been waiting on already existed, so the row's own
+ * "ships with 3.6" premise is spent. The Done row and the paths it cites are
+ * the record now.
+ *
  * Read-only. It parses the document and stats paths; no network, no git.
  */
 import { describe, it } from "node:test"
@@ -64,15 +70,7 @@ const text = readFileSync(join(root, TDD), "utf8")
  * `blockedBy` names a step this same document must still carry as not-Done, and
  * the row's own cell must name it too, so the doc and this table cannot drift.
  */
-const OPEN = {
-  "4.7": {
-    why:
-      "nothing serializes a CaptureRecord outward yet - Brief 15 K13 keeps every row " +
-      "backup = local_only - so the allow-list has nothing to guard. The inbound half " +
-      "already holds: FileCaptureIndex::ingestRemote drops screen and screen_state",
-    blockedBy: "3.6",
-  },
-}
+const OPEN = {}
 
 /** Rows of the `| Step | Then |` table inside the named `###` section. */
 function stepRows(heading) {

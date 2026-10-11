@@ -6,8 +6,10 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QPair>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include <optional>
@@ -75,6 +77,29 @@ struct CaptureRecord {
     QString createdBy;
     QString remoteId;
 };
+
+/// Step 4.7. The outbound wire allow-list for a `CaptureRecord`. The ledger
+/// serializer in the .cpp is the device's own record and carries the screening
+/// trio; the wire is what a drain or a push would send, and it names every
+/// field it may carry explicitly instead of taking the row apart field by
+/// field at the call site. Nothing screening-shaped is on the list - there is
+/// no `screens[]` array in the row at all - so what may leave is exactly what
+/// is enumerated here, and adding a field to the struct changes nothing until
+/// somebody answers for it on this list.
+QStringList captureWireAllowList();
+
+/// One field of the wire row, by name. `nullopt` refuses: the name is not on
+/// the allow-list, and an unknown field fails closed rather than passing
+/// through with whatever value it carried. A defined `QJsonValue` is a field
+/// the row legitimately does not have this time (an unset `ship_offset_min`),
+/// which the wire document simply omits - that is absence, not refusal.
+std::optional<QJsonValue> captureWireField(const CaptureRecord &row, const QString &name);
+
+/// The wire document for one row: exactly the allow-listed fields, and no
+/// array anywhere, so no `screens[]` can form. If the allow-list and the
+/// field switch above ever disagree, the whole row is refused rather than
+/// emitted with a silent hole where a field should have been.
+std::optional<QJsonObject> captureWireJson(const CaptureRecord &row);
 
 /// One clocks[] row. Observation (K7) or anchor (K39). Same array, no
 /// second store. Anchor fields stay empty on an observation.
