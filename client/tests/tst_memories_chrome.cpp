@@ -25,6 +25,7 @@ private slots:
     void voyageStatsRecomputeWhenTheRepositoryChanges();
     void voyageStatsVanishWhenTheRepositoryLeaves();
     void voyageHeaderAndMetricLabels();
+    void voyageStatsCardSitsAtTheTopOfTheList();
     void driveOfferControlsAreBinds();
     void memoriesScreenPaintsTheNewLayout();
     void theCanIsReachableOnAnEmptyLibraryWithANonEmptyTrash();
@@ -219,6 +220,35 @@ void TstMemoriesChrome::voyageHeaderAndMetricLabels()
     QCOMPARE(vm.metricCountriesLabel(), QStringLiteral("Countries"));
     QCOMPARE(vm.metricDaysLabel(), QStringLiteral("Transatlantic"));
     QCOMPARE(vm.metricPortsLabel(), QStringLiteral("Calls & Sea"));
+}
+
+void TstMemoriesChrome::voyageStatsCardSitsAtTheTopOfTheList()
+{
+    // Brief 27 PR 3. The QML test pins the placement against the built
+    // screen; this pin holds the visibility contract that the
+    // repository-less QML harness cannot flip: the card answers to a live
+    // voyage and a closed bin, and to nothing else — not showingEmpty. The
+    // take row, the filters, the can, and the Drive offer keep their
+    // memories-layout-1002 shapes; the card is a new row at the top of the
+    // list Flow, declared ahead of the day-line Repeater.
+    QFile screen(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/qml/MemoriesScreen.qml"));
+    QVERIFY(screen.open(QIODevice::ReadOnly));
+    const QString src = QString::fromUtf8(screen.readAll());
+
+    const int grid = src.indexOf(QLatin1String("objectName: \"memoriesGrid\""));
+    const int card = src.indexOf(QLatin1String("objectName: \"voyageStatsCard\""));
+    QVERIFY2(grid > 0, "the memories list is on the screen");
+    QVERIFY2(card > grid, "the voyage card is declared inside the memories list");
+    const int repeater = src.indexOf(QLatin1String("Repeater {"), card);
+    QVERIFY2(repeater > card,
+             "the voyage card is the list's first row, above the day lines");
+    const QString cardBlock = src.mid(card, repeater - card);
+    QVERIFY2(cardBlock.contains(QLatin1String(
+                 "Memories.voyageStatsAvailable && !Memories.trashOpen")),
+             "the card is visible only for a live voyage and a closed bin");
+    QVERIFY2(!cardBlock.contains(QLatin1String("showingEmpty")),
+             "the card is never tied to showingEmpty");
 }
 
 void TstMemoriesChrome::driveOfferControlsAreBinds()

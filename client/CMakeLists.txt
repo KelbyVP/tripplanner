@@ -277,12 +277,19 @@ qt_add_qml_module(TripPlannerPack
         qml/prepare/PackTab.qml
 )
 
+# Brief 27 PR 2. The voyage retrospective card is QML on the Memories
+# module: MemoriesScreen and the card's own test resolve the type through
+# TripPlanner.Memories, whose singleton the card already binds.
+set_source_files_properties(qml/VoyageStatsCard.qml
+    PROPERTIES QT_RESOURCE_ALIAS VoyageStatsCard.qml)
 qt_add_qml_module(TripPlannerMemories
     URI TripPlanner.Memories
     VERSION 1.0
     DEPENDENCIES
         QtQuick
         TripPlanner.Skin
+    QML_FILES
+        qml/VoyageStatsCard.qml
 )
 
 # CameraView is the only Skin document that imports QtMultimedia. Keeping it

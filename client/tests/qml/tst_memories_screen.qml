@@ -578,4 +578,29 @@ TestCase {
         tap.clicked(null)
         compare(Capture.mode, "photo")
     }
+
+    // Brief 27 PR 3. The voyage retrospective card rides the top of the
+    // memories list — the Flow the day lines repeat into, ahead of the first
+    // day header — and the screen owns its visibility: a live voyage and a
+    // closed bin, never showingEmpty. This harness runs with no trip
+    // repository, so voyageStatsAvailable is false even while the empty
+    // plate is up: the card is absent exactly then, which is the pin that
+    // keeps it from hanging off showingEmpty. Opening the bin changes
+    // neither condition the card answers to on this harness.
+    function test_voyage_stats_card_sits_at_the_top_of_the_list() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var grid = findNamed(item, "memoriesGrid")
+        verify(grid)
+        var card = findNamed(item, "voyageStatsCard")
+        verify(card, "the voyage card is on the memories screen")
+        compare(card.parent, grid)
+        compare(grid.children[0], card)
+        verify(item.showingEmpty)
+        verify(!Memories.voyageStatsAvailable)
+        compare(card.visible, false)
+        Memories.openTrash()
+        compare(card.visible, false)
+        Memories.closeTrash()
+    }
 }

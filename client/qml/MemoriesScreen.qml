@@ -500,6 +500,18 @@ Item {
                 width: library.width
                 spacing: 4
 
+                // Brief 27 PR 3. The voyage retrospective is the list's first
+                // row: the trip's own answer, above the first day header. The
+                // screen owns its visibility — a live voyage and a closed bin
+                // — and never showingEmpty: an empty library with a live
+                // voyage still paints the card. The bind keeps the card
+                // hidden and a positioner skips a hidden row, so an
+                // unavailable voyage costs the list nothing.
+                VoyageStatsCard {
+                    objectName: "voyageStatsCard"
+                    visible: Memories.voyageStatsAvailable && !Memories.trashOpen
+                }
+
                 Repeater {
                     model: Memories.items
                     delegate: Item {

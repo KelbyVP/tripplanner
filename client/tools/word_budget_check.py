@@ -188,6 +188,14 @@ CHROME = {
     "Memories.notNowLabel",
     "Memories.noOffPhoneCopyLine",
     "Memories.driveSpaceLine",
+    # Brief 27 PR 3. The voyage retrospective card's title and the four
+    # metric labels. Binds, so a rename fails this gate instead of painting
+    # an unknown name, and none of them spends the chrome budget.
+    "Memories.voyageHeaderTitle",
+    "Memories.metricSailedLabel",
+    "Memories.metricCountriesLabel",
+    "Memories.metricDaysLabel",
+    "Memories.metricPortsLabel",
     # Brief 19 PR 5, the proposed-share gallery. The page title, the two group
     # titles from product-spec 10.7, both empty plates, the override control and
     # its undo, and the one line that says the app has no model yet. All binds,
@@ -290,6 +298,14 @@ CONTENT = {
     "InTown.placeHeading",
     "InTown.heroLine",
     "InTown.interviewNumberValue",
+    # Brief 27 PR 3. The voyage retrospective's per-trip metric lines. The
+    # words change per voyage, so they are pinned by the data tests
+    # (tst_memories_chrome), not by this count.
+    "Memories.voyageDistanceLine",
+    "Memories.voyageCountriesLine",
+    "Memories.voyageDurationLine",
+    "Memories.voyagePortSeaLine",
+    "Memories.voyageSpanLine",
 }
 
 ALLOWED = CHROME | CONTENT
