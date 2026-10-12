@@ -22,6 +22,7 @@ qt_add_qml_module(TripPlannerToday
         QtQuick
         QtQuick.Controls
         TripPlanner.Skin
+        TripPlanner.Ports
     QML_FILES
         qml/TodayScreen.qml
         qml/DiaryEntry.qml

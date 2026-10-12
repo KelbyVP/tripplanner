@@ -79,6 +79,10 @@ class TodayViewModel : public QObject
     /// usually carries no port name, but the crossing label is a name too;
     /// pair it with isLandDay before opening anything.
     Q_PROPERTY(QString portName READ portName NOTIFY journalChanged)
+    /// Brief 23 K4. The ashore chip's fixed label. Land-day chrome: silent at
+    /// rest on sea days and in the repository-less harness, so it spends no
+    /// budget word and word_budget_check.py lists the bind instead.
+    Q_PROPERTY(QString portInfoLabel READ portInfoLabel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *occasions READ occasions NOTIFY occasionsChanged)
     Q_PROPERTY(int selectedOccasion READ selectedOccasion WRITE setSelectedOccasion
                    NOTIFY selectedOccasionChanged)
@@ -152,6 +156,12 @@ public:
     QString detailHeroSource() const;
     QString closeLabel() const;
     QString addEventLabel() const { return QStringLiteral("Add event"); }
+    // Brief 23 K4. Glyph first, written as a code point so this header stays
+    // ASCII and no compiler codepage guess can change what is painted.
+    QString portInfoLabel() const
+    {
+        return QString(QChar(0x26D1)) + QLatin1String(" Port info");
+    }
     QString saveEventLabel() const { return QStringLiteral("Save"); }
     QString eventTimePlaceholder() const { return QStringLiteral("HH:mm"); }
     QString eventTitlePlaceholder() const { return QStringLiteral("Title"); }

@@ -444,6 +444,7 @@ try {
     "host/tests/occasions/display_fields.test.js",
     "host/tests/ashore/lib.test.js",
     "host/tests/ashore/hooks.test.js",
+    "host/tests/ashore/emergency_entry.test.js",
     "host/tests/checkin/lib.test.js",
     "host/tests/checkin/catalog.test.js",
     "host/tests/checkin/integration_hooks.test.js",

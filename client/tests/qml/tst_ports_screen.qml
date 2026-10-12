@@ -54,4 +54,17 @@ TestCase {
         var src = item.toString()
         verify(src.indexOf("fixtureBanner") < 0)
     }
+
+    // Brief 23 PR 3. The screen hosts the drawer TP-2 built. This harness has
+    // no trip repository, so there are no rows to tap; the row-level rule -
+    // the trailing 56 dp affordance that opens the sheet and never walks the
+    // row - is pinned as source by host/tests/ashore/emergency_entry.test.js.
+    function test_screen_hosts_the_port_emergency_sheet() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        verify(item.emergencySheet)
+        compare(item.emergencySheet.objectName, "portEmergencySheet")
+        compare(item.emergencySheet.edge, Qt.BottomEdge)
+        compare(item.emergencySheet.modal, true)
+    }
 }

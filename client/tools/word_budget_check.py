@@ -75,6 +75,10 @@ CHROME = {
     "Today.eventTimePlaceholder",
     "Today.eventTitlePlaceholder",
     "Today.eventNotePlaceholder",
+    # Brief 23 K4. The ashore chip's fixed label, painted only on land days,
+    # so like the sync strip it adds no at-rest word; listed here so a rename
+    # fails this gate instead of painting an unknown bind.
+    "Today.portInfoLabel",
     "LeaveBy.clockLine",
     "LeaveBy.positionLabel",
     "LeaveBy.leaveBy",

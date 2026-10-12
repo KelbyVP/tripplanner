@@ -7,6 +7,9 @@ Item {
     id: screen
     objectName: "portsScreen"
     readonly property bool showingEmpty: Ports.isEmpty
+    // Brief 23 PR 3. Test seam: the drawer is a Popup, not an Item child,
+    // so the harness reaches it through this alias instead of children.
+    readonly property alias emergencySheet: portEmergencySheet
 
     Rectangle {
         anchors.fill: parent
@@ -90,10 +93,54 @@ Item {
                 }
             }
 
+            // Brief 23 K3. The row cue narrows by the trailing 56 dp, so a
+            // tap there never walks the traveler to Today out from under the
+            // sheet (Brief 16 K15 holds for the rest of the row).
             MouseArea {
                 anchors.fill: parent
+                anchors.rightMargin: 56
                 onClicked: Ports.activateRow(row.index)
             }
+
+            // Brief 23 K3/K9. The emergency affordance in the trailing 56 dp:
+            // a drawn penRed cross, z 2 above the row cue. Icon-only - the
+            // sheet carries the words - so nothing is painted here.
+            Item {
+                id: emergencyButton
+                objectName: "portsEmergencyButton"
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                width: 56
+                z: 2
+
+                Rectangle {
+                    width: 4
+                    height: 18
+                    radius: 2
+                    color: Skin.penRed
+                    anchors.centerIn: parent
+                }
+                Rectangle {
+                    width: 18
+                    height: 4
+                    radius: 2
+                    color: Skin.penRed
+                    anchors.centerIn: parent
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        EmergencyPort.selectPort(row.name)
+                        portEmergencySheet.open()
+                    }
+                }
+            }
         }
+    }
+
+    PortEmergencySheet {
+        id: portEmergencySheet
     }
 }

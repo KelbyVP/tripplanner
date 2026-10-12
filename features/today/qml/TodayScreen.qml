@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import TripPlanner.Ports
 import TripPlanner.Skin
 
 // Every string arrives finished from the ViewModel.
@@ -17,6 +18,9 @@ Item {
     // as an overlay sibling that covers journalLine / leaveByCue.
     readonly property alias bannerSlot: bannerSlotItem
     readonly property alias travelSlot: travelSlotItem
+    // Brief 23 PR 3. The drawer is a Popup, not an Item child, so the
+    // harness reaches it through this alias instead of children.
+    readonly property alias emergencySheet: todayEmergencySheet
 
     Item {
         width: 0
@@ -211,8 +215,12 @@ Item {
                         objectName: "dateLabel"
                         anchors.left: prevDayCue.right
                         anchors.leftMargin: 2
-                        anchors.right: nextDayCue.left
-                        anchors.rightMargin: 2
+                        // The ashore chip takes the trailing edge on land
+                        // days; the date elides ahead of it instead of
+                        // painting under it.
+                        anchors.right: ashoreChip.visible ? ashoreChip.left
+                                                         : nextDayCue.left
+                        anchors.rightMargin: ashoreChip.visible ? 8 : 2
                         anchors.verticalCenter: prevDayCue.verticalCenter
                         text: Today.dateLabel
                         color: Skin.ink
@@ -237,6 +245,45 @@ Item {
                             pointLeft: false
                         }
                     }
+                    // Brief 23 K4. The ashore chip: land days only, opening
+                    // the port emergency sheet pre-targeted to today's port
+                    // call. The label is the view model's, never a literal,
+                    // and the date row gives way while the chip shows.
+                    Rectangle {
+                        id: ashoreChip
+                        objectName: "ashoreChip"
+                        anchors.right: nextDayCue.left
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: prevDayCue.verticalCenter
+                        visible: Today.isLandDay
+                        radius: height / 2
+                        color: "transparent"
+                        border.color: Skin.penRed
+                        border.width: 1
+                        width: ashoreChipLabel.implicitWidth + 20
+                        height: 24
+
+                        Text {
+                            id: ashoreChipLabel
+                            anchors.centerIn: parent
+                            text: Today.portInfoLabel
+                            color: Skin.penRed
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(11)
+                        }
+
+                        MouseArea {
+                            id: ashoreChipCue
+                            objectName: "ashoreChipCue"
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            onClicked: {
+                                EmergencyPort.selectPort(Today.portName)
+                                todayEmergencySheet.open()
+                            }
+                        }
+                    }
+
                     Text {
                         id: ashoreText
                         objectName: "ashoreRange"
@@ -321,6 +368,12 @@ Item {
 
     DayEventSheet {
         id: dayEventSheet
+    }
+
+    // Brief 23 K4. The today drawer, opened by the ashore chip only; the
+    // Ports rows open their own instance on their module.
+    PortEmergencySheet {
+        id: todayEmergencySheet
     }
 
     component DayChevron: Item {
