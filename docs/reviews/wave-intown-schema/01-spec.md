@@ -103,16 +103,18 @@ Preferred home (decided): one new `it` block in
 `host/tests/schema/synced_collections_twin.test.js` — the file already imports
 `deriveCollectionFields()` and reads `specs`, already has the
 `uniqueIndexes()` helper, and is already on `tools/verify.ps1`'s explicit list
-(line 418), so no verify.ps1 edit and no new file are needed. The new test is
-the missing reverse direction of "a full unique index IS the natural key":
+(line 418), so no verify.ps1 edit and no new file are needed. The new test
+asserts `intown_windows` only — the missing pin behind the pack's
+`intown_windows` basis sentence:
 
-> every row declared in `pack.syncs` is backed by a FULL (non-partial) unique
-> index in the replayed schema over exactly the declared `natural_key`
-> columns.
+> the schema replayed from `022_intown.js` carries a FULL (non-partial) unique
+> index named `idx_intown_windows_natural` on `intown_windows` over exactly
+> `(scope, place_name, country, first_date, last_date)`. The test is red when
+> that index is absent, partial, or the five columns are missing or reordered.
 
-Against today's tree this passes for `intown_windows` (the pack's natural_key
-is `scope, place_name, country, first_date, last_date`, matching
-`idx_intown_windows_natural`) and for every other declared row. It asserts the
+No other `pack.syncs` row is asserted. Rows whose collections carry no full
+unique index in the replayed schema — `packing_plans` is one, on purpose (see
+Risks) — are out of scope. The test asserts the
 index by name and column list through the replayed SQL, in the same spirit as
 `host/tests/walk/contract.test.js:187-194`, which regexes 015 for
 `CREATE UNIQUE INDEX idx_walks_pending` and asserts the exact column list. If
@@ -169,13 +171,12 @@ then the honest status is "one test owed".
 
 ## Risks
 
-- The reverse-direction check touches every declared pack row, not just
-  `intown_windows`. If some other row's natural_key does not match a full
-  unique index, the new test names it — that would be a REAL pack/schema
-  disagreement surfacing, to be fixed in the PR or the PR narrowed to an
-  `intown_windows`-specific assertion. Measured today: the forward test
-  already passes for all rows with full indexes, so the expected outcome is
-  green.
+- `packing_plans` is index-less on purpose:
+  `host/pb_migrations/009_packing_plans.js` defines the collection with no
+  indexes at all, and the one-plan-per-traveler grain is enforced by
+  `host/tools/escape-packing.mjs` instead (`PACKING_PLAN_DUP`).
+  `packing_plans` is not part of this PR: the test asserts nothing about it
+  and no index is added there.
 - The replay stand-in (`derive_fields.js`) is a pure in-memory model; it
   already models indexes, so no new harness is needed and no PocketBase
   process is spawned. Tests run under `node --test --test-concurrency=1`
