@@ -2,6 +2,8 @@
 
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QJSEngine>
+#include <QQmlEngine>
 #include <QUrl>
 #include <QDesktopServices>
 
@@ -51,6 +53,15 @@ PortEmergencyViewModel::PortEmergencyViewModel(QObject *parent)
 {
 }
 
+PortEmergencyViewModel *PortEmergencyViewModel::create(QQmlEngine *, QJSEngine *)
+{
+    // One drawer's data source for the whole process. CppOwnership, so the
+    // engine never collects the singleton between openings.
+    static PortEmergencyViewModel instance;
+    QQmlEngine::setObjectOwnership(&instance, QQmlEngine::CppOwnership);
+    return &instance;
+}
+
 void PortEmergencyViewModel::selectPort(const QString &portName)
 {
     // Re-selecting the port already shown is a no-op: the drawer re-opens on
@@ -78,6 +89,11 @@ void PortEmergencyViewModel::setSelectedCategory(const QString &category)
     emit phrasesChanged();
 }
 
+void PortEmergencyViewModel::selectCategory(const QString &category)
+{
+    setSelectedCategory(category == QLatin1String("All") ? QString() : category);
+}
+
 QVariantList PortEmergencyViewModel::phrases() const
 {
     const QList<PhraseEntry> rows =
@@ -93,6 +109,32 @@ QVariantList PortEmergencyViewModel::phrases() const
         out.append(card);
     }
     return out;
+}
+
+QVariantList PortEmergencyViewModel::categories() const
+{
+    // The pill bar, in the order the brief draws it. "All" is the unfiltered
+    // state; the rest are PhraseEntry.category values.
+    return {QStringLiteral("All"), QStringLiteral("Emergency"),
+            QStringLiteral("Directions"), QStringLiteral("Dining"),
+            QStringLiteral("Numbers")};
+}
+
+QString PortEmergencyViewModel::selectedCategoryLabel() const
+{
+    return m_selectedCategory.isEmpty() ? QStringLiteral("All") : m_selectedCategory;
+}
+
+QString PortEmergencyViewModel::callLabel() const
+{
+    const QString &number = m_contact.localEmergencyNumber;
+    return number.isEmpty() ? QString() : QStringLiteral("Call ") + number;
+}
+
+QString PortEmergencyViewModel::copyToast() const
+{
+    // K7's one word of feedback; the 800 ms flash belongs to the sheet.
+    return QStringLiteral("Copied");
 }
 
 void PortEmergencyViewModel::dialNumber(const QString &rawNumber)

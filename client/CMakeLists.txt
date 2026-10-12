@@ -228,14 +228,26 @@ qt_add_qml_module(TripPlannerOverlays
         qml/conflict/ContestedFieldSheet.qml
 )
 
+# Brief 23 PR 2. The emergency drawer rides the Ports module. Its words are
+# binds to the EmergencyPort singleton, which the TripPlannerClient target
+# registers (the cpp stays in the client source list, so the type lands in
+# TripPlanner.Skin, which this module already depends on - the sheet imports
+# it and sees both Skin and EmergencyPort). The cpp is compiled exactly once.
+set_source_files_properties(qml/emergency/PortEmergencySheet.qml
+    PROPERTIES QT_RESOURCE_ALIAS PortEmergencySheet.qml)
+set_source_files_properties(qml/emergency/PhraseCardDelegate.qml
+    PROPERTIES QT_RESOURCE_ALIAS PhraseCardDelegate.qml)
 qt_add_qml_module(TripPlannerPorts
     URI TripPlanner.Ports
     VERSION 1.0
     DEPENDENCIES
         QtQuick
+        QtQuick.Controls
         TripPlanner.Skin
     QML_FILES
         qml/PortsScreen.qml
+        qml/emergency/PortEmergencySheet.qml
+        qml/emergency/PhraseCardDelegate.qml
 )
 
 qt_add_qml_module(TripPlannerPlan
