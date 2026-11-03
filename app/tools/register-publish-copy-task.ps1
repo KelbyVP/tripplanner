@@ -15,8 +15,9 @@
 # Run it once, logged on as the user who can write the share, from the
 # checkout publish-release.ps1 runs in (D:\Projects\TripPlanner).
 # -PrintOnly prints the action and settings as JSON and registers nothing.
-# After registering, the task is read back from Task Scheduler and the script
-# exits 1 if anything differs from what was asked for.
+# After registering, the task is read back from Task Scheduler (action,
+# account, logon, run level, time limit, battery settings, enabled, no
+# triggers) and the script exits 1 if anything differs from what was asked for.
 param(
     [string]$TaskName = "TripPlannerPublishCopy",
     [string]$RepoRoot = "",
@@ -46,7 +47,9 @@ try {
 }
 
 $conhost = Join-Path $env:SystemRoot "System32\conhost.exe"
-$argLine = '--headless powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $copyScript + '"'
+# Full path: publish-release refuses a bare powershell.exe (Test-ScheduledCopyCommand).
+$psExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+$argLine = '--headless ' + $psExe + ' -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $copyScript + '"'
 
 $action = New-ScheduledTaskAction -Execute $conhost -Argument $argLine -WorkingDirectory $RepoRoot
 $settings = New-ScheduledTaskSettingsSet `
@@ -68,6 +71,10 @@ function Get-TaskShape($a, $s, $p, [int]$triggerCount) {
         runLevel           = [string]$p.RunLevel
         executionTimeLimit = $lim
         multipleInstances  = [string]$s.MultipleInstances
+        userId             = ([string]$p.UserId -split '\\')[-1]
+        disallowStartIfOnBatteries = [string]$s.DisallowStartIfOnBatteries
+        stopIfGoingOnBatteries     = [string]$s.StopIfGoingOnBatteries
+        enabled            = [string]$s.Enabled
     }
 }
 
