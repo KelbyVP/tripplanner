@@ -341,7 +341,12 @@ describe("verify-prod pure helpers", () => {
 
   it("loadExpectedRules maps define() templates and 001 specials (expected)", () => {
     const expected = loadExpectedRules(root)
-    assert.equal(expected.trips.listRule, RULES.T1.listRule)
+    assert.equal(expected.trips.listRule, RULES.T8R.listRule)
+    assert.equal(expected.days.listRule, RULES.T8R.listRule)
+    assert.equal(expected.artworks.listRule, RULES.T8.listRule)
+    assert.equal(expected.artworks.updateRule, RULES.T8.updateRule)
+    assert.equal(expected.captions.deleteRule, RULES.T1.deleteRule)
+    assert.equal(expected.asset_workers.listRule, null)
     assert.equal(expected.users.createRule, null)
     assert.equal(expected.scopes.deleteRule, SPECIAL_RULES.scopes.deleteRule)
     // Migration 020 MOVED devices to T7 (C12). Reading the template off the

@@ -78,13 +78,14 @@ describe("CAPTION_OF live schema", { skip: !hasPb }, () => {
     }
   })
 
-  it("captions T1 strings equal days T1 strings (expected)", () => {
-    assert.equal(captions.listRule, days.listRule)
-    assert.equal(captions.viewRule, days.viewRule)
-    assert.equal(captions.createRule, days.createRule)
-    assert.equal(captions.updateRule, days.updateRule)
-    assert.equal(captions.deleteRule, days.deleteRule)
-    assert.equal(captions.listRule, RULES.T1.listRule)
+  it("captions are T8 and days are T8R (expected)", () => {
+    assert.equal(captions.listRule, RULES.T8.listRule)
+    assert.equal(captions.viewRule, RULES.T8.viewRule)
+    assert.equal(captions.updateRule, RULES.T8.updateRule)
+    assert.equal(captions.createRule, RULES.T1.createRule)
+    assert.equal(captions.deleteRule, RULES.T1.deleteRule)
+    assert.equal(days.listRule, RULES.T8R.listRule)
+    assert.equal(days.createRule, RULES.T1.createRule)
   })
 
   it("pending-only unique index excludes approved and published (expected)", () => {
