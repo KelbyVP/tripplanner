@@ -90,7 +90,8 @@ Write-Utf8NoBom -Path $manifestPath -Text $manifestJson
 
 # The build session is denied on this share (or the call sits there). The copy
 # itself has a deadline. When it does not land, an interactive scheduled task
-# that runs publish-copy.ps1 can. Do not run a task still pointed at an old file.
+# that runs publish-copy.ps1 can. register-publish-copy-task.ps1 makes that task;
+# do not run one pointed at a missing file or at another checkout.
 $shareResult = Copy-ReleaseShare -Share $ServerShare -Sources @(
     (Join-Path $distDir $versionedApkName),
     (Join-Path $distDir $aliasApkName),
@@ -103,7 +104,7 @@ if ($shareResult -ne "copied") {
     $query = & schtasks.exe /Query /TN "\TripPlannerPublishCopy" /FO LIST /V 2>&1 | ForEach-Object { $_.ToString() }
     $ErrorActionPreference = $prevTask
     $taskLine = @($query | Where-Object { $_ -like "Task To Run:*" } | Select-Object -First 1)
-    if ($taskLine.Count -eq 1 -and (Test-ScheduledCopyCommand -TaskToRun $taskLine[0])) {
+    if ($taskLine.Count -eq 1 -and (Test-ScheduledCopyCommand -RepoRoot $repoRoot -TaskToRun $taskLine[0])) {
         $resultFile = Join-Path $repoRoot "_work\publish-copy-result.txt"
         if (Test-Path -LiteralPath $resultFile) {
             Remove-Item -LiteralPath $resultFile -Force
@@ -122,7 +123,7 @@ if ($shareResult -ne "copied") {
         }
     }
     if (-not $taskOk) {
-        Write-Warning ("Server share copy {0}. Artifacts staged in {1}. The phone channel is unchanged until publish-copy.ps1 runs." -f $shareResult, $distDir)
+        Write-Warning ("Server share copy {0}. Artifacts staged in {1}. The phone channel is unchanged until publish-copy.ps1 runs. If TripPlannerPublishCopy is missing or points elsewhere, run app\tools\register-publish-copy-task.ps1 from this checkout." -f $shareResult, $distDir)
         exit 2
     }
     Write-Host ("`nSuccessfully published release via TripPlannerPublishCopy")

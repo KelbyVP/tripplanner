@@ -1,0 +1,26 @@
+head=533b913c (+ this PR's fix in the working tree)
+cmd=node --test host/tests/tools/publish_copy_task.test.js host/tests/tools/publish_stage.test.js
+??? publish copy task
+  ??? registers the repo's publish-copy.ps1, hidden, on demand only (656.3909ms)
+  ??? defaults to the checkout it lives in, not a script in %TEMP% (557.8629ms)
+  ??? refuses to print or register when publish-copy.ps1 is missing (358.7183ms)
+  ??? publish-release only runs a task that points at this checkout's publish-copy.ps1 (342.2545ms)
+??? publish copy task (1916.0534ms)
+??? publish stage
+  ??? finds a needle that crosses a chunk, in each encoding, and leaves a missing one false (694.9458ms)
+  ??? does not treat an ASCII clip filename as the embedded weight (457.605ms)
+  ??? writes latest.json with no BOM (289.1076ms)
+  ??? returns timeout when the share touch does not finish (1524.2854ms)
+  ??? copies staged files into a local folder and reports a missing folder (973.8699ms)
+  ??? build-android opens the gradle apk path and does not recurse or slurp the library (1.246ms)
+  ??? publish-release writes a BOM-free manifest and cannot block on the share (0.9889ms)
+??? publish stage (3943.0481ms)
+??? tests 11
+??? suites 2
+??? pass 11
+??? fail 0
+??? cancelled 0
+??? skipped 0
+??? todo 0
+??? duration_ms 4035.2621
+

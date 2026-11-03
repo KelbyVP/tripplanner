@@ -1,0 +1,127 @@
+head=533b913c (base origin/master; new test file only, no fix)
+cmd=node --test host/tests/tools/publish_copy_task.test.js host/tests/tools/publish_stage.test.js
+??? publish copy task
+  ??? registers the repo's publish-copy.ps1, hidden, on demand only (324.0456ms)
+  ??? defaults to the checkout it lives in, not a script in %TEMP% (302.5369ms)
+  ??? refuses to print or register when publish-copy.ps1 is missing (321.3413ms)
+  ??? publish-release only runs a task that points at this checkout's publish-copy.ps1 (340.9369ms)
+??? publish copy task (1289.7205ms)
+??? publish stage
+  ??? finds a needle that crosses a chunk, in each encoding, and leaves a missing one false (689.5018ms)
+  ??? does not treat an ASCII clip filename as the embedded weight (491.1089ms)
+  ??? writes latest.json with no BOM (296.9817ms)
+  ??? returns timeout when the share touch does not finish (1528.9134ms)
+  ??? copies staged files into a local folder and reports a missing folder (802.5586ms)
+  ??? build-android opens the gradle apk path and does not recurse or slurp the library (0.9416ms)
+  ??? publish-release writes a BOM-free manifest and cannot block on the share (0.9052ms)
+??? publish stage (3811.7794ms)
+??? tests 11
+??? suites 2
+??? pass 7
+??? fail 4
+??? cancelled 0
+??? skipped 0
+??? todo 0
+??? duration_ms 3904.9103
+
+??? failing tests:
+
+test at host\tests\tools\publish_copy_task.test.js:37:3
+??? registers the repo's publish-copy.ps1, hidden, on demand only (324.0456ms)
+  AssertionError [ERR_ASSERTION]: & : The term 'C:\Users\kelby\agent-tools\tp-publish-copy\wt\app\tools\register-publish-copy-task.ps1' is not 
+  recognized as the name of a cmdlet, function, script file, or operable program. Check the spelling of the name, or if 
+  a path was included, verify that the path is correct and try again.
+  At C:\Users\kelby\AppData\Local\Temp\tp-copytask2-XmDgxe\driver.ps1:1 char:3
+  + & 'C:\Users\kelby\agent-tools\tp-publish-copy\wt\app\tools\register-p ...
+  +   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      + CategoryInfo          : ObjectNotFound: (C:\Users\kelby\...h-copy-task.ps1:String) [], CommandNotFoundException
+      + FullyQualifiedErrorId : CommandNotFoundException
+   
+  
+      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-publish-copy/wt/host/tests/tools/publish_copy_task.test.js:45:14)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Test.start (node:internal/test_runner/test:1015:17)
+      at node:internal/test_runner/test:1531:71
+      at node:internal/per_context/primordials:466:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:435:3)
+      at node:internal/per_context/primordials:466:9
+      at Array.map (<anonymous>) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at host\tests\tools\publish_copy_task.test.js:63:3
+??? defaults to the checkout it lives in, not a script in %TEMP% (302.5369ms)
+  SyntaxError: "undefined" is not valid JSON
+      at JSON.parse (<anonymous>)
+      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-publish-copy/wt/host/tests/tools/publish_copy_task.test.js:66:20)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1533:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+
+test at host\tests\tools\publish_copy_task.test.js:72:3
+??? refuses to print or register when publish-copy.ps1 is missing (321.3413ms)
+  AssertionError [ERR_ASSERTION]: & : The term 'C:\Users\kelby\agent-tools\tp-publish-copy\wt\app\tools\register-publish-copy-task.ps1' is not 
+  recognized as the name of a cmdlet, function, script file, or operable program. Check the spelling of the name, or if 
+  a path was included, verify that the path is correct and try again.
+  At C:\Users\kelby\AppData\Local\Temp\tp-copytask2-xZzsxR\driver.ps1:1 char:3
+  + & 'C:\Users\kelby\agent-tools\tp-publish-copy\wt\app\tools\register-p ...
+  +   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      + CategoryInfo          : ObjectNotFound: (C:\Users\kelby\...h-copy-task.ps1:String) [], CommandNotFoundException
+      + FullyQualifiedErrorId : CommandNotFoundException
+   
+  
+      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-publish-copy/wt/host/tests/tools/publish_copy_task.test.js:76:14)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at host\tests\tools\publish_copy_task.test.js:83:3
+??? publish-release only runs a task that points at this checkout's publish-copy.ps1 (340.9369ms)
+  AssertionError [ERR_ASSERTION]: Test-ScheduledCopyCommand : A parameter cannot be found that matches parameter name 'RepoRoot'.
+  At C:\Users\kelby\AppData\Local\Temp\tp-copytask2-R17pt0\driver.ps1:4 char:37
+  + if (-not (Test-ScheduledCopyCommand -RepoRoot $root -TaskToRun ('Task ...
+  +                                     ~~~~~~~~~
+      + CategoryInfo          : InvalidArgument: (:) [Test-ScheduledCopyCommand], ParentContainsErrorRecordException
+      + FullyQualifiedErrorId : NamedParameterNotFound,Test-ScheduledCopyCommand
+   
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-publish-copy/wt/host/tests/tools/publish_copy_task.test.js:107:14)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+

@@ -162,14 +162,20 @@ function Copy-ReleaseShare {
 }
 
 function Test-ScheduledCopyCommand {
+    # True only when the task runs THIS checkout's publish-copy.ps1 directly
+    # and that file exists. A task pointed at a script in %TEMP%, at another
+    # checkout, or at a missing file must not run: register it again with
+    # register-publish-copy-task.ps1.
     param(
-        [Parameter(Mandatory = $true)][string]$TaskToRun
+        [Parameter(Mandatory = $true)][string]$TaskToRun,
+        [Parameter(Mandatory = $true)][string]$RepoRoot
     )
-    if ($TaskToRun -like "*publish-copy.ps1*") { return $true }
-    $match = [regex]::Match($TaskToRun, '(?i)-File\s+"?([^"\s]+\.ps1)"?')
+    $match = [regex]::Match($TaskToRun, '(?i)-File\s+(?:"([^"]+\.ps1)"|(\S+\.ps1))')
     if (-not $match.Success) { return $false }
     $path = $match.Groups[1].Value
+    if (-not $path) { $path = $match.Groups[2].Value }
     if (-not (Test-Path -LiteralPath $path)) { return $false }
-    $text = [System.IO.File]::ReadAllText($path)
-    return $text -like "*publish-copy.ps1*"
+    $want = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot "app\tools\publish-copy.ps1"))
+    $got = [System.IO.Path]::GetFullPath($path)
+    return [string]::Equals($want, $got, [System.StringComparison]::OrdinalIgnoreCase)
 }
