@@ -7,7 +7,15 @@ param(
     [string]$BaseUrl = "https://pb.rock-my-retirement.com/updates-tripplanner",
     [string]$QtAndroid = "",
     [string]$QtHost = "",
-    [string]$Ninja = ""
+    [string]$Ninja = "",
+    # No hard time limits (Kelby's rule).
+    # ShareStallSec: the direct share copy has no time cap; it is treated as
+    # hung only after this many seconds with no progress at all, and then the
+    # TripPlannerPublishCopy fallback runs. 0 = never treat it as hung.
+    # TaskResultWaitSec: how long to wait for TripPlannerPublishCopy's
+    # result. 0 = no limit, the default.
+    [int]$ShareStallSec = 300,
+    [int]$TaskResultWaitSec = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -89,40 +97,40 @@ $manifestPath = Join-Path $distDir "latest.json"
 Write-Utf8NoBom -Path $manifestPath -Text $manifestJson
 
 # The build session is denied on this share (or the call sits there). The copy
-# itself has a deadline. When it does not land, an interactive scheduled task
-# that runs publish-copy.ps1 can. Do not run a task still pointed at an old file.
+# has no time cap; a copy with no progress for -ShareStallSec is reported as
+# stalled. When it does not land, an interactive scheduled task that runs
+# publish-copy.ps1 can. register-publish-copy-task.ps1 makes that task; do not
+# run one pointed at a missing file or at another checkout.
 $shareResult = Copy-ReleaseShare -Share $ServerShare -Sources @(
     (Join-Path $distDir $versionedApkName),
     (Join-Path $distDir $aliasApkName),
     $manifestPath
-) -TimeoutSec 20
+) -StallSec $ShareStallSec
 if ($shareResult -ne "copied") {
     $taskOk = $false
-    $prevTask = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    $query = & schtasks.exe /Query /TN "\TripPlannerPublishCopy" /FO LIST /V 2>&1 | ForEach-Object { $_.ToString() }
-    $ErrorActionPreference = $prevTask
-    $taskLine = @($query | Where-Object { $_ -like "Task To Run:*" } | Select-Object -First 1)
-    if ($taskLine.Count -eq 1 -and (Test-ScheduledCopyCommand -TaskToRun $taskLine[0])) {
-        $resultFile = Join-Path $repoRoot "_work\publish-copy-result.txt"
-        if (Test-Path -LiteralPath $resultFile) {
-            Remove-Item -LiteralPath $resultFile -Force
-        }
+    $resultFile = Join-Path $repoRoot "_work\publish-copy-result.txt"
+    # No give-up by default: a slow but successful copy is a success. A
+    # failed schtasks /Run is reported, not waited on.
+    $copyResult = Invoke-CopyTaskFallback -RepoRoot $repoRoot -ResultFile $resultFile -LimitSec $TaskResultWaitSec -Query {
+        $prev = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
-        & schtasks.exe /Run /TN "\TripPlannerPublishCopy" | Out-Null
-        $ErrorActionPreference = $prevTask
-        $deadline = (Get-Date).AddSeconds(60)
-        while ((Get-Date) -lt $deadline) {
-            if (Test-Path -LiteralPath $resultFile) {
-                $body = [System.IO.File]::ReadAllText($resultFile)
-                if ($body.StartsWith("COPY-OK")) { $taskOk = $true }
-                break
-            }
-            Start-Sleep -Seconds 1
-        }
+        & schtasks.exe /Query /TN "\TripPlannerPublishCopy" /FO LIST /V 2>&1 | ForEach-Object { $_.ToString() }
+        $ErrorActionPreference = $prev
+    } -Run {
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        & schtasks.exe /Run /TN "\TripPlannerPublishCopy" 2>&1 | Out-Null
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = $prev
+        $code
+    } -GetState {
+        $st = Get-ScheduledTask -TaskName "TripPlannerPublishCopy" -ErrorAction SilentlyContinue
+        $si = Get-ScheduledTaskInfo -TaskName "TripPlannerPublishCopy" -ErrorAction SilentlyContinue
+        if ($st -and $si) { @{ State = [string]$st.State; LastRunTime = $si.LastRunTime } }
     }
+    if ($copyResult -eq "copied") { $taskOk = $true } else { $shareResult = $shareResult + ", " + $copyResult }
     if (-not $taskOk) {
-        Write-Warning ("Server share copy {0}. Artifacts staged in {1}. The phone channel is unchanged until publish-copy.ps1 runs." -f $shareResult, $distDir)
+        Write-Warning ("Server share copy {0}. Artifacts staged in {1}. The phone channel is unchanged until publish-copy.ps1 runs. If TripPlannerPublishCopy is missing or points elsewhere, run app\tools\register-publish-copy-task.ps1 from this checkout." -f $shareResult, $distDir)
         exit 2
     }
     Write-Host ("`nSuccessfully published release via TripPlannerPublishCopy")

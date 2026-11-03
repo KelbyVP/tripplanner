@@ -1,0 +1,39 @@
+head=40d4d96304cbef7037d3419edf57ac112e7ee09d
+git status --porcelain:
+(empty)
+node --test host/tests/tools/publish_copy_limits.test.js host/tests/tools/publish_copy_task.test.js host/tests/tools/publish_stage.test.js
+Γû╢ publish copy: no hard time limits
+  Γ£ö the task has no execution time limit by default, and the limit is a setting (3113.5033ms)
+  Γ£ö registers, reads the task back, and the registered task has no time limit (4920.3564ms)
+  Γ£ö the register script refuses a relative repo root (767.4833ms)
+  Γ£ö the share copy has no time cap: a slow copy that keeps moving finishes, a silent one is stalled (15424.3424ms)
+  Γ£ö a failed schtasks /Run is reported, not waited on, and a deleted task ends the wait (522.0752ms)
+  Γ£ö the read-back covers the account, the battery settings and enabled (768.1156ms)
+  Γ£ö the task result wait has no give-up by default: a slow success is a success (4764.9415ms)
+  Γ£ö publish-release has no time cap on the copy; stall detection and the task wait are settings (0.8488ms)
+  Γ£ö the task check allows only the full System32 program, known switches, and -File last (669.5935ms)
+Γ£ö publish copy: no hard time limits (30952.5966ms)
+Γû╢ publish copy task
+  Γ£ö registers the repo's publish-copy.ps1, hidden, on demand only (856.5039ms)
+  Γ£ö defaults to the checkout it lives in, not a script in %TEMP% (719.0312ms)
+  Γ£ö refuses to print or register when publish-copy.ps1 is missing (957.3123ms)
+  Γ£ö publish-release only runs a task that points at this checkout's publish-copy.ps1 (1423.1938ms)
+Γ£ö publish copy task (3956.9184ms)
+Γû╢ publish stage
+  Γ£ö finds a needle that crosses a chunk, in each encoding, and leaves a missing one false (1019.4753ms)
+  Γ£ö does not treat an ASCII clip filename as the embedded weight (2249.7849ms)
+  Γ£ö writes latest.json with no BOM (1154.7619ms)
+  Γ£ö reports stalled when the share call makes no progress, so the fallback can run (5323.4407ms)
+  Γ£ö copies staged files into a local folder and reports a missing folder (1372.202ms)
+  Γ£ö build-android opens the gradle apk path and does not recurse or slurp the library (1.1355ms)
+  Γ£ö publish-release writes a BOM-free manifest and cannot block on the share (0.7845ms)
+Γ£ö publish stage (11122.7924ms)
+Γä╣ tests 20
+Γä╣ suites 3
+Γä╣ pass 20
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 31830.1542
+exit=0
