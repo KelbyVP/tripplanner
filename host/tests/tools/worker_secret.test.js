@@ -4,7 +4,7 @@
  * into a DPAPI file (ProtectedData, CurrentUser scope) next to the runner,
  * and the runner decrypts it at run time. The password comes from a prompt
  * or stdin, never the environment. Old plaintext runners are moved into
- * <Root>\_work\worker-runner-backup. Every test uses a temp -Root and
+ * <Root>\_work\worker-runner-backup and DPAPI-encrypted there. Every test uses a temp -Root and
  * -LocalDir, so none touches the live checkout or the real runner.
  */
 import { describe, it } from "node:test"
@@ -43,6 +43,36 @@ function fakeRoot() {
   mkdirSync(join(r, "host", "tools"), { recursive: true })
   writeFileSync(join(r, "host", "tools", "artwork-worker.mjs"), "// stub\n")
   return r
+}
+
+const OLD = "old-fixture-" + Math.random().toString(36).slice(2)
+
+function walk(d) {
+  if (!existsSync(d)) return []
+  return readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)])
+}
+
+// No file under any of these folders holds the password in plain text,
+// in UTF-8/ASCII or UTF-16LE.
+function assertNoPlaintext(dirs, secret) {
+  const u16 = Buffer.from(secret, "utf16le")
+  for (const d of dirs) {
+    for (const f of walk(d)) {
+      const buf = readFileSync(f)
+      assert.ok(!buf.includes(Buffer.from(secret, "utf8")), f + " holds the old password in plain text")
+      assert.ok(!buf.includes(u16), f + " holds the old password in UTF-16")
+    }
+  }
+}
+
+function decrypt(file) {
+  const r = runPs(
+    "Add-Type -AssemblyName System.Security\n" +
+      "$b = [Convert]::FromBase64String([System.IO.File]::ReadAllText('" + q(file) + "').Trim())\n" +
+      "[Console]::Out.Write([Convert]::ToBase64String([System.Security.Cryptography.ProtectedData]::Unprotect($b, $null, 'CurrentUser')))"
+  )
+  return Buffer.from(r.out.trim(), "base64").toString("utf8")
 }
 
 const ENV = { TP_URL: "http://127.0.0.1:1", TP_WORKER_EMAIL: "worker@tripplanner.test" }
@@ -120,29 +150,87 @@ describe("worker password storage", () => {
     assert.match(src, /\[string\]\$PlaintextEnvScope = "User"/)
   }))
 
-  it("moves old plaintext runners and backups into <Root>\\_work and leaves none behind", () => withDirs((fake, dir) => {
-    writeFileSync(join(dir, "run-artwork-worker.ps1"), "$env:TP_WORKER_PASSWORD = 'old-fixture'\r\n")
-    writeFileSync(join(dir, "run-caption-worker.ps1.bak"), "$env:TP_WORKER_PASSWORD = \"old-fixture\"\r\n")
+  it("moves old plaintext runners into <Root>\\_work, encrypted, and leaves no plaintext behind", () => withDirs((fake, dir) => {
+    writeFileSync(join(dir, "run-artwork-worker.ps1"), "$env:TP_WORKER_PASSWORD = '" + OLD + "'\r\n")
+    writeFileSync(join(dir, "run-caption-worker.ps1.bak"), "$env:TP_WORKER_PASSWORD = \"" + OLD + "\"\r\n")
     writeFileSync(join(dir, "notes.txt"), "nothing secret\r\n")
     const r = register(fake, dir)
     assert.equal(r.status, 0, r.out)
-    assert.ok(!r.out.includes("old-fixture"), "old password printed")
-    for (const name of readdirSync(dir)) {
-      assert.ok(!readFileSync(join(dir, name), "latin1").includes("old-fixture"), name + " still plaintext")
-    }
+    assert.ok(!r.out.includes(OLD), "old password printed")
     assert.ok(existsSync(join(dir, "notes.txt")))
     const bk = join(fake, "_work", "worker-runner-backup")
     const stamps = readdirSync(bk)
     assert.equal(stamps.length, 1)
-    assert.deepEqual(readdirSync(join(bk, stamps[0])).sort(), ["run-artwork-worker.ps1", "run-caption-worker.ps1.bak"])
+    assert.deepEqual(readdirSync(join(bk, stamps[0])).sort(), ["run-artwork-worker.ps1.dpapi", "run-caption-worker.ps1.bak.dpapi"])
+    assertNoPlaintext([dir, bk], OLD)
+    assert.equal(decrypt(join(bk, stamps[0], "run-artwork-worker.ps1.dpapi")), "$env:TP_WORKER_PASSWORD = '" + OLD + "'\r\n")
   }))
 
-  it("-CleanupOnly moves plaintext runners without asking for a password", () => withDirs((fake, dir) => {
-    writeFileSync(join(dir, "run-artwork-worker.ps1"), "$env:TP_WORKER_PASSWORD = 'old-fixture'\r\n")
+  it("encrypts plaintext files already in the backup folder (backups from before encryption)", () => withDirs((fake, dir) => {
+    const stamp = join(fake, "_work", "worker-runner-backup", "20261102-220933")
+    mkdirSync(stamp, { recursive: true })
+    writeFileSync(join(stamp, "run-artwork-worker.ps1"), "$env:TP_WORKER_PASSWORD = '" + OLD + "'\r\n")
+    const r = register(fake, dir)
+    assert.equal(r.status, 0, r.out)
+    assert.ok(!r.out.includes(OLD), "old password printed")
+    assert.deepEqual(readdirSync(stamp), ["run-artwork-worker.ps1.dpapi"])
+    assertNoPlaintext([dir, join(fake, "_work", "worker-runner-backup")], OLD)
+    assert.match(decrypt(join(stamp, "run-artwork-worker.ps1.dpapi")), /TP_WORKER_PASSWORD/)
+  }))
+
+  it("encrypts old runners only after the new DPAPI password file is written", () => {
+    const src = readFileSync(shared, "utf8")
+    const write = src.indexOf("[System.IO.File]::WriteAllText($credFile")
+    const protect = src.indexOf("[void](Protect-PlaintextRunners)")
+    assert.ok(write > 0 && protect > write, "Protect-PlaintextRunners must run after the password file is written")
+    assert.doesNotMatch(src, /Move-PlaintextRunners/)
+  })
+
+  it("refuses a -BackupDir outside <Root>\\_work", () => withDirs((fake, dir) => {
+    const outside = mkdtempSync(join(tmpdir(), "tp-wsecret-bk-"))
+    try {
+      for (const bd of [outside, join(fake, "notwork"), join(fake, "_work"), join(fake, "_work", "..", "x"), "rel\\bk"]) {
+        const r = register(fake, dir, { extra: "-PasswordStdin -BackupDir '" + q(bd) + "'" })
+        assert.equal(r.status, 1, bd + ": " + r.out)
+        assert.match(r.out, /-BackupDir must be/)
+        assert.ok(!existsSync(join(dir, "TpSecretTest.password.dpapi")), bd)
+      }
+      const ok = register(fake, dir, { extra: "-PasswordStdin -BackupDir '" + q(join(fake, "_work", "bk2")) + "'" })
+      assert.equal(ok.status, 0, ok.out)
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  }))
+
+  it("a real registration reads back the action and the account", () => withDirs((fake, dir) => {
+    const name = "TpSecretReg-" + Math.random().toString(36).slice(2, 8)
+    try {
+      const r = runPs(
+        "& '" + q(shared) + "' -TaskName '" + name + "' -WorkerScript 'host\\tools\\artwork-worker.mjs' " +
+          "-RunnerName 'run-test-worker.ps1' -WorkerArgs @('--dry-run') -Root '" + q(fake) + "' -LocalDir '" +
+          q(dir) + "' -PasswordStdin\nexit $LASTEXITCODE",
+        ENV,
+        FAKE + "\n"
+      )
+      assert.equal(r.status, 0, r.out)
+      assert.match(r.out, /read back OK/)
+      assert.ok(!r.out.includes(FAKE), "password printed")
+      const src = readFileSync(shared, "utf8")
+      for (const k of ["execute", "arguments", "workingDirectory", "userId", "logonType", "runLevel"]) {
+        assert.match(src, new RegExp("\\b" + k + "\\s*=\\s*\\[string\\]\\$"), k + " not read back")
+      }
+    } finally {
+      runPs("Unregister-ScheduledTask -TaskName '" + name + "' -Confirm:$false -ErrorAction SilentlyContinue")
+    }
+  }))
+
+  it("-CleanupOnly moves and encrypts plaintext runners without asking for a password", () => withDirs((fake, dir) => {
+    writeFileSync(join(dir, "run-artwork-worker.ps1"), "$env:TP_WORKER_PASSWORD = '" + OLD + "'\r\n")
     const r = runPs("& '" + q(shared) + "' -TaskName X -Root '" + q(fake) + "' -LocalDir '" + q(dir) + "' -CleanupOnly\nexit $LASTEXITCODE")
     assert.equal(r.status, 0, r.out)
-    assert.match(r.out, /Moved 1 plaintext runner/)
+    assert.match(r.out, /Moved or encrypted 1 plaintext runner/)
     assert.deepEqual(readdirSync(dir), [])
+    assertNoPlaintext([dir, join(fake, "_work", "worker-runner-backup")], OLD)
   }))
 
   it("has no hard time limits by default: PT0S and an indefinite repeat", () => {
