@@ -7,7 +7,12 @@ param(
     [string]$BaseUrl = "https://pb.rock-my-retirement.com/updates-tripplanner",
     [string]$QtAndroid = "",
     [string]$QtHost = "",
-    [string]$Ninja = ""
+    [string]$Ninja = "",
+    # No hard time limits (Kelby's rule). 0 = no limit, the default.
+    # ShareCopyTimeoutSec: how long the direct share copy may run.
+    # TaskResultWaitSec: how long to wait for TripPlannerPublishCopy's result.
+    [int]$ShareCopyTimeoutSec = 0,
+    [int]$TaskResultWaitSec = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -89,14 +94,14 @@ $manifestPath = Join-Path $distDir "latest.json"
 Write-Utf8NoBom -Path $manifestPath -Text $manifestJson
 
 # The build session is denied on this share (or the call sits there). The copy
-# itself has a deadline. When it does not land, an interactive scheduled task
+# has no time limit unless -ShareCopyTimeoutSec sets one. When it does not land, an interactive scheduled task
 # that runs publish-copy.ps1 can. register-publish-copy-task.ps1 makes that task;
 # do not run one pointed at a missing file or at another checkout.
 $shareResult = Copy-ReleaseShare -Share $ServerShare -Sources @(
     (Join-Path $distDir $versionedApkName),
     (Join-Path $distDir $aliasApkName),
     $manifestPath
-) -TimeoutSec 20
+) -TimeoutSec $ShareCopyTimeoutSec
 if ($shareResult -ne "copied") {
     $taskOk = $false
     $prevTask = $ErrorActionPreference
@@ -109,18 +114,17 @@ if ($shareResult -ne "copied") {
         if (Test-Path -LiteralPath $resultFile) {
             Remove-Item -LiteralPath $resultFile -Force
         }
+        $startedAt = Get-Date
         $ErrorActionPreference = "Continue"
         & schtasks.exe /Run /TN "\TripPlannerPublishCopy" | Out-Null
         $ErrorActionPreference = $prevTask
-        $deadline = (Get-Date).AddSeconds(60)
-        while ((Get-Date) -lt $deadline) {
-            if (Test-Path -LiteralPath $resultFile) {
-                $body = [System.IO.File]::ReadAllText($resultFile)
-                if ($body.StartsWith("COPY-OK")) { $taskOk = $true }
-                break
-            }
-            Start-Sleep -Seconds 1
+        # No give-up by default: a slow but successful copy is a success.
+        $copyResult = Wait-CopyTaskResult -ResultFile $resultFile -StartedAt $startedAt -LimitSec $TaskResultWaitSec -GetState {
+            $st = Get-ScheduledTask -TaskName "TripPlannerPublishCopy" -ErrorAction SilentlyContinue
+            $si = Get-ScheduledTaskInfo -TaskName "TripPlannerPublishCopy" -ErrorAction SilentlyContinue
+            if ($st -and $si) { @{ State = [string]$st.State; LastRunTime = $si.LastRunTime } }
         }
+        if ($copyResult -eq "copied") { $taskOk = $true } else { $shareResult = "task-" + $copyResult }
     }
     if (-not $taskOk) {
         Write-Warning ("Server share copy {0}. Artifacts staged in {1}. The phone channel is unchanged until publish-copy.ps1 runs. If TripPlannerPublishCopy is missing or points elsewhere, run app\tools\register-publish-copy-task.ps1 from this checkout." -f $shareResult, $distDir)

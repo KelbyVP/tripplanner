@@ -124,10 +124,10 @@ function Copy-ReleaseShare {
     param(
         [Parameter(Mandatory = $true)][string]$Share,
         [Parameter(Mandatory = $true)][string[]]$Sources,
-        [int]$TimeoutSec = 20,
+        # 0 (the default) means no time limit: wait for the copy to finish.
+        [int]$TimeoutSec = 0,
         [scriptblock]$Action
     )
-    if ($TimeoutSec -lt 1) { $TimeoutSec = 1 }
     $joined = [string]::Join("|", @($Sources))
     if (-not $Action) {
         $Action = {
@@ -147,7 +147,11 @@ function Copy-ReleaseShare {
         }
     }
     $job = Start-Job -ScriptBlock $Action -ArgumentList @($Share, $joined)
-    $done = Wait-Job -Job $job -Timeout $TimeoutSec
+    if ($TimeoutSec -gt 0) {
+        $done = Wait-Job -Job $job -Timeout $TimeoutSec
+    } else {
+        $done = Wait-Job -Job $job
+    }
     if (-not $done) {
         Stop-Job -Job $job -Force
         Remove-Job -Job $job -Force
@@ -166,16 +170,73 @@ function Test-ScheduledCopyCommand {
     # and that file exists. A task pointed at a script in %TEMP%, at another
     # checkout, or at a missing file must not run: register it again with
     # register-publish-copy-task.ps1.
+    #
+    # The program is checked too, not just the -File token: it must be
+    # conhost.exe --headless powershell.exe, or powershell.exe, with no shell
+    # operators, so "cmd /c X & powershell -File <real>" is refused. The -File
+    # path must be absolute: Test-Path, GetFullPath and Task Scheduler resolve
+    # a relative path against three different folders.
+    # GetFullPath is lexical; 8.3 names, junctions and \\?\ or UNC spellings
+    # are not resolved, so they are refused (fail closed), except a junction
+    # inside the real checkout, which is accepted as that checkout.
     param(
         [Parameter(Mandatory = $true)][string]$TaskToRun,
         [Parameter(Mandatory = $true)][string]$RepoRoot
     )
-    $match = [regex]::Match($TaskToRun, '(?i)-File\s+(?:"([^"]+\.ps1)"|(\S+\.ps1))')
-    if (-not $match.Success) { return $false }
-    $path = $match.Groups[1].Value
-    if (-not $path) { $path = $match.Groups[2].Value }
+    $cmd = ($TaskToRun -replace '^\s*Task To Run:\s*', '').Trim()
+    if ($cmd -match '[&|<>^;`]') { return $false }
+    $prog = [regex]::Match($cmd, '^(?:"([^"]+)"|(\S+))\s+(.*)$')
+    if (-not $prog.Success) { return $false }
+    $exe = $prog.Groups[1].Value
+    if (-not $exe) { $exe = $prog.Groups[2].Value }
+    $rest = $prog.Groups[3].Value
+    $leaf = [System.IO.Path]::GetFileName($exe)
+    if ($leaf -ieq "conhost.exe") {
+        $inner = [regex]::Match($rest, '(?i)^--headless\s+(?:"[^"]*\\)?powershell\.exe"?\s+(.*)$')
+        if (-not $inner.Success) { return $false }
+        $rest = $inner.Groups[1].Value
+    } elseif ($leaf -ine "powershell.exe") {
+        return $false
+    }
+    $files = [regex]::Matches($rest, '(?i)(?:^|\s)-File\s+(?:"([^"]+\.ps1)"|(\S+\.ps1))')
+    if ($files.Count -ne 1) { return $false }
+    $path = $files[0].Groups[1].Value
+    if (-not $path) { $path = $files[0].Groups[2].Value }
+    if ($path -notmatch '^[A-Za-z]:\\') { return $false }
     if (-not (Test-Path -LiteralPath $path)) { return $false }
     $want = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot "app\tools\publish-copy.ps1"))
     $got = [System.IO.Path]::GetFullPath($path)
     return [string]::Equals($want, $got, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function Wait-CopyTaskResult {
+    # Wait for TripPlannerPublishCopy to write its result file. No hard time
+    # limit by default (-LimitSec 0): a slow but successful copy is reported
+    # as copied, not as a failure. The wait ends when the file appears, or
+    # when the task has finished a run that started at or after -StartedAt
+    # and still wrote no file (a failed run, not a slow one).
+    # -GetState returns @{ State = 'Running'|'Ready'|...; LastRunTime = [datetime] }.
+    param(
+        [Parameter(Mandatory = $true)][string]$ResultFile,
+        [Parameter(Mandatory = $true)][datetime]$StartedAt,
+        [Parameter(Mandatory = $true)][scriptblock]$GetState,
+        [int]$LimitSec = 0,
+        [int]$PollMs = 1000
+    )
+    $deadline = $null
+    if ($LimitSec -gt 0) { $deadline = (Get-Date).AddSeconds($LimitSec) }
+    while ($true) {
+        if (Test-Path -LiteralPath $ResultFile) {
+            $body = [System.IO.File]::ReadAllText($ResultFile)
+            if ($body.StartsWith("COPY-OK")) { return "copied" }
+            return "failed"
+        }
+        $st = & $GetState
+        if ($st -and [string]$st.State -ne "Running" -and $st.LastRunTime -and ([datetime]$st.LastRunTime) -ge $StartedAt.AddSeconds(-1)) {
+            if (Test-Path -LiteralPath $ResultFile) { continue }
+            return "no-result"
+        }
+        if ($deadline -and (Get-Date) -ge $deadline) { return "timeout" }
+        Start-Sleep -Milliseconds $PollMs
+    }
 }
