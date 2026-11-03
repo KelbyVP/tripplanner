@@ -1,84 +1,91 @@
-head=533b913c (+ this PR's fix in the working tree)
-cmd=node --test host/tests/tools/worker_secret.test.js host/tests/tools/twin_parity.test.js
-??? tools load hook modules through one loader per asset type
-  ??? artwork: host/tools/artwork-hooks.mjs hands out the module objects (expected) (13.4237ms)
-  ??? no other artwork tool requires a hook module directly (edge) (9.5175ms)
-  ??? caption: host/tools/caption-hooks.mjs hands out the module objects (expected) (7.9765ms)
-  ??? no other caption tool requires a hook module directly (edge) (7.3644ms)
-  ??? walk: host/tools/walk-hooks.mjs hands out the module objects (expected) (17.1517ms)
-  ??? no other walk tool requires a hook module directly (edge) (5.6304ms)
-  ??? every loader hands out the same object for a module they share (expected) (0.4594ms)
-??? tools load hook modules through one loader per asset type (62.598ms)
-??? the asset CLI twins share one implementation
-  ??? every group still covers the artwork and caption members (expected) (0.2397ms)
-  ??? worker-lib: the group shape admits a scan (boundary) (0.5423ms)
-  ??? worker-lib: every member sits on the shared engine (expected) (2.317ms)
-  ??? worker-lib artwork|caption: every shared export is one function object (expected) (9.7204ms)
-  ??? worker-lib artwork|caption: every DIVERGENT entry is still a shared export (edge) (0.2317ms)
-  ??? worker-lib artwork|caption: every DIVERGENT entry cites why (edge) (0.0841ms)
-  ??? worker-lib artwork|walk: every shared export is one function object (expected) (1.7303ms)
-  ??? worker-lib artwork|walk: every DIVERGENT entry is still a shared export (edge) (0.1442ms)
-  ??? worker-lib artwork|walk: every DIVERGENT entry cites why (edge) (0.0506ms)
-  ??? worker-lib caption|walk: every shared export is one function object (expected) (0.1135ms)
-  ??? worker-lib caption|walk: every DIVERGENT entry is still a shared export (edge) (0.0913ms)
-  ??? worker-lib caption|walk: every DIVERGENT entry cites why (edge) (0.0239ms)
-  ??? review-lib: the group shape admits a scan (boundary) (0.0448ms)
-  ??? review-lib: every member sits on the shared engine (expected) (1.9075ms)
-  ??? review-lib artwork|caption: every shared export is one function object (expected) (4.7081ms)
-  ??? review-lib artwork|caption: every DIVERGENT entry is still a shared export (edge) (0.207ms)
-  ??? review-lib artwork|caption: every DIVERGENT entry cites why (edge) (0.0816ms)
-  ??? review-lib artwork|walk: every shared export is one function object (expected) (1.488ms)
-  ??? review-lib artwork|walk: every DIVERGENT entry is still a shared export (edge) (0.1624ms)
-  ??? review-lib artwork|walk: every DIVERGENT entry cites why (edge) (0.0816ms)
-  ??? review-lib caption|walk: every shared export is one function object (expected) (0.1181ms)
-  ??? review-lib caption|walk: every DIVERGENT entry is still a shared export (edge) (0.0649ms)
-  ??? review-lib caption|walk: every DIVERGENT entry cites why (edge) (0.0222ms)
-  ??? export-lib: the group shape admits a scan (boundary) (0.0238ms)
-  ??? export-lib: every member sits on the shared engine (expected) (2.1119ms)
-  ??? export-lib artwork|caption: every shared export is one function object (expected) (4.9245ms)
-  ??? export-lib artwork|caption: every DIVERGENT entry is still a shared export (edge) (0.134ms)
-  ??? export-lib artwork|caption: every DIVERGENT entry cites why (edge) (0.0256ms)
-  ??? export-lib artwork|walk: every shared export is one function object (expected) (2.2038ms)
-  ??? export-lib artwork|walk: every DIVERGENT entry is still a shared export (edge) (0.1779ms)
-  ??? export-lib artwork|walk: every DIVERGENT entry cites why (edge) (0.0381ms)
-  ??? export-lib caption|walk: every shared export is one function object (expected) (0.1388ms)
-  ??? export-lib caption|walk: every DIVERGENT entry is still a shared export (edge) (0.1551ms)
-  ??? export-lib caption|walk: every DIVERGENT entry cites why (edge) (0.0306ms)
-??? the asset CLI twins share one implementation (35.4815ms)
-??? the shared asset modules exist
-  ??? host/tools/asset-lease-lib.mjs is present (expected) (0.1543ms)
-  ??? host/tools/asset-review-lib.mjs is present (expected) (0.0617ms)
-  ??? host/tools/asset-export-lib.mjs is present (expected) (0.0689ms)
-??? the shared asset modules exist (0.3349ms)
-??? the worker registration scripts share one body
-  ??? the shared registration script exists (expected) (0.1054ms)
-  ??? each wrapper delegates rather than repeating the mechanics (expected) (1.8742ms)
-  ??? the two wrappers register different tasks and workers (edge) (1.5405ms)
-  ??? every registration script in host/tools/ stays ASCII (boundary) (2.2462ms)
-??? the worker registration scripts share one body (5.9257ms)
-??? the n-way parity scan itself
-  ??? three members yield three unordered pairs, not six and not one (edge) (0.2413ms)
-  ??? a citation is dead per pair, not per group (edge) (0.0793ms)
-  ??? a copied export is caught per pair (expected) (0.0591ms)
-  ??? a member that does not import its shared engine is named (error) (0.0552ms)
-  ??? a group whose members share no export name is broken (error) (0.047ms)
-  ??? a group with fewer than two members fails loudly (boundary) (0.065ms)
-  ??? a citation keyed to a pair that does not exist fails (boundary) (0.0444ms)
-  ??? a citation that is missing or too short is rejected (error) (0.0524ms)
-  ??? a LOADERS row selects its own tools and never itself (edge) (0.0448ms)
-  ??? a tool holding its own require of a hook module is named (error) (0.0539ms)
-??? the n-way parity scan itself (0.8712ms)
-??? worker password storage
-  ??? the runner holds no password and reads it from a DPAPI file (2457.347ms)
-  ??? the runner sets TP_WORKER_PASSWORD from the DPAPI file before node starts (1133.8849ms)
-  ??? the default runner folder is still %LOCALAPPDATA%\TripPlanner (0.5036ms)
-??? worker password storage (3593.3466ms)
-??? tests 61
-??? suites 6
-??? pass 61
-??? fail 0
-??? cancelled 0
-??? skipped 0
-??? todo 0
-??? duration_ms 4401.0547
-
+head=3bf453b3642f80404a8cd9b9ec8be308f60cd1dd
+git status --porcelain:
+(empty)
+node --test host/tests/tools/worker_secret.test.js host/tests/tools/twin_parity.test.js
+Γû╢ tools load hook modules through one loader per asset type
+  Γ£ö artwork: host/tools/artwork-hooks.mjs hands out the module objects (expected) (8.7432ms)
+  Γ£ö no other artwork tool requires a hook module directly (edge) (5.1864ms)
+  Γ£ö caption: host/tools/caption-hooks.mjs hands out the module objects (expected) (4.8229ms)
+  Γ£ö no other caption tool requires a hook module directly (edge) (4.2784ms)
+  Γ£ö walk: host/tools/walk-hooks.mjs hands out the module objects (expected) (8.3844ms)
+  Γ£ö no other walk tool requires a hook module directly (edge) (4.2996ms)
+  Γ£ö every loader hands out the same object for a module they share (expected) (0.4649ms)
+Γ£ö tools load hook modules through one loader per asset type (36.9652ms)
+Γû╢ the asset CLI twins share one implementation
+  Γ£ö every group still covers the artwork and caption members (expected) (0.2529ms)
+  Γ£ö worker-lib: the group shape admits a scan (boundary) (0.1128ms)
+  Γ£ö worker-lib: every member sits on the shared engine (expected) (1.2908ms)
+  Γ£ö worker-lib artwork|caption: every shared export is one function object (expected) (5.4032ms)
+  Γ£ö worker-lib artwork|caption: every DIVERGENT entry is still a shared export (edge) (0.184ms)
+  Γ£ö worker-lib artwork|caption: every DIVERGENT entry cites why (edge) (0.0718ms)
+  Γ£ö worker-lib artwork|walk: every shared export is one function object (expected) (1.1118ms)
+  Γ£ö worker-lib artwork|walk: every DIVERGENT entry is still a shared export (edge) (0.1227ms)
+  Γ£ö worker-lib artwork|walk: every DIVERGENT entry cites why (edge) (0.0457ms)
+  Γ£ö worker-lib caption|walk: every shared export is one function object (expected) (0.09ms)
+  Γ£ö worker-lib caption|walk: every DIVERGENT entry is still a shared export (edge) (0.0777ms)
+  Γ£ö worker-lib caption|walk: every DIVERGENT entry cites why (edge) (0.0204ms)
+  Γ£ö review-lib: the group shape admits a scan (boundary) (0.0372ms)
+  Γ£ö review-lib: every member sits on the shared engine (expected) (1.3394ms)
+  Γ£ö review-lib artwork|caption: every shared export is one function object (expected) (2.5809ms)
+  Γ£ö review-lib artwork|caption: every DIVERGENT entry is still a shared export (edge) (0.1061ms)
+  Γ£ö review-lib artwork|caption: every DIVERGENT entry cites why (edge) (0.0313ms)
+  Γ£ö review-lib artwork|walk: every shared export is one function object (expected) (0.9114ms)
+  Γ£ö review-lib artwork|walk: every DIVERGENT entry is still a shared export (edge) (0.1093ms)
+  Γ£ö review-lib artwork|walk: every DIVERGENT entry cites why (edge) (0.0286ms)
+  Γ£ö review-lib caption|walk: every shared export is one function object (expected) (0.6294ms)
+  Γ£ö review-lib caption|walk: every DIVERGENT entry is still a shared export (edge) (0.1326ms)
+  Γ£ö review-lib caption|walk: every DIVERGENT entry cites why (edge) (0.0288ms)
+  Γ£ö export-lib: the group shape admits a scan (boundary) (0.0205ms)
+  Γ£ö export-lib: every member sits on the shared engine (expected) (1.1912ms)
+  Γ£ö export-lib artwork|caption: every shared export is one function object (expected) (3.634ms)
+  Γ£ö export-lib artwork|caption: every DIVERGENT entry is still a shared export (edge) (0.1127ms)
+  Γ£ö export-lib artwork|caption: every DIVERGENT entry cites why (edge) (0.0251ms)
+  Γ£ö export-lib artwork|walk: every shared export is one function object (expected) (1.1719ms)
+  Γ£ö export-lib artwork|walk: every DIVERGENT entry is still a shared export (edge) (0.0973ms)
+  Γ£ö export-lib artwork|walk: every DIVERGENT entry cites why (edge) (0.0237ms)
+  Γ£ö export-lib caption|walk: every shared export is one function object (expected) (0.0801ms)
+  Γ£ö export-lib caption|walk: every DIVERGENT entry is still a shared export (edge) (0.0701ms)
+  Γ£ö export-lib caption|walk: every DIVERGENT entry cites why (edge) (0.0214ms)
+Γ£ö the asset CLI twins share one implementation (22.0872ms)
+Γû╢ the shared asset modules exist
+  Γ£ö host/tools/asset-lease-lib.mjs is present (expected) (0.1103ms)
+  Γ£ö host/tools/asset-review-lib.mjs is present (expected) (0.0425ms)
+  Γ£ö host/tools/asset-export-lib.mjs is present (expected) (0.0348ms)
+Γ£ö the shared asset modules exist (0.231ms)
+Γû╢ the worker registration scripts share one body
+  Γ£ö the shared registration script exists (expected) (0.0786ms)
+  Γ£ö each wrapper delegates rather than repeating the mechanics (expected) (0.9789ms)
+  Γ£ö the two wrappers register different tasks and workers (edge) (0.7098ms)
+  Γ£ö every registration script in host/tools/ stays ASCII (boundary) (0.9658ms)
+Γ£ö the worker registration scripts share one body (2.8359ms)
+Γû╢ the n-way parity scan itself
+  Γ£ö three members yield three unordered pairs, not six and not one (edge) (0.1794ms)
+  Γ£ö a citation is dead per pair, not per group (edge) (0.0627ms)
+  Γ£ö a copied export is caught per pair (expected) (0.0441ms)
+  Γ£ö a member that does not import its shared engine is named (error) (0.0462ms)
+  Γ£ö a group whose members share no export name is broken (error) (0.0456ms)
+  Γ£ö a group with fewer than two members fails loudly (boundary) (0.0571ms)
+  Γ£ö a citation keyed to a pair that does not exist fails (boundary) (0.038ms)
+  Γ£ö a citation that is missing or too short is rejected (error) (0.0518ms)
+  Γ£ö a LOADERS row selects its own tools and never itself (edge) (0.0379ms)
+  Γ£ö a tool holding its own require of a hook module is named (error) (0.0459ms)
+Γ£ö the n-way parity scan itself (0.7246ms)
+Γû╢ worker password storage
+  Γ£ö the runner holds no password and reads it from a DPAPI file (679.8713ms)
+  Γ£ö the runner sets TP_WORKER_PASSWORD from the DPAPI file before node starts (665.3838ms)
+  Γ£ö ignores a password in the environment; stdin or a prompt is required (328.1512ms)
+  Γ£ö refuses to run while a plaintext TP_WORKER_PASSWORD variable exists (325.3578ms)
+  Γ£ö moves old plaintext runners and backups into <Root>\_work and leaves none behind (386.1043ms)
+  Γ£ö -CleanupOnly moves plaintext runners without asking for a password (407.704ms)
+  Γ£ö has no hard time limits by default: PT0S and an indefinite repeat (1562.2673ms)
+  Γ£ö the default root is this checkout and the default runner folder is %LOCALAPPDATA%\TripPlanner (0.3622ms)
+Γ£ö worker password storage (4356.0765ms)
+Γä╣ tests 66
+Γä╣ suites 6
+Γä╣ pass 66
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 4444.0026
+exit=0
