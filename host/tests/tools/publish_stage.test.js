@@ -14,7 +14,7 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { spawnSync } from "node:child_process"
@@ -143,16 +143,16 @@ describe("publish stage", () => {
     }
   })
 
-  it("returns timeout when the share touch does not finish", () => {
+  it("reports stalled when the share call makes no progress, so the fallback can run", () => {
     const lib = stage.replace(/'/g, "''")
     const r = runPs(
       ". '" + lib + "'\r\n" +
-        "$action = { param($Share, $Joined) Start-Sleep -Seconds 30; 'copied' }\r\n" +
-        "$got = Copy-ReleaseShare -Share 'C:\\missing' -Sources @('C:\\a.apk') -TimeoutSec 1 -Action $action\r\n" +
+        "$action = { param($Share, $Joined, $Progress) Start-Sleep -Seconds 600; 'copied' }\r\n" +
+        "$got = Copy-ReleaseShare -Share 'C:\\missing' -Sources @('C:\\a.apk') -StallSec 3 -Action $action\r\n" +
         "Write-Output $got\r\n"
     )
     assert.equal(r.status, 0, r.out)
-    assert.match(r.out, /^timeout\s*$/m)
+    assert.match(r.out, /^stalled\s*$/m)
   })
 
   it("copies staged files into a local folder and reports a missing folder", () => {
@@ -170,8 +170,8 @@ describe("publish stage", () => {
       const missing = join(dir, "nope").replace(/'/g, "''")
       const r = runPs(
         ". '" + lib + "'\r\n" +
-          "$ok = Copy-ReleaseShare -Share '" + share + "' -Sources @('" + file + "') -TimeoutSec 20\r\n" +
-          "$miss = Copy-ReleaseShare -Share '" + missing + "' -Sources @('" + file + "') -TimeoutSec 20\r\n" +
+          "$ok = Copy-ReleaseShare -Share '" + share + "' -Sources @('" + file + "')\r\n" +
+          "$miss = Copy-ReleaseShare -Share '" + missing + "' -Sources @('" + file + "')\r\n" +
           "Write-Output ('ok=' + $ok)\r\n" +
           "Write-Output ('miss=' + $miss)\r\n"
       )
@@ -179,6 +179,7 @@ describe("publish stage", () => {
       assert.match(r.out, /ok=copied/)
       assert.match(r.out, /miss=absent/)
       assert.equal(readFileSync(join(dstDir, "TripPlanner-release.apk"), "utf8"), "apk")
+      assert.deepEqual(readdirSync(dstDir), ["TripPlanner-release.apk"], "a .partial file was left on the share")
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

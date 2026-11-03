@@ -19,7 +19,11 @@ const root = repoRoot()
 const stage = join(root, "app/tools/publish-stage.ps1")
 const register = join(root, "app/tools/register-publish-copy-task.ps1")
 const publishRelease = join(root, "app/tools/publish-release.ps1")
+const publishStage = join(root, "app/tools/publish-stage.ps1")
 const q = (p) => p.replace(/'/g, "''")
+const SYS = (process.env.SystemRoot || "C:\\Windows") + "\\System32"
+const PSX = SYS + "\\WindowsPowerShell\\v1.0\\powershell.exe"
+const CONHOST = SYS + "\\conhost.exe"
 
 function runPs(scriptText) {
   const dir = mkdtempSync(join(tmpdir(), "tp-copytask2-"))
@@ -46,7 +50,12 @@ describe("publish copy task", () => {
       const t = JSON.parse(line)
       assert.equal(t.taskName, "TripPlannerPublishCopy")
       assert.match(t.execute, /conhost\.exe$/i)
-      assert.match(t.arguments, /^--headless powershell\.exe /)
+      assert.ok(t.arguments.toLowerCase().startsWith(("--headless " + PSX + " ").toLowerCase()), t.arguments)
+      assert.equal(t.execute.toLowerCase(), CONHOST.toLowerCase())
+      assert.equal(t.disallowStartIfOnBatteries, "False")
+      assert.equal(t.stopIfGoingOnBatteries, "False")
+      assert.equal(t.enabled, "True")
+      assert.ok(t.userId, "no account in the read-back shape")
       assert.match(t.arguments, /-WindowStyle Hidden/)
       assert.match(t.arguments, /-NonInteractive/)
       const want = join(fake, "app", "tools", "publish-copy.ps1")
@@ -97,17 +106,18 @@ describe("publish copy task", () => {
         "$ErrorActionPreference = 'Stop'",
         ". '" + q(stage) + "'",
         "$root = '" + q(fake) + "'",
-        "if (-not (Test-ScheduledCopyCommand -RepoRoot $root -TaskToRun ('Task To Run: conhost.exe --headless powershell.exe -NoProfile -WindowStyle Hidden -File \"" + q(mine) + "\"'))) { throw 'direct repo copy should run' }",
-        "if (Test-ScheduledCopyCommand -RepoRoot $root -TaskToRun ('powershell.exe -File \"" + q(theirs) + "\"')) { throw 'another checkout must not run' }",
-        "if (Test-ScheduledCopyCommand -RepoRoot $root -TaskToRun ('powershell.exe -File " + q(caller) + "')) { throw 'temp indirection must not run' }",
-        "if (Test-ScheduledCopyCommand -RepoRoot $root -TaskToRun ('powershell.exe -File " + q(gone) + "')) { throw 'missing file must not run' }",
+        "if (-not (Test-ScheduledCopyCommand -RepoRoot $root -TaskToRun ('Task To Run: " + CONHOST + " --headless " + PSX + " -NoProfile -WindowStyle Hidden -File \"" + q(mine) + "\"'))) { throw 'direct repo copy should run' }",
+        "if (Test-ScheduledCopyCommand -RepoRoot $root -TaskToRun ('" + PSX + " -File \"" + q(theirs) + "\"')) { throw 'another checkout must not run' }",
+        "if (Test-ScheduledCopyCommand -RepoRoot $root -TaskToRun ('" + PSX + " -File " + q(caller) + "')) { throw 'temp indirection must not run' }",
+        "if (Test-ScheduledCopyCommand -RepoRoot $root -TaskToRun ('" + PSX + " -File " + q(gone) + "')) { throw 'missing file must not run' }",
         "Write-Output 'ROOTCHECK_OK'",
       ].join("\n")
       const r = runPs(ps)
       assert.equal(r.status, 0, r.out)
       assert.match(r.out, /ROOTCHECK_OK/)
       const release = readFileSync(publishRelease, "utf8")
-      assert.match(release, /Test-ScheduledCopyCommand -RepoRoot \$repoRoot -TaskToRun \$taskLine\[0\]/)
+      assert.match(release, /Invoke-CopyTaskFallback -RepoRoot \$repoRoot/)
+      assert.match(readFileSync(publishStage, "utf8"), /Test-ScheduledCopyCommand -RepoRoot \$RepoRoot -TaskToRun \(\[string\]\$taskLine\[0\]\)/)
       assert.match(release, /register-publish-copy-task\.ps1/)
     } finally {
       rmSync(fake, { recursive: true, force: true })

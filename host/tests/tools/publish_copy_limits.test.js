@@ -20,6 +20,9 @@ const stage = join(root, "app/tools/publish-stage.ps1")
 const register = join(root, "app/tools/register-publish-copy-task.ps1")
 const publishRelease = join(root, "app/tools/publish-release.ps1")
 const q = (p) => p.replace(/'/g, "''")
+const SYS = (process.env.SystemRoot || "C:\\Windows") + "\\System32"
+const PSX = SYS + "\\WindowsPowerShell\\v1.0\\powershell.exe"
+const CONHOST = SYS + "\\conhost.exe"
 
 function runPs(scriptText) {
   const dir = mkdtempSync(join(tmpdir(), "tp-copylim-"))
@@ -83,13 +86,66 @@ describe("publish copy: no hard time limits", () => {
     assert.match(r.out, /absolute/i)
   })
 
-  it("the share copy waits for a slow copy by default and still honours an explicit limit", () => {
-    const pre = ". '" + q(stage) + "'\r\n$action = { param($Share, $Joined) Start-Sleep -Seconds 3; 'copied' }\r\n"
-    const slow = runPs(pre + "Write-Output ('got=' + (Copy-ReleaseShare -Share 'C:\\missing' -Sources @('C:\\a.apk') -Action $action))\r\n")
-    assert.equal(slow.status, 0, slow.out)
-    assert.match(slow.out, /got=copied/)
-    const capped = runPs(pre + "Write-Output ('got=' + (Copy-ReleaseShare -Share 'C:\\missing' -Sources @('C:\\a.apk') -TimeoutSec 1 -Action $action))\r\n")
-    assert.match(capped.out, /got=timeout/)
+  it("the share copy has no time cap: a slow copy that keeps moving finishes, a silent one is stalled", () => {
+    const pre = ". '" + q(stage) + "'\r\n" +
+      "$moving = { param($Share, $Joined, $Progress) for ($i = 0; $i -lt 10; $i++) { [IO.File]::WriteAllText($Progress, [string]$i); Start-Sleep -Seconds 1 }; 'copied' }\r\n" +
+      "$silent = { param($Share, $Joined, $Progress) Start-Sleep -Seconds 600; 'copied' }\r\n" +
+      "$failed = { param($Share, $Joined, $Progress) throw 'access denied' }\r\n"
+    const r = runPs(pre +
+      "Write-Output ('moving=' + (Copy-ReleaseShare -Share 'C:\\missing' -Sources @('C:\\a.apk') -StallSec 4 -Action $moving))\r\n" +
+      "Write-Output ('silent=' + (Copy-ReleaseShare -Share 'C:\\missing' -Sources @('C:\\a.apk') -StallSec 4 -Action $silent))\r\n" +
+      "Write-Output ('failed=' + (Copy-ReleaseShare -Share 'C:\\missing' -Sources @('C:\\a.apk') -StallSec 4 -Action $failed))\r\n")
+    assert.equal(r.status, 0, r.out)
+    assert.match(r.out, /moving=copied/)
+    assert.match(r.out, /silent=stalled/)
+    assert.match(r.out, /failed=denied/)
+    const src = readFileSync(stage, "utf8")
+    assert.doesNotMatch(src, /TimeoutSec/)
+  })
+
+  it("a failed schtasks /Run is reported, not waited on, and a deleted task ends the wait", () => {
+    const fake = fakeRepo()
+    try {
+      const mine = join(fake, "app", "tools", "publish-copy.ps1")
+      const res = join(fake, "_work", "publish-copy-result.txt")
+      const line = "Task To Run: " + CONHOST + " --headless " + PSX + " -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + mine + "\""
+      const ps =
+        ". '" + q(stage) + "'\n" +
+        "$q = { @('Folder: \\', '" + q(line) + "') }\n" +
+        "$ran = 0\n" +
+        "$a = Invoke-CopyTaskFallback -RepoRoot '" + q(fake) + "' -ResultFile '" + q(res) + "' -PollMs 200 -Query $q -Run { 1 } -GetState { @{ State = 'Ready'; LastRunTime = (Get-Date).AddHours(-1) } }\n" +
+        "Write-Output ('runfail=' + $a)\n" +
+        "$b = Invoke-CopyTaskFallback -RepoRoot '" + q(fake) + "' -ResultFile '" + q(res) + "' -PollMs 200 -Query $q -Run { 0 } -GetState { $null }\n" +
+        "Write-Output ('gone=' + $b)\n" +
+        "$c = Invoke-CopyTaskFallback -RepoRoot '" + q(fake) + "' -ResultFile '" + q(res) + "' -PollMs 200 -Query { @('Task To Run: powershell.exe -File x.ps1') } -Run { throw 'must not run' } -GetState { $null }\n" +
+        "Write-Output ('notours=' + $c)\n" +
+        "$d = Invoke-CopyTaskFallback -RepoRoot '" + q(fake) + "' -ResultFile '" + q(res) + "' -PollMs 200 -Query $q -Run { New-Item -ItemType Directory -Force (Split-Path '" + q(res) + "') | Out-Null; [IO.File]::WriteAllText('" + q(res) + "', 'COPY-OK version=1'); 0 } -GetState { @{ State = 'Running'; LastRunTime = Get-Date } }\n" +
+        "Write-Output ('ok=' + $d)\n"
+      const r = runPs(ps)
+      assert.equal(r.status, 0, r.out)
+      assert.match(r.out, /runfail=task-run-failed-exit-1/)
+      assert.match(r.out, /gone=task-missing/)
+      assert.match(r.out, /notours=task-not-ours/)
+      assert.match(r.out, /ok=copied/)
+      const release = readFileSync(publishRelease, "utf8")
+      assert.match(release, /Invoke-CopyTaskFallback/)
+      assert.match(release, /\$code = \$LASTEXITCODE/)
+    } finally {
+      rmSync(fake, { recursive: true, force: true })
+    }
+  })
+
+  it("the read-back covers the account, the battery settings and enabled", () => {
+    const fake = fakeRepo()
+    try {
+      const t = printOnly(fake)
+      assert.equal(t.disallowStartIfOnBatteries, "False")
+      assert.equal(t.stopIfGoingOnBatteries, "False")
+      assert.equal(t.enabled, "True")
+      assert.equal(t.userId.toLowerCase(), (process.env.USERNAME || "").toLowerCase())
+    } finally {
+      rmSync(fake, { recursive: true, force: true })
+    }
   })
 
   it("the task result wait has no give-up by default: a slow success is a success", () => {
@@ -119,33 +175,63 @@ describe("publish copy: no hard time limits", () => {
     }
   })
 
-  it("publish-release has no 60s give-up or 20s copy limit; both are settings defaulting to 0", () => {
+  it("publish-release has no time cap on the copy; stall detection and the task wait are settings", () => {
     const text = readFileSync(publishRelease, "utf8")
     assert.doesNotMatch(text, /AddSeconds\(60\)/)
-    assert.doesNotMatch(text, /-TimeoutSec 20/)
-    assert.match(text, /\[int\]\$ShareCopyTimeoutSec = 0/)
+    assert.doesNotMatch(text, /TimeoutSec/)
+    assert.match(text, /\[int\]\$ShareStallSec = \d+/)
     assert.match(text, /\[int\]\$TaskResultWaitSec = 0/)
-    assert.match(text, /-TimeoutSec \$ShareCopyTimeoutSec/)
-    assert.match(text, /Wait-CopyTaskResult [^\n]*-LimitSec \$TaskResultWaitSec/)
+    assert.match(text, /-StallSec \$ShareStallSec/)
+    assert.match(text, /Invoke-CopyTaskFallback [^\n]*-LimitSec \$TaskResultWaitSec/)
   })
 
-  it("the task check refuses a relative -File, another program, and shell operators", () => {
+  it("the task check allows only the full System32 program, known switches, and -File last", () => {
     const fake = fakeRepo()
     try {
       const mine = join(fake, "app", "tools", "publish-copy.ps1")
       const rel = "app\\tools\\publish-copy.ps1"
+      const F = "-File \"" + mine + "\""
+      const H = CONHOST + " --headless " + PSX
       const checks = [
-        ["Task To Run: C:\\Windows\\System32\\conhost.exe --headless powershell.exe -NoProfile -WindowStyle Hidden -File \"" + mine + "\"", true],
-        ["powershell.exe -NoProfile -File \"" + mine + "\"", true],
-        ["conhost.exe --headless powershell.exe -File " + rel, false],
-        ["powershell.exe -File .\\" + rel, false],
-        ["cmd /c X & powershell -File \"" + mine + "\"", false],
-        ["cmd.exe /c powershell.exe -File \"" + mine + "\"", false],
-        ["wscript.exe -File \"" + mine + "\"", false],
-        ["powershell.exe -File \"" + mine + "\" | evil.exe", false],
-        ["powershell.exe -File \"" + mine + "\"; evil.exe", false],
-        ["conhost.exe cmd.exe -File \"" + mine + "\"", false],
-        ["powershell.exe -File \"C:\\x\\a.ps1\" -File \"" + mine + "\"", false],
+        ["Task To Run: " + H + " -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass " + F, true],
+        [PSX + " -NoProfile " + F, true],
+        [PSX + " " + F, true],
+        [PSX.toUpperCase() + " -noprofile -executionpolicy bypass " + F, true],
+        // Code Verifier's bypasses
+        [PSX + " -Command Start-Process calc.exe " + F, false],
+        ["powershell.exe -Command Start-Process calc.exe " + F, false],
+        [PSX + " -EncodedCommand ZQBjAGgAbwA= " + F, false],
+        [PSX + " -enc ZQBjAGgAbwA= " + F, false],
+        ["C:\\Users\\kelby\\x\\powershell.exe " + F, false],
+        ["C:\\Users\\kelby\\x\\conhost.exe --headless " + PSX + " " + F, false],
+        [CONHOST + " --headless C:\\Users\\kelby\\x\\powershell.exe " + F, false],
+        // bare names are no longer enough
+        ["powershell.exe -NoProfile " + F, false],
+        ["conhost.exe --headless powershell.exe " + F, false],
+        [CONHOST + " --headless powershell.exe " + F, false],
+        // -File must be last, with only its path after it
+        [PSX + " " + F + " -Command calc", false],
+        [PSX + " " + F + " extra", false],
+        [PSX + " -File", false],
+        // unknown switches and bad values
+        [PSX + " -NoExit " + F, false],
+        [PSX + " -WindowStyle Normal " + F, false],
+        [PSX + " -ExecutionPolicy Unrestricted " + F, false],
+        [PSX + " -NoProfile -NoProfile " + F, false],
+        [PSX + " -Version 2 " + F, false],
+        // relative, other program, operators, env vars, quotes
+        [H + " -File " + rel, false],
+        [PSX + " -File .\\" + rel, false],
+        ["cmd /c X & " + PSX + " " + F, false],
+        ["cmd.exe /c " + PSX + " " + F, false],
+        ["wscript.exe " + F, false],
+        [PSX + " " + F + " | evil.exe", false],
+        [PSX + " " + F + "; evil.exe", false],
+        [CONHOST + " cmd.exe " + F, false],
+        [PSX + " -File \"C:\\x\\a.ps1\" " + F, false],
+        ["%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe " + F, false],
+        [PSX + " -File \"" + mine, false],
+        [PSX + " -No\"Profile " + F, false],
       ]
       const lines = ["$ErrorActionPreference = 'Stop'", ". '" + q(stage) + "'", "Set-Location '" + q(fake) + "'"]
       checks.forEach(([cmd, want], i) => {
