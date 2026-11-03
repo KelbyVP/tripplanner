@@ -16,6 +16,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { spawnSync } from "node:child_process"
 import { repoRoot } from "../support/repo-root.js"
+import { winFullPath } from "../support/win-path.js"
 
 const root = repoRoot()
 const shared = join(root, "host/tools/register-asset-worker.ps1")
@@ -246,7 +247,9 @@ describe("worker password storage", () => {
     assert.match(runner, /ProtectedData\]::Unprotect/)
     assert.match(runner, /TpSecretTest\.password\.dpapi/)
     assert.match(runner, /\$env:TP_WORKER_EMAIL = 'asset-worker@tripplanner\.local'/)
-    assert.ok(runner.includes("Set-Location '" + q(fake) + "'"), "runner does not use -Root")
+    const located = /Set-Location '([^']*)'/.exec(runner)
+    assert.ok(located, "runner does not use -Root")
+    assert.equal(winFullPath(located[1]).toLowerCase(), winFullPath(fake).toLowerCase())
     assert.ok(!runner.toLowerCase().includes(root.toLowerCase()), "runner points at the live checkout")
   }))
 

@@ -9,11 +9,12 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { spawnSync } from "node:child_process"
 import { repoRoot } from "../support/repo-root.js"
+import { winFullPath } from "../support/win-path.js"
 
 const root = repoRoot()
 const stage = join(root, "app/tools/publish-stage.ps1")
@@ -61,10 +62,10 @@ describe("publish copy task", () => {
       const want = join(fake, "app", "tools", "publish-copy.ps1")
       const fileArg = /-File "([^"]+)"/.exec(t.arguments)
       assert.ok(fileArg, t.arguments)
-      // PowerShell GetFullPath expands an 8.3 temp directory (RUNNER~1 on
-      // the GitHub runner). Compare the real path, not the string node made.
-      assert.equal(realpathSync(fileArg[1]).toLowerCase(), realpathSync(want).toLowerCase())
-      assert.equal(realpathSync(t.workingDirectory).toLowerCase(), realpathSync(fake).toLowerCase())
+      // Node realpathSync keeps RUNNER~1 when that is the path it was given.
+      // PowerShell GetFullPath expands both sides to the long name.
+      assert.equal(winFullPath(fileArg[1]).toLowerCase(), winFullPath(want).toLowerCase())
+      assert.equal(winFullPath(t.workingDirectory).toLowerCase(), winFullPath(fake).toLowerCase())
       assert.equal(t.triggers, 0)
       assert.equal(t.logonType, "Interactive")
       assert.equal(t.runLevel, "Limited")
