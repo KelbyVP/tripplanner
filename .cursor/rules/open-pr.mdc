@@ -1,0 +1,8 @@
+---
+description: How to open a pull request.
+alwaysApply: true
+---
+
+# Open a PR
+
+To open a PR, use Cursor's own PR tool first; if it is unavailable, use gh with GH_TOKEN.
