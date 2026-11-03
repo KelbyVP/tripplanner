@@ -1,0 +1,18 @@
+head=dd80777a18bd52d6d0e2eed5335fa23feb7c10fe
+phase=green
+cmd=node --test --test-concurrency=1 --test-name-pattern "url on the request|makes a random password" tests/tools/provision_worker_live.test.js tests/tools/worker_secret.test.js
+
+TP_URL, TP_ADMIN_EMAIL, and TP_ADMIN_PASSWORD were unset.
+
+▶ provision url (no PocketBase)
+  ✔ the url on the request wins over -Url (361.7442ms)
+✔ provision url (no PocketBase) (362.6459ms)
+▶ worker account without a prompt
+  ✔ makes a random password, provisions it over stdin, and stores it with DPAPI (900.377ms)
+✔ worker account without a prompt (901.0257ms)
+ℹ tests 2
+ℹ pass 2
+ℹ fail 0
+ℹ duration_ms 1407.8934
+
+The fake server returned HTTP 400. The script reported that status, not HTTP 0. The registrar put TP_URL on the JSON request, and that value won over -Url.

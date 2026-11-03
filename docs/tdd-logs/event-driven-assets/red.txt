@@ -1,0 +1,39 @@
+head=2652c649441081d94add10dfeeba2c5c91d9a329
+
+> node --test host/tests/tools/asset_watch.test.js
+node:internal/modules/esm/resolve:275
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'D:\Projects\TripPlanner\_work\wt-event-assets\host\tools\asset-watch-lib.mjs' imported from D:\Projects\TripPlanner\_work\wt-event-assets\host\tests\tools\asset_watch.test.js
+    at finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    at moduleResolve (node:internal/modules/esm/resolve:865:10)
+    at defaultResolve (node:internal/modules/esm/resolve:991:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:719:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:736:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:765:52)
+    at #resolve (node:internal/modules/esm/loader:701:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:621:35)
+    at ModuleJob.syncLink (node:internal/modules/esm/module_job:160:33)
+    at ModuleJob.link (node:internal/modules/esm/module_job:245:17) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///D:/Projects/TripPlanner/_work/wt-event-assets/host/tools/asset-watch-lib.mjs'
+}
+
+Node.js v24.14.0
+Γ£û host\tests\tools\asset_watch.test.js (461.3242ms)
+Γä╣ tests 1
+Γä╣ suites 0
+Γä╣ pass 0
+Γä╣ fail 1
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 469.4396
+
+Γ£û failing tests:
+
+test at host\tests\tools\asset_watch.test.js:1:1
+Γ£û host\tests\tools\asset_watch.test.js (461.3242ms)
+  'test failed'
+

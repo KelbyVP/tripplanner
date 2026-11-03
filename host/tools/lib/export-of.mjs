@@ -68,6 +68,12 @@ export const EXPORT_OF = {
       "renders into the artworks row it leased AND runs artwork-auto-export " +
       "after each pass, which writes client/assets/artwork and stamps the fixture",
   },
+  "asset-watch.mjs": {
+    scope: "pipeline",
+    why:
+      "subscribes to artworks and captions and runs each worker pass in place; " +
+      "an export still refuses without --scope inside that pass",
+  },
 
   // ---- pipeline: scope-bearing rows in, no artifact out ----
   "artwork-request.mjs": { scope: "pipeline", why: "creates artworks rows in place" },

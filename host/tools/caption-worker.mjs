@@ -93,7 +93,7 @@ async function supersedeOlder(pb, row) {
   }
 }
 
-async function runPass(flags, got, pb) {
+export async function runPass(flags, got, pb) {
   const now = new Date()
   const rows = await pb.collection("captions").getFullList({
     filter: claimableFilter(now),

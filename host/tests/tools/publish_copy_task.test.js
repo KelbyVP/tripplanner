@@ -14,6 +14,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { spawnSync } from "node:child_process"
 import { repoRoot } from "../support/repo-root.js"
+import { winFullPath } from "../support/win-path.js"
 
 const root = repoRoot()
 const stage = join(root, "app/tools/publish-stage.ps1")
@@ -59,8 +60,12 @@ describe("publish copy task", () => {
       assert.match(t.arguments, /-WindowStyle Hidden/)
       assert.match(t.arguments, /-NonInteractive/)
       const want = join(fake, "app", "tools", "publish-copy.ps1")
-      assert.ok(t.arguments.includes('-File "' + want + '"'), t.arguments)
-      assert.equal(t.workingDirectory, fake)
+      const fileArg = /-File "([^"]+)"/.exec(t.arguments)
+      assert.ok(fileArg, t.arguments)
+      // Node realpathSync keeps RUNNER~1 when that is the path it was given.
+      // PowerShell GetFullPath expands both sides to the long name.
+      assert.equal(winFullPath(fileArg[1]).toLowerCase(), winFullPath(want).toLowerCase())
+      assert.equal(winFullPath(t.workingDirectory).toLowerCase(), winFullPath(fake).toLowerCase())
       assert.equal(t.triggers, 0)
       assert.equal(t.logonType, "Interactive")
       assert.equal(t.runLevel, "Limited")

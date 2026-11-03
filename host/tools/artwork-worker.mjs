@@ -19,7 +19,14 @@ import { exportAfterQueue, scopeForPass } from "./artwork-auto-export.mjs"
 import { usesComfyProvider } from "./comfy-lifecycle-lib.mjs"
 import { runEnsure, runStopWhenIdle } from "./comfy-lifecycle.mjs"
 
-async function runPass(flags, got, pb) {
+export async function runPass(flags, got, pb, opts = {}) {
+  // The CLI exits with the code; asset-watch passes a fail that throws, so a
+  // bad pass never takes the long-lived watcher down.
+  const fail = opts.fail || ((code, msg) => {
+    console.error(msg)
+    process.exit(code)
+  })
+  const argv = opts.argv || process.argv.slice(2)
   const now = new Date()
   const rows = await pb.collection("artworks").getFullList({
     filter: claimableFilter(now),
@@ -45,10 +52,10 @@ async function runPass(flags, got, pb) {
     // The scope obligation, and the rule for which passes carry it, live in
     // artwork-auto-export.mjs beside the export they guard (TDD step 2.6). This
     // file stays a CLI: nothing decided here is invisible to the gate.
-    const scoped = scopeForPass(process.argv.slice(2), result.processed)
+    const scoped = scopeForPass(argv, result.processed)
     if (!scoped.ok) {
-      console.error("FAIL artwork-worker: " + scoped.error)
-      process.exit(2)
+      fail(2, "FAIL artwork-worker: " + scoped.error)
+      return
     }
     const exported = await exportAfterQueue({
       processed: result.processed,
@@ -58,10 +65,7 @@ async function runPass(flags, got, pb) {
       convertImage: convertToDeliverWebp,
     })
     if (!exported.ok) {
-      console.error(
-        "FAIL artwork-worker export: " + (exported.issues || []).join("; ")
-      )
-      process.exit(1)
+      fail(1, "FAIL artwork-worker export: " + (exported.issues || []).join("; "))
     }
   } finally {
     if (comfy) await runStopWhenIdle()

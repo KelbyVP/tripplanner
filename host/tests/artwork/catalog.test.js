@@ -1,6 +1,6 @@
 /**
  * Seam 2 — ARTWORK_OF to schema (Brief 08).
- * Characterization of T1 strings on live `days` first.
+ * Characterization of the live `days` rules (T8R reads, T1 writes).
  */
 import { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
@@ -23,7 +23,7 @@ function fieldNames(col) {
   return (col.fields || []).map((f) => f.name)
 }
 
-describe("T1 strings on live days (characterization)", { skip: !hasPb }, () => {
+describe("live days rules (characterization)", { skip: !hasPb }, () => {
   let days
 
   before(async () => {
@@ -31,11 +31,11 @@ describe("T1 strings on live days (characterization)", { skip: !hasPb }, () => {
     days = await pb.collections.getOne("days")
   })
 
-  it("days listRule equals T1", () => {
-    assert.equal(days.listRule, T1.listRule)
+  it("days listRule equals T8R", () => {
+    assert.equal(days.listRule, RULES.T8R.listRule)
   })
-  it("days viewRule equals T1", () => {
-    assert.equal(days.viewRule, T1.viewRule)
+  it("days viewRule equals T8R", () => {
+    assert.equal(days.viewRule, RULES.T8R.viewRule)
   })
   it("days createRule equals T1", () => {
     assert.equal(days.createRule, T1.createRule)
@@ -87,15 +87,17 @@ describe("ARTWORK_OF table", { skip: !hasPb }, () => {
     }
   })
 
-  it("artworks T1 strings equal days T1 strings", async () => {
+  it("artworks are T8 and days are T8R", async () => {
     const pb = await authAdmin()
-    const days = await pb.collections.getOne("days")
+    const daysCol = await pb.collections.getOne("days")
     const artworks = await pb.collections.getOne("artworks")
-    assert.equal(artworks.listRule, days.listRule)
-    assert.equal(artworks.viewRule, days.viewRule)
-    assert.equal(artworks.createRule, days.createRule)
-    assert.equal(artworks.updateRule, days.updateRule)
-    assert.equal(artworks.deleteRule, days.deleteRule)
+    assert.equal(artworks.listRule, RULES.T8.listRule)
+    assert.equal(artworks.viewRule, RULES.T8.viewRule)
+    assert.equal(artworks.updateRule, RULES.T8.updateRule)
+    assert.equal(artworks.createRule, T1.createRule)
+    assert.equal(artworks.deleteRule, T1.deleteRule)
+    assert.equal(daysCol.listRule, RULES.T8R.listRule)
+    assert.equal(daysCol.createRule, T1.createRule)
   })
 })
 
