@@ -90,10 +90,12 @@ function fakeProvisioner() {
   const log = join(d, "log.jsonl")
   writeFileSync(
     join(d, "prov.ps1"),
-    "$script = [Console]::In.ReadLine()\n" +
-      "$req = [Console]::In.ReadLine()\n" +
+    "$utf8 = New-Object System.Text.UTF8Encoding $false\n" +
+      "$reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), $utf8)\n" +
+      "$script = $reader.ReadLine()\n" +
+      "$req = $reader.ReadLine()\n" +
       "$o = [ordered]@{ script = $script; request = $req; cmdline = [Environment]::CommandLine }\n" +
-      "Add-Content -LiteralPath '" + q(log) + "' -Value ($o | ConvertTo-Json -Compress)\n" +
+      "[System.IO.File]::AppendAllText('" + q(log) + "', ($o | ConvertTo-Json -Compress) + [char]10, $utf8)\n" +
       "if ($env:PROV_FAIL) { [Console]::Out.WriteLine('FAIL users returned HTTP 403'); exit 1 }\n" +
       "$e = ($req | ConvertFrom-Json).email\n" +
       "[Console]::Out.WriteLine('PROVISIONED created ' + $e)\n" +
@@ -217,7 +219,9 @@ describe("worker account without a prompt", () => {
     assert.match(src, /@\("ssh", "-o", "BatchMode=yes", \$ProvisionHost, "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", "\{BOOTSTRAP\}"\)/)
     assert.match(src, /\$psi\.CreateNoWindow = \$true/)
     assert.match(src, /\$psi\.UseShellExecute = \$false/)
-    assert.match(src, /\$p\.StandardInput\.WriteLine\(\$request\)/)
+    assert.match(src, /\$stdin\.WriteLine\(\$scriptB64\)/)
+    assert.match(src, /\$stdin\.WriteLine\(\$request\)/)
+    assert.match(src, /UTF8Encoding \$false/)
     const prov = readFileSync(provisioner, "utf8")
     assert.match(prov, /pb-superuser\.secrets\.json/)
     assert.match(prov, /http:\/\/127\.0\.0\.1:8091/)

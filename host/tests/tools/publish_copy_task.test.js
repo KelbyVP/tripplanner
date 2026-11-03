@@ -9,7 +9,7 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { spawnSync } from "node:child_process"
@@ -59,8 +59,12 @@ describe("publish copy task", () => {
       assert.match(t.arguments, /-WindowStyle Hidden/)
       assert.match(t.arguments, /-NonInteractive/)
       const want = join(fake, "app", "tools", "publish-copy.ps1")
-      assert.ok(t.arguments.includes('-File "' + want + '"'), t.arguments)
-      assert.equal(t.workingDirectory, fake)
+      const fileArg = /-File "([^"]+)"/.exec(t.arguments)
+      assert.ok(fileArg, t.arguments)
+      // PowerShell GetFullPath expands an 8.3 temp directory (RUNNER~1 on
+      // the GitHub runner). Compare the real path, not the string node made.
+      assert.equal(realpathSync(fileArg[1]).toLowerCase(), realpathSync(want).toLowerCase())
+      assert.equal(realpathSync(t.workingDirectory).toLowerCase(), realpathSync(fake).toLowerCase())
       assert.equal(t.triggers, 0)
       assert.equal(t.logonType, "Interactive")
       assert.equal(t.runLevel, "Limited")

@@ -358,7 +358,9 @@ exit $child.ExitCode
 
 function Invoke-WorkerProvision([string]$account, [string]$secret) {
   $provPath = Join-Path $PSScriptRoot "provision-asset-worker.ps1"
-  $scriptB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes([System.IO.File]::ReadAllText($provPath)))
+  # Raw bytes, not ReadAllText: a default encoding would change the payload
+  # the other side hashes against the file.
+  $scriptB64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($provPath))
   $request = (@{ email = $account; password = $secret } | ConvertTo-Json -Compress)
   $cmd = @($ProvisionCommand)
   if ($cmd.Count -eq 0) {
@@ -376,9 +378,13 @@ function Invoke-WorkerProvision([string]$account, [string]$secret) {
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
   $p = [System.Diagnostics.Process]::Start($psi)
-  $p.StandardInput.WriteLine($scriptB64)
-  $p.StandardInput.WriteLine($request)
-  $p.StandardInput.Close()
+  # The default StreamWriter follows the console code page. Write the two
+  # lines as UTF-8 with no BOM so the other side reads the base64 unchanged.
+  $stdin = New-Object System.IO.StreamWriter($p.StandardInput.BaseStream, (New-Object System.Text.UTF8Encoding $false))
+  $stdin.WriteLine($scriptB64)
+  $stdin.WriteLine($request)
+  $stdin.Flush()
+  $stdin.Close()
   $out = $p.StandardOutput.ReadToEnd()
   $errText = $p.StandardError.ReadToEnd()
   $p.WaitForExit()
