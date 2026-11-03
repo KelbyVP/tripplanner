@@ -1,44 +1,51 @@
-head=533b913c (base origin/master; new test file only, no fix)
-cmd=node --test host/tests/tools/publish_copy_task.test.js host/tests/tools/publish_stage.test.js
-??? publish copy task
-  ??? registers the repo's publish-copy.ps1, hidden, on demand only (324.0456ms)
-  ??? defaults to the checkout it lives in, not a script in %TEMP% (302.5369ms)
-  ??? refuses to print or register when publish-copy.ps1 is missing (321.3413ms)
-  ??? publish-release only runs a task that points at this checkout's publish-copy.ps1 (340.9369ms)
-??? publish copy task (1289.7205ms)
-??? publish stage
-  ??? finds a needle that crosses a chunk, in each encoding, and leaves a missing one false (689.5018ms)
-  ??? does not treat an ASCII clip filename as the embedded weight (491.1089ms)
-  ??? writes latest.json with no BOM (296.9817ms)
-  ??? returns timeout when the share touch does not finish (1528.9134ms)
-  ??? copies staged files into a local folder and reports a missing folder (802.5586ms)
-  ??? build-android opens the gradle apk path and does not recurse or slurp the library (0.9416ms)
-  ??? publish-release writes a BOM-free manifest and cannot block on the share (0.9052ms)
-??? publish stage (3811.7794ms)
-??? tests 11
-??? suites 2
-??? pass 7
-??? fail 4
-??? cancelled 0
-??? skipped 0
-??? todo 0
-??? duration_ms 3904.9103
+head=b2f199749df465ff6199804c1fab1762f6ef3627 (old PR head; test files copied from b9b0b37963d24131b99526870f8e58c742fbf96c)
+git status --porcelain:
+?? host/tests/tools/publish_copy_limits.test.js
+node --test host/tests/tools/publish_copy_limits.test.js host/tests/tools/publish_copy_task.test.js host/tests/tools/publish_stage.test.js
+Γû╢ publish copy: no hard time limits
+  Γ£û the task has no execution time limit by default, and the limit is a setting (690.559ms)
+  Γ£û registers, reads the task back, and the registered task has no time limit (3081.7672ms)
+  Γ£û the register script refuses a relative repo root (653.0916ms)
+  Γ£ö the share copy waits for a slow copy by default and still honours an explicit limit (5123.3493ms)
+  Γ£û the task result wait has no give-up by default: a slow success is a success (3625.0684ms)
+  Γ£û publish-release has no 60s give-up or 20s copy limit; both are settings defaulting to 0 (1.2291ms)
+  Γ£û the task check refuses a relative -File, another program, and shell operators (329.6728ms)
+Γ£û publish copy: no hard time limits (13505.7116ms)
+Γû╢ publish copy task
+  Γ£ö registers the repo's publish-copy.ps1, hidden, on demand only (643.7404ms)
+  Γ£ö defaults to the checkout it lives in, not a script in %TEMP% (603.0068ms)
+  Γ£ö refuses to print or register when publish-copy.ps1 is missing (363.5853ms)
+  Γ£ö publish-release only runs a task that points at this checkout's publish-copy.ps1 (317.591ms)
+Γ£ö publish copy task (1928.7648ms)
+Γû╢ publish stage
+  Γ£ö finds a needle that crosses a chunk, in each encoding, and leaves a missing one false (513.3915ms)
+  Γ£ö does not treat an ASCII clip filename as the embedded weight (505.1083ms)
+  Γ£ö writes latest.json with no BOM (294.3158ms)
+  Γ£ö returns timeout when the share touch does not finish (1698.0264ms)
+  Γ£ö copies staged files into a local folder and reports a missing folder (1255.7758ms)
+  Γ£ö build-android opens the gradle apk path and does not recurse or slurp the library (0.8886ms)
+  Γ£ö publish-release writes a BOM-free manifest and cannot block on the share (0.6458ms)
+Γ£ö publish stage (4269.1382ms)
+Γä╣ tests 18
+Γä╣ suites 3
+Γä╣ pass 12
+Γä╣ fail 6
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 13587.0551
 
-??? failing tests:
+Γ£û failing tests:
 
-test at host\tests\tools\publish_copy_task.test.js:37:3
-??? registers the repo's publish-copy.ps1, hidden, on demand only (324.0456ms)
-  AssertionError [ERR_ASSERTION]: & : The term 'C:\Users\kelby\agent-tools\tp-publish-copy\wt\app\tools\register-publish-copy-task.ps1' is not 
-  recognized as the name of a cmdlet, function, script file, or operable program. Check the spelling of the name, or if 
-  a path was included, verify that the path is correct and try again.
-  At C:\Users\kelby\AppData\Local\Temp\tp-copytask2-XmDgxe\driver.ps1:1 char:3
-  + & 'C:\Users\kelby\agent-tools\tp-publish-copy\wt\app\tools\register-p ...
-  +   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-      + CategoryInfo          : ObjectNotFound: (C:\Users\kelby\...h-copy-task.ps1:String) [], CommandNotFoundException
-      + FullyQualifiedErrorId : CommandNotFoundException
-   
+test at host\tests\tools\publish_copy_limits.test.js:50:3
+Γ£û the task has no execution time limit by default, and the limit is a setting (690.559ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
   
-      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-publish-copy/wt/host/tests/tools/publish_copy_task.test.js:45:14)
+  + undefined
+  - 'PT0S'
+  
+      at TestContext.<anonymous> (file:///D:/Projects/TripPlanner/_agent/red122/host/tests/tools/publish_copy_limits.test.js:53:14)
       at Test.runInAsyncScope (node:async_hooks:228:14)
       at Test.run (node:internal/test_runner/test:1118:25)
       at Test.start (node:internal/test_runner/test:1015:17)
@@ -48,19 +55,23 @@ test at host\tests\tools\publish_copy_task.test.js:37:3
       at new SafePromise (node:internal/per_context/primordials:435:3)
       at node:internal/per_context/primordials:466:9
       at Array.map (<anonymous>) {
-    generatedMessage: false,
+    generatedMessage: true,
     code: 'ERR_ASSERTION',
     actual: undefined,
-    expected: true,
-    operator: '==',
+    expected: 'PT0S',
+    operator: 'strictEqual',
     diff: 'simple'
   }
 
-test at host\tests\tools\publish_copy_task.test.js:63:3
-??? defaults to the checkout it lives in, not a script in %TEMP% (302.5369ms)
-  SyntaxError: "undefined" is not valid JSON
-      at JSON.parse (<anonymous>)
-      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-publish-copy/wt/host/tests/tools/publish_copy_task.test.js:66:20)
+test at host\tests\tools\publish_copy_limits.test.js:62:3
+Γ£û registers, reads the task back, and the registered task has no time limit (3081.7672ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /read back OK/. Input:
+  
+  'Registered TpCopyTaskTest-844s5z: C:\\WINDOWS\\System32\\conhost.exe --headless powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-reporoot-78TzNZ\\app\\tools\\publish-copy.ps1"\n' +
+    'LIMIT=PT10M\r\n' +
+    'TRIGGERS=0\r\n'
+  
+      at TestContext.<anonymous> (file:///D:/Projects/TripPlanner/_agent/red122/host/tests/tools/publish_copy_limits.test.js:71:14)
       at Test.runInAsyncScope (node:async_hooks:228:14)
       at Test.run (node:internal/test_runner/test:1118:25)
       at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
@@ -68,49 +79,264 @@ test at host\tests\tools\publish_copy_task.test.js:63:3
       at Test.run (node:internal/test_runner/test:1175:12)
       at async Promise.all (index 0)
       at async Suite.run (node:internal/test_runner/test:1533:7)
-      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
-
-test at host\tests\tools\publish_copy_task.test.js:72:3
-??? refuses to print or register when publish-copy.ps1 is missing (321.3413ms)
-  AssertionError [ERR_ASSERTION]: & : The term 'C:\Users\kelby\agent-tools\tp-publish-copy\wt\app\tools\register-publish-copy-task.ps1' is not 
-  recognized as the name of a cmdlet, function, script file, or operable program. Check the spelling of the name, or if 
-  a path was included, verify that the path is correct and try again.
-  At C:\Users\kelby\AppData\Local\Temp\tp-copytask2-xZzsxR\driver.ps1:1 char:3
-  + & 'C:\Users\kelby\agent-tools\tp-publish-copy\wt\app\tools\register-p ...
-  +   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-      + CategoryInfo          : ObjectNotFound: (C:\Users\kelby\...h-copy-task.ps1:String) [], CommandNotFoundException
-      + FullyQualifiedErrorId : CommandNotFoundException
-   
-  
-      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-publish-copy/wt/host/tests/tools/publish_copy_task.test.js:76:14)
-      at Test.runInAsyncScope (node:async_hooks:228:14)
-      at Test.run (node:internal/test_runner/test:1118:25)
-      at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
-      at Test.postRun (node:internal/test_runner/test:1247:19)
-      at Test.run (node:internal/test_runner/test:1175:12)
-      at async Suite.processPendingSubtests (node:internal/test_runner/test:787:7) {
-    generatedMessage: false,
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
     code: 'ERR_ASSERTION',
-    actual: 0,
-    expected: 0,
-    operator: 'notStrictEqual',
+    actual: 'Registered TpCopyTaskTest-844s5z: C:\\WINDOWS\\System32\\conhost.exe --headless powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-reporoot-78TzNZ\\app\\tools\\publish-copy.ps1"\nLIMIT=PT10M\r\nTRIGGERS=0\r\n',
+    expected: /read back OK/,
+    operator: 'match',
     diff: 'simple'
   }
 
-test at host\tests\tools\publish_copy_task.test.js:83:3
-??? publish-release only runs a task that points at this checkout's publish-copy.ps1 (340.9369ms)
-  AssertionError [ERR_ASSERTION]: Test-ScheduledCopyCommand : A parameter cannot be found that matches parameter name 'RepoRoot'.
-  At C:\Users\kelby\AppData\Local\Temp\tp-copytask2-R17pt0\driver.ps1:4 char:37
-  + if (-not (Test-ScheduledCopyCommand -RepoRoot $root -TaskToRun ('Task ...
-  +                                     ~~~~~~~~~
-      + CategoryInfo          : InvalidArgument: (:) [Test-ScheduledCopyCommand], ParentContainsErrorRecordException
-      + FullyQualifiedErrorId : NamedParameterNotFound,Test-ScheduledCopyCommand
-   
+test at host\tests\tools\publish_copy_limits.test.js:80:3
+Γ£û the register script refuses a relative repo root (653.0916ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /absolute/i. Input:
   
+  'D:\\Projects\\TripPlanner\\_agent\\red122\\app\\tools\\register-publish-copy-task.ps1 : missing \r\n' +
+    'D:\\Projects\\TripPlanner\\_agent\\red122\\relative\\checkout\\app\\tools\\publish-copy.ps1\r\n' +
+    'At C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-copylim-D9tnY1\\driver.ps1:1 char:1\r\n' +
+    "+ & 'D:\\Projects\\TripPlanner\\_agent\\red122\\app\\tools\\register-publish-c ...\r\n" +
+    '+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n' +
+    '    + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException\r\n' +
+    '    + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException,register-publish-copy-task.ps1\r\n' +
+    ' \r\n'
   
-  1 !== 0
+      at TestContext.<anonymous> (file:///D:/Projects/TripPlanner/_agent/red122/host/tests/tools/publish_copy_limits.test.js:83:12)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: "D:\\Projects\\TripPlanner\\_agent\\red122\\app\\tools\\register-publish-copy-task.ps1 : missing \r\nD:\\Projects\\TripPlanner\\_agent\\red122\\relative\\checkout\\app\\tools\\publish-copy.ps1\r\nAt C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-copylim-D9tnY1\\driver.ps1:1 char:1\r\n+ & 'D:\\Projects\\TripPlanner\\_agent\\red122\\app\\tools\\register-publish-c ...\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException\r\n    + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException,register-publish-copy-task.ps1\r\n \r\n",
+    expected: /absolute/i,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at host\tests\tools\publish_copy_limits.test.js:95:3
+Γ£û the task result wait has no give-up by default: a slow success is a success (3625.0684ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /slow=copied/. Input:
   
-      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-publish-copy/wt/host/tests/tools/publish_copy_task.test.js:107:14)
+  'slow=\r\n' +
+    'finished=\r\n' +
+    'capped=\r\n' +
+    "Wait-CopyTaskResult : The term 'Wait-CopyTaskResult' is not recognized as the name of a cmdlet, function, script file, \r\n" +
+    'or operable program. Check the spelling of the name, or if a path was included, verify that the path is correct and \r\n' +
+    'try again.\r\n' +
+    'At C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-copylim-vrFdaq\\driver.ps1:5 char:8\r\n' +
+    '+ $got = Wait-CopyTaskResult -ResultFile $res -StartedAt $start -PollMs ...\r\n' +
+    '+        ~~~~~~~~~~~~~~~~~~~\r\n' +
+    '    + CategoryInfo          : ObjectNotFound: (Wait-CopyTaskResult:String) [], CommandNotFoundException\r\n' +
+    '    + FullyQualifiedErrorId : CommandNotFoundException\r\n' +
+    ' \r\n' +
+    "Wait-CopyTaskResult : The term 'Wait-CopyTaskResult' is not recognized as the name of a cmdlet, function, script file, \r\n" +
+    'or operable program. Check the spelling of the name, or if a path was included, verify that the path is correct and \r\n' +
+    'try again.\r\n' +
+    'At C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-copylim-vrFdaq\\driver.ps1:9 char:9\r\n' +
+    '+ $done = Wait-CopyTaskResult -ResultFile $res -StartedAt $start -PollM ...\r\n' +
+    '+         ~~~~~~~~~~~~~~~~~~~\r\n' +
+    '    + CategoryInfo          : ObjectNotFound: (Wait-CopyTaskResult:String) [], CommandNotFoundException\r\n' +
+    '    + FullyQualifiedErrorId : CommandNotFoundException\r\n' +
+    ' \r\n' +
+    "Wait-CopyTaskResult : The term 'Wait-CopyTaskResult' is not recognized as the name of a cmdlet, function, script file, \r\n" +
+    'or operable program. Check the spelling of the name, or if a path was included, verify that the path is correct and \r\n' +
+    'try again.\r\n' +
+    'At C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-copylim-vrFdaq\\driver.ps1:11 char:10\r\n' +
+    '+ $stale = Wait-CopyTaskResult -ResultFile $res -StartedAt $start -Poll ...\r\n' +
+    '+          ~~~~~~~~~~~~~~~~~~~\r\n' +
+    '    + CategoryInfo          : ObjectNotFound: (Wait-CopyTaskResult:String) [], CommandNotFoundException\r\n' +
+    '    + FullyQualifiedErrorId : CommandNotFoundException\r\n' +
+    ' \r\n'
+  
+      at TestContext.<anonymous> (file:///D:/Projects/TripPlanner/_agent/red122/host/tests/tools/publish_copy_limits.test.js:114:14)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: "slow=\r\nfinished=\r\ncapped=\r\nWait-CopyTaskResult : The term 'Wait-CopyTaskResult' is not recognized as the name of a cmdlet, function, script file, \r\nor operable program. Check the spelling of the name, or if a path was included, verify that the path is correct and \r\ntry again.\r\nAt C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-copylim-vrFdaq\\driver.ps1:5 char:8\r\n+ $got = Wait-CopyTaskResult -ResultFile $res -StartedAt $start -PollMs ...\r\n+        ~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : ObjectNotFound: (Wait-CopyTaskResult:String) [], CommandNotFoundException\r\n    + FullyQualifiedErrorId : CommandNotFoundException\r\n \r\nWait-CopyTaskResult : The term 'Wait-CopyTaskResult' is not recognized as the name of a cmdlet, function, script file, \r\nor operable program. Check the spelling of the name, or if a path was included, verify that the path is correct and \r\ntry again.\r\nAt C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-copylim-vrFdaq\\driver.ps1:9 char:9\r\n+ $done = Wait-CopyTaskResult -ResultFile $res -StartedAt $start -PollM ...\r\n+         ~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : ObjectNotFound: (Wait-CopyTaskResult:String) [], CommandNotFoundException\r\n    + FullyQualifiedErrorId : CommandNotFoundException\r\n \r\nWait-CopyTaskResult : The term 'Wait-CopyTaskResult' is not recognized as the name of a cmdlet, function, script file, \r\nor operable program. Check the spelling of the name, or if a path was included, verify that the path is correct and \r\ntry again.\r\nAt C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-copylim-vrFdaq\\driver.ps1:11 char:10\r\n+ $stale = Wait-CopyTaskResult -ResultFile $res -StartedAt $start -Poll ...\r\n+          ~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : ObjectNotFound: (Wait-CopyTaskResult:String) [], CommandNotFoundException\r\n    + FullyQualifiedErrorId : CommandNotFoundException\r\n \r\n",
+    expected: /slow=copied/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at host\tests\tools\publish_copy_limits.test.js:122:3
+Γ£û publish-release has no 60s give-up or 20s copy limit; both are settings defaulting to 0 (1.2291ms)
+  AssertionError [ERR_ASSERTION]: The input was expected to not match the regular expression /AddSeconds\(60\)/. Input:
+  
+  '# ASCII only. Windows PowerShell 5.1.\r\n' +
+    '# Build, sign, and publish TripPlanner release to public updates channel.\r\n' +
+    'param(\r\n' +
+    '    [string]$Version = "",\r\n' +
+    '    [string]$Notes = "TripPlanner release with auto-update, real-time travel item sync, and offline support",\r\n' +
+    '    [string]$ServerShare = "\\\\server-2019\\Z\\Dad\\Coding\\HealthTracker\\pb_public\\updates-tripplanner",\r\n' +
+    '    [string]$BaseUrl = "https://pb.rock-my-retirement.com/updates-tripplanner",\r\n' +
+    '    [string]$QtAndroid = "",\r\n' +
+    '    [string]$QtHost = "",\r\n' +
+    '    [string]$Ninja = ""\r\n' +
+    ')\r\n' +
+    '\r\n' +
+    '$ErrorActionPreference = "Stop"\r\n' +
+    '$ProgressPreference = "SilentlyContinue"\r\n' +
+    '. (Join-Path $PSScriptRoot "publish-stage.ps1")\r\n' +
+    '\r\n' +
+    '$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)\r\n' +
+    '$cmakeLists = Join-Path $repoRoot "CMakeLists.txt"\r\n' +
+    'if (-not (Test-Path -LiteralPath $cmakeLists)) {\r\n' +
+    '    throw "Missing CMakeLists.txt at $cmakeLists"\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    'if (-not $Version) {\r\n' +
+    '    $cmakeText = Get-Content -LiteralPath $cmakeLists -Raw\r\n' +
+    "    if ($cmakeText -match 'project\\(TripPlanner\\s+VERSION\\s+([0-9.]+)') {\r\n" +
+    '        $Version = $Matches[1]\r\n' +
+    '    } else {\r\n' +
+    '        throw "Cannot determine version from CMakeLists.txt"\r\n' +
+    '    }\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    "$parts = $Version.Split('.')\r\n" +
+    '$maj = [int]$parts[0]\r\n' +
+    '$min = [int]$parts[1]\r\n' +
+    '$pat = if ($parts.Count -gt 2) { [int]$parts[2] } else { 0 }\r\n' +
+    '$versionCode = $maj * 10000 + $min * 100 + $pat\r\n' +
+    '\r\n' +
+    'Write-Host ("Publishing TripPlanner version {0} (versionCode {1})" -f $Version, $versionCode)\r\n' +
+    '\r\n' +
+    '# Build & package Android release.\r\n' +
+    '# Dad2023 keeps Qt under D:\\SDKs. C:\\Qt is an empty mount there, so pass the kit.\r\n' +
+    '$buildScript = Join-Path $PSScriptRoot "build-android.ps1"\r\n' +
+    '$buildArgs = @{}\r\n' +
+    'if ($QtAndroid) { $buildArgs.QtAndroid = $QtAndroid }\r\n' +
+    'if ($QtHost) { $buildArgs.QtHost = $QtHost }\r\n' +
+    'if ($Ninja) { $buildArgs.Ninja = $Ninja }\r\n' +
+    '& $buildScript @buildArgs\r\n' +
+    'if ($LASTEXITCODE -ne 0) {\r\n' +
+    '    throw "build-android.ps1 failed with code $LASTEXITCODE"\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    '$buildDir = Join-Path $repoRoot "_work/build-android-arm64"\r\n' +
+    '$signedApk = Join-Path $buildDir "app-release-signed.apk"\r\n' +
+    'if (-not (Test-Path -LiteralPath $signedApk)) {\r\n' +
+    '    throw "Missing signed APK at $signedApk"\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    '$apkSize = (Get-Item -LiteralPath $signedApk).Length\r\n' +
+    '$sha256 = (Get-FileHash -LiteralPath $signedApk -Algorithm SHA256).Hash.ToLower()\r\n' +
+    '\r\n' +
+    '$versionedApkName = "TripPlanner-$Version-arm64.apk"\r\n' +
+    '$aliasApkName = "TripPlanner-release.apk"\r\n' +
+    '\r\n' +
+    '# Staging to local _work/dist\r\n' +
+    '$distDir = Join-Path $repoRoot "_work/dist"\r\n' +
+    'if (-not (Test-Path -LiteralPath $distDir)) {\r\n' +
+    '    New-Item -ItemType Directory -Path $distDir | Out-Null\r\n' +
+    '}\r\n' +
+    'Copy-Item -LiteralPath $signedApk -Destination (Join-Path $distDir $versionedApkName) -Force\r\n' +
+    'Copy-Item -LiteralPath $signedApk -Destination (Join-Path $distDir $aliasApkName) -Force\r\n' +
+    '\r\n' +
+    '# Generate latest.json manifest\r\n' +
+    '$manifest = [ordered]@{\r\n' +
+    '    version     = $Version\r\n' +
+    '    versionCode = $versionCode\r\n' +
+    '    releasedAt  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")\r\n' +
+    '    notes       = $Notes\r\n' +
+    '    platforms   = [ordered]@{\r\n' +
+    '        "android-arm64" = [ordered]@{\r\n' +
+    '            url    = "$BaseUrl/$versionedApkName"\r\n' +
+    '            sha256 = $sha256\r\n' +
+    '            size   = $apkSize\r\n' +
+    '        }\r\n' +
+    '    }\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    '$manifestJson = ($manifest | ConvertTo-Json -Depth 5)\r\n' +
+    '$manifestPath = Join-Path $distDir "latest.json"\r\n' +
+    'Write-Utf8NoBom -Path $manifestPath -Text $manifestJson\r\n' +
+    '\r\n' +
+    '# The build session is denied on this share (or the call sits there). The copy\r\n' +
+    '# itself has a deadline. When it does not land, an interactive scheduled task\r\n' +
+    '# that runs publish-copy.ps1 can. register-publish-copy-task.ps1 makes that task;\r\n' +
+    '# do not run one pointed at a missing file or at another checkout.\r\n' +
+    '$shareResult = Copy-ReleaseShare -Share $ServerShare -Sources @(\r\n' +
+    '    (Join-Path $distDir $versionedApkName),\r\n' +
+    '    (Join-Path $distDir $aliasApkName),\r\n' +
+    '    $manifestPath\r\n' +
+    ') -TimeoutSec 20\r\n' +
+    'if ($shareResult -ne "copied") {\r\n' +
+    '    $taskOk = $false\r\n' +
+    '    $prevTask = $ErrorActionPreference\r\n' +
+    '    $ErrorActionPreference = "Continue"\r\n' +
+    '    $query = & schtasks.exe /Query /TN "\\TripPlannerPublishCopy" /FO LIST /V 2>&1 | ForEach-Object { $_.ToString() }\r\n' +
+    '    $ErrorActionPreference = $prevTask\r\n' +
+    '    $taskLine = @($query | Where-Object { $_ -like "Task To Run:*" } | Select-Object -First 1)\r\n' +
+    '    if ($taskLine.Count -eq 1 -and (Test-ScheduledCopyCommand -RepoRoot $repoRoot -TaskToRun $taskLine[0])) {\r\n' +
+    '        $resultFile = Join-Path $repoRoot "_work\\publish-copy-result.txt"\r\n' +
+    '        if (Test-Path -LiteralPath $resultFile) {\r\n' +
+    '            Remove-Item -LiteralPath $resultFile -Force\r\n' +
+    '        }\r\n' +
+    '        $ErrorActionPreference = "Continue"\r\n' +
+    '        & schtasks.exe /Run /TN "\\TripPlannerPublishCopy" | Out-Null\r\n' +
+    '        $ErrorActionPreference = $prevTask\r\n' +
+    '        $deadline = (Get-Date).AddSeconds(60)\r\n' +
+    '        while ((Get-Date) -lt $deadline) {\r\n' +
+    '            if (Test-Path -LiteralPath $resultFile) {\r\n' +
+    '                $body = [System.IO.File]::ReadAllText($resultFile)\r\n' +
+    '                if ($body.StartsWith("COPY-OK")) { $taskOk = $true }\r\n' +
+    '                break\r\n' +
+    '            }\r\n' +
+    '            Start-Sleep -Seconds 1\r\n' +
+    '        }\r\n' +
+    '    }\r\n' +
+    '    if (-not $taskOk) {\r\n' +
+    '        Write-Warning ("Server share copy {0}. Artifacts staged in {1}. The phone channel is unchanged until publish-copy.ps1 runs. If TripPlannerPublishCopy is missing or points elsewhere, run app\\tools\\register-publish-copy-task.ps1 from this checkout." -f $shareResult, $distDir)\r\n' +
+    '        exit 2\r\n' +
+    '    }\r\n' +
+    '    Write-Host ("`nSuccessfully published release via TripPlannerPublishCopy")\r\n' +
+    '} else {\r\n' +
+    '    Write-Host ("`nSuccessfully published release to {0}" -f $ServerShare)\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    'Write-Host ""\r\n' +
+    'Write-Host "==========================================================================" -ForegroundColor Green\r\n' +
+    'Write-Host "TripPlanner Release Published Successfully!" -ForegroundColor Green\r\n' +
+    'Write-Host ("Version:        {0} (versionCode {1})" -f $Version, $versionCode)\r\n' +
+    'Write-Host ("SHA-256:        {0}" -f $sha256)\r\n' +
+    'Write-Host ("Size:           {0:N0} bytes" -f $apkSize)\r\n' +
+    'Write-Host ("Public Link:    {0}/{1}" -f $BaseUrl, $aliasApkName) -ForegroundColor Cyan\r\n' +
+    'Write-Host ("Manifest Link:  {0}/latest.json" -f $BaseUrl) -ForegroundColor Cyan\r\n' +
+    'Write-Host "==========================================================================" -ForegroundColor Green\r\n'
+  
+      at TestContext.<anonymous> (file:///D:/Projects/TripPlanner/_agent/red122/host/tests/tools/publish_copy_limits.test.js:124:12)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '# ASCII only. Windows PowerShell 5.1.\r\n# Build, sign, and publish TripPlanner release to public updates channel.\r\nparam(\r\n    [string]$Version = "",\r\n    [string]$Notes = "TripPlanner release with auto-update, real-time travel item sync, and offline support",\r\n    [string]$ServerShare = "\\\\server-2019\\Z\\Dad\\Coding\\HealthTracker\\pb_public\\updates-tripplanner",\r\n    [string]$BaseUrl = "https://pb.rock-my-retirement.com/updates-tripplanner",\r\n    [string]$QtAndroid = "",\r\n    [string]$QtHost = "",\r\n    [string]$Ninja = ""\r\n)\r\n\r\n$ErrorActionPreference = "Stop"\r\n$ProgressPreference = "SilentlyContinue"\r\n. (Join-Path $PSScriptRoot "publish-stage.ps1")\r\n\r\n$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)\r\n$cmakeLists = Join-Path $repoRoot "CMakeLists.txt"\r\nif (-not (Test-Path -LiteralPath $cmakeLists)) {\r\n    throw "Missing CMakeLists.txt at $cmakeLists"\r\n}\r\n\r\nif (-not $Version) {\r\n    $cmakeText = Get-Content -LiteralPath $cmakeLists -Raw\r\n    if ($cmakeText -match \'project\\(TripPlanner\\s+VERSION\\s+([0-9.]+)\') {\r\n        $Version = $Matches[1]\r\n    } else {\r\n        throw "Cannot determine version from CMakeLists.txt"\r\n    }\r\n}\r\n\r\n$parts = $Version.Split(\'.\')\r\n$maj = [int]$parts[0]\r\n$min = [int]$parts[1]\r\n$pat = if ($parts.Count -gt 2) { [int]$parts[2] } else { 0 }\r\n$versionCode = $maj * 10000 + $min * 100 + $pat\r\n\r\nWrite-Host ("Publishing TripPlanner version {0} (versionCode {1})" -f $Version, $versionCode)\r\n\r\n# Build & package Android release.\r\n# Dad2023 keeps Qt under D:\\SDKs. C:\\Qt is an empty mount there, so pass the kit.\r\n$buildScript = Join-Path $PSScriptRoot "build-android.ps1"\r\n$buildArgs = @{}\r\nif ($QtAndroid) { $buildArgs.QtAndroid = $QtAndroid }\r\nif ($QtHost) { $buildArgs.QtHost = $QtHost }\r\nif ($Ninja) { $buildArgs.Ninja = $Ninja }\r\n& $buildScript @buildArgs\r\nif ($LASTEXITCODE -ne 0) {\r\n    throw "build-android.ps1 failed with code $LASTEXITCODE"\r\n}\r\n\r\n$buildDir = Join-Path $repoRoot "_work/build-android-arm64"\r\n$signedApk = Join-Path $buildDir "app-release-signed.apk"\r\nif (-not (Test-Path -LiteralPath $signedApk)) {\r\n    throw "Missing signed APK at $signedApk"\r\n}\r\n\r\n$apkSize = (Get-Item -LiteralPath $signedApk).Length\r\n$sha256 = (Get-FileHash -LiteralPath $signedApk -Algorithm SHA256).Hash.ToLower()\r\n\r\n$versionedApkName = "TripPlanner-$Version-arm64.apk"\r\n$aliasApkName = "TripPlanner-release.apk"\r\n\r\n# Staging to local _work/dist\r\n$distDir = Join-Path $repoRoot "_work/dist"\r\nif (-not (Test-Path -LiteralPath $distDir)) {\r\n    New-Item -ItemType Directory -Path $distDir | Out-Null\r\n}\r\nCopy-Item -LiteralPath $signedApk -Destination (Join-Path $distDir $versionedApkName) -Force\r\nCopy-Item -LiteralPath $signedApk -Destination (Join-Path $distDir $aliasApkName) -Force\r\n\r\n# Generate latest.json manifest\r\n$manifest = [ordered]@{\r\n    version     = $Version\r\n    versionCode = $versionCode\r\n    releasedAt  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")\r\n    notes       = $Notes\r\n    platforms   = [ordered]@{\r\n        "android-arm64" = [ordered]@{\r\n            url    = "$BaseUrl/$versionedApkName"\r\n            sha256 = $sha256\r\n            size   = $apkSize\r\n        }\r\n    }\r\n}\r\n\r\n$manifestJson = ($manifest | ConvertTo-Json -Depth 5)\r\n$manifestPath = Join-Path $distDir "latest.json"\r\nWrite-Utf8NoBom -Path $manifestPath -Text $manifestJson\r\n\r\n# The build session is denied on this share (or the call sits there). The copy\r\n# itself has a deadline. When it does not land, an interactive scheduled task\r\n# that runs publish-copy.ps1 can. register-publish-copy-task.ps1 makes that task;\r\n# do not run one pointed at a missing file or at another checkout.\r\n$shareResult = Copy-ReleaseShare -Share $ServerShare -Sources @(\r\n    (Join-Path $distDir $versionedApkName),\r\n    (Join-Path $distDir $aliasApkName),\r\n    $manifestPath\r\n) -TimeoutSec 20\r\nif ($shareResult -ne "copied") {\r\n    $taskOk = $false\r\n    $prevTask = $ErrorActionPreference\r\n    $ErrorActionPreference = "Continue"\r\n    $query = & schtasks.exe /Query /TN "\\TripPlannerPublishCopy" /FO LIST /V 2>&1 | ForEach-Object { $_.ToString() }\r\n    $ErrorActionPreference = $prevTask\r\n    $taskLine = @($query | Where-Object { $_ -like "Task To Run:*" } | Select-Object -First 1)\r\n    if ($taskLine.Count -eq 1 -and (Test-ScheduledCopyCommand -RepoRoot $repoRoot -TaskToRun $taskLine[0])) {\r\n        $resultFile = Join-Path $repoRoot "_work\\publish-copy-result.txt"\r\n        if (Test-Path -LiteralPath $resultFile) {\r\n            Remove-Item -LiteralPath $resultFile -Force\r\n        }\r\n        $ErrorActionPreference = "Continue"\r\n        & schtasks.exe /Run /TN "\\TripPlannerPublishCopy" | Out-Null\r\n        $ErrorActionPreference = $prevTask\r\n        $deadline = (Get-Date).AddSeconds(60)\r\n        while ((Get-Date) -lt $deadline) {\r\n            if (Test-Path -LiteralPath $resultFile) {\r\n                $body = [System.IO.File]::ReadAllText($resultFile)\r\n                if ($body.StartsWith("COPY-OK")) { $taskOk = $true }\r\n                break\r\n            }\r\n            Start-Sleep -Seconds 1\r\n        }\r\n    }\r\n    if (-not $taskOk) {\r\n        Write-Warning ("Server share copy {0}. Artifacts staged in {1}. The phone channel is unchanged until publish-copy.ps1 runs. If TripPlannerPublishCopy is missing or points elsewhere, run app\\tools\\register-publish-copy-task.ps1 from this checkout." -f $shareResult, $distDir)\r\n        exit 2\r\n    }\r\n    Write-Host ("`nSuccessfully published release via TripPlannerPublishCopy")\r\n} else {\r\n    Write-Host ("`nSuccessfully published release to {0}" -f $ServerShare)\r\n}\r\n\r\nWrite-Host ""\r\nWrite-Host "==========================================================================" -ForegroundColor Green\r\nWrite-Host "TripPlanner Release Published Successfully!" -ForegroundColor Green\r\nWrite-Host ("Version:        {0} (versionCode {1})" -f $Version, $versionCode)\r\nWrite-Host ("SHA-256:        {0}" -f $sha256)\r\nWrite-Host ("Size:           {0:N0} bytes" -f $apkSize)\r\nWrite-Host ("Public Link:    {0}/{1}" -f $BaseUrl, $aliasApkName) -ForegroundColor Cyan\r\nWrite-Host ("Manifest Link:  {0}/latest.json" -f $BaseUrl) -ForegroundColor Cyan\r\nWrite-Host "==========================================================================" -ForegroundColor Green\r\n',
+    expected: /AddSeconds\(60\)/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at host\tests\tools\publish_copy_limits.test.js:132:3
+Γ£û the task check refuses a relative -File, another program, and shell operators (329.6728ms)
+  AssertionError [ERR_ASSERTION]: case 4: cmd /c X & powershell -File "C:\Users\kelby\AppData\Local\Temp\tp-reporoot-oS6Fwa\app\tools\publish-copy.ps1"
+  
+  'True' !== 'False'
+  
+      at file:///D:/Projects/TripPlanner/_agent/red122/host/tests/tools/publish_copy_limits.test.js:160:16
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///D:/Projects/TripPlanner/_agent/red122/host/tests/tools/publish_copy_limits.test.js:157:14)
       at Test.runInAsyncScope (node:async_hooks:228:14)
       at Test.run (node:internal/test_runner/test:1118:25)
       at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
@@ -119,9 +345,9 @@ test at host\tests\tools\publish_copy_task.test.js:83:3
       at async Suite.processPendingSubtests (node:internal/test_runner/test:787:7) {
     generatedMessage: false,
     code: 'ERR_ASSERTION',
-    actual: 1,
-    expected: 0,
+    actual: 'True',
+    expected: 'False',
     operator: 'strictEqual',
     diff: 'simple'
   }
-
+exit=1

@@ -1,26 +1,37 @@
-head=533b913c (+ this PR's fix in the working tree)
-cmd=node --test host/tests/tools/publish_copy_task.test.js host/tests/tools/publish_stage.test.js
-??? publish copy task
-  ??? registers the repo's publish-copy.ps1, hidden, on demand only (656.3909ms)
-  ??? defaults to the checkout it lives in, not a script in %TEMP% (557.8629ms)
-  ??? refuses to print or register when publish-copy.ps1 is missing (358.7183ms)
-  ??? publish-release only runs a task that points at this checkout's publish-copy.ps1 (342.2545ms)
-??? publish copy task (1916.0534ms)
-??? publish stage
-  ??? finds a needle that crosses a chunk, in each encoding, and leaves a missing one false (694.9458ms)
-  ??? does not treat an ASCII clip filename as the embedded weight (457.605ms)
-  ??? writes latest.json with no BOM (289.1076ms)
-  ??? returns timeout when the share touch does not finish (1524.2854ms)
-  ??? copies staged files into a local folder and reports a missing folder (973.8699ms)
-  ??? build-android opens the gradle apk path and does not recurse or slurp the library (1.246ms)
-  ??? publish-release writes a BOM-free manifest and cannot block on the share (0.9889ms)
-??? publish stage (3943.0481ms)
-??? tests 11
-??? suites 2
-??? pass 11
-??? fail 0
-??? cancelled 0
-??? skipped 0
-??? todo 0
-??? duration_ms 4035.2621
-
+head=b9b0b37963d24131b99526870f8e58c742fbf96c
+git status --porcelain:
+(empty)
+node --test host/tests/tools/publish_copy_limits.test.js host/tests/tools/publish_copy_task.test.js host/tests/tools/publish_stage.test.js
+Γû╢ publish copy: no hard time limits
+  Γ£ö the task has no execution time limit by default, and the limit is a setting (1690.435ms)
+  Γ£ö registers, reads the task back, and the registered task has no time limit (2875.2526ms)
+  Γ£ö the register script refuses a relative repo root (309.0672ms)
+  Γ£ö the share copy waits for a slow copy by default and still honours an explicit limit (5074.3978ms)
+  Γ£ö the task result wait has no give-up by default: a slow success is a success (4645.3333ms)
+  Γ£ö publish-release has no 60s give-up or 20s copy limit; both are settings defaulting to 0 (1.0468ms)
+  Γ£ö the task check refuses a relative -File, another program, and shell operators (405.3268ms)
+Γ£ö publish copy: no hard time limits (15001.8508ms)
+Γû╢ publish copy task
+  Γ£ö registers the repo's publish-copy.ps1, hidden, on demand only (578.6562ms)
+  Γ£ö defaults to the checkout it lives in, not a script in %TEMP% (596.8637ms)
+  Γ£ö refuses to print or register when publish-copy.ps1 is missing (472.0127ms)
+  Γ£ö publish-release only runs a task that points at this checkout's publish-copy.ps1 (334.7241ms)
+Γ£ö publish copy task (1982.9967ms)
+Γû╢ publish stage
+  Γ£ö finds a needle that crosses a chunk, in each encoding, and leaves a missing one false (463.0025ms)
+  Γ£ö does not treat an ASCII clip filename as the embedded weight (460.4922ms)
+  Γ£ö writes latest.json with no BOM (446.6377ms)
+  Γ£ö returns timeout when the share touch does not finish (1523.6641ms)
+  Γ£ö copies staged files into a local folder and reports a missing folder (827.2707ms)
+  Γ£ö build-android opens the gradle apk path and does not recurse or slurp the library (0.9729ms)
+  Γ£ö publish-release writes a BOM-free manifest and cannot block on the share (0.8576ms)
+Γ£ö publish stage (3723.78ms)
+Γä╣ tests 18
+Γä╣ suites 3
+Γä╣ pass 18
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 15084.575
+exit=0
