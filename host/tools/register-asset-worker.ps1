@@ -23,7 +23,12 @@ param(
   # "NAME=fallback" pairs. The runner gets the Process/User value when set,
   # the fallback otherwise. Artwork uses this for TP_COMFY_URL.
   [string[]]$ExtraEnv = @(),
-  [switch]$Restart
+  [switch]$Restart,
+  # Where the runner and its password file go. Tests pass a temp folder so
+  # they never overwrite the real runner.
+  [string]$LocalDir = "",
+  # Write the runner and password file only; do not touch Task Scheduler.
+  [switch]$NoRegister
 )
 
 $ErrorActionPreference = "Stop"
@@ -63,11 +68,25 @@ if (-not (Test-Path $node)) {
   exit 1
 }
 
-$localDir = Join-Path $env:LOCALAPPDATA "TripPlanner"
+$localDir = $LocalDir
+if (-not $localDir) { $localDir = Join-Path $env:LOCALAPPDATA "TripPlanner" }
 if (-not (Test-Path $localDir)) {
   New-Item -ItemType Directory -Path $localDir -Force | Out-Null
 }
 $runner = Join-Path $localDir $RunnerName
+
+# The password never goes into the runner. It is stored with Windows DPAPI
+# (ProtectedData, CurrentUser scope), so only this Windows user on this
+# machine can read it back; the runner decrypts it at run time. .NET is used
+# directly rather than ConvertTo-SecureString so a pwsh-polluted PSModulePath
+# cannot break it.
+Add-Type -AssemblyName System.Security
+$credFile = Join-Path $localDir ($TaskName + ".password.dpapi")
+$blob = [System.Security.Cryptography.ProtectedData]::Protect(
+  [System.Text.Encoding]::UTF8.GetBytes($password), $null,
+  [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+[System.IO.File]::WriteAllText($credFile, [Convert]::ToBase64String($blob), (New-Object System.Text.UTF8Encoding $false))
+$password = $null
 
 $extraLines = @()
 foreach ($pair in $ExtraEnv) {
@@ -93,12 +112,19 @@ $argLine = ($quoted -join " ")
 `$ErrorActionPreference = "Stop"
 `$env:TP_URL = '$(Esc-Single $url)'
 `$env:TP_WORKER_EMAIL = '$(Esc-Single $email)'
-`$env:TP_WORKER_PASSWORD = '$(Esc-Single $password)'
+Add-Type -AssemblyName System.Security
+`$tpBlob = [Convert]::FromBase64String([System.IO.File]::ReadAllText('$(Esc-Single $credFile)').Trim())
+`$env:TP_WORKER_PASSWORD = [System.Text.Encoding]::UTF8.GetString([System.Security.Cryptography.ProtectedData]::Unprotect(`$tpBlob, `$null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser))
 $extraBlock
 Set-Location '$root'
 & '$node' '$worker' $argLine
 exit `$LASTEXITCODE
 "@ | Set-Content -Path $runner -Encoding ASCII
+
+if ($NoRegister) {
+  Write-Host "Wrote $runner (password in $credFile); not registered"
+  exit 0
+}
 
 if ($Restart) {
   Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue

@@ -1,0 +1,277 @@
+head=533b913c (base origin/master; new test file only, no fix)
+cmd=node --test host/tests/tools/worker_secret.test.js host/tests/tools/twin_parity.test.js
+??? tools load hook modules through one loader per asset type
+  ??? artwork: host/tools/artwork-hooks.mjs hands out the module objects (expected) (13.2851ms)
+  ??? no other artwork tool requires a hook module directly (edge) (9.5762ms)
+  ??? caption: host/tools/caption-hooks.mjs hands out the module objects (expected) (9.8576ms)
+  ??? no other caption tool requires a hook module directly (edge) (7.4301ms)
+  ??? walk: host/tools/walk-hooks.mjs hands out the module objects (expected) (17.7546ms)
+  ??? no other walk tool requires a hook module directly (edge) (5.5926ms)
+  ??? every loader hands out the same object for a module they share (expected) (0.6285ms)
+??? tools load hook modules through one loader per asset type (65.6738ms)
+??? the asset CLI twins share one implementation
+  ??? every group still covers the artwork and caption members (expected) (0.5152ms)
+  ??? worker-lib: the group shape admits a scan (boundary) (0.3019ms)
+  ??? worker-lib: every member sits on the shared engine (expected) (2.6631ms)
+  ??? worker-lib artwork|caption: every shared export is one function object (expected) (10.3198ms)
+  ??? worker-lib artwork|caption: every DIVERGENT entry is still a shared export (edge) (0.4529ms)
+  ??? worker-lib artwork|caption: every DIVERGENT entry cites why (edge) (0.1806ms)
+  ??? worker-lib artwork|walk: every shared export is one function object (expected) (2.198ms)
+  ??? worker-lib artwork|walk: every DIVERGENT entry is still a shared export (edge) (0.2423ms)
+  ??? worker-lib artwork|walk: every DIVERGENT entry cites why (edge) (0.089ms)
+  ??? worker-lib caption|walk: every shared export is one function object (expected) (0.1665ms)
+  ??? worker-lib caption|walk: every DIVERGENT entry is still a shared export (edge) (0.0962ms)
+  ??? worker-lib caption|walk: every DIVERGENT entry cites why (edge) (0.0263ms)
+  ??? review-lib: the group shape admits a scan (boundary) (0.0549ms)
+  ??? review-lib: every member sits on the shared engine (expected) (2.5679ms)
+  ??? review-lib artwork|caption: every shared export is one function object (expected) (4.7594ms)
+  ??? review-lib artwork|caption: every DIVERGENT entry is still a shared export (edge) (0.2265ms)
+  ??? review-lib artwork|caption: every DIVERGENT entry cites why (edge) (0.1091ms)
+  ??? review-lib artwork|walk: every shared export is one function object (expected) (1.9259ms)
+  ??? review-lib artwork|walk: every DIVERGENT entry is still a shared export (edge) (1.0787ms)
+  ??? review-lib artwork|walk: every DIVERGENT entry cites why (edge) (0.066ms)
+  ??? review-lib caption|walk: every shared export is one function object (expected) (0.1273ms)
+  ??? review-lib caption|walk: every DIVERGENT entry is still a shared export (edge) (0.1867ms)
+  ??? review-lib caption|walk: every DIVERGENT entry cites why (edge) (0.043ms)
+  ??? export-lib: the group shape admits a scan (boundary) (0.0351ms)
+  ??? export-lib: every member sits on the shared engine (expected) (2.2003ms)
+  ??? export-lib artwork|caption: every shared export is one function object (expected) (8.5796ms)
+  ??? export-lib artwork|caption: every DIVERGENT entry is still a shared export (edge) (0.2633ms)
+  ??? export-lib artwork|caption: every DIVERGENT entry cites why (edge) (0.0516ms)
+  ??? export-lib artwork|walk: every shared export is one function object (expected) (2.7708ms)
+  ??? export-lib artwork|walk: every DIVERGENT entry is still a shared export (edge) (0.2588ms)
+  ??? export-lib artwork|walk: every DIVERGENT entry cites why (edge) (0.0496ms)
+  ??? export-lib caption|walk: every shared export is one function object (expected) (0.1634ms)
+  ??? export-lib caption|walk: every DIVERGENT entry is still a shared export (edge) (0.1704ms)
+  ??? export-lib caption|walk: every DIVERGENT entry cites why (edge) (0.0493ms)
+??? the asset CLI twins share one implementation (44.6942ms)
+??? the shared asset modules exist
+  ??? host/tools/asset-lease-lib.mjs is present (expected) (0.2799ms)
+  ??? host/tools/asset-review-lib.mjs is present (expected) (0.1211ms)
+  ??? host/tools/asset-export-lib.mjs is present (expected) (0.1163ms)
+??? the shared asset modules exist (0.6122ms)
+??? the worker registration scripts share one body
+  ??? the shared registration script exists (expected) (0.2216ms)
+  ??? each wrapper delegates rather than repeating the mechanics (expected) (2.2684ms)
+  ??? the two wrappers register different tasks and workers (edge) (2.015ms)
+  ??? every registration script in host/tools/ stays ASCII (boundary) (2.6332ms)
+??? the worker registration scripts share one body (7.4055ms)
+??? the n-way parity scan itself
+  ??? three members yield three unordered pairs, not six and not one (edge) (0.3623ms)
+  ??? a citation is dead per pair, not per group (edge) (0.109ms)
+  ??? a copied export is caught per pair (expected) (0.067ms)
+  ??? a member that does not import its shared engine is named (error) (0.0864ms)
+  ??? a group whose members share no export name is broken (error) (0.0828ms)
+  ??? a group with fewer than two members fails loudly (boundary) (0.1181ms)
+  ??? a citation keyed to a pair that does not exist fails (boundary) (0.0888ms)
+  ??? a citation that is missing or too short is rejected (error) (0.1028ms)
+  ??? a LOADERS row selects its own tools and never itself (edge) (0.0925ms)
+  ??? a tool holding its own require of a hook module is named (error) (0.117ms)
+??? the n-way parity scan itself (1.4401ms)
+??? worker password storage
+  ??? the runner holds no password and reads it from a DPAPI file (587.7214ms)
+  ??? the runner sets TP_WORKER_PASSWORD from the DPAPI file before node starts (542.0053ms)
+  ??? the default runner folder is still %LOCALAPPDATA%\TripPlanner (1.4253ms)
+??? worker password storage (1132.2924ms)
+??? tests 61
+??? suites 6
+??? pass 58
+??? fail 3
+??? cancelled 0
+??? skipped 0
+??? todo 0
+??? duration_ms 1255.7594
+
+??? failing tests:
+
+test at host\tests\tools\worker_secret.test.js:46:3
+??? the runner holds no password and reads it from a DPAPI file (587.7214ms)
+  Error: ENOENT: no such file or directory, open 'C:\Users\kelby\AppData\Local\Temp\tp-wsecret-Mzzmay\run-test-worker.ps1'
+      at readFileSync (node:fs:440:20)
+      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-worker-secret/wt/host/tests/tools/worker_secret.test.js:57:22)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Test.start (node:internal/test_runner/test:1015:17)
+      at node:internal/test_runner/test:1531:71
+      at node:internal/per_context/primordials:466:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:435:3)
+      at node:internal/per_context/primordials:466:9 {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: 'C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-wsecret-Mzzmay\\run-test-worker.ps1'
+  }
+
+test at host\tests\tools\worker_secret.test.js:75:3
+??? the runner sets TP_WORKER_PASSWORD from the DPAPI file before node starts (542.0053ms)
+  Error: ENOENT: no such file or directory, open 'C:\Users\kelby\AppData\Local\Temp\tp-wsecret-V73S2y\run-test-worker.ps1'
+      at readFileSync (node:fs:440:20)
+      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-worker-secret/wt/host/tests/tools/worker_secret.test.js:81:22)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1533:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: 'C:\\Users\\kelby\\AppData\\Local\\Temp\\tp-wsecret-V73S2y\\run-test-worker.ps1'
+  }
+
+test at host\tests\tools\worker_secret.test.js:92:3
+??? the default runner folder is still %LOCALAPPDATA%\TripPlanner (1.4253ms)
+  AssertionError [ERR_ASSERTION]: The input was expected to not match the regular expression /\$env:TP_WORKER_PASSWORD = '\$\(Esc-Single \$password\)'/. Input:
+  
+  '# Register a dad2023 asset worker as a Windows scheduled task.\r\n' +
+    '# One pass per minute. Credentials from current User/Process env. ASCII only.\r\n' +
+    '#\r\n' +
+    '# WHY THIS EXISTS\r\n' +
+    '# ---------------\r\n' +
+    '# register-artwork-worker.ps1 and register-caption-worker.ps1 ran about 90\r\n' +
+    '# percent identical: the same env lookups, the same node discovery, the same\r\n' +
+    '# generated runner, and byte-for-byte the same trigger, settings and principal.\r\n' +
+    '# The second was hand-copied from the first, so a fix to the trigger or to the\r\n' +
+    '# execution time limit could land on one and not the other, silently. That is\r\n' +
+    '# the drift class invariant I3 exists to close, and export-name parity cannot\r\n' +
+    '# see it because PowerShell has no export table. The mechanics live here once;\r\n' +
+    "# each worker's script passes only what genuinely differs.\r\n" +
+    '#\r\n' +
+    '# Registers a scheduled task on THIS machine. It never touches :8091.\r\n' +
+    'param(\r\n' +
+    '  [Parameter(Mandatory = $true)][string]$TaskName,\r\n' +
+    '  # Repo-relative, e.g. host\\tools\\artwork-worker.mjs\r\n' +
+    '  [Parameter(Mandatory = $true)][string]$WorkerScript,\r\n' +
+    '  # File name only; it is written under %LOCALAPPDATA%\\TripPlanner.\r\n' +
+    '  [Parameter(Mandatory = $true)][string]$RunnerName,\r\n' +
+    '  [Parameter(Mandatory = $true)][string[]]$WorkerArgs,\r\n' +
+    '  # "NAME=fallback" pairs. The runner gets the Process/User value when set,\r\n' +
+    '  # the fallback otherwise. Artwork uses this for TP_COMFY_URL.\r\n' +
+    '  [string[]]$ExtraEnv = @(),\r\n' +
+    '  [switch]$Restart\r\n' +
+    ')\r\n' +
+    '\r\n' +
+    '$ErrorActionPreference = "Stop"\r\n' +
+    '$root = "D:\\projects\\tripplanner"\r\n' +
+    '$worker = Join-Path $root $WorkerScript\r\n' +
+    '\r\n' +
+    'if (-not (Test-Path $worker)) {\r\n' +
+    '  Write-Host "FAIL missing $worker"\r\n' +
+    '  exit 1\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    'function Get-TpEnv([string]$name) {\r\n' +
+    '  $val = [Environment]::GetEnvironmentVariable($name, "Process")\r\n' +
+    '  if (-not $val) {\r\n' +
+    '    $val = [Environment]::GetEnvironmentVariable($name, "User")\r\n' +
+    '  }\r\n' +
+    '  return $val\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    'function Esc-Single([string]$s) {\r\n' +
+    '  if ($null -eq $s) { return "" }\r\n' +
+    `  return ($s -replace "'", "''")\r\n` +
+    '}\r\n' +
+    '\r\n' +
+    '$url = Get-TpEnv "TP_URL"\r\n' +
+    '$email = Get-TpEnv "TP_WORKER_EMAIL"\r\n' +
+    '$password = Get-TpEnv "TP_WORKER_PASSWORD"\r\n' +
+    'if (-not $url -or -not $email -or -not $password) {\r\n' +
+    '  Write-Host "FAIL TP_URL, TP_WORKER_EMAIL, and TP_WORKER_PASSWORD required"\r\n' +
+    '  exit 1\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    '$node = (Get-Command node -ErrorAction SilentlyContinue).Source\r\n' +
+    'if (-not $node) { $node = "C:\\Program Files\\nodejs\\node.exe" }\r\n' +
+    'if (-not (Test-Path $node)) {\r\n' +
+    '  Write-Host "FAIL node not found"\r\n' +
+    '  exit 1\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    '$localDir = Join-Path $env:LOCALAPPDATA "TripPlanner"\r\n' +
+    'if (-not (Test-Path $localDir)) {\r\n' +
+    '  New-Item -ItemType Directory -Path $localDir -Force | Out-Null\r\n' +
+    '}\r\n' +
+    '$runner = Join-Path $localDir $RunnerName\r\n' +
+    '\r\n' +
+    '$extraLines = @()\r\n' +
+    'foreach ($pair in $ExtraEnv) {\r\n' +
+    '  $split = $pair.IndexOf("=")\r\n' +
+    '  if ($split -lt 1) {\r\n' +
+    '    Write-Host "FAIL -ExtraEnv wants NAME=fallback, got $pair"\r\n' +
+    '    exit 1\r\n' +
+    '  }\r\n' +
+    '  $envName = $pair.Substring(0, $split)\r\n' +
+    '  $envValue = Get-TpEnv $envName\r\n' +
+    '  if (-not $envValue) { $envValue = $pair.Substring($split + 1) }\r\n' +
+    '  if ($envValue) {\r\n' +
+    '    $extraLines += ("`$env:" + $envName + " = \'" + (Esc-Single $envValue) + "\'")\r\n' +
+    '  }\r\n' +
+    '}\r\n' +
+    '$extraBlock = ($extraLines -join "`r`n")\r\n' +
+    '\r\n' +
+    '$quoted = @()\r\n' +
+    `foreach ($a in $WorkerArgs) { $quoted += ("'" + (Esc-Single $a) + "'") }\r\n` +
+    '$argLine = ($quoted -join " ")\r\n' +
+    '\r\n' +
+    '@"\r\n' +
+    '`$ErrorActionPreference = "Stop"\r\n' +
+    "`$env:TP_URL = '$(Esc-Single $url)'\r\n" +
+    "`$env:TP_WORKER_EMAIL = '$(Esc-Single $email)'\r\n" +
+    "`$env:TP_WORKER_PASSWORD = '$(Esc-Single $password)'\r\n" +
+    '$extraBlock\r\n' +
+    "Set-Location '$root'\r\n" +
+    "& '$node' '$worker' $argLine\r\n" +
+    'exit `$LASTEXITCODE\r\n' +
+    '"@ | Set-Content -Path $runner -Encoding ASCII\r\n' +
+    '\r\n' +
+    'if ($Restart) {\r\n' +
+    '  Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue\r\n' +
+    '}\r\n' +
+    '\r\n' +
+    '$action = New-ScheduledTaskAction `\r\n' +
+    '  -Execute "powershell.exe" `\r\n' +
+    '  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$runner`"" `\r\n' +
+    '  -WorkingDirectory $root\r\n' +
+    '\r\n' +
+    '$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) `\r\n' +
+    '  -RepetitionInterval (New-TimeSpan -Minutes 1) `\r\n' +
+    '  -RepetitionDuration ([TimeSpan]::FromDays(9999))\r\n' +
+    '\r\n' +
+    '$settings = New-ScheduledTaskSettingsSet `\r\n' +
+    '  -AllowStartIfOnBatteries `\r\n' +
+    '  -DontStopIfGoingOnBatteries `\r\n' +
+    '  -StartWhenAvailable `\r\n' +
+    '  -MultipleInstances IgnoreNew `\r\n' +
+    '  -ExecutionTimeLimit (New-TimeSpan -Minutes 20)\r\n' +
+    '\r\n' +
+    '$principal = New-ScheduledTaskPrincipal `\r\n' +
+    '  -UserId $env:USERNAME `\r\n' +
+    '  -LogonType Interactive `\r\n' +
+    '  -RunLevel Limited\r\n' +
+    '\r\n' +
+    'Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `\r\n' +
+    '  -Settings $settings -Principal $principal -Force | Out-Null\r\n' +
+    '\r\n' +
+    'Write-Host "Registered $TaskName"\r\n' +
+    'Get-ScheduledTask -TaskName $TaskName | Format-List TaskName, State\r\n' +
+    'Get-ScheduledTaskInfo -TaskName $TaskName | Format-List LastRunTime, LastTaskResult, NextRunTime\r\n'
+  
+      at TestContext.<anonymous> (file:///C:/Users/kelby/agent-tools/tp-worker-secret/wt/host/tests/tools/worker_secret.test.js:95:12)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '# Register a dad2023 asset worker as a Windows scheduled task.\r\n# One pass per minute. Credentials from current User/Process env. ASCII only.\r\n#\r\n# WHY THIS EXISTS\r\n# ---------------\r\n# register-artwork-worker.ps1 and register-caption-worker.ps1 ran about 90\r\n# percent identical: the same env lookups, the same node discovery, the same\r\n# generated runner, and byte-for-byte the same trigger, settings and principal.\r\n# The second was hand-copied from the first, so a fix to the trigger or to the\r\n# execution time limit could land on one and not the other, silently. That is\r\n# the drift class invariant I3 exists to close, and export-name parity cannot\r\n# see it because PowerShell has no export table. The mechanics live here once;\r\n# each worker\'s script passes only what genuinely differs.\r\n#\r\n# Registers a scheduled task on THIS machine. It never touches :8091.\r\nparam(\r\n  [Parameter(Mandatory = $true)][string]$TaskName,\r\n  # Repo-relative, e.g. host\\tools\\artwork-worker.mjs\r\n  [Parameter(Mandatory = $true)][string]$WorkerScript,\r\n  # File name only; it is written under %LOCALAPPDATA%\\TripPlanner.\r\n  [Parameter(Mandatory = $true)][string]$RunnerName,\r\n  [Parameter(Mandatory = $true)][string[]]$WorkerArgs,\r\n  # "NAME=fallback" pairs. The runner gets the Process/User value when set,\r\n  # the fallback otherwise. Artwork uses this for TP_COMFY_URL.\r\n  [string[]]$ExtraEnv = @(),\r\n  [switch]$Restart\r\n)\r\n\r\n$ErrorActionPreference = "Stop"\r\n$root = "D:\\projects\\tripplanner"\r\n$worker = Join-Path $root $WorkerScript\r\n\r\nif (-not (Test-Path $worker)) {\r\n  Write-Host "FAIL missing $worker"\r\n  exit 1\r\n}\r\n\r\nfunction Get-TpEnv([string]$name) {\r\n  $val = [Environment]::GetEnvironmentVariable($name, "Process")\r\n  if (-not $val) {\r\n    $val = [Environment]::GetEnvironmentVariable($name, "User")\r\n  }\r\n  return $val\r\n}\r\n\r\nfunction Esc-Single([string]$s) {\r\n  if ($null -eq $s) { return "" }\r\n  return ($s -replace "\'", "\'\'")\r\n}\r\n\r\n$url = Get-TpEnv "TP_URL"\r\n$email = Get-TpEnv "TP_WORKER_EMAIL"\r\n$password = Get-TpEnv "TP_WORKER_PASSWORD"\r\nif (-not $url -or -not $email -or -not $password) {\r\n  Write-Host "FAIL TP_URL, TP_WORKER_EMAIL, and TP_WORKER_PASSWORD required"\r\n  exit 1\r\n}\r\n\r\n$node = (Get-Command node -ErrorAction SilentlyContinue).Source\r\nif (-not $node) { $node = "C:\\Program Files\\nodejs\\node.exe" }\r\nif (-not (Test-Path $node)) {\r\n  Write-Host "FAIL node not found"\r\n  exit 1\r\n}\r\n\r\n$localDir = Join-Path $env:LOCALAPPDATA "TripPlanner"\r\nif (-not (Test-Path $localDir)) {\r\n  New-Item -ItemType Directory -Path $localDir -Force | Out-Null\r\n}\r\n$runner = Join-Path $localDir $RunnerName\r\n\r\n$extraLines = @()\r\nforeach ($pair in $ExtraEnv) {\r\n  $split = $pair.IndexOf("=")\r\n  if ($split -lt 1) {\r\n    Write-Host "FAIL -ExtraEnv wants NAME=fallback, got $pair"\r\n    exit 1\r\n  }\r\n  $envName = $pair.Substring(0, $split)\r\n  $envValue = Get-TpEnv $envName\r\n  if (-not $envValue) { $envValue = $pair.Substring($split + 1) }\r\n  if ($envValue) {\r\n    $extraLines += ("`$env:" + $envName + " = \'" + (Esc-Single $envValue) + "\'")\r\n  }\r\n}\r\n$extraBlock = ($extraLines -join "`r`n")\r\n\r\n$quoted = @()\r\nforeach ($a in $WorkerArgs) { $quoted += ("\'" + (Esc-Single $a) + "\'") }\r\n$argLine = ($quoted -join " ")\r\n\r\n@"\r\n`$ErrorActionPreference = "Stop"\r\n`$env:TP_URL = \'$(Esc-Single $url)\'\r\n`$env:TP_WORKER_EMAIL = \'$(Esc-Single $email)\'\r\n`$env:TP_WORKER_PASSWORD = \'$(Esc-Single $password)\'\r\n$extraBlock\r\nSet-Location \'$root\'\r\n& \'$node\' \'$worker\' $argLine\r\nexit `$LASTEXITCODE\r\n"@ | Set-Content -Path $runner -Encoding ASCII\r\n\r\nif ($Restart) {\r\n  Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue\r\n}\r\n\r\n$action = New-ScheduledTaskAction `\r\n  -Execute "powershell.exe" `\r\n  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$runner`"" `\r\n  -WorkingDirectory $root\r\n\r\n$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) `\r\n  -RepetitionInterval (New-TimeSpan -Minutes 1) `\r\n  -RepetitionDuration ([TimeSpan]::FromDays(9999))\r\n\r\n$settings = New-ScheduledTaskSettingsSet `\r\n  -AllowStartIfOnBatteries `\r\n  -DontStopIfGoingOnBatteries `\r\n  -StartWhenAvailable `\r\n  -MultipleInstances IgnoreNew `\r\n  -ExecutionTimeLimit (New-TimeSpan -Minutes 20)\r\n\r\n$principal = New-ScheduledTaskPrincipal `\r\n  -UserId $env:USERNAME `\r\n  -LogonType Interactive `\r\n  -RunLevel Limited\r\n\r\nRegister-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `\r\n  -Settings $settings -Principal $principal -Force | Out-Null\r\n\r\nWrite-Host "Registered $TaskName"\r\nGet-ScheduledTask -TaskName $TaskName | Format-List TaskName, State\r\nGet-ScheduledTaskInfo -TaskName $TaskName | Format-List LastRunTime, LastTaskResult, NextRunTime\r\n',
+    expected: /\$env:TP_WORKER_PASSWORD = '\$\(Esc-Single \$password\)'/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
