@@ -356,12 +356,13 @@ exit $child.ExitCode
   return [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($text))
 }
 
-function Invoke-WorkerProvision([string]$account, [string]$secret) {
+function Invoke-WorkerProvision([string]$account, [string]$secret, [string]$pbUrl) {
   $provPath = Join-Path $PSScriptRoot "provision-asset-worker.ps1"
   # Raw bytes, not ReadAllText: a default encoding would change the payload
   # the other side hashes against the file.
   $scriptB64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($provPath))
-  $request = (@{ email = $account; password = $secret } | ConvertTo-Json -Compress)
+  if (-not $pbUrl) { return @{ ok = $false; detail = "TP_URL required" } }
+  $request = (@{ email = $account; password = $secret; url = $pbUrl } | ConvertTo-Json -Compress)
   $cmd = @($ProvisionCommand)
   if ($cmd.Count -eq 0) {
     $cmd = @("ssh", "-o", "BatchMode=yes", $ProvisionHost, "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", "{BOOTSTRAP}")
@@ -405,7 +406,7 @@ if ($reuse) {
   Write-Host "Reusing the stored worker credential for $email"
 } else {
   $password = New-WorkerPassword
-  $prov = Invoke-WorkerProvision $email $password
+  $prov = Invoke-WorkerProvision $email $password $url
   if (-not $prov.ok) {
     Write-Host "FAIL could not provision the worker account $($prov.detail); nothing stored"
     exit 1

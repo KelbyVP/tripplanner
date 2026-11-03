@@ -1,6 +1,8 @@
 # Create or reset the asset worker PocketBase account. ASCII only.
 # Runs on the PocketBase host. One JSON line on stdin:
-#   {"email":"asset-worker@tripplanner.local","password":"..."}
+#   {"email":"asset-worker@tripplanner.local","password":"...","url":"http://100.102.12.105:8091"}
+# url, when present, wins over -Url. Production listens on the Tailscale
+# address, not on 127.0.0.1, so the registrar sends TP_URL here.
 # Superuser login comes from -SecretsFile (pb-superuser.secrets.json).
 # Prints one PROVISIONED line. Never prints the password. Never deletes.
 param(
@@ -73,6 +75,11 @@ $email = [string]$req.email
 $password = [string]$req.password
 if ($email -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { Fail "email is not usable" }
 if ($password.Length -lt 8) { Fail "password is too short" }
+if ($req.url) {
+  $given = [string]$req.url
+  if ($given -match '://[^/\s]*@' -or $given -notmatch '^https?://[^/\s]+') { Fail "url is not usable" }
+  $base = $given.TrimEnd("/")
+}
 
 $secrets = Get-Content -Raw -LiteralPath $secretsPath | ConvertFrom-Json
 if (-not $secrets.email -or -not $secrets.password) { Fail "secrets file missing email or password" }

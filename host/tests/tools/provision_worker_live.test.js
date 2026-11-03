@@ -11,7 +11,8 @@ import assert from "node:assert/strict"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
+import { createServer } from "node:http"
 import { randomBytes } from "node:crypto"
 import { repoRoot } from "../support/repo-root.js"
 import { hasPb, authAdmin, authUser, makeStamp, errStatus } from "../support/index.js"
@@ -90,5 +91,44 @@ describe("provision-asset-worker.ps1 (live)", { skip: !hasPb }, () => {
     const missing = provision(join(dir, "none.json"), JSON.stringify({ email, password: p }))
     assert.equal(missing.status, 1)
     assert.match(missing.out, /FAIL no superuser secrets file/)
+  })
+})
+
+describe("provision url (no PocketBase)", () => {
+  it("the url on the request wins over -Url", async () => {
+    const server = createServer((req, res) => {
+      res.statusCode = 400
+      res.end("no")
+    })
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+    const port = server.address().port
+    const dir = mkdtempSync(join(tmpdir(), "tp-prov-url-"))
+    const secrets = join(dir, "pb-superuser.secrets.json")
+    writeFileSync(secrets, JSON.stringify({ email: "admin@tripplanner.test", password: "not-the-real-one" }))
+    const request = JSON.stringify({
+      email: "asset-worker@tripplanner.local",
+      password: pw(),
+      url: "http://127.0.0.1:" + port,
+    })
+    // spawn, not spawnSync: the fake server has to answer while this runs.
+    const r = await new Promise((resolve) => {
+      const child = spawn(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Url", "http://127.0.0.1:1", "-SecretsFile", secrets],
+        { stdio: ["pipe", "pipe", "pipe"] }
+      )
+      let out = ""
+      child.stdout.on("data", (d) => { out += d })
+      child.stderr.on("data", (d) => { out += d })
+      child.on("close", (status) => resolve({ status, out }))
+      child.stdin.write(request + "\n")
+      child.stdin.end()
+    })
+    server.close()
+    rmSync(dir, { recursive: true, force: true })
+    assert.equal(r.status, 1, r.out)
+    assert.match(r.out, /returned HTTP 400/)
+    assert.doesNotMatch(r.out, /returned HTTP 0/)
+    assert.ok(!r.out.includes("not-the-real-one"))
   })
 })

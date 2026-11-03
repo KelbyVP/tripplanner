@@ -161,6 +161,7 @@ describe("worker account without a prompt", () => {
     assert.match(pw, /^[A-Za-z0-9_-]{43}$/, "32 random bytes, base64url")
     assert.notEqual(pw, FAKE, "took the password from the environment")
     assert.equal(calls[0].req.email, "asset-worker@tripplanner.local")
+    assert.equal(calls[0].req.url, "http://127.0.0.1:1", "the server does not listen on loopback; the request carries TP_URL")
     assert.ok(!calls[0].cmdline.includes(pw), "password on the provisioner command line")
     assert.equal(Buffer.from(calls[0].script, "base64").toString("utf8"), readFileSync(provisioner, "utf8"))
     assert.ok(!r.out.includes(pw), "password printed")
