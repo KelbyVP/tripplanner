@@ -113,7 +113,7 @@ The `contributor` role from spec §2.4 becomes a per-row test instead of a set:
 
 ## 4. Rule templates
 
-Seven shapes cover every collection. Each collection in §5 names one.
+Nine shapes cover every collection. Each collection in §5 names one.
 
 **T1 — Scope read, editor write.** The default.
 
@@ -203,6 +203,32 @@ deleteRule = @request.auth.id != "" && user = @request.auth.id
 token yet, so no rule can admit its create request. Every rule form fails closed for a caller
 with no identity. A server route creates the row with server privilege instead. See §7.5.
 
+**T8 — Asset rows.** Members read `artworks` and `captions`. Editors create, update, and
+delete, the same as T1. The asset worker, named in `asset_workers`, may update a row that
+already exists. It may not create one and it may not delete one. The phone creates the
+request; the worker fills it in.
+
+```
+listRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id)
+viewRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id)
+createRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
+updateRule = @request.auth.id != "" && (scope.editors.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id)
+deleteRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
+```
+
+**T8R — Asset context.** `trips`, `days`, and `occasions`. Members still read every row,
+because membership is an alternative in both conjuncts. Editors still write, the same as T1.
+The worker reads a row only when its scope already holds an artwork or a caption, and it
+cannot write the trip.
+
+```
+listRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
+viewRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
+createRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
+updateRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
+deleteRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
+```
+
 ---
 
 ## 5. Collection inventory
@@ -223,6 +249,7 @@ schema change, so a row that names a collection nobody built fails the gate.
 | `scopes` | special | See §5.1 |
 | `devices` | T7 | Keys on `user`. Migration `020` moved the row off T4, which keyed `created_by`. See §5.0 and §7.5 |
 | `invites` | T5 | Server-only, unscoped. Fields `code`, `user`, `home_scope`, `granted_scopes`, `redeemed`, `redeemed_on`, `created_by`. A code never expires and is single use. No client ever lists it. See §7.5 |
+| `asset_workers` | T5 | Server-only list of the asset worker account. One row, `user`. Migration `024`. T8 and T8R name this collection. No client lists it |
 
 #### 5.0 Why `devices` moved from T4 to T7
 
@@ -252,11 +279,11 @@ across scopes. Do not build such an aggregate.
 
 | Collection | Template | Notes |
 |---|---|---|
-| `trips` | T1 | See §5.2 — a trip is multi-scope |
+| `trips` | T8R | See §5.2 — a trip is multi-scope. Migration `024` adds a worker read and no worker write |
 | `segments` | T1 | |
-| `days` | T1 | Brief 12: seven optional call-time fields (`arrival`, `gangway_open`, `all_aboard`, `tender`, `tender_out_min`, `tender_back_min`, `gangway_queue_min`). AFTER_WRITE: field shape only - no pair is required, so an editor may save one bound (K19). No rule and no template change |
+| `days` | T8R | Brief 12: seven optional call-time fields (`arrival`, `gangway_open`, `all_aboard`, `tender`, `tender_out_min`, `tender_back_min`, `gangway_queue_min`). AFTER_WRITE: field shape only - no pair is required, so an editor may save one bound (K19). Migration `024` moves the read to T8R. Members still read. Editors still write. The worker reads a day only when its scope already holds an artwork or a caption |
 | `places` | T5 | Server-only. All five rules are null and they stay null. The client never syncs `places`. A device label comes from the activity text or the occasion text. Place detail reaches the client only through the §7.2 route |
-| `occasions` | T1 | Brief 05: optional `label`. AFTER_WRITE: day exists; scope matches day |
+| `occasions` | T8R | Brief 05: optional `label`. AFTER_WRITE: day exists; scope matches day. Migration `024`: same read narrowing as `days` |
 | `activities` | T1 | Brief 05: optional `name`. AFTER_WRITE: occasion exists; scope matches occasion |
 
 #### 5.2 Trips are the one shared object
@@ -269,12 +296,15 @@ personal scopes and reference the trip by id.
 correct and it must be handled in the UI, not by loosening the rule. Scope A membership is
 what makes a trip visible.
 
-**Ruling, 2026-08-15. Scope A membership is the trip gate. No traveler reads the itinerary
-without it.** The rule stays T1 on `trips`:
+**Ruling, 2026-08-15, narrowed 2026-11-03.** Scope A membership is the trip gate. No
+traveler reads the itinerary without it. Migration `024` moves `trips` to T8R. A member
+still reads every trip in their scopes, because membership satisfies both conjuncts. The
+asset worker is the extra reader, and only in a scope that already holds an artwork or a
+caption. The worker cannot create, update, or delete a trip.
 
 ```
-listRule = @request.auth.id != "" && scope.members.id ?= @request.auth.id
-viewRule = @request.auth.id != "" && scope.members.id ?= @request.auth.id
+listRule = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
+viewRule = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
 ```
 
 Three facts settle it. `product-spec.md` §2.1 puts all four travelers in Scope A. §2.2 states
@@ -342,8 +372,8 @@ second scope. Invariant I5 makes the empty state the correct result, not a defec
 | `ships` | T5 | Plane 3b reference data |
 | `decks` | T5 | Plane 3b reference data |
 | `cabins` | T5 | Plane 3b reference data |
-| `artworks` | T1 | Brief 08: polymorphic subject (`subject_collection` + `subject_id`). Not in PARENT_OF. Client supplies `scope`. AFTER_WRITE `assertArtworkSubjectScope`: `subject_collection` must be an `ARTWORK_OF` key, `role` must be in that entry's `roles`, the subject row must exist, and scopes must be equal |
-| `captions` | T1 | Brief 09. Polymorphic subject (`subject_collection` + `subject_id`). Not in `PARENT_OF`. Client / tool supplies `scope`. `AFTER_WRITE` `assertCaptionSubjectScope`. Members read the sentence. Editors write. |
+| `artworks` | T8 | Brief 08: polymorphic subject (`subject_collection` + `subject_id`). Not in PARENT_OF. Client supplies `scope`. AFTER_WRITE `assertArtworkSubjectScope`: `subject_collection` must be an `ARTWORK_OF` key, `role` must be in that entry's `roles`, the subject row must exist, and scopes must be equal. Migration `024`: the asset worker may update an existing row and may not create or delete one |
+| `captions` | T8 | Brief 09. Polymorphic subject (`subject_collection` + `subject_id`). Not in `PARENT_OF`. Client / tool supplies `scope`. `AFTER_WRITE` `assertCaptionSubjectScope`. Members read the sentence. Editors write. Migration `024`: the asset worker may update an existing row and may not create or delete one |
 | `walks` | T1 | Walk minutes as pipeline output. Polymorphic subject (`subject_collection` + `subject_id`), keyed `(trip, subject_key, role)`. Not in `PARENT_OF`; the engine supplies `scope` from the subject day. `AFTER_WRITE` `assertWalkSubjectScope`. T1, never T5: a derived artifact outside scope would break I6. Members read the minutes. Editors write. |
 | `checkins` | T2 | Brief 14: opt-in leave-by group state. A status verb (`still_out`/`heading_back`/`at_pier`/`stopped`) plus an optional COPY of the tap-time slack minutes. No coordinate, route-line, name or ship-time column exists, so a position cannot be stored at all (K5); `REQUEST_BODY` `decideCheckinBody` refuses a position-shaped body key on top of that, as a guard rather than the defence. Append-only: latest `created` per `created_by` wins, and the client issues no PATCH or DELETE. Not in `PARENT_OF` - the client supplies `scope`, so a couple-scope share and a party-scope share are both legal writes. `AFTER_WRITE` `assertCheckinRefs`: `trip` must be the trip its scope belongs to, an optional `day` must sit in that same trip, and the author must be a member of that scope, carry a `travelers` row, and not be the artwork-client service account. Every member of the scope reads every row in it - a tap is consent to that scope. |
 | `trip_items` | T1 | TP-18: flight and hotel bookings the phone already wrote locally. Members read; editors write. `traveler_id` is a field (`all` or one named traveler), not a second template. Not in `PARENT_OF` — client supplies `scope`. No share-some subset picker. |
@@ -662,14 +692,16 @@ credential. This section rules where each credential lives.
 | Credential | Identity | Holder | Writes |
 |---|---|---|---|
 | `TP_ADMIN_EMAIL` + `TP_ADMIN_PASSWORD` | a `_superusers` row | Kelby's machine and `SERVER-2019` | seed, migration repair, T5 reference data, export |
-| `TP_WORKER_EMAIL` + `TP_WORKER_PASSWORD` | an ordinary `users` row | the render host `dad2023` | `artworks` and `captions`, under T1 rules |
+| `TP_WORKER_EMAIL` + `TP_WORKER_PASSWORD` | an ordinary `users` row named in `asset_workers` | the render host `dad2023` | update `artworks` and `captions` (T8). Read `trips`, `days`, and `occasions` only where an asset row already exists (T8R). No creates, no deletes, no trip edits, no user admin |
 
 Three properties follow, and each one is already true in the tree.
 
 1. **The pipeline worker holds no admin credential.** `connectWorker` in
-   `D:\projects\tripplanner\host\tools\artwork-cli-bootstrap.mjs:54-73` authenticates against the
-   `users` collection. The worker is an editor in the scopes it serves, and the T1 rules bind
-   it. A stolen worker password reaches exactly the scopes that user already reads.
+   `D:\projects\tripplanner\host\tools\artwork-cli-bootstrap.mjs` authenticates against the
+   `users` collection. The worker is not a scope editor. Migration `024` names it in
+   `asset_workers`, and T8 / T8R bind it. A stolen worker password can update artwork and
+   caption rows and can read a trip only when that scope already holds one. It cannot edit
+   the trip, delete a row, or administer users.
 2. **The admin credential is a password, and the token is short-lived and in memory.** Each tool
    run calls `authWithPassword` and discards the token when the process exits. No token file
    exists, so no token file leaks and no token file needs rotation.

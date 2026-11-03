@@ -167,13 +167,13 @@ describe("asset worker against PocketBase (live)", { skip: !hasPb }, () => {
       country: `Awland${stamp}`,
       segment_time_offset_min: -180,
     })
-    artA = await admin.collection("artworks").create({
-      scope: scopeA.id,
-      created_by: u.owner.id,
-      subject_collection: "days",
-      subject_id: dayA.id,
-      role: "postcard",
+    // Day create already inserts the requested postcard. A second create
+    // collides on idx_artworks_live (subject_key, role).
+    const arts = await admin.collection("artworks").getFullList({
+      filter: `scope = "${scopeA.id}"`,
     })
+    artA = arts.find((r) => r.role === "postcard" && r.subject_id === dayA.id)
+    if (!artA) throw new Error("day create did not insert the requested postcard")
     const caps = await admin.collection("captions").getFullList({
       filter: `scope = "${scopeA.id}"`,
     })
@@ -319,8 +319,10 @@ describe("asset worker against PocketBase (live)", { skip: !hasPb }, () => {
   })
 
   it("an editor still reads, updates and deletes (unchanged)", async () => {
-    const row = await pbs.owner.collection("artworks").update(artA.id, { lease_token: "o" })
-    assert.equal(row.lease_token, "o")
+    // The worker test left this row in `generating` under a live lease.
+    // `failed` is a legal exit from that state and does not need the token.
+    const row = await pbs.owner.collection("artworks").update(artA.id, { status: "failed" })
+    assert.equal(row.status, "failed")
     assert.equal((await pbs.owner.collection("trips").getOne(tripB.id)).id, tripB.id)
     const tmp = await pbs.owner.collection("trips").update(tripB.id, { name: `AW B2 ${stamp}` })
     assert.equal(tmp.name, `AW B2 ${stamp}`)

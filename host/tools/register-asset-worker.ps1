@@ -1,5 +1,6 @@
 # Register a dad2023 asset worker as a Windows scheduled task.
-# One pass per minute, or with -AtLogon one long-lived run. TP_URL/TP_WORKER_EMAIL from env; password from a prompt or stdin. ASCII only.
+# One pass per minute, or with -AtLogon one long-lived run. TP_URL from env.
+# The worker account defaults to asset-worker@tripplanner.local. ASCII only.
 #
 # WHY THIS EXISTS
 # ---------------
@@ -27,10 +28,16 @@
 #
 # THE PASSWORD
 # ------------
-# It is never read from the environment. It comes from a prompt
-# (Read-Host -AsSecureString) or, with -PasswordStdin, from the first line of
-# stdin. The script refuses to run while a User-scope TP_WORKER_PASSWORD
-# exists (HKCU\Environment is plain text); remove it first with
+# Nobody types it, and it is never read from the environment or from stdin.
+# The script reuses the DPAPI file for this task when the stored account
+# matches. Otherwise it makes a random password and has
+# provision-asset-worker.ps1 set it on the PocketBase host. The request goes
+# on a hidden child process's stdin, never on a command line. The default
+# child is ssh -o BatchMode=yes to server2019. Tests pass -ProvisionCommand.
+# -Rotate, an unreadable file, or a different -WorkerEmail mints a new one.
+# A failed provision stores nothing. The script refuses to run while a
+# User-scope TP_WORKER_PASSWORD exists (HKCU\Environment is plain text);
+# remove it first with
 #   [Environment]::SetEnvironmentVariable('TP_WORKER_PASSWORD', $null, 'User')
 #
 # OLD PLAINTEXT RUNNERS
@@ -74,8 +81,14 @@ param(
   [string]$LocalDir = "",
   # Where old plaintext runners are moved. Defaults to <Root>\_work\worker-runner-backup.
   [string]$BackupDir = "",
-  # Read the password from the first line of stdin instead of prompting.
-  [switch]$PasswordStdin,
+  # Account to provision. Overrides TP_WORKER_EMAIL. Default is the asset worker.
+  [string]$WorkerEmail = "",
+  # Mint a new password even when a stored credential for this account exists.
+  [switch]$Rotate,
+  # PocketBase host the hidden provisioner ssh's to.
+  [string]$ProvisionHost = "server2019",
+  # Replacement for the default ssh provisioner. Tests pass a fake.
+  [string[]]$ProvisionCommand = @(),
   [string]$ExecutionTimeLimit = "PT0S",
   [string]$RepetitionDuration = "",
   # Write the runner and password file only; do not touch Task Scheduler.
@@ -260,25 +273,13 @@ if ([Environment]::GetEnvironmentVariable("TP_WORKER_PASSWORD", $PlaintextEnvSco
 }
 
 $url = Get-TpEnv "TP_URL"
-$email = Get-TpEnv "TP_WORKER_EMAIL"
-if (-not $url -or -not $email) {
-  Write-Host "FAIL TP_URL and TP_WORKER_EMAIL required"
+if (-not $url) {
+  Write-Host "FAIL TP_URL required"
   exit 1
 }
-
-if ($PasswordStdin) {
-  $password = [Console]::In.ReadLine()
-} else {
-  $secure = Read-Host -AsSecureString -Prompt "Worker password for $email"
-  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-  try { $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
-  finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
-  $secure = $null
-}
-if (-not $password) {
-  Write-Host "FAIL no password given"
-  exit 1
-}
+$email = $WorkerEmail
+if (-not $email) { $email = Get-TpEnv "TP_WORKER_EMAIL" }
+if (-not $email) { $email = "asset-worker@tripplanner.local" }
 
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { $node = "C:\Program Files\nodejs\node.exe" }
@@ -291,19 +292,129 @@ if (-not (Test-Path $localDir)) {
   New-Item -ItemType Directory -Path $localDir -Force | Out-Null
 }
 $runner = Join-Path $localDir $RunnerName
-
-# The password never goes into the runner. It is stored with Windows DPAPI
-# (ProtectedData, CurrentUser scope), so only this Windows user on this
-# machine can read it back; the runner decrypts it at run time. .NET is used
-# directly rather than ConvertTo-SecureString so a pwsh-polluted PSModulePath
-# cannot break it.
 Add-Type -AssemblyName System.Security
 $credFile = Join-Path $localDir ($TaskName + ".password.dpapi")
-$blob = [System.Security.Cryptography.ProtectedData]::Protect(
-  [System.Text.Encoding]::UTF8.GetBytes($password), $null,
-  [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
-[System.IO.File]::WriteAllText($credFile, [Convert]::ToBase64String($blob), (New-Object System.Text.UTF8Encoding $false))
-$password = $null
+$emailFile = Join-Path $localDir ($TaskName + ".email")
+
+function New-WorkerPassword {
+  $bytes = New-Object byte[] 32
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+  return ([Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "-").Replace("/", "_"))
+}
+
+function Read-DpapiText([string]$path) {
+  if (-not (Test-Path -LiteralPath $path)) { return $null }
+  try {
+    $raw = [System.IO.File]::ReadAllText($path).Trim()
+    $blob = [Convert]::FromBase64String($raw)
+    $plain = [System.Security.Cryptography.ProtectedData]::Unprotect(
+      $blob, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+    return [System.Text.Encoding]::UTF8.GetString($plain)
+  } catch { return $null }
+}
+
+function Format-ProcArgs([string[]]$items) {
+  $out = @()
+  foreach ($a in $items) {
+    if ($a -match '\s') { $out += ('"' + ($a -replace '"', '\"') + '"') }
+    else { $out += $a }
+  }
+  return ($out -join " ")
+}
+
+function Get-ProvisionBootstrap {
+  # Runs on the PocketBase host. Line 1 is the provision script, base64.
+  # Line 2 is the JSON request. Both arrive on stdin; neither is on argv.
+  $text = @'
+$ErrorActionPreference = "Stop"
+$scriptLine = [Console]::In.ReadLine()
+$request = [Console]::In.ReadLine()
+$dir = Join-Path $env:TEMP ("tp-prov-" + [guid]::NewGuid().ToString("n"))
+New-Item -ItemType Directory -Path $dir | Out-Null
+$file = Join-Path $dir "provision-asset-worker.ps1"
+[System.IO.File]::WriteAllText($file, [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($scriptLine)), (New-Object System.Text.UTF8Encoding $false))
+$inner = New-Object System.Diagnostics.ProcessStartInfo
+$inner.FileName = "powershell.exe"
+$inner.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$file`""
+$inner.UseShellExecute = $false
+$inner.CreateNoWindow = $true
+$inner.RedirectStandardInput = $true
+$inner.RedirectStandardOutput = $true
+$inner.RedirectStandardError = $true
+$child = [System.Diagnostics.Process]::Start($inner)
+$child.StandardInput.WriteLine($request)
+$child.StandardInput.Close()
+$cout = $child.StandardOutput.ReadToEnd()
+$cerr = $child.StandardError.ReadToEnd()
+$child.WaitForExit()
+Remove-Item -LiteralPath $dir -Recurse -Force
+if ($cout) { [Console]::Out.Write($cout) }
+if ($cerr) { [Console]::Error.Write($cerr) }
+exit $child.ExitCode
+'@
+  return [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($text))
+}
+
+function Invoke-WorkerProvision([string]$account, [string]$secret) {
+  $provPath = Join-Path $PSScriptRoot "provision-asset-worker.ps1"
+  $scriptB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes([System.IO.File]::ReadAllText($provPath)))
+  $request = (@{ email = $account; password = $secret } | ConvertTo-Json -Compress)
+  $cmd = @($ProvisionCommand)
+  if ($cmd.Count -eq 0) {
+    $cmd = @("ssh", "-o", "BatchMode=yes", $ProvisionHost, "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", "{BOOTSTRAP}")
+    $cmd[$cmd.Count - 1] = Get-ProvisionBootstrap
+  }
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $cmd[0]
+  $tail = @()
+  for ($i = 1; $i -lt $cmd.Count; $i++) { $tail += $cmd[$i] }
+  $psi.Arguments = (Format-ProcArgs $tail)
+  $psi.CreateNoWindow = $true
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardInput = $true
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $p = [System.Diagnostics.Process]::Start($psi)
+  $p.StandardInput.WriteLine($scriptB64)
+  $p.StandardInput.WriteLine($request)
+  $p.StandardInput.Close()
+  $out = $p.StandardOutput.ReadToEnd()
+  $errText = $p.StandardError.ReadToEnd()
+  $p.WaitForExit()
+  $detail = (($out + " " + $errText) -replace '\s+', ' ').Trim()
+  $action = ""
+  if ($detail -match "PROVISIONED created ") { $action = "created" }
+  elseif ($detail -match "PROVISIONED reset ") { $action = "reset" }
+  return @{ ok = ($p.ExitCode -eq 0 -and $action); action = $action; detail = $detail }
+}
+
+$storedEmail = ""
+if (Test-Path -LiteralPath $emailFile) {
+  $storedEmail = [System.IO.File]::ReadAllText($emailFile).Trim()
+}
+$storedPw = Read-DpapiText $credFile
+$reuse = (-not $Rotate) -and $storedPw -and ($storedEmail -eq $email)
+if ($reuse) {
+  Write-Host "Reusing the stored worker credential for $email"
+} else {
+  $password = New-WorkerPassword
+  $prov = Invoke-WorkerProvision $email $password
+  if (-not $prov.ok) {
+    Write-Host "FAIL could not provision the worker account $($prov.detail); nothing stored"
+    exit 1
+  }
+  # The password never goes into the runner. DPAPI, CurrentUser scope, so only
+  # this Windows user on this machine can read it back. .NET directly, so a
+  # pwsh-polluted PSModulePath cannot break it.
+  $blob = [System.Security.Cryptography.ProtectedData]::Protect(
+    [System.Text.Encoding]::UTF8.GetBytes($password), $null,
+    [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+  [System.IO.File]::WriteAllText($credFile, [Convert]::ToBase64String($blob), (New-Object System.Text.UTF8Encoding $false))
+  [System.IO.File]::WriteAllText($emailFile, $email, (New-Object System.Text.UTF8Encoding $false))
+  $password = $null
+  Write-Host "$email $($prov.action)"
+}
 # Only now that the new encrypted password file exists are the old plaintext
 # runners moved and encrypted.
 [void](Protect-PlaintextRunners)

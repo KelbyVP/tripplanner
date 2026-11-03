@@ -13,6 +13,11 @@ var SO = "scope.owners.id ?= @request.auth.id"
 var BY = "created_by = @request.auth.id"
 var PARTICIPANT = "participants.id ?= @request.auth.id"
 var OWN_USER = "user = @request.auth.id"
+// The asset worker is an ordinary users row named in the server-only
+// asset_workers collection. It is not a scope member, editor, or owner.
+var WORKER = "@collection.asset_workers.user ?= @request.auth.id"
+var ASSET_ART = "@collection.artworks.scope ?= scope"
+var ASSET_CAP = "@collection.captions.scope ?= scope"
 
 var RULES = {
   T1: {
@@ -77,6 +82,34 @@ var RULES = {
     updateRule: AUTH + " && " + OWN_USER,
     deleteRule: AUTH + " && " + OWN_USER,
   },
+  // T8 - artwork and caption rows. Members read. Editors create, update, and
+  // delete, which is T1. The asset worker may update a row that already
+  // exists (the phone creates the request) and may not create or delete.
+  T8: {
+    listRule: AUTH + " && (" + SM + " || " + WORKER + ")",
+    viewRule: AUTH + " && (" + SM + " || " + WORKER + ")",
+    createRule: AUTH + " && " + SE,
+    updateRule: AUTH + " && (" + SE + " || " + WORKER + ")",
+    deleteRule: AUTH + " && " + SE,
+  },
+  // T8R - the trip, day, and occasion a worker has to read in order to fill
+  // a requested asset. Members still read every row (the SM alternative is
+  // in both conjuncts). The worker reads only a scope that already holds an
+  // artwork or a caption, and the write rules stay T1, so it cannot edit a
+  // trip.
+  T8R: {
+    listRule:
+      AUTH +
+      " && (" + SM + " || " + WORKER + ")" +
+      " && (" + SM + " || " + ASSET_ART + " || " + ASSET_CAP + ")",
+    viewRule:
+      AUTH +
+      " && (" + SM + " || " + WORKER + ")" +
+      " && (" + SM + " || " + ASSET_ART + " || " + ASSET_CAP + ")",
+    createRule: AUTH + " && " + SE,
+    updateRule: AUTH + " && " + SE,
+    deleteRule: AUTH + " && " + SE,
+  },
 }
 
 /**
@@ -96,11 +129,11 @@ var RULES = {
 var TEMPLATE_OF = {
   scopes: "special",
   devices: "T7",
-  trips: "T1",
+  trips: "T8R",
   segments: "T1",
-  days: "T1",
+  days: "T8R",
   places: "T5",
-  occasions: "T1",
+  occasions: "T8R",
   activities: "T1",
   travelers: "T1",
   documents: "T2",
@@ -120,8 +153,9 @@ var TEMPLATE_OF = {
   album_media: "T1",
   share_proposals: "T4",
   conflicts: "T6",
-  artworks: "T1",
-  captions: "T1",
+  artworks: "T8",
+  captions: "T8",
+  asset_workers: "T5",
   walks: "T1",
   checkins: "T2",
   trip_items: "T1",
@@ -374,6 +408,9 @@ module.exports = {
   BY: BY,
   PARTICIPANT: PARTICIPANT,
   OWN_USER: OWN_USER,
+  WORKER: WORKER,
+  ASSET_ART: ASSET_ART,
+  ASSET_CAP: ASSET_CAP,
   TEMPLATE_OF: TEMPLATE_OF,
   applyTemplate: applyTemplate,
   RULES: RULES,
