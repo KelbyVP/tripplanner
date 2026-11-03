@@ -35,10 +35,18 @@
 #
 # OLD PLAINTEXT RUNNERS
 # ---------------------
-# Runners written before DPAPI held the password in clear text. Every run
-# moves any file in the runner folder that still assigns TP_WORKER_PASSWORD
-# a literal into <Root>\_work\worker-runner-backup\<stamp>\ (gitignored), so
-# nothing plaintext is left in %LOCALAPPDATA%. -CleanupOnly does only that.
+# Runners written before DPAPI held the password in clear text. Once the new
+# DPAPI password file is written, every run moves any file in the runner
+# folder that still assigns TP_WORKER_PASSWORD a literal into
+# <Root>\_work\worker-runner-backup\<stamp>\ and DPAPI-encrypts it there
+# (CurrentUser scope, saved as <name>.dpapi, base64). Any file already in the
+# backup folder that is not a .dpapi file (backups from before this change)
+# is encrypted the same way. Nothing plaintext is left in the runner folder
+# or the backup folder, and the old files stay recoverable by this account:
+#   [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect(
+#     [Convert]::FromBase64String((Get-Content X.dpapi -Raw).Trim()), $null, 'CurrentUser'))
+# -BackupDir must be inside <Root>\_work (gitignored); anything else is refused.
+# -CleanupOnly does only the move and encrypt.
 #
 # NO HARD TIME LIMITS
 # -------------------
@@ -87,8 +95,18 @@ if (-not [System.IO.Path]::IsPathRooted($Root)) {
 $root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
 $localDir = $LocalDir
 if (-not $localDir) { $localDir = Join-Path $env:LOCALAPPDATA "TripPlanner" }
+$workDir = Join-Path $root "_work"
 $backupDir = $BackupDir
-if (-not $backupDir) { $backupDir = Join-Path $root "_work\worker-runner-backup" }
+if (-not $backupDir) { $backupDir = Join-Path $workDir "worker-runner-backup" }
+if (-not [System.IO.Path]::IsPathRooted($backupDir)) {
+  Write-Host "FAIL -BackupDir must be an absolute path inside $workDir"
+  exit 1
+}
+$backupDir = [System.IO.Path]::GetFullPath($backupDir).TrimEnd('\')
+if (-not $backupDir.StartsWith($workDir + "\", [System.StringComparison]::OrdinalIgnoreCase)) {
+  Write-Host "FAIL -BackupDir must be inside $workDir (gitignored), got $backupDir"
+  exit 1
+}
 
 function Get-TpEnv([string]$name) {
   $val = [Environment]::GetEnvironmentVariable($name, "Process")
@@ -103,19 +121,49 @@ function Esc-Single([string]$s) {
   return ($s -replace "'", "''")
 }
 
-function Move-PlaintextRunners {
-  if (-not (Test-Path -LiteralPath $localDir)) { return 0 }
-  $hits = @(Get-ChildItem -LiteralPath $localDir -File -Force | Where-Object {
-      $_.Length -lt 1MB -and (Select-String -LiteralPath $_.FullName -Pattern "TP_WORKER_PASSWORD\s*=\s*['""]" -Quiet)
-    })
-  if ($hits.Count -eq 0) { return 0 }
-  $dest = Join-Path $backupDir (Get-Date -Format "yyyyMMdd-HHmmss")
-  New-Item -ItemType Directory -Path $dest -Force | Out-Null
-  foreach ($h in $hits) {
-    Move-Item -LiteralPath $h.FullName -Destination (Join-Path $dest $h.Name) -Force
-    Write-Host ("Moved plaintext runner {0} to {1}" -f $h.Name, $dest)
+function Protect-FileInPlace([string]$src, [string]$dest) {
+  # DPAPI-encrypt $src into $dest (base64), read it back, then delete $src.
+  Add-Type -AssemblyName System.Security
+  $bytes = [System.IO.File]::ReadAllBytes($src)
+  $blob = [System.Security.Cryptography.ProtectedData]::Protect($bytes, $null,
+    [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+  [System.IO.File]::WriteAllText($dest, [Convert]::ToBase64String($blob), (New-Object System.Text.UTF8Encoding $false))
+  $check = [System.Security.Cryptography.ProtectedData]::Unprotect(
+    [Convert]::FromBase64String([System.IO.File]::ReadAllText($dest).Trim()), $null,
+    [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+  if ([Convert]::ToBase64String($check) -cne [Convert]::ToBase64String($bytes)) {
+    throw "encrypted copy of $src does not read back; plaintext left in place"
   }
-  return $hits.Count
+  Remove-Item -LiteralPath $src -Force
+}
+
+function Protect-PlaintextRunners {
+  # Move plaintext runners out of the runner folder into a new backup stamp,
+  # encrypted, then encrypt any plaintext file already in the backup folder.
+  $n = 0
+  if (Test-Path -LiteralPath $localDir) {
+    $hits = @(Get-ChildItem -LiteralPath $localDir -File -Force | Where-Object {
+        $_.Length -lt 1MB -and (Select-String -LiteralPath $_.FullName -Pattern "TP_WORKER_PASSWORD\s*=\s*['""]" -Quiet)
+      })
+    if ($hits.Count -gt 0) {
+      $dest = Join-Path $backupDir (Get-Date -Format "yyyyMMdd-HHmmss")
+      New-Item -ItemType Directory -Path $dest -Force | Out-Null
+      foreach ($h in $hits) {
+        Protect-FileInPlace $h.FullName (Join-Path $dest ($h.Name + ".dpapi"))
+        Write-Host ("Moved plaintext runner {0} to {1} (DPAPI-encrypted)" -f $h.Name, $dest)
+        $n++
+      }
+    }
+  }
+  if (Test-Path -LiteralPath $backupDir) {
+    $old = @(Get-ChildItem -LiteralPath $backupDir -File -Recurse -Force | Where-Object { $_.Extension -ine ".dpapi" })
+    foreach ($o in $old) {
+      Protect-FileInPlace $o.FullName ($o.FullName + ".dpapi")
+      Write-Host ("Encrypted backup {0}" -f $o.FullName)
+      $n++
+    }
+  }
+  return $n
 }
 
 function To-Span([string]$iso, [string]$what) {
@@ -161,8 +209,8 @@ if ($PrintOnly) {
 }
 
 if ($CleanupOnly) {
-  $n = Move-PlaintextRunners
-  Write-Host "Moved $n plaintext runner file(s)"
+  $n = Protect-PlaintextRunners
+  Write-Host "Moved or encrypted $n plaintext runner file(s)"
   exit 0
 }
 
@@ -212,7 +260,6 @@ if (-not (Test-Path $node)) {
 if (-not (Test-Path $localDir)) {
   New-Item -ItemType Directory -Path $localDir -Force | Out-Null
 }
-[void](Move-PlaintextRunners)
 $runner = Join-Path $localDir $RunnerName
 
 # The password never goes into the runner. It is stored with Windows DPAPI
@@ -227,6 +274,9 @@ $blob = [System.Security.Cryptography.ProtectedData]::Protect(
   [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
 [System.IO.File]::WriteAllText($credFile, [Convert]::ToBase64String($blob), (New-Object System.Text.UTF8Encoding $false))
 $password = $null
+# Only now that the new encrypted password file exists are the old plaintext
+# runners moved and encrypted.
+[void](Protect-PlaintextRunners)
 
 $extraLines = @()
 foreach ($pair in $ExtraEnv) {
@@ -284,12 +334,38 @@ $principal = New-ScheduledTaskPrincipal `
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
   -Settings $settings -Principal $principal -Force | Out-Null
 
+function Get-RunShape($act, $prin) {
+  [ordered]@{
+    execute          = [string]$act.Execute
+    arguments        = [string]$act.Arguments
+    workingDirectory = [string]$act.WorkingDirectory
+    userId           = [string]$prin.UserId
+    logonType        = [string]$prin.LogonType
+    runLevel         = [string]$prin.RunLevel
+  }
+}
+
 $want = Get-Shape $trigger $settings
 $task = Get-ScheduledTask -TaskName $TaskName
 $got = Get-Shape $task.Triggers[0] $task.Settings
 foreach ($k in $want.Keys) {
   if ([string]$want[$k] -ne [string]$got[$k]) {
     Write-Host ("FAIL registered {0} {1}: want '{2}' got '{3}'" -f $TaskName, $k, $want[$k], $got[$k])
+    exit 1
+  }
+}
+if (@($task.Actions).Count -ne 1) {
+  Write-Host ("FAIL registered {0} has {1} actions, want 1" -f $TaskName, @($task.Actions).Count)
+  exit 1
+}
+$wantRun = Get-RunShape $action $principal
+$gotRun = Get-RunShape $task.Actions[0] $task.Principal
+# Task Scheduler may report the account as DOMAIN\user or user.
+$gotRun.userId = ($gotRun.userId -split '\\')[-1]
+$wantRun.userId = ($wantRun.userId -split '\\')[-1]
+foreach ($k in $wantRun.Keys) {
+  if (-not [string]::Equals([string]$wantRun[$k], [string]$gotRun[$k], [System.StringComparison]::OrdinalIgnoreCase)) {
+    Write-Host ("FAIL registered {0} {1}: want '{2}' got '{3}'" -f $TaskName, $k, $wantRun[$k], $gotRun[$k])
     exit 1
   }
 }
