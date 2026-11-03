@@ -235,11 +235,17 @@ describe("worker password storage", () => {
 
   it("has no hard time limits by default: PT0S and an indefinite repeat", () => {
     const run = (extra) => runPs("& '" + q(shared) + "' -TaskName X -PrintOnly " + extra + "\nexit $LASTEXITCODE")
+    // PrintOnly also reports triggerKind and the action (asset_watch.test.js
+    // pins those); this test owns the time-limit keys.
+    const shape = (r) => {
+      const s = JSON.parse(r.out.trim())
+      return { triggerKind: s.triggerKind, executionTimeLimit: s.executionTimeLimit, repetitionInterval: s.repetitionInterval, repetitionDuration: s.repetitionDuration }
+    }
     const def = run("")
     assert.equal(def.status, 0, def.out)
-    assert.deepEqual(JSON.parse(def.out.trim()), { executionTimeLimit: "PT0S", repetitionInterval: "PT1M", repetitionDuration: "" })
+    assert.deepEqual(shape(def), { triggerKind: "once", executionTimeLimit: "PT0S", repetitionInterval: "PT1M", repetitionDuration: "" })
     const set = run("-ExecutionTimeLimit PT20M -RepetitionDuration P1D")
-    assert.deepEqual(JSON.parse(set.out.trim()), { executionTimeLimit: "PT20M", repetitionInterval: "PT1M", repetitionDuration: "P1D" })
+    assert.deepEqual(shape(set), { triggerKind: "once", executionTimeLimit: "PT20M", repetitionInterval: "PT1M", repetitionDuration: "P1D" })
     const bad = run("-ExecutionTimeLimit 20min")
     assert.equal(bad.status, 1, bad.out)
     const src = readFileSync(shared, "utf8")

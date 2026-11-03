@@ -1,5 +1,5 @@
 # Register a dad2023 asset worker as a Windows scheduled task.
-# One pass per minute. TP_URL/TP_WORKER_EMAIL from env; password from a prompt or stdin. ASCII only.
+# One pass per minute, or with -AtLogon one long-lived run. TP_URL/TP_WORKER_EMAIL from env; password from a prompt or stdin. ASCII only.
 #
 # WHY THIS EXISTS
 # ---------------
@@ -63,6 +63,9 @@ param(
   # the fallback otherwise. Artwork uses this for TP_COMFY_URL.
   [string[]]$ExtraEnv = @(),
   [switch]$Restart,
+  # Start once at logon and stay running (the event-driven asset watcher)
+  # instead of repeating every minute. Restarts on failure; never repeats.
+  [switch]$AtLogon,
   # The checkout the task runs from. Defaults to the checkout this script is
   # in. Tests pass a temp folder so they never touch the live checkout.
   [string]$Root = "",
@@ -175,6 +178,7 @@ function To-Span([string]$iso, [string]$what) {
 $limit = To-Span $ExecutionTimeLimit "-ExecutionTimeLimit"
 
 function New-WorkerTrigger {
+  if ($AtLogon) { return New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME }
   if ($RepetitionDuration) {
     return New-ScheduledTaskTrigger -Once -At (Get-Date) `
       -RepetitionInterval (New-TimeSpan -Minutes 1) `
@@ -185,6 +189,16 @@ function New-WorkerTrigger {
 }
 
 function New-WorkerSettings {
+  if ($AtLogon) {
+    return New-ScheduledTaskSettingsSet `
+      -AllowStartIfOnBatteries `
+      -DontStopIfGoingOnBatteries `
+      -StartWhenAvailable `
+      -MultipleInstances IgnoreNew `
+      -RestartCount 999 `
+      -RestartInterval (New-TimeSpan -Minutes 1) `
+      -ExecutionTimeLimit $limit
+  }
   return New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
@@ -196,15 +210,31 @@ function New-WorkerSettings {
 function Get-Shape($trig, $set) {
   $lim = [string]$set.ExecutionTimeLimit
   if (-not $lim -or $lim -eq "P0D") { $lim = "PT0S" }
+  $kind = "once"
+  if ([string]$trig.CimClass.CimClassName -match "Logon") { $kind = "logon" }
   [ordered]@{
+    triggerKind        = $kind
     executionTimeLimit = $lim
     repetitionInterval = [string]$trig.Repetition.Interval
     repetitionDuration = [string]$trig.Repetition.Duration
   }
 }
 
+# conhost --headless gives powershell no console window at all, so a task
+# that runs while the user is logged on never flashes or holds a window.
+function New-WorkerAction([string]$runnerPath) {
+  return New-ScheduledTaskAction `
+    -Execute (Join-Path $env:SystemRoot "System32\conhost.exe") `
+    -Argument "--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$runnerPath`"" `
+    -WorkingDirectory $root
+}
+
 if ($PrintOnly) {
-  Get-Shape (New-WorkerTrigger) (New-WorkerSettings) | ConvertTo-Json -Compress
+  $shape = Get-Shape (New-WorkerTrigger) (New-WorkerSettings)
+  $act = New-WorkerAction (Join-Path $localDir $RunnerName)
+  $shape.execute = [string]$act.Execute
+  $shape.arguments = [string]$act.Arguments
+  $shape | ConvertTo-Json -Compress
   exit 0
 }
 
@@ -320,10 +350,7 @@ if ($Restart) {
   Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 }
 
-$action = New-ScheduledTaskAction `
-  -Execute "powershell.exe" `
-  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$runner`"" `
-  -WorkingDirectory $root
+$action = New-WorkerAction $runner
 $trigger = New-WorkerTrigger
 $settings = New-WorkerSettings
 $principal = New-ScheduledTaskPrincipal `

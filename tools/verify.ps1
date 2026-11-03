@@ -294,6 +294,7 @@ try {
     "host/tests/tools/orphan_audit.test.js",
     "host/tests/tools/script_repo_root.test.js",
     "host/tests/tools/publish_stage.test.js",
+    "host/tests/tools/asset_watch.test.js",
     "host/tests/reminders/evaluate.test.js",
     "host/tests/reminders/eval_wired_io.test.js",
     "host/tests/reminders/upsert_membership.test.js",
