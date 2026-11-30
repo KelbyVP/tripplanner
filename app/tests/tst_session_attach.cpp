@@ -30,6 +30,7 @@
 #include "prepare/PrepareViewModel.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
+#include "support/FakeCaptureSources.h"
 #include "FrameViewModel.h"
 #include "memories/MemoriesViewModel.h"
 #include "screening/ScreeningViewModel.h"

@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 
 #include "capture/CaptureController.h"
+#include "support/FakeCaptureSources.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureHash.h"
 #include "fake/CaptureLogSpy.h"

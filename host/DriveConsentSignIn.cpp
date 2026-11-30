@@ -319,8 +319,10 @@ void requestDriveAccess(const std::function<void(const QString &)> &done)
 
 } // namespace
 
-DriveConsentSignIn::DriveConsentSignIn(DriveUploadTransport *transport)
+DriveConsentSignIn::DriveConsentSignIn(DriveUploadTransport *transport,
+                                       DriveConsentConfig config)
     : m_transport(transport)
+    , m_config(std::move(config))
 {
 #ifdef Q_OS_ANDROID
     driveIntentPump();
@@ -349,6 +351,20 @@ void DriveConsentSignIn::startSignIn(
     // back to that scope, and the exchange stores the token under its ref.
     m_completion = completion;
     m_exchanging = false;
+    // A supplied opener replaces both the desktop browser and Play Services.
+    // The redirect tests feed the answer themselves.
+    if (m_config.openPage) {
+        m_pending = m_config.openPage(m_transport->consentUrl(scopeId));
+        if (!m_pending) {
+            const auto refused = m_completion;
+            m_completion = {};
+            if (refused)
+                refused(QString(), QString(), false);
+            return;
+        }
+        g_pendingSignIn = this;
+        return;
+    }
 #ifdef Q_OS_ANDROID
     // The browser custom-scheme redirect is what Google answers with
     // "Custom URI scheme is not enabled". Play Services uses the Android
@@ -494,13 +510,4 @@ bool DriveConsentSignIn::acceptRedirect(const QString &url)
 bool DriveConsentSignIn::acceptLaunchUrl(const QString &url)
 {
     return acceptRedirect(url);
-}
-
-void DriveConsentSignIn::armForTest(
-    const std::function<void(const QString &accountId, const QString &folderId,
-                             bool ok)> &completion)
-{
-    m_completion = completion;
-    m_pending = true;
-    m_exchanging = false;
 }

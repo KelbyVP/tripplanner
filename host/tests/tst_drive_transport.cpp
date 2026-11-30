@@ -54,6 +54,15 @@ const char kRegisteredRedirect[] =
 const char kRfc7636Verifier[] = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const char kRfc7636Challenge[] = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
+/// Opens no page and asks Play Services for nothing. The test then feeds the
+/// redirect itself, which is what armForTest used to do on the production type.
+DriveConsentConfig scriptedConsent()
+{
+    DriveConsentConfig config;
+    config.openPage = [](const QString &) { return true; };
+    return config;
+}
+
 // A scripted local HTTP server so the async Drive flow can be proven without
 // the real Google endpoints. Each "METHOD path" is answered from a table.
 struct LocalHttpServer
@@ -635,8 +644,9 @@ void TstDriveTransport::acceptLaunchUrlIsCallableWithAString()
     qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
     kvp::auth::NullSecretStore store;
     DriveUploadTransport transport(store);
-    DriveConsentSignIn signIn(&transport);
-    signIn.armForTest([](const QString &, const QString &, bool) {});
+    DriveConsentSignIn signIn(&transport, scriptedConsent());
+    signIn.startSignIn(QStringLiteral("scope_d"),
+                       [](const QString &, const QString &, bool) {});
 
     // A scripted call with a plain string: consumed, no crash. The URL is an
     // answer on the app's own scheme to a consent that is on the table.
@@ -675,16 +685,16 @@ void TstDriveTransport::acceptRedirectReturnsBeforeTheQueuedFinished()
                                  http.baseUrl().toString() + QStringLiteral("/files"),
                                  http.baseUrl().toString() + QStringLiteral("/about"));
 
-    // The consent on the table mints the verifier and the state this sign-in
-    // must echo back.
-    transport.consentUrl(QStringLiteral("scope_d"));
+    // startSignIn mints the verifier and the state this sign-in must echo back.
+    // The injected opener reports the page open and does not launch one.
     QString gotAccount;
     QString gotFolder;
     bool gotOk = false;
     bool got = false;
-    DriveConsentSignIn signIn(&transport);
-    signIn.armForTest([&](const QString &accountId, const QString &folderId,
-                          bool ok) {
+    DriveConsentSignIn signIn(&transport, scriptedConsent());
+    signIn.startSignIn(QStringLiteral("scope_d"),
+                       [&](const QString &accountId, const QString &folderId,
+                           bool ok) {
         gotAccount = accountId;
         gotFolder = folderId;
         gotOk = ok;
@@ -741,11 +751,10 @@ void TstDriveTransport::secondDeliveryIsIgnoredWhileExchanging()
     transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
                                  http.baseUrl().toString() + QStringLiteral("/files"),
                                  http.baseUrl().toString() + QStringLiteral("/about"));
-    transport.consentUrl(QStringLiteral("scope_d"));
-
     int completions = 0;
-    DriveConsentSignIn signIn(&transport);
-    signIn.armForTest([&](const QString &, const QString &, bool) { ++completions; });
+    DriveConsentSignIn signIn(&transport, scriptedConsent());
+    signIn.startSignIn(QStringLiteral("scope_d"),
+                       [&](const QString &, const QString &, bool) { ++completions; });
 
     const QString redirect = QLatin1String(kRegisteredRedirect)
         + QStringLiteral("?code=4%2F0AdQ_scripted&scope=drive.file&state=")
@@ -952,6 +961,13 @@ void TstDriveTransport::grantPollKeepsAskingAfterTheSheetCloses()
     const QByteArray signIn = cpp.readAll();
     QVERIFY2(signIn.count("driveGrantPollDelayMs(") >= 2,
              "the sheet-closed path has to use the poll budget");
+    QVERIFY2(!signIn.contains("armForTest"),
+             "DriveConsentSignIn.cpp still arms a consent from a test setter");
+    QFile header(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/host/DriveConsentSignIn.h"));
+    QVERIFY(header.open(QIODevice::ReadOnly));
+    QVERIFY2(!header.readAll().contains("armForTest"),
+             "DriveConsentSignIn still exposes armForTest");
 
     QFile java(QStringLiteral(TP_REPO_ROOT)
                + QStringLiteral("/app/android/src/com/kelbyvp/tripplanner/DriveConsentActivity.java"));
@@ -1669,10 +1685,10 @@ void TstDriveTransport::aRedirectOnAnotherSchemeDoesNotCancelTheConsent()
     qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
     kvp::auth::NullSecretStore store;
     DriveUploadTransport transport(store);
-    transport.consentUrl(QStringLiteral("scope_d"));
     int completions = 0;
-    DriveConsentSignIn signIn(&transport);
-    signIn.armForTest([&](const QString &, const QString &, bool) { ++completions; });
+    DriveConsentSignIn signIn(&transport, scriptedConsent());
+    signIn.startSignIn(QStringLiteral("scope_d"),
+                       [&](const QString &, const QString &, bool) { ++completions; });
     QVERIFY(!signIn.acceptRedirect(QStringLiteral("https://example.com/oauth")));
     QCOMPARE(completions, 0);
     QVERIFY(signIn.acceptLaunchUrl(QLatin1String(kRegisteredRedirect)

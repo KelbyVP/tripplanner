@@ -38,6 +38,7 @@
 #include "SkinController.h"
 #include "capture/CaptureController.h"
 #include "capture/CaptureSources.h"
+#include "support/FakeCaptureSources.h"
 #include "capture/DayBinder.h"
 #include "capture/LibraryScanner.h"
 #include "capture/ScanSession.h"

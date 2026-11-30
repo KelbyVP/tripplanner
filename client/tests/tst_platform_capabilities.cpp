@@ -6,7 +6,10 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDir>
+#include <QFile>
 
+#include "fake/FakeCapabilities.h"
 #include "platform/PlatformCapabilities.h"
 
 class TstPlatformCapabilities : public QObject
@@ -21,6 +24,7 @@ private slots:
     void theSingletonTakesItsDefaultsFromThisMachine();
     void anOverrideEmitsAndReverts();
     void resetRestoresEveryCapability();
+    void productionExposesNoTestSetter();
 };
 
 void TstPlatformCapabilities::androidIsThePhoneShell()
@@ -75,31 +79,48 @@ void TstPlatformCapabilities::theSingletonTakesItsDefaultsFromThisMachine()
 
 void TstPlatformCapabilities::anOverrideEmitsAndReverts()
 {
-    PlatformCapabilities caps(nullptr);
-    QSignalSpy spy(&caps, &PlatformCapabilities::capabilitiesChanged);
+    // The stand-in is what a test flips. The production object has no setter,
+    // so this machine's answer cannot be rewritten in place.
+    FakeCapabilities caps;
+    QSignalSpy spy(&caps, &ICapabilities::capabilitiesChanged);
     const bool before = caps.hasCamera();
-    caps.setHasCameraForTest(!before);
+    caps.setHasCamera(!before);
     QCOMPARE(caps.hasCamera(), !before);
     QCOMPARE(spy.count(), 1);
     // Setting the same value again is not a change and must not emit.
-    caps.setHasCameraForTest(!before);
+    caps.setHasCamera(!before);
     QCOMPARE(spy.count(), 1);
 }
 
 void TstPlatformCapabilities::resetRestoresEveryCapability()
 {
-    PlatformCapabilities caps(nullptr);
     const PlatformDefaults expected =
         capabilityDefaultsFor(PlatformCapabilities::platformName());
-    caps.setHasCameraForTest(!expected.hasCamera);
-    caps.setHasKeyboardForTest(!expected.hasKeyboard);
-    caps.setOwnsWholeScreenForTest(!expected.ownsWholeScreen);
-    QSignalSpy spy(&caps, &PlatformCapabilities::capabilitiesChanged);
-    caps.resetForTest();
+    FakeCapabilities caps(expected);
+    caps.setHasCamera(!expected.hasCamera);
+    caps.setHasKeyboard(!expected.hasKeyboard);
+    caps.setOwnsWholeScreen(!expected.ownsWholeScreen);
+    QSignalSpy spy(&caps, &ICapabilities::capabilitiesChanged);
+    caps.reset();
     QCOMPARE(caps.hasCamera(), expected.hasCamera);
     QCOMPARE(caps.hasKeyboard(), expected.hasKeyboard);
     QCOMPARE(caps.ownsWholeScreen(), expected.ownsWholeScreen);
     QCOMPARE(spy.count(), 1);
+}
+
+void TstPlatformCapabilities::productionExposesNoTestSetter()
+{
+    QFile header(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(
+        QStringLiteral("client/platform/PlatformCapabilities.h")));
+    QVERIFY(header.open(QIODevice::ReadOnly));
+    const QByteArray text = header.readAll();
+    QVERIFY2(!text.contains("ForTest"),
+             "PlatformCapabilities grew a test setter again");
+    QFile body(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(
+        QStringLiteral("client/platform/PlatformCapabilities.cpp")));
+    QVERIFY(body.open(QIODevice::ReadOnly));
+    QVERIFY2(!body.readAll().contains("ForTest"),
+             "PlatformCapabilities.cpp still carries a test setter");
 }
 
 QTEST_MAIN(TstPlatformCapabilities)

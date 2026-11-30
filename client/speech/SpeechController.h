@@ -5,6 +5,12 @@
 
 #include <QTimer>
 
+/// The no-result watchdog. Production uses the default. A caller passes a
+/// shorter budget when it must not wait out the live timeout.
+struct SpeechWatchdogPolicy {
+    int timeoutMs{30000};
+};
+
 /// Platform speech-to-text behind ISpeechController. Adopted from Diet's
 /// owner machine (Free | Owned(ownerId) | OwnedListening(ownerId)); not a
 /// rewrite. The recording is the memory; this class only produces text.
@@ -19,6 +25,8 @@ class SpeechController : public ISpeechController
 public:
     explicit SpeechController(QObject *parent = nullptr);
     explicit SpeechController(ISpeechBackend *backend, QObject *parent = nullptr);
+    SpeechController(ISpeechBackend *backend, SpeechWatchdogPolicy policy,
+                     QObject *parent = nullptr);
     ~SpeechController() override;
 
     bool available() const override;
@@ -34,9 +42,6 @@ public:
 
     /// Current owner token, empty when Free. Test / debug only.
     QString currentOwner() const { return m_ownerId; }
-
-    /// Test hook: shrinks the no-result watchdog so suites don't wait 30 s.
-    void setWatchdogTimeoutForTest(int ms);
 
 protected:
     /// Updates m_listening, arms/clears the watchdog, and emits

@@ -14,6 +14,7 @@
 
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
+#include "support/FakeCaptureSources.h"
 #include "capture/ScanSession.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakeLibraryScanner.h"

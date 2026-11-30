@@ -10,6 +10,7 @@
 #include <QUrl>
 
 #include "capture/CaptureController.h"
+#include "support/FakeCaptureSources.h"
 #include "capture/CaptureClock.h"
 #include "fake/CaptureLogSpy.h"
 #include "fake/FakeCaptureIndex.h"

@@ -8,6 +8,14 @@
 
 class DriveUploadTransport;
 
+/// How a consent page is opened. An empty `openPage` is production: desktop
+/// opens the URL and Android asks Play Services. A caller that supplies
+/// `openPage` gets that answer instead, on every platform, so a scripted
+/// redirect can run without a browser.
+struct DriveConsentConfig {
+    std::function<bool(const QString &url)> openPage;
+};
+
 /// The activity-result code Play Services consent is started with. It has to
 /// fit in 16 bits: a wider code comes back truncated, the receiver drops the
 /// grant, and Connect stays on screen.
@@ -46,7 +54,8 @@ class DriveConsentSignIn final : public DriveSignIn
 {
 public:
     /// The transport is not owned and must outlive this.
-    explicit DriveConsentSignIn(DriveUploadTransport *transport);
+    explicit DriveConsentSignIn(DriveUploadTransport *transport,
+                                DriveConsentConfig config = {});
     ~DriveConsentSignIn() override;
 
     void startSignIn(const QString &scopeId,
@@ -66,18 +75,12 @@ public:
     /// exactly as acceptRedirect completes it.
     bool acceptLaunchUrl(const QString &url);
 
-    /// Test-only: arm the sign-in with a completion and a pending consent
-    /// without opening a page, so a scripted acceptLaunchUrl can prove the
-    /// async ordering. Production never calls it.
-    void armForTest(const std::function<void(const QString &accountId,
-                                             const QString &folderId,
-                                             bool ok)> &completion);
-
 private:
     bool openConsentPage(const QString &url);
     QString pendingScopeId();
 
     DriveUploadTransport *m_transport;
+    DriveConsentConfig m_config;
     std::function<void(const QString &accountId, const QString &folderId,
                        bool ok)> m_completion;
     bool m_pending{false};

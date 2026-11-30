@@ -1,6 +1,7 @@
 #include "ActionRegistry.h"
 
 #include "ActionCatalogue.h"
+#include "platform/ICapabilities.h"
 #include "platform/PlatformCapabilities.h"
 
 namespace {
@@ -19,12 +20,12 @@ QVariantMap mapOf(const ActionRow &row, bool enabled)
 
 } // namespace
 
-ActionRegistry::ActionRegistry(PlatformCapabilities *capabilities, QObject *parent)
+ActionRegistry::ActionRegistry(ICapabilities *capabilities, QObject *parent)
     : QObject(parent)
     , m_capabilities(capabilities)
 {
     if (m_capabilities) {
-        connect(m_capabilities, &PlatformCapabilities::capabilitiesChanged,
+        connect(m_capabilities, &ICapabilities::capabilitiesChanged,
                 this, &ActionRegistry::actionsChanged);
     }
 }

@@ -18,6 +18,7 @@
 #include "capture/AndroidLibraryScanner.h"
 #include "capture/CaptureController.h"
 #include "capture/CaptureSources.h"
+#include "support/FakeCaptureSources.h"
 #include "capture/EyeState.h"
 #include "capture/FolderLibraryScanner.h"
 #include "capture/LibraryScanner.h"

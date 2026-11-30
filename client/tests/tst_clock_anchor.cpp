@@ -12,6 +12,7 @@
 #include <QTimeZone>
 
 #include "capture/CaptureController.h"
+#include "support/FakeCaptureSources.h"
 #include "capture/ClockAnchor.h"
 #include "capture/LibraryScanner.h"
 #include "platform/IPlatformServices.h"

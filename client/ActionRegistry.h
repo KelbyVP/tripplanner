@@ -5,7 +5,7 @@
 #include <QString>
 #include <QVariantList>
 
-class PlatformCapabilities;
+class ICapabilities;
 
 /// TDD 01 6.4.5, step 3.9. The QML singleton `Actions`.
 ///
@@ -32,7 +32,7 @@ class ActionRegistry : public QObject
 public:
     /// The capability set is injected, so both halves of the keyboard rule are
     /// reachable from one machine.
-    ActionRegistry(PlatformCapabilities *capabilities, QObject *parent);
+    ActionRegistry(ICapabilities *capabilities, QObject *parent);
 
     static ActionRegistry *instance();
     static ActionRegistry *create(QQmlEngine *engine, QJSEngine *scriptEngine);
@@ -52,5 +52,5 @@ signals:
 private:
     bool hasKeyboard() const;
 
-    PlatformCapabilities *m_capabilities{nullptr};
+    ICapabilities *m_capabilities{nullptr};
 };
