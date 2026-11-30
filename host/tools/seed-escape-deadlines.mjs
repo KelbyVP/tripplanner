@@ -31,9 +31,12 @@ import {
   findEscapeTrip,
   resolveAllowlistTravelerIds,
   resolveEscapePartyEmails,
-  ESCAPE_PARTY_NATIONALITY,
   ESCAPE_RESERVATION,
 } from "./seed-escape-helpers.mjs"
+import {
+  plainDocsForDeadlines,
+  plainTravelersForPlanner,
+} from "./seed-escape-deadlines-lib.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 import {
   resolveEscapeBankScope,
@@ -152,60 +155,16 @@ try {
   process.exit(1)
 }
 
-// Escape-specific: force US nationality for Kelby+Jill allowlist travelers only.
-// Not for mixed-nationality parties — do not reuse this write for other sailings.
-const allowSet = new Set(allowlistTravelerIds)
-const nationalityWrites = []
-for (const t of travelers) {
-  if (!allowSet.has(t.id)) continue
-  const next = ESCAPE_PARTY_NATIONALITY
-  if (String(t.nationality || "") !== next) {
-    await pb.collection("travelers").update(t.id, { nationality: next })
-    nationalityWrites.push(t.id)
-  }
-  t.nationality = next
-}
-for (const tid of allowlistTravelerIds) {
-  const fresh = await pb.collection("travelers").getOne(tid)
-  if (String(fresh.nationality || "") !== ESCAPE_PARTY_NATIONALITY) {
-    console.error(
-      "nationality assert failed for traveler " +
-        tid +
-        ": got " +
-        JSON.stringify(fresh.nationality)
-    )
-    process.exit(1)
-  }
+// Deadline math uses the nationality already stored. It does not write one.
+let plainTrav
+try {
+  plainTrav = plainTravelersForPlanner(travelers, allowlistTravelerIds)
+} catch (err) {
+  console.error(err.message || String(err))
+  process.exit(1)
 }
 
-const plainDocs = docs.map((d) => {
-  const plain = {
-    id: d.id,
-    kind: d.kind,
-    expires_on: d.expires_on ? String(d.expires_on).slice(0, 10) : "",
-    watch_rule: d.watch_rule,
-    last_confirmed_on: d.last_confirmed_on
-      ? String(d.last_confirmed_on).slice(0, 10)
-      : "",
-    traveler_id: util.asId(d.traveler),
-    scope_id: util.asId(d.scope),
-  }
-  if (d.issued_on) plain.issued_on = String(d.issued_on).slice(0, 10)
-  if (d.issuing_country) plain.issuing_country = d.issuing_country
-  return plain
-})
-
-const plainTrav = travelers.map((t) => {
-  const plain = {
-    id: t.id,
-    user: util.asId(t.user),
-    user_id: util.asId(t.user),
-    scope: util.asId(t.scope),
-    scope_id: util.asId(t.scope),
-  }
-  if (t.nationality) plain.nationality = t.nationality
-  return plain
-})
+const plainDocs = plainDocsForDeadlines(docs)
 
 const plainScopes = scopes.map((sc) => ({
   id: sc.id,
@@ -332,7 +291,6 @@ console.log(
       trip: trip.id,
       party_emails: partyEmails,
       party_traveler_ids: party.map((t) => t.id),
-      nationality_writes: nationalityWrites,
       bundle_prompts: bundlePrompts.length,
       absolute_prompts: absolutePrompts.length,
       force_pack: forcePack,
