@@ -97,6 +97,7 @@ private slots:
     void loadAsyncIgnoresBadJson();
     void loadAsyncParsesObjectWithoutDays();
     void todayDateSelectsThatDay();
+    void anInjectedClockSelectsThatDay();
     void packingTravelerReadsThePlan();
 
     void resolveHeroLadder_data();
@@ -1078,6 +1079,30 @@ void TstFixtureTrip::todayDateSelectsThatDay()
     FixtureTrip fixture(nullptr);
     QVERIFY(fixture.load(path));
     QCOMPARE(fixture.data().date, QDate::currentDate());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::anInjectedClockSelectsThatDay()
+{
+    const QJsonObject root{
+        {QStringLiteral("days"),
+         QJsonArray{
+             QJsonObject{{QStringLiteral("date"), QStringLiteral("2026-09-26")},
+                         {QStringLiteral("portTitle"), QStringLiteral("New York, USA")}},
+             QJsonObject{{QStringLiteral("date"), QStringLiteral("2026-09-28")},
+                         {QStringLiteral("portTitle"), QStringLiteral("Halifax, Canada")}},
+         }},
+    };
+    const QString path = writeTemp(QStringLiteral("tp-clock-day.json"),
+                                   QJsonDocument(root).toJson(QJsonDocument::Compact));
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    const QDateTime wall(QDate(2026, 9, 28), QTime(11, 5), QTimeZone::UTC);
+    FixedClock clock(wall);
+    fixture.setClock(clock);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
     QFile::remove(path);
 }
 

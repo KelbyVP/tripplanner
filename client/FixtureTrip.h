@@ -6,6 +6,7 @@
 #include <QString>
 #include <QVector>
 
+#include "IClock.h"
 #include "TripData.h"
 
 #include <QJsonArray>
@@ -27,6 +28,9 @@ class FixtureTrip : public QObject
 
 public:
     explicit FixtureTrip(QObject *parent);
+
+    /// The date `indexOfLiveDate` treats as today. Defaults to `systemClock()`.
+    void setClock(IClock &clock);
 
     /// The one fixture the application shares, loaded on first use.
     static FixtureTrip *instance();
@@ -72,6 +76,7 @@ private:
     void project();
     int indexOfLiveDate() const;
 
+    IClock *m_clock{&systemClock()};
     TripData m_data;
     TripHeader m_header;
     QVector<TripData> m_days;

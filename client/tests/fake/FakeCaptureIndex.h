@@ -23,7 +23,7 @@ public:
     QString root;
     QString lastCommitSrcPath;
 
-    void setNowForTest(const QDateTime &now) { m_now = now; }
+    void setClock(const IClock &clock) { m_now = clock.utcNow(); }
 
     QByteArray storedBytes(const QString &id) const { return m_bytes.value(id); }
 
@@ -359,7 +359,7 @@ private:
 
     QDateTime now() const
     {
-        return m_now.isValid() ? m_now : QDateTime::currentDateTimeUtc();
+        return m_now.isValid() ? m_now : systemClock().utcNow();
     }
 
     QVector<CaptureRecord> m_entries;

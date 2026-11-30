@@ -1,5 +1,6 @@
 #pragma once
 
+#include "IClock.h"
 #include "platform/IPlatformServices.h"
 #include "screening/ScreenVerdict.h"
 
@@ -160,9 +161,9 @@ class FileCaptureIndex : public CaptureIndex
 public:
     FileCaptureIndex(const QString &root, IPlatformServices &platform);
 
-    /// Injected clock so trash_after and purgeExpired are deterministic.
-    /// Invalid (the default) reads UTC now.
-    void setNowForTest(const QDateTime &now);
+    /// Copies `clock.utcNow()` and reads that until the next call. The default
+    /// is `systemClock()`.
+    void setClock(const IClock &clock);
 
     bool append(const CaptureRecord &row) override;
     bool appendClock(const ClockObservation &obs) override;

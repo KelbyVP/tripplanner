@@ -248,7 +248,8 @@ void CaptureSession::writeClockAnchor()
     if (!m_index)
         return;
     IPlatformServices *p = m_platform ? m_platform : stubPlatformServices();
-    const QDateTime wall = m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
+    const IClock &clock = m_clock ? *m_clock : systemClock();
+    const QDateTime wall = clock.wallNow();
     const ClockAnchor a = sampleAnchor(*p, wall.toMSecsSinceEpoch(),
                                        wall.offsetFromUtc() / 60, m_stamp.shipOffsetMin);
     m_index->appendClock(clockFromAnchor(a));
@@ -388,10 +389,9 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
         return false;
     }
 
-    const QDateTime utc =
-        m_clock ? m_clock->utcNow() : QDateTime::currentDateTimeUtc();
-    const QDateTime wall =
-        m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
+    const IClock &clock = m_clock ? *m_clock : systemClock();
+    const QDateTime utc = clock.utcNow();
+    const QDateTime wall = clock.wallNow();
     ClockInput in;
     in.utc = utc;
     in.wall = wall;

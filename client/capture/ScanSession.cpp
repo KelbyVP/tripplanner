@@ -134,7 +134,8 @@ void ScanSession::writeClockAnchor()
     if (!m_index)
         return;
     IPlatformServices *p = m_platform ? m_platform : stubPlatformServices();
-    const QDateTime wall = m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
+    const IClock &clock = m_clock ? *m_clock : systemClock();
+    const QDateTime wall = clock.wallNow();
     const ClockAnchor a = sampleAnchor(*p, wall.toMSecsSinceEpoch(),
                                        wall.offsetFromUtc() / 60, m_stamp.shipOffsetMin);
     m_index->appendClock(clockFromAnchor(a));

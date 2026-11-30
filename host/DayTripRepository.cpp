@@ -467,9 +467,9 @@ void DayTripRepository::setWritePush(SyncPushChannel *push)
     });
 }
 
-void DayTripRepository::setNowForTest(const QDateTime &now)
+void DayTripRepository::setClock(const IClock &clock)
 {
-    m_nowOverride = now;
+    m_nowOverride = clock.utcNow();
 }
 
 QString DayTripRepository::enqueue(const FieldWrite &write)
@@ -481,8 +481,7 @@ QString DayTripRepository::enqueue(const FieldWrite &write)
     // The stamp is the moment of the edit, which is what section 6.9 shows the
     // other side as `versions[].at`. The server stores it verbatim and parses
     // nothing, so the format is chosen to be read by a person.
-    const QDateTime at = m_nowOverride.isValid() ? m_nowOverride
-                                                : QDateTime::currentDateTimeUtc();
+    const QDateTime at = m_nowOverride.isValid() ? m_nowOverride : systemClock().utcNow();
     return m_writes->enqueue(write, at.toString(Qt::ISODateWithMs));
 }
 

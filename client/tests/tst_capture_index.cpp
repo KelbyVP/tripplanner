@@ -697,7 +697,7 @@ void TstCaptureIndex::confirmTrashAndRestore()
     FileCaptureIndex idx(tmp.path(), platform);
     QVERIFY(idx.append(samplePhoto()));
     const QDateTime now(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC);
-    idx.setNowForTest(now);
+    idx.setClock(FixedClock(now));
     QVERIFY(idx.confirmTrash(kPhotoId));
     QCOMPARE(idx.listVisible().size(), 0);
     QCOMPARE(idx.listTrash().size(), 1);
@@ -738,11 +738,11 @@ void TstCaptureIndex::purgeExpiredDeletesOnlyExpiredTrash()
     QVERIFY(writeRaw(pathB, QByteArrayLiteral("b")));
 
     const QDateTime now(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC);
-    idx.setNowForTest(now);
+    idx.setClock(FixedClock(now));
     QVERIFY(idx.confirmTrash(a.id));
-    idx.setNowForTest(now.addDays(6));
+    idx.setClock(FixedClock(now.addDays(6)));
     QVERIFY(idx.confirmTrash(b.id));
-    idx.setNowForTest(now.addDays(8));
+    idx.setClock(FixedClock(now.addDays(8)));
     QCOMPARE(idx.purgeExpired(), 1);
     QVERIFY(!QFile::exists(pathA));
     QVERIFY(QFile::exists(pathB));
@@ -845,7 +845,7 @@ void TstCaptureIndex::ingestSkipsTrash()
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
     QVERIFY(idx.append(withRemote(samplePhoto())));
-    idx.setNowForTest(QDateTime(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC));
+    idx.setClock(FixedClock(QDateTime(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC)));
     QVERIFY(idx.confirmTrash(kPhotoId));
     CaptureRecord incoming = withRemote(samplePhoto());
     incoming.placeName = QStringLiteral("nope");
@@ -998,7 +998,7 @@ void TstCaptureIndex::noDeviceLocalJsonAfterWrites()
     FileCaptureIndex idx(tmp.path(), platform);
     QVERIFY(idx.append(withRemote(samplePhoto())));
     QVERIFY(idx.ingestRemote(withRemote(samplePhoto()), QByteArrayLiteral("x")));
-    idx.setNowForTest(QDateTime(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC));
+    idx.setClock(FixedClock(QDateTime(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC)));
     QVERIFY(idx.confirmTrash(kPhotoId));
     QVERIFY(idx.restore(kPhotoId));
 
@@ -1189,7 +1189,7 @@ void TstCaptureIndex::ingestUsesNowWhenDayAndWallEmpty()
     QVERIFY(tmp.isValid());
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    idx.setNowForTest(QDateTime(QDate(2026, 10, 1), QTime(8, 0, 0), QTimeZone::UTC));
+    idx.setClock(FixedClock(QDateTime(QDate(2026, 10, 1), QTime(8, 0, 0), QTimeZone::UTC)));
     CaptureRecord row = withRemote(samplePhoto());
     QVERIFY(idx.append(row));
     row.dayDate.clear();
@@ -1278,9 +1278,9 @@ void TstCaptureIndex::ingestTombstonedRemoteIdIsZero()
     CaptureRecord row = withRemote(samplePhoto());
     QVERIFY(idx.append(row));
     const QDateTime now(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC);
-    idx.setNowForTest(now);
+    idx.setClock(FixedClock(now));
     QVERIFY(idx.confirmTrash(kPhotoId));
-    idx.setNowForTest(now.addDays(8));
+    idx.setClock(FixedClock(now.addDays(8)));
     QCOMPARE(idx.purgeExpired(), 1);
     QCOMPARE(idx.tombstones().size(), 1);
     QVERIFY(!idx.ingestRemote(row, QByteArrayLiteral("jpeg")));
@@ -1325,9 +1325,9 @@ void TstCaptureIndex::purgeExpiredWritesTombstone()
     FileCaptureIndex idx(tmp.path(), platform);
     QVERIFY(idx.append(withRemote(samplePhoto())));
     const QDateTime now(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC);
-    idx.setNowForTest(now);
+    idx.setClock(FixedClock(now));
     QVERIFY(idx.confirmTrash(kPhotoId));
-    idx.setNowForTest(now.addDays(8));
+    idx.setClock(FixedClock(now.addDays(8)));
     QCOMPARE(idx.purgeExpired(), 1);
     QCOMPARE(idx.tombstones().size(), 1);
     QCOMPARE(idx.tombstones().at(0).value(QStringLiteral("id")).toString(), kPhotoId);
@@ -1394,7 +1394,7 @@ void TstCaptureIndex::purgeSkipsUnparseableTrashAfter()
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
     QVERIFY(idx.append(samplePhoto()));
-    idx.setNowForTest(QDateTime(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC));
+    idx.setClock(FixedClock(QDateTime(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC)));
     QVERIFY(idx.confirmTrash(kPhotoId));
     QJsonObject root = readJson(indexPath(tmp.path()));
     QJsonArray entries = root.value(QStringLiteral("entries")).toArray();
@@ -1404,7 +1404,7 @@ void TstCaptureIndex::purgeSkipsUnparseableTrashAfter()
     root.insert(QStringLiteral("entries"), entries);
     QVERIFY(writeRaw(indexPath(tmp.path()), QJsonDocument(root).toJson()));
     FileCaptureIndex loaded(tmp.path(), platform);
-    loaded.setNowForTest(QDateTime(QDate(2026, 10, 10), QTime(12, 0, 0), QTimeZone::UTC));
+    loaded.setClock(FixedClock(QDateTime(QDate(2026, 10, 10), QTime(12, 0, 0), QTimeZone::UTC)));
     QCOMPARE(loaded.purgeExpired(), 0);
     QCOMPARE(loaded.get(kPhotoId).reviewState, QStringLiteral("trash"));
 }
@@ -1847,9 +1847,9 @@ void TstCaptureIndex::recoverSkipsTombstonedStem()
     FileCaptureIndex idx(tmp.path(), platform);
     QVERIFY(idx.append(samplePhoto()));
     const QDateTime now(QDate(2026, 9, 27), QTime(12, 0), QTimeZone::UTC);
-    idx.setNowForTest(now);
+    idx.setClock(FixedClock(now));
     QVERIFY(idx.confirmTrash(kPhotoId));
-    idx.setNowForTest(now.addDays(8));
+    idx.setClock(FixedClock(now.addDays(8)));
     QCOMPARE(idx.purgeExpired(), 1);
     QCOMPARE(idx.tombstones().size(), 1);
     const QString rel = QStringLiteral("2026-09-27/") + kPhotoId + QStringLiteral(".jpg");

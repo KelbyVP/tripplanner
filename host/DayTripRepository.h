@@ -1,5 +1,6 @@
 #pragma once
 
+#include "IClock.h"
 #include "DayIdentity.h"
 #include "ITripRepository.h"
 
@@ -69,11 +70,10 @@ public:
     void setWritePush(SyncPushChannel *push);
     void setWritePull(SyncPullChannel *pull);
 
-    /// Redirects the one wall clock this class reads - the moment it stamps on
-    /// an outgoing envelope. `AssetChannel::setNowForTest` is the same seam for
-    /// the same reason: a stamp nothing can pin is a stamp nothing can assert,
-    /// and this one reaches the other side as section 6.9's `versions[].at`.
-    void setNowForTest(const QDateTime &now);
+    /// Copies `clock.utcNow()` onto the stamp this class writes on an outgoing
+    /// envelope. The default is `systemClock()`. The stamp reaches the other
+    /// side as section 6.9's `versions[].at`.
+    void setClock(const IClock &clock);
 
     /// Brief 11 K24: the diary's re-list interval, in milliseconds. It defaults
     /// to the occasion descriptor's 60 s and lives here rather than in the

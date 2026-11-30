@@ -126,10 +126,9 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
     if (!m_index || m_mediaRoot.isEmpty())
         return result;
 
-    const QDateTime utcNow =
-        m_clock ? m_clock->utcNow() : QDateTime::currentDateTimeUtc();
-    const QDateTime wallNow =
-        m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
+    const IClock &clock = m_clock ? *m_clock : systemClock();
+    const QDateTime utcNow = clock.utcNow();
+    const QDateTime wallNow = clock.wallNow();
 
     for (const PickedPhoto &photo : photos) {
         if (photo.bytes.isEmpty())

@@ -355,9 +355,9 @@ FileCaptureIndex::FileCaptureIndex(const QString &root, IPlatformServices &platf
 {
 }
 
-void FileCaptureIndex::setNowForTest(const QDateTime &now)
+void FileCaptureIndex::setClock(const IClock &clock)
 {
-    m_nowOverride = now;
+    m_nowOverride = clock.utcNow();
 }
 
 QString FileCaptureIndex::indexPath() const
@@ -367,7 +367,7 @@ QString FileCaptureIndex::indexPath() const
 
 QDateTime FileCaptureIndex::now() const
 {
-    return m_nowOverride.isValid() ? m_nowOverride : QDateTime::currentDateTimeUtc();
+    return m_nowOverride.isValid() ? m_nowOverride : systemClock().utcNow();
 }
 
 QString FileCaptureIndex::mediaAbsolute(const QString &relative) const

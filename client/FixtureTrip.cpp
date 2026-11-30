@@ -28,6 +28,11 @@ FixtureTrip::FixtureTrip(QObject *parent)
 {
 }
 
+void FixtureTrip::setClock(IClock &clock)
+{
+    m_clock = &clock;
+}
+
 FixtureTrip *FixtureTrip::instance()
 {
     // Lives for the process. Destroying a QObject during static teardown races Qt shutdown.
@@ -148,7 +153,7 @@ int FixtureTrip::indexOfLiveDate() const
                 return i;
         }
     }
-    const QDate today = QDate::currentDate();
+    const QDate today = m_clock->wallNow().date();
     for (int i = 0; i < m_days.size(); ++i) {
         if (m_days.at(i).date == today)
             return i;

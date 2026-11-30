@@ -1,5 +1,6 @@
 #pragma once
 
+#include "IClock.h"
 #include "capture/CaptureIndex.h"
 
 #include <QByteArray>
@@ -90,13 +91,7 @@ public:
     virtual bool retryStill() { return false; }
 };
 
-class ClockSource
-{
-public:
-    virtual ~ClockSource() = default;
-    virtual QDateTime utcNow() const = 0;
-    virtual QDateTime wallNow() const = 0;
-};
+using ClockSource = IClock;
 
 class LocationSource
 {
@@ -125,9 +120,4 @@ public:
     virtual bool shouldWarn() const { return false; }
 };
 
-class SystemClockSource : public ClockSource
-{
-public:
-    QDateTime utcNow() const override { return QDateTime::currentDateTimeUtc(); }
-    QDateTime wallNow() const override { return QDateTime::currentDateTime(); }
-};
+using SystemClockSource = SystemClock;

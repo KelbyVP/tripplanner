@@ -165,7 +165,7 @@ void TstAssetChannelToken::aLiveTokenIsReusedAndNotReAuthenticated()
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
-    channel.setNowForTest(kEmbark);
+    channel.setClock(FixedClock(kEmbark));
 
     channel.ensureIdentity();
     QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
@@ -187,13 +187,13 @@ void TstAssetChannelToken::anExpiredTokenIsReAuthenticatedRatherThanResentForeve
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
-    channel.setNowForTest(kEmbark);
+    channel.setClock(FixedClock(kEmbark));
     channel.ensureIdentity();
     QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
     QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
 
     // Day fifteen of a seventeen-day crossing.
-    channel.setNowForTest(kEmbark.addDays(15));
+    channel.setClock(FixedClock(kEmbark.addDays(15)));
     channel.refresh();
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
 }
@@ -231,12 +231,12 @@ void TstAssetChannelToken::aTokenIsReplacedBeforeItDiesNotAsItDies()
 
         AssetChannel channel(fake, kDayIdentityDescriptor);
         configure(channel, dir.path());
-        channel.setNowForTest(kEmbark);
+        channel.setClock(FixedClock(kEmbark));
         channel.ensureIdentity();
         QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
         QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
 
-        channel.setNowForTest(dies.addSecs(-90));
+        channel.setClock(FixedClock(dies.addSecs(-90)));
         channel.refresh();
         QTRY_VERIFY(fake.count(QStringLiteral("GET"), kDaysPath) >= 2);
         QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
@@ -260,12 +260,12 @@ void TstAssetChannelToken::aTokenIsReplacedBeforeItDiesNotAsItDies()
 
         AssetChannel channel(fake, kDayIdentityDescriptor);
         configure(channel, dir.path());
-        channel.setNowForTest(kEmbark);
+        channel.setClock(FixedClock(kEmbark));
         channel.ensureIdentity();
         QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
         QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
 
-        channel.setNowForTest(dies.addSecs(-30));
+        channel.setClock(FixedClock(dies.addSecs(-30)));
         channel.refresh();
         QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
         QTRY_COMPARE(channel.token(), second);
@@ -290,12 +290,12 @@ void TstAssetChannelToken::theReAuthenticatedTokenIsTheOneSentOnTheNextRequest()
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
-    channel.setNowForTest(kEmbark);
+    channel.setClock(FixedClock(kEmbark));
     channel.ensureIdentity();
     QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
     QCOMPARE(channel.token(), first);
 
-    channel.setNowForTest(kEmbark.addDays(2));
+    channel.setClock(FixedClock(kEmbark.addDays(2)));
     channel.refresh();
     QTRY_COMPARE(channel.token(), second);
     // The token is refreshed the moment the login returns; the request that
@@ -326,12 +326,12 @@ void TstAssetChannelToken::anOpaqueTokenWithNoExpiryStillWorks()
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
-    channel.setNowForTest(kEmbark);
+    channel.setClock(FixedClock(kEmbark));
     channel.ensureIdentity();
     QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
     QCOMPARE(channel.token(), QStringLiteral("tok-1"));
 
-    channel.setNowForTest(kEmbark.addYears(1));
+    channel.setClock(FixedClock(kEmbark.addYears(1)));
     channel.refresh();
     QTRY_VERIFY(fake.count(QStringLiteral("GET"), kDaysPath) >= 2);
     QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
@@ -347,7 +347,7 @@ void TstAssetChannelToken::aFailedLoginLeavesNoTokenToSend()
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
-    channel.setNowForTest(kEmbark);
+    channel.setClock(FixedClock(kEmbark));
     channel.ensureIdentity();
     QTRY_VERIFY(fake.count(QStringLiteral("POST"), kAuthPath) >= 1);
     QVERIFY(channel.token().isEmpty());
@@ -393,13 +393,13 @@ void TstAssetChannelToken::theCaptionChainAlsoStopsResendingADeadToken()
     channel.setCacheRoot(dir.path());
     channel.setVisibleDate(kHalifax);
 
-    channel.setNowForTest(kEmbark);
+    channel.setClock(FixedClock(kEmbark));
     channel.ensureHeroCaption();
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
     QTRY_VERIFY(fake.count(QStringLiteral("GET"), kCaptionsPath) >= 1);
 
     // Day fifteen of a seventeen-day crossing: the minted token is long dead.
-    channel.setNowForTest(kEmbark.addDays(15));
+    channel.setClock(FixedClock(kEmbark.addDays(15)));
     channel.ensureHeroCaption();
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
 
@@ -454,8 +454,8 @@ void TstAssetChannelToken::twoChannelsOnOneIdentitySendOneLogin()
     occasions.setLoginPool(&pool);
     configure(identity, dir.path());
     configureOccasions(occasions, dir.path());
-    identity.setNowForTest(kEmbark);
-    occasions.setNowForTest(kEmbark);
+    identity.setClock(FixedClock(kEmbark));
+    occasions.setClock(FixedClock(kEmbark));
 
     // Both start in the same turn of the event loop, which is what a cold start
     // does: neither reply has arrived when the second channel asks.
@@ -488,8 +488,8 @@ void TstAssetChannelToken::everyChannelSharingALoginGetsItsOwnResult()
     occasions.setLoginPool(&pool);
     configure(identity, dir.path());
     configureOccasions(occasions, dir.path());
-    identity.setNowForTest(kEmbark);
-    occasions.setNowForTest(kEmbark);
+    identity.setClock(FixedClock(kEmbark));
+    occasions.setClock(FixedClock(kEmbark));
 
     identity.ensureIdentity();
     occasions.ensureOccasions();
@@ -527,8 +527,8 @@ void TstAssetChannelToken::channelsOnDifferentIdentitiesNeverShareALogin()
     configure(identity, dir.path());
     configureOccasions(occasions, dir.path());
     occasions.setEmail(QStringLiteral("packing-client@tripplanner.local"));
-    identity.setNowForTest(kEmbark);
-    occasions.setNowForTest(kEmbark);
+    identity.setClock(FixedClock(kEmbark));
+    occasions.setClock(FixedClock(kEmbark));
 
     identity.ensureIdentity();
     occasions.ensureOccasions();
@@ -571,8 +571,8 @@ void TstAssetChannelToken::aSharedLoginFailureReachesEveryChannel()
     occasions.setLoginPool(&pool);
     configure(identity, dir.path());
     configureOccasions(occasions, dir.path());
-    identity.setNowForTest(kEmbark);
-    occasions.setNowForTest(kEmbark);
+    identity.setClock(FixedClock(kEmbark));
+    occasions.setClock(FixedClock(kEmbark));
 
     identity.ensureIdentity();
     occasions.ensureOccasions();
@@ -600,8 +600,8 @@ void TstAssetChannelToken::aChannelWithNoPoolStillLogsInAlone()
     AssetChannel occasions(fake, kOccasionDescriptor);
     configure(identity, dir.path());
     configureOccasions(occasions, dir.path());
-    identity.setNowForTest(kEmbark);
-    occasions.setNowForTest(kEmbark);
+    identity.setClock(FixedClock(kEmbark));
+    occasions.setClock(FixedClock(kEmbark));
 
     identity.ensureIdentity();
     occasions.ensureOccasions();
@@ -636,8 +636,8 @@ void TstAssetChannelToken::aSharedLoginIsRemintedOnceWhenItDies()
     occasions.setLoginPool(&pool);
     configure(identity, dir.path());
     configureOccasions(occasions, dir.path());
-    identity.setNowForTest(kEmbark);
-    occasions.setNowForTest(kEmbark);
+    identity.setClock(FixedClock(kEmbark));
+    occasions.setClock(FixedClock(kEmbark));
 
     identity.ensureIdentity();
     occasions.ensureOccasions();
@@ -645,8 +645,8 @@ void TstAssetChannelToken::aSharedLoginIsRemintedOnceWhenItDies()
     QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
 
     // Two days on: the first token is dead, and both channels ask again.
-    identity.setNowForTest(kEmbark.addDays(2));
-    occasions.setNowForTest(kEmbark.addDays(2));
+    identity.setClock(FixedClock(kEmbark.addDays(2)));
+    occasions.setClock(FixedClock(kEmbark.addDays(2)));
     identity.refresh();
     occasions.refreshOccasions();
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
@@ -679,8 +679,8 @@ void TstAssetChannelToken::aWaiterIsNotStrandedWhenTheLeaderResetsItsPipeline()
     configure(captions, dir.path());
     configure(identity, dir.path());
     captions.setVisibleDate(kHalifax);
-    captions.setNowForTest(kEmbark);
-    identity.setNowForTest(kEmbark);
+    captions.setClock(FixedClock(kEmbark));
+    identity.setClock(FixedClock(kEmbark));
 
     // The caption channel leads the login; the identity channel joins it.
     captions.ensureHeroCaption();
@@ -717,7 +717,7 @@ void TstAssetChannelToken::aReplacedChainDoesNotResumeWhenItsLoginLands()
     AssetChannel captions(fake, kCaptionDescriptor);
     configure(captions, dir.path());
     captions.setVisibleDate(kHalifax);
-    captions.setNowForTest(kEmbark);
+    captions.setClock(FixedClock(kEmbark));
 
     captions.ensureHeroCaption();
     captions.ensureHeroCaption();
@@ -753,13 +753,13 @@ void TstAssetChannelToken::aDestroyedWaiterIsNotCalledBackWhenTheLoginLands()
     AssetChannel identity(fake, kDayIdentityDescriptor);
     identity.setLoginPool(&pool);
     configure(identity, dir.path());
-    identity.setNowForTest(kEmbark);
+    identity.setClock(FixedClock(kEmbark));
 
     {
         AssetChannel occasions(fake, kOccasionDescriptor);
         occasions.setLoginPool(&pool);
         configureOccasions(occasions, dir.path());
-        occasions.setNowForTest(kEmbark);
+        occasions.setClock(FixedClock(kEmbark));
 
         identity.ensureIdentity();   // leads the login
         occasions.ensureOccasions(); // joins it

@@ -26,6 +26,7 @@
 #include "capture/FolderPhotoPicker.h"
 #include "capture/OcecEyeBackend.h"
 #include "capture/QtLocationSource.h"
+#include "IClock.h"
 #include "capture/SleepProbe.h"
 #include "capture/QtMediaSource.h"
 #include "capture/QtScreenMedia.h"
@@ -166,11 +167,11 @@ int main(int argc, char *argv[])
     // off, and the ladder answers R3, R4 and R6 exactly as it does today.
     static SleepProbe sleepProbe(appData + QStringLiteral("/clocks"),
                                  osSleepCounters(), *platformServices());
-    sleepProbe.sample(QDateTime::currentMSecsSinceEpoch());
+    sleepProbe.sample(systemClock().utcNow().toMSecsSinceEpoch());
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app,
                      [](Qt::ApplicationState state) {
                          if (state == Qt::ApplicationActive)
-                             sleepProbe.sample(QDateTime::currentMSecsSinceEpoch());
+                             sleepProbe.sample(systemClock().utcNow().toMSecsSinceEpoch());
                      });
 
     // Brief 19 PR 6, K9. The decoding source. The read-only source PR 5 shipped

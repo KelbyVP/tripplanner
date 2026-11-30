@@ -147,13 +147,13 @@ QHash<int, QByteArray> MemoryListModel::roleNames() const
     };
 }
 
-MemoriesViewModel::MemoriesViewModel(QObject *parent)
+MemoriesViewModel::MemoriesViewModel(QObject *parent, const IClock &clock)
     : QObject(parent)
     , m_items(this)
     , m_trash(this)
     , m_matches(this)
     , m_tray(this)
-    , m_today(QDate::currentDate())
+    , m_today(clock.wallNow().date())
 {
 }
 

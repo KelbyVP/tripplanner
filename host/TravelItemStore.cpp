@@ -196,6 +196,11 @@ void TravelItemStore::setStoragePath(const QString &path)
     loadLocal();
 }
 
+void TravelItemStore::setClock(IClock &clock)
+{
+    m_clock = &clock;
+}
+
 QString TravelItemStore::storagePath() const
 {
     if (!m_storagePath.isEmpty())
@@ -289,7 +294,7 @@ void TravelItemStore::saveItem(const TravelItem &newItem)
         item.id = generateRandomId();
         isNew = true;
     }
-    item.updated = QDateTime::currentDateTimeUtc();
+    item.updated = m_clock->utcNow();
 
     int foundIdx = -1;
     for (int i = 0; i < m_items.size(); ++i) {

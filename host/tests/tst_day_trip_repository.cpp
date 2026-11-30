@@ -838,7 +838,7 @@ void TstDayTripRepository::aWriteReachesTheQueueOnceOneIsInstalled()
 // 6.9 shows the other side as `versions[].at` - the line a person reads beside
 // a conflicting value. Nothing observed it, so an empty stamp would have passed
 // every case above, and the clock behind it was the one wall clock in the tree
-// no test could redirect (`AssetChannel::setNowForTest` is the shape every
+// no test could redirect (`AssetChannel::setClock` is the shape every
 // other one already uses).
 void TstDayTripRepository::theEnvelopeCarriesTheMomentOfTheEdit()
 {
@@ -856,7 +856,7 @@ void TstDayTripRepository::theEnvelopeCarriesTheMomentOfTheEdit()
     DeviceStore store(dir.path());
     WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
     repo.setWriteQueue(&queue);
-    repo.setNowForTest(QDateTime(QDate(2026, 9, 28), QTime(14, 5), QTimeZone::UTC));
+    repo.setClock(FixedClock(QDateTime(QDate(2026, 9, 28), QTime(14, 5), QTimeZone::UTC)));
 
     QJsonObject row;
     row.insert(QStringLiteral("id"), QStringLiteral("row-1"));
