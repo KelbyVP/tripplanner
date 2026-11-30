@@ -82,6 +82,7 @@ private slots:
     void screeningTakesTheIndexWithNoSessionAndNoNull();
     void bothAttachOrdersHandTheFrameTheOneRepository();
     void theFrameWithoutASessionPaintsTheFixtureTrip();
+    void destroyingTheSessionLeavesNoDanglingRepositoryInTheFrame();
     void aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack();
     void createAttachesIdleChannelWhenEnvUnset();
     void attachToNullIsNoOp();
@@ -657,6 +658,27 @@ void TstSessionAttach::theFrameWithoutASessionPaintsTheFixtureTrip()
     FrameViewModel frame(nullptr);
     ArtworkSession::attachTo(&frame);
     QCOMPARE(frame.tripRepository(), FixtureRepository::instance());
+    QVERIFY(frame.tripLine().startsWith(QStringLiteral("Escape")));
+}
+
+void TstSessionAttach::destroyingTheSessionLeavesNoDanglingRepositoryInTheFrame()
+{
+    // The session owns the repository the frame is reading. The destroy hook
+    // has to point the frame at the fixture before that repository is freed.
+    FrameViewModel frame(nullptr);
+
+    auto *today = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(today);
+    auto *session = today->findChild<ArtworkSession *>();
+    QVERIFY(session);
+    ArtworkSession::attachTo(&frame);
+    ITripRepository *const sessionRepo = session->tripRepository();
+    QVERIFY(sessionRepo != FixtureRepository::instance());
+    QCOMPARE(frame.tripRepository(), sessionRepo);
+
+    delete today;
+    QCOMPARE(frame.tripRepository(), FixtureRepository::instance());
+    frame.refresh();
     QVERIFY(frame.tripLine().startsWith(QStringLiteral("Escape")));
 }
 

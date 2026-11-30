@@ -49,7 +49,7 @@ Rectangle {
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(12)
                 font.bold: true
-                color: Skin.inkMuted
+                color: Skin.muted
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
             }
@@ -59,7 +59,7 @@ Rectangle {
                 width: 24
                 height: 24
                 radius: 12
-                color: Skin.surface
+                color: Skin.kraft
                 border.color: Skin.rule
                 border.width: 1
                 anchors.right: parent.right
@@ -71,7 +71,7 @@ Rectangle {
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(12)
                     font.bold: true
-                    color: Skin.inkMuted
+                    color: Skin.muted
                 }
 
                 MouseArea {
@@ -211,7 +211,7 @@ Rectangle {
             width: parent.width
             implicitHeight: outputCol.implicitHeight + 16
             radius: 6
-            color: Skin.surface
+            color: Skin.kraft
             border.color: Skin.rule
             border.width: 1
 
@@ -254,7 +254,7 @@ Rectangle {
                     text: root.etiquetteText
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(11)
-                    color: Skin.inkMuted
+                    color: Skin.muted
                     wrapMode: Text.Wrap
                 }
             }
@@ -267,7 +267,7 @@ Rectangle {
             visible: root.showWhy
             implicitHeight: whyCalloutText.implicitHeight + 16
             radius: 6
-            color: Skin.surface
+            color: Skin.kraft
             border.color: Skin.rule
             border.width: 1
 
@@ -282,7 +282,7 @@ Rectangle {
                 text: "Tipping rules reflect local customs in port destinations. Round up for taxis; table service is discretionary."
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(11)
-                color: Skin.inkMuted
+                color: Skin.muted
                 wrapMode: Text.Wrap
             }
         }

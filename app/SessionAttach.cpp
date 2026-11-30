@@ -272,6 +272,7 @@ void onSessionWillDestroy(ArtworkSession *session)
     if (g_session == session) {
         g_session = nullptr;
         pointLeaveByAt(nullptr);
+        pointFrameAt(nullptr);
         pointPortsAt(nullptr);
         pointPackAt(nullptr);
         pointPrepareAt(nullptr);
