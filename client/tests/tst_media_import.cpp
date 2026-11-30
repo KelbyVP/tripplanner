@@ -16,6 +16,7 @@
 #include "JsonFileStore.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
+#include "capture/CaptureSources.h"
 #include "capture/FolderPhotoPicker.h"
 #include "capture/MediaInstant.h"
 #include "capture/MediaImport.h"

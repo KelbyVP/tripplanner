@@ -18,6 +18,7 @@
 
 #include "JsonFileStore.h"
 #include "capture/CaptureController.h"
+#include "capture/CaptureSources.h"
 #include "capture/CaptureClock.h"
 #include "capture/QtLocationSource.h"
 #include "capture/ScanSession.h"
@@ -287,7 +288,11 @@ void TstCaptureController::takeDoesNotInvokeTransportAndSourcesOmitArtworkSessio
         + sourceBlob(QStringLiteral("capture/CaptureSession.h"))
         + sourceBlob(QStringLiteral("capture/ScanSession.cpp"))
         + sourceBlob(QStringLiteral("capture/ScanSession.h"))
-        + sourceBlob(QStringLiteral("capture/CaptureSources.h"));
+        + sourceBlob(QStringLiteral("capture/CaptureSources.h"))
+        + sourceBlob(QStringLiteral("capture/MediaSource.h"))
+        + sourceBlob(QStringLiteral("capture/ClockSource.h"))
+        + sourceBlob(QStringLiteral("capture/LocationSource.h"))
+        + sourceBlob(QStringLiteral("capture/StorageSource.h"));
     QVERIFY(!controller.contains(QLatin1String("ArtworkSession")));
     QVERIFY(!controller.contains(QLatin1String("QNetwork")));
     QVERIFY(!controller.contains(QLatin1String("TP_URL")));

@@ -13,6 +13,7 @@
 
 #include "JsonFileStore.h"
 #include "capture/CaptureController.h"
+#include "capture/CaptureSources.h"
 #include "capture/CaptureClock.h"
 #include "faces/FaceIndex.h"
 #include "faces/FaceSignature.h"

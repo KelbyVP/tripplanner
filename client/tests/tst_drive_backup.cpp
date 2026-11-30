@@ -21,6 +21,7 @@
 
 #include "capture/CaptureIndex.h"
 #include "capture/DriveBackupController.h"
+#include "capture/DriveTransport.h"
 #include "fake/FakeCaptureIndex.h"
 #include "store/FileKeyValueStore.h"
 #include "JsonFileStore.h"

@@ -1,6 +1,10 @@
 #pragma once
 
 #include "capture/CaptureSession.h"
+#include "capture/ClockSource.h"
+#include "capture/LocationSource.h"
+#include "capture/MediaSource.h"
+#include "capture/StorageSource.h"
 #include "capture/MediaImport.h"
 #include "capture/ScanSession.h"
 

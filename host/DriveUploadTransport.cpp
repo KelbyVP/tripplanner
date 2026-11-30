@@ -1,5 +1,7 @@
 #include "DriveUploadTransport.h"
 
+#include "capture/DriveTransport.h"
+
 #include "DriveOAuth.h"
 
 #include <QCoreApplication>

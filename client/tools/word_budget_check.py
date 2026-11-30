@@ -307,9 +307,9 @@ ALLOWED = CHROME | CONTENT
 BIND_RE = re.compile(r"(?:text|label):\s*([A-Z][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)")
 LITERAL_RE = re.compile(r'text:\s*"([^"]+)"')
 # TDD 01 step 3.8. The destination table moved from app/qml/Destinations.qml to
-# kit/DestinationCatalogue.cpp, so the nav words are read there. The assignment
-# form in that file is what these two patterns match; the C++ test
-# tst_destination_catalogue holds the table itself.
+# kit/DestinationCatalogue.cpp, so the nav words are read there. NAV_RE is the
+# pattern that reads the nav labels. The C++ test tst_destination_catalogue
+# holds the table itself.
 NAV_RE = re.compile(r'\.label = QStringLiteral\("([^"]+)"\)')
 
 

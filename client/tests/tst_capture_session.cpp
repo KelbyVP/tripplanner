@@ -12,6 +12,7 @@
 #include "JsonFileStore.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
+#include "capture/CaptureSources.h"
 #include "capture/CaptureSession.h"
 #include "fake/CaptureLogSpy.h"
 #include "faces/FaceIndex.h"

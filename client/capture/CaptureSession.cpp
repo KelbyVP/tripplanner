@@ -22,7 +22,7 @@
 // index. Kind legs on this file are only the ones inventoried in
 // docs/reviews/wave-awt-media-capture-seam/01-spec.md §3.2. The MediaSource
 // lifecycle phases and the three-outcome parking contract are law on
-// CaptureSources.h; commit is never a MediaSource method.
+// MediaSource.h; commit is never a MediaSource method.
 
 namespace {
 

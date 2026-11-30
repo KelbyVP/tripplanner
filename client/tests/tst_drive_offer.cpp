@@ -18,6 +18,8 @@
 #include <QVector>
 
 #include "fake/FakeCaptureIndex.h"
+#include "capture/DriveSignIn.h"
+#include "capture/DriveTransport.h"
 #include "memories/MemoriesViewModel.h"
 #include "store/FileKeyValueStore.h"
 
