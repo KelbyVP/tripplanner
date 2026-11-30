@@ -60,27 +60,30 @@ export function plainTravelersForPlanner(travelers, neededIds) {
 
 /**
  * PocketBase JS records expose fields as properties and have no get().
- * recordToPlainDoc reads get() and, for watch_rule, the collection type.
+ * A json collection is only for text. The byte decoder turns a stored
+ * array such as [50] into the number 2.
  */
 function recordForPlainDoc(doc) {
   if (typeof doc.get === "function") return doc
-  return {
+  const shim = {
     id: doc.id,
     get(name) {
       return doc[name]
     },
-    collection() {
-      return {
-        name: "documents",
-        fields: {
-          getByName(name) {
-            if (name === "watch_rule") return { name: "watch_rule", type: "json" }
-            throw new Error("no field " + name)
-          },
-        },
-      }
-    },
   }
+  if (typeof doc.watch_rule !== "string") return shim
+  shim.collection = function () {
+    return {
+      name: "documents",
+      fields: {
+        getByName(name) {
+          if (name === "watch_rule") return { name: "watch_rule", type: "json" }
+          throw new Error("no field " + name)
+        },
+      },
+    }
+  }
+  return shim
 }
 
 export function plainDocsForDeadlines(docs) {

@@ -152,4 +152,17 @@ describe("escape deadline seed documents", () => {
     assert.notEqual(plain.watch_rule, watchText)
     assert.notDeepEqual(plain.watch_rule, codes)
   })
+
+  it("keeps a parsed watch_rule array", () => {
+    const doc = {
+      id: "doc2",
+      kind: "passport",
+      expires_on: "2032-04-15",
+      watch_rule: [50],
+      traveler: "travK",
+      scope: "scopeD",
+    }
+    const [plain] = plainDocsForDeadlines([doc])
+    assert.deepEqual(plain.watch_rule, [50])
+  })
 })

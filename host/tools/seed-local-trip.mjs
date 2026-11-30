@@ -27,7 +27,7 @@
  * refuses any TP_URL that is not loopback and says so. That refusal is the
  * whole reason the check is here rather than in the caller.
  */
-import PocketBase from "pocketbase"
+import { connectAdmin } from "./lib/pb-connect.mjs"
 import { seedReferenceTrip } from "../tests/fixtures/reference-trip.js"
 
 /** A local asset worker, not kelby@ or jill@. */
@@ -57,9 +57,7 @@ if (!LOOPBACK.test(url)) {
 
 const seeded = await seedReferenceTrip(url, { email, password })
 
-const pb = new PocketBase(url)
-pb.autoCancellation(false)
-await pb.collection("_superusers").authWithPassword(email, password)
+const pb = await connectAdmin()
 const workerUser = await pb.collection("users").create({
   email: LOCAL_WORKER_EMAIL,
   password: LOCAL_WORKER_PASSWORD,
