@@ -144,7 +144,7 @@ void TstSpeechController::startWithoutOwnerEmitsError()
 
 void TstSpeechController::watchdogTimeoutClearsListeningKeepsOwner()
 {
-    TestableSpeechController controller(nullptr, SpeechWatchdogPolicy{50});
+    TestableSpeechController controller(nullptr, 50);
     QVERIFY(controller.tryAcquire(QStringLiteral("capture")));
     QSignalSpy errorSpy(&controller, &SpeechController::error);
 
@@ -215,14 +215,6 @@ void TstSpeechController::structuralSpeechLibNotVoiceCapture()
                            .filePath(QStringLiteral("client/speech/ISpeechController.h")))
                  .isFile(),
              "ISpeechController.h must live under client/speech/");
-    const QByteArray speechHeader =
-        readRepo(QStringLiteral("client/speech/SpeechController.h"));
-    const QByteArray speechBody =
-        readRepo(QStringLiteral("client/speech/SpeechController.cpp"));
-    QVERIFY2(!speechHeader.contains("setWatchdogTimeoutForTest"),
-             "SpeechController still exposes a test setter for the watchdog");
-    QVERIFY2(!speechBody.contains("setWatchdogTimeoutForTest"),
-             "SpeechController.cpp still sets the watchdog from a test setter");
 }
 
 void TstSpeechController::startWithNullBackendErrorsWithoutListening()

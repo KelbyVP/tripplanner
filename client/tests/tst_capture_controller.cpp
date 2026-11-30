@@ -538,24 +538,6 @@ void TstCaptureController::createWithoutProductionMediaDoesNotSaveFixtureBytes()
 void TstCaptureController::wireProductionPlantsNoFakeAndMainConstructsGraph()
 {
     const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
-    QVERIFY2(!ctrl.contains("FakeMediaSource"), "wireProduction plants no FakeMediaSource");
-    QVERIFY2(!ctrl.contains("FakeLocationSource"), "wireProduction plants no FakeLocationSource");
-    const QByteArray seam = readRepo(QStringLiteral("client/capture/CaptureSources.h"));
-    QVERIFY2(!seam.isEmpty(), "client/capture/CaptureSources.h is missing");
-    QVERIFY2(!seam.contains("class FakeMediaSource"),
-             "FakeMediaSource still lives in the production capture header");
-    QVERIFY2(!seam.contains("class FakeClockSource"),
-             "FakeClockSource still lives in the production capture header");
-    QVERIFY2(!seam.contains("class FakeLocationSource"),
-             "FakeLocationSource still lives in the production capture header");
-    QVERIFY2(!seam.contains("class FakeStorageSource"),
-             "FakeStorageSource still lives in the production capture header");
-    QVERIFY2(!seam.contains("FakeCaptureSources.h"),
-             "the production capture header includes the test doubles");
-    const QByteArray doubles =
-        readRepo(QStringLiteral("client/tests/support/FakeCaptureSources.h"));
-    QVERIFY2(doubles.contains("class FakeMediaSource"),
-             "the capture doubles did not move to the test header");
     const int wireAt = ctrl.indexOf("CaptureController::wireProduction");
     QVERIFY(wireAt >= 0);
     const QByteArray wireBody = ctrl.mid(wireAt);

@@ -3,21 +3,14 @@
 #include <QFileInfo>
 
 SpeechController::SpeechController(QObject *parent)
-    : SpeechController(nullptr, SpeechWatchdogPolicy{}, parent)
+    : SpeechController(nullptr, 30000, parent)
 {
 }
 
-SpeechController::SpeechController(ISpeechBackend *backend, QObject *parent)
-    : SpeechController(backend, SpeechWatchdogPolicy{}, parent)
-{
-}
-
-SpeechController::SpeechController(ISpeechBackend *backend,
-                                   SpeechWatchdogPolicy policy,
-                                   QObject *parent)
+SpeechController::SpeechController(ISpeechBackend *backend, int timeoutMs, QObject *parent)
     : ISpeechController(parent)
     , m_backend(backend)
-    , m_watchdogMs(policy.timeoutMs)
+    , m_watchdogMs(timeoutMs)
 {
     if (!m_backend)
         m_backend = new NullSpeechBackend(this);

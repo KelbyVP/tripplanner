@@ -5,12 +5,6 @@
 
 #include <QTimer>
 
-/// The no-result watchdog. Production uses the default. A caller passes a
-/// shorter budget when it must not wait out the live timeout.
-struct SpeechWatchdogPolicy {
-    int timeoutMs{30000};
-};
-
 /// Platform speech-to-text behind ISpeechController. Adopted from Diet's
 /// owner machine (Free | Owned(ownerId) | OwnedListening(ownerId)); not a
 /// rewrite. The recording is the memory; this class only produces text.
@@ -24,9 +18,10 @@ class SpeechController : public ISpeechController
 
 public:
     explicit SpeechController(QObject *parent = nullptr);
-    explicit SpeechController(ISpeechBackend *backend, QObject *parent = nullptr);
-    SpeechController(ISpeechBackend *backend, SpeechWatchdogPolicy policy,
-                     QObject *parent = nullptr);
+    /// timeoutMs is the no-result watchdog. Production leaves the default.
+    /// A test passes a short budget so it does not wait out the live timeout.
+    explicit SpeechController(ISpeechBackend *backend, int timeoutMs = 30000,
+                              QObject *parent = nullptr);
     ~SpeechController() override;
 
     bool available() const override;

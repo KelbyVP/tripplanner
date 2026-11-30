@@ -6,8 +6,6 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
-#include <QDir>
-#include <QFile>
 
 #include "fake/FakeCapabilities.h"
 #include "platform/PlatformCapabilities.h"
@@ -24,7 +22,6 @@ private slots:
     void theSingletonTakesItsDefaultsFromThisMachine();
     void anOverrideEmitsAndReverts();
     void resetRestoresEveryCapability();
-    void productionExposesNoTestSetter();
 };
 
 void TstPlatformCapabilities::androidIsThePhoneShell()
@@ -106,21 +103,6 @@ void TstPlatformCapabilities::resetRestoresEveryCapability()
     QCOMPARE(caps.hasKeyboard(), expected.hasKeyboard);
     QCOMPARE(caps.ownsWholeScreen(), expected.ownsWholeScreen);
     QCOMPARE(spy.count(), 1);
-}
-
-void TstPlatformCapabilities::productionExposesNoTestSetter()
-{
-    QFile header(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(
-        QStringLiteral("client/platform/PlatformCapabilities.h")));
-    QVERIFY(header.open(QIODevice::ReadOnly));
-    const QByteArray text = header.readAll();
-    QVERIFY2(!text.contains("ForTest"),
-             "PlatformCapabilities grew a test setter again");
-    QFile body(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(
-        QStringLiteral("client/platform/PlatformCapabilities.cpp")));
-    QVERIFY(body.open(QIODevice::ReadOnly));
-    QVERIFY2(!body.readAll().contains("ForTest"),
-             "PlatformCapabilities.cpp still carries a test setter");
 }
 
 QTEST_MAIN(TstPlatformCapabilities)

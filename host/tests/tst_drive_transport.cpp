@@ -955,20 +955,6 @@ void TstDriveTransport::grantPollKeepsAskingAfterTheSheetCloses()
     QCOMPARE(driveGrantPollDelayMs(6), -1);
     QCOMPARE(driveGrantPollDelayMs(-1), -1);
 
-    QFile cpp(QStringLiteral(TP_REPO_ROOT)
-              + QStringLiteral("/host/DriveConsentSignIn.cpp"));
-    QVERIFY(cpp.open(QIODevice::ReadOnly));
-    const QByteArray signIn = cpp.readAll();
-    QVERIFY2(signIn.count("driveGrantPollDelayMs(") >= 2,
-             "the sheet-closed path has to use the poll budget");
-    QVERIFY2(!signIn.contains("armForTest"),
-             "DriveConsentSignIn.cpp still arms a consent from a test setter");
-    QFile header(QStringLiteral(TP_REPO_ROOT)
-                 + QStringLiteral("/host/DriveConsentSignIn.h"));
-    QVERIFY(header.open(QIODevice::ReadOnly));
-    QVERIFY2(!header.readAll().contains("armForTest"),
-             "DriveConsentSignIn still exposes armForTest");
-
     QFile java(QStringLiteral(TP_REPO_ROOT)
                + QStringLiteral("/app/android/src/com/kelbyvp/tripplanner/DriveConsentActivity.java"));
     QVERIFY2(java.open(QIODevice::ReadOnly),

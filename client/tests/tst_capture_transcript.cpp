@@ -194,7 +194,7 @@ void TstCaptureTranscript::deniedRecognizerKeepsAudioEmptyTranscript()
 void TstCaptureTranscript::watchdogTimeoutKeepsAudioEmptyTranscript()
 {
     HangSpeechBackend hang;
-    SpeechController speech(&hang, SpeechWatchdogPolicy{50});
+    SpeechController speech(&hang, 50);
     Harness h;
     h.consumeFirstUse();
     h.cap.setSpeech(&speech);
@@ -338,7 +338,7 @@ void TstCaptureTranscript::staleRecognizedDoesNotWriteTranscript()
 void TstCaptureTranscript::secondVoiceTakeWhileListeningDoesNotRetarget()
 {
     HangSpeechBackend hang;
-    SpeechController speech(&hang, SpeechWatchdogPolicy{5000});
+    SpeechController speech(&hang, 5000);
     Harness h;
     h.consumeFirstUse();
     h.cap.setSpeech(&speech);
