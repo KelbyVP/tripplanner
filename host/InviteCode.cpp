@@ -19,7 +19,6 @@ InviteCode InviteCode::normalize(const QString &raw)
         } else if (ch.isSpace() || ch == QLatin1Char('-') || ch == QLatin1Char(',')
                    || ch == QLatin1Char('.') || ch == QLatin1Char('_') || ch == QLatin1Char('/')
                    || ch == QLatin1Char('\\') || ch == QChar(0x00B7)) {
-            // Any separator the traveler might type becomes one hyphen.
             if (!result.isEmpty() && !inSeparator) {
                 result.append(QLatin1Char('-'));
                 inSeparator = true;
@@ -46,11 +45,6 @@ InviteCode InviteCode::fromArguments(const QStringList &args)
 InviteCode InviteCode::fromEnvironment()
 {
     return InviteCode(qEnvironmentVariable("TP_INVITE_CODE").trimmed());
-}
-
-bool InviteCode::isEmpty() const
-{
-    return m_text.isEmpty();
 }
 
 QString InviteCode::text() const

@@ -12,7 +12,6 @@
 #include "StartupClock.h"
 #include "faces/OrtRuntime.h"
 #include "FrameViewModel.h"
-#include "OnboardingProduction.h"
 #include "OnboardingViewModel.h"
 #include "LeaveByViewModel.h"
 #include "PackViewModel.h"
@@ -200,7 +199,7 @@ int main(int argc, char *argv[])
     FrameViewModel::setCreateAttach(&ArtworkSession::attachTo);
     ScreeningViewModel::setCreateAttach(&ArtworkSession::attachTo);
 
-    OnboardingViewModel *onboarding = makeProductionOnboarding();
+    OnboardingViewModel *onboarding = OnboardingViewModel::instance();
     qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", onboarding);
     qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", onboarding);
     qmlRegisterSingletonType<TripGateViewModel>("TripPlanner", 1, 0, "TripGate", &TripGateViewModel::create);

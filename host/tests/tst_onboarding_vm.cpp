@@ -12,7 +12,7 @@
 #include <QTest>
 
 namespace {
-const QString kRegisterPath = QStringLiteral("/api/tp/devices/register");
+const QString kRegisterPath = QStringLiteral("/api/tp/register");
 const QString kHost = QStringLiteral("http://tp.test");
 
 ArtworkReply answer(int status, const QString &device, const QString &user,

@@ -1,5 +1,3 @@
-#include "OnboardingProduction.h"
-
 #include "DeviceRegisterChannel.h"
 #include "OnboardingService.h"
 #include "OnboardingViewModel.h"
@@ -24,24 +22,23 @@ struct ProductionStack
     }
 };
 
-ProductionStack &stack()
+ProductionStack *stack()
 {
-    static ProductionStack s;
-    return s;
+    // The transport owns a QNetworkAccessManager. Destroying that after
+    // QGuiApplication is gone is not safe, so this stack is never freed.
+    static ProductionStack *live = nullptr;
+    if (!live)
+        live = new ProductionStack();
+    return live;
 }
 
 } // namespace
 
-OnboardingViewModel *makeProductionOnboarding()
-{
-    return OnboardingViewModel::instance();
-}
-
 OnboardingViewModel *OnboardingViewModel::instance()
 {
-    ProductionStack &live = stack();
-    live.channel.setBaseUrl(qEnvironmentVariable("TP_URL").trimmed());
-    return &live.viewModel;
+    ProductionStack *live = stack();
+    live->channel.setBaseUrl(qEnvironmentVariable("TP_URL").trimmed());
+    return &live->viewModel;
 }
 
 OnboardingViewModel *OnboardingViewModel::create(QQmlEngine *, QJSEngine *)

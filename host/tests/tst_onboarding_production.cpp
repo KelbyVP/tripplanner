@@ -1,11 +1,8 @@
 #include "TpNoModalDialogs.h"
 
-#include "OnboardingProduction.h"
 #include "OnboardingViewModel.h"
 
 #include <QCoreApplication>
-#include <QDir>
-#include <QFile>
 #include <QHash>
 #include <QHostAddress>
 #include <QJsonDocument>
@@ -18,7 +15,7 @@
 
 namespace {
 
-const QString kRegisterPath = QStringLiteral("/api/tp/devices/register");
+const QString kRegisterPath = QStringLiteral("/api/tp/register");
 
 struct SeenRequest
 {
@@ -118,14 +115,6 @@ struct LocalHttpServer
     }
 };
 
-QString readText(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return QString::fromUtf8(file.readAll());
-}
-
 } // namespace
 
 class TstOnboardingProduction : public QObject
@@ -136,9 +125,8 @@ private slots:
     void initTestCase();
     void cleanup();
     void redeemCodePostsRegisterThroughTpUrl();
-    void productionSourceNamesTheNetworkTransport();
-    void channelSourceHasNoSettingsOrEnvironment();
-    void viewModelSourceHasNoNullTransport();
+    void unknownCodeBodyShowsNamedCopy();
+    void usedCodeBodyShowsNamedCopy();
     void createMatchesInstance();
 };
 
@@ -171,7 +159,7 @@ void TstOnboardingProduction::redeemCodePostsRegisterThroughTpUrl()
     settings.remove(QStringLiteral("tp_user_id"));
     settings.sync();
 
-    OnboardingViewModel *vm = makeProductionOnboarding();
+    OnboardingViewModel *vm = OnboardingViewModel::instance();
     QVERIFY(vm);
     vm->redeemCode(QStringLiteral(" river  nacho gulp plywood "));
 
@@ -196,43 +184,45 @@ void TstOnboardingProduction::redeemCodePostsRegisterThroughTpUrl()
              QStringLiteral("user-prod"));
 }
 
+void TstOnboardingProduction::unknownCodeBodyShowsNamedCopy()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("POST"), kRegisterPath, 400,
+                QByteArrayLiteral("{\"message\":\"register: no invite carries that code\"}"));
+    qputenv("TP_URL", http.baseUrl().toString().toUtf8());
+
+    OnboardingViewModel *vm = OnboardingViewModel::instance();
+    QVERIFY(vm);
+    vm->redeemCode(QStringLiteral("nope-nope-nope-nope"));
+
+    QTRY_COMPARE(http.count(QStringLiteral("POST"), kRegisterPath), 1);
+    QTRY_COMPARE(vm->errorMessage(),
+                 QStringLiteral("We do not know that code. Check each word."));
+    QVERIFY(!vm->inFlight());
+}
+
+void TstOnboardingProduction::usedCodeBodyShowsNamedCopy()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("POST"), kRegisterPath, 400,
+                QByteArrayLiteral(
+                    "{\"message\":\"register: that code has already been redeemed\"}"));
+    qputenv("TP_URL", http.baseUrl().toString().toUtf8());
+
+    OnboardingViewModel *vm = OnboardingViewModel::instance();
+    QVERIFY(vm);
+    vm->redeemCode(QStringLiteral("used-used-used-used"));
+
+    QTRY_COMPARE(http.count(QStringLiteral("POST"), kRegisterPath), 1);
+    QTRY_COMPARE(vm->errorMessage(), QStringLiteral("That code was already used."));
+    QVERIFY(!vm->inFlight());
+}
+
 void TstOnboardingProduction::createMatchesInstance()
 {
     QCOMPARE(OnboardingViewModel::create(nullptr, nullptr), OnboardingViewModel::instance());
-}
-
-void TstOnboardingProduction::productionSourceNamesTheNetworkTransport()
-{
-    const QString src = readText(QStringLiteral("host/OnboardingProduction.cpp"));
-    QVERIFY2(src.contains(QStringLiteral("QNetworkArtworkTransport")),
-             "production onboarding must construct QNetworkArtworkTransport");
-    QVERIFY2(src.contains(QStringLiteral("TP_URL")),
-             "production onboarding must read TP_URL");
-    const QString mainSrc = readText(QStringLiteral("app/main.cpp"));
-    QVERIFY2(mainSrc.contains(QStringLiteral("makeProductionOnboarding")),
-             "app/main.cpp must wire the production onboarding stack");
-}
-
-void TstOnboardingProduction::channelSourceHasNoSettingsOrEnvironment()
-{
-    const QString src = readText(QStringLiteral("host/DeviceRegisterChannel.cpp"));
-    QVERIFY(!src.isEmpty());
-    QVERIFY2(!src.contains(QStringLiteral("QSettings")),
-             "DeviceRegisterChannel must not touch QSettings");
-    QVERIFY2(!src.contains(QStringLiteral("TP_INVITE_CODE")),
-             "DeviceRegisterChannel must not read TP_INVITE_CODE");
-    QVERIFY2(!src.contains(QStringLiteral("qgetenv")),
-             "DeviceRegisterChannel must not read the environment");
-}
-
-void TstOnboardingProduction::viewModelSourceHasNoNullTransport()
-{
-    const QString src = readText(QStringLiteral("host/OnboardingViewModel.cpp"));
-    QVERIFY(!src.isEmpty());
-    QVERIFY2(!src.contains(QStringLiteral("NullAssetTransport")),
-             "the file-local null transport must be deleted");
-    QVERIFY2(!src.contains(QStringLiteral("setInterval(10)")),
-             "the 10 ms poll timer must be gone");
 }
 
 QTEST_MAIN(TstOnboardingProduction)

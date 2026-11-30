@@ -6,8 +6,13 @@
 #include <QUrl>
 
 namespace {
-// Production redeem posts here. routes.pb.js still listens on /api/tp/register.
-const QLatin1StringView kRegisterPath("/api/tp/devices/register");
+const QLatin1StringView kRegisterPath("/api/tp/register");
+
+QString messageFromBody(const QByteArray &body)
+{
+    const QJsonObject answer = QJsonDocument::fromJson(body).object();
+    return answer.value(QStringLiteral("message")).toString();
+}
 }
 
 DeviceRegisterChannel::DeviceRegisterChannel(IAssetTransport &transport)
@@ -79,9 +84,12 @@ void DeviceRegisterChannel::finish(const ArtworkReply &reply)
 
     Registration registration;
     if (reply.status != 200) {
-        m_lastError = reply.error.isEmpty()
+        QString detail = reply.error;
+        if (detail.isEmpty())
+            detail = messageFromBody(reply.body);
+        m_lastError = detail.isEmpty()
             ? QStringLiteral("the server answered %1").arg(reply.status)
-            : reply.error;
+            : detail;
     } else {
         const QJsonObject answer = QJsonDocument::fromJson(reply.body).object();
         registration.deviceId = answer.value(QStringLiteral("device")).toString();

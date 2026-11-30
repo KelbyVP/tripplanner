@@ -11,7 +11,6 @@ public:
     static InviteCode fromArguments(const QStringList &args);
     static InviteCode fromEnvironment();
 
-    bool isEmpty() const;
     QString text() const;
 
 private:
