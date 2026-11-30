@@ -1,5 +1,6 @@
 #include "LeaveByViewModel.h"
 
+#include "CheckinVerb.h"
 #include "platform/INotifierPlatform.h"
 #include "StartupClock.h"
 
@@ -553,6 +554,12 @@ QString LeaveByViewModel::positionLabel() const
     return m_snapshot.positionLabel;
 }
 
+bool LeaveByViewModel::hasPosition() const
+{
+    return !m_snapshot.positionLabel.isEmpty()
+        && m_snapshot.positionLabel != QStringLiteral("No fix");
+}
+
 QString LeaveByViewModel::unavailableReason() const
 {
     return m_snapshot.unavailableReason;
@@ -597,6 +604,11 @@ QString LeaveByViewModel::alarmState() const
     return m_snapshot.alarmState;
 }
 
+bool LeaveByViewModel::alarmPermissionDenied() const
+{
+    return m_snapshot.alarmState == QStringLiteral("off-no-permission");
+}
+
 QAbstractItemModel *LeaveByViewModel::subtractionRows() const
 {
     return const_cast<SubtractionRowModel *>(&m_subRows);
@@ -634,6 +646,11 @@ QString LeaveByViewModel::shareStillOutLabel() const
 QString LeaveByViewModel::shareStopLabel() const
 {
     return QStringLiteral("Stop sharing");
+}
+
+QStringList LeaveByViewModel::checkinVerbs() const
+{
+    return checkinVerbNames();
 }
 
 QStringList LeaveByViewModel::shareRefusalLines()

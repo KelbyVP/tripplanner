@@ -28,8 +28,8 @@
  * its key dropped.
  */
 
-/** K7. The whole enum, in the order the migration declares it. */
-var CHECKIN_STATUSES = ["still_out", "heading_back", "at_pier", "stopped"]
+/** K7. The whole enum, in the order the vocabulary pack declares it. */
+var CHECKIN_STATUSES = require("./vocabulary_pack.js").checkin_statuses
 
 /**
  * The artwork/caption render account (tools/seed-artwork-client-lib.mjs

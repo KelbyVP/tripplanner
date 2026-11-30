@@ -4,6 +4,7 @@
 #include "FixtureRepository.h"
 #include "SyncPushChannel.h"
 #include "SyncPullChannel.h"
+#include "ChannelState.h"
 #include "TimeDomain.h"
 #include "sync/WriteProject.h"
 #include "sync/WriteQueue.h"
@@ -70,15 +71,7 @@ DayRow rowFrom(const DayIdentityRow &row, int dayCount = 0)
 
 SyncState stateOf(const QString &channelState)
 {
-    if (channelState == QStringLiteral("checking"))
-        return SyncState::Checking;
-    if (channelState == QStringLiteral("ready"))
-        return SyncState::Ready;
-    if (channelState == QStringLiteral("offline"))
-        return SyncState::Offline;
-    if (channelState == QStringLiteral("failed"))
-        return SyncState::Failed;
-    return SyncState::Idle;
+    return ChannelState::fromString(channelState);
 }
 
 int indexOfDate(const QVector<DayIdentityRow> &rows, const QDate &date)

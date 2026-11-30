@@ -109,11 +109,11 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     ToolTip.visible: containsMouse || pressed
-                    ToolTip.text: Today.syncChip.indexOf("\u26A0") !== -1
-                        ? qsTr("Sync failed: Unable to reach server. Showing cached data.")
-                        : (Today.syncChip.indexOf("\u26C5") !== -1
-                            ? qsTr("Offline: Showing cached data.")
-                            : Today.syncChip)
+            ToolTip.text: Today.syncFault === Today.FailedSyncFault
+                ? qsTr("Sync failed: Unable to reach server. Showing cached data.")
+                : (Today.syncFault === Today.OfflineSyncFault
+                    ? qsTr("Offline: Showing cached data.")
+                    : Today.syncChip)
                     ToolTip.delay: 300
                 }
             }
