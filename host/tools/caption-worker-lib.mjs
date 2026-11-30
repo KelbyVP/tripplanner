@@ -17,13 +17,13 @@ import {
 import {
   canLease,
   claimableFilter,
+  failRow as leaseFailRow,
   leaseExpiry as assetLeaseExpiry,
   parseParamsJson,
   pickRequested as leasePickRequested,
   reclaimExpired,
   runQueue,
   shouldContinueLoop,
-  storedStatus,
 } from "./asset-lease-lib.mjs"
 
 /**
@@ -139,30 +139,14 @@ function daysSpec(catalog) {
 }
 
 async function failRow(updateRow, row, error, log, getRow, extra) {
-  const status = await storedStatus(getRow, row)
-  if (TERMINAL[status] && status !== "approved") {
-    log.push({
-      id: row.id,
-      subject_key: row.subject_key,
-      result: "skipped",
-      error: "already " + status,
-      seconds: 0,
-    })
-    return
-  }
-  await updateRow(row.id, {
-    status: "failed",
+  return leaseFailRow({
+    updateRow,
+    row,
     error,
-    lease_expires: "",
-    lease_token: "",
-    ...(extra || {}),
-  })
-  log.push({
-    id: row.id,
-    subject_key: row.subject_key,
-    result: "failed",
-    error,
-    seconds: 0,
+    log,
+    getRow,
+    terminal: TERMINAL,
+    patch: extra || {},
   })
 }
 

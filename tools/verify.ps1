@@ -375,6 +375,7 @@ try {
     "host/tests/caption/enqueue_fail_closed.test.js",
     "host/tests/caption/integration_request.test.js",
     "host/tests/caption/worker_queue.test.js",
+    "host/tests/caption/worker_scope.test.js",
     "host/tests/caption/worker_lease.test.js",
     "host/tests/caption/provider.test.js",
     "host/tests/caption/export.test.js",
