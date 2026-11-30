@@ -6,8 +6,10 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonObject>
 #include <QTemporaryDir>
 
+#include "JsonFileStore.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
 #include "capture/CaptureSession.h"
@@ -96,6 +98,7 @@ private slots:
     void noVideoLibraryOrSpeechCaptureType();
     void parkRefusalOutcomeThreeAtSessionLevel();
     void takeLostMarkerEmitsAtSessionLevel();
+    void persistFirstUseKeepsSiblingKeys();
 };
 
 void TstCaptureSession::bareSessionPublishesZeroRankedOffers()
@@ -270,6 +273,27 @@ void TstCaptureSession::takeLostMarkerEmitsAtSessionLevel()
     QCOMPARE(h.session.toast(), QStringLiteral("Need the mic"));
     QVERIFY(h.index.listVisible().isEmpty());
     QVERIFY(spy.saw("capture take lost kind=voice timedOut=1"));
+}
+
+void TstCaptureSession::persistFirstUseKeepsSiblingKeys()
+{
+    Harness h;
+    const QString path = QDir(h.tmp.path()).filePath(QStringLiteral("app_state.json"));
+    QJsonObject prior;
+    prior.insert(QStringLiteral("active_trip"), QStringLiteral("trip_halifax"));
+    prior.insert(QStringLiteral("schema"), 3);
+    prior.insert(QStringLiteral("first_use_done"), false);
+    QVERIFY(JsonFileStore::write(path, prior));
+
+    h.session.persistFirstUse();
+
+    QJsonObject after;
+    QVERIFY(JsonFileStore::read(path, &after));
+    QCOMPARE(after.value(QStringLiteral("first_use_done")).toBool(), true);
+    QCOMPARE(after.value(QStringLiteral("active_trip")).toString(),
+             QStringLiteral("trip_halifax"));
+    QCOMPARE(after.value(QStringLiteral("schema")).toInt(), 3);
+    QVERIFY(h.session.firstUseDone());
 }
 
 QTEST_MAIN(TstCaptureSession)

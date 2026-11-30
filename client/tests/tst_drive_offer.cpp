@@ -128,7 +128,7 @@ private slots:
     void spaceLinePaintsUnknownSpaceAsWhatItIs();
     void successfulSignInLeavesTheRowUploaded();
     void failedSignInStoresNoTarget();
-    void emptyScopeRowGoesOnlyToOneTarget();
+    void emptyPassUploadsRowsOfTheResolvedScope();
     void connectRowHidesWhenTheAccountIsSaved();
     void consentWithoutAFolderConnectsAndDoesNotUpload();
 };
@@ -298,10 +298,9 @@ void TstDriveOffer::failedSignInStoresNoTarget()
     QVERIFY(!h.vm.driveConnected());
 }
 
-void TstDriveOffer::emptyScopeRowGoesOnlyToOneTarget()
+void TstDriveOffer::emptyPassUploadsRowsOfTheResolvedScope()
 {
     Harness h;
-    // Two targets: an empty-scope row goes to neither.
     QVERIFY(h.backup.connectTarget(QStringLiteral("scope_a"),
                                    QStringLiteral("google_drive"),
                                    QStringLiteral("acct_a"),
@@ -312,17 +311,22 @@ void TstDriveOffer::emptyScopeRowGoesOnlyToOneTarget()
                                    QStringLiteral("acct_b"),
                                    QStringLiteral("folder_b"),
                                    QLatin1String(kRawToken)));
-    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_x"),
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_blank"),
                    QString(), 40));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_b"),
+                   QStringLiteral("scope_b"), 40));
     h.backup.startPass(QString());
-    QCOMPARE(h.index.get(QStringLiteral("row_x")).backup, QStringLiteral("local_only"));
+    // Two targets: an empty ask matches neither scope.
+    QCOMPARE(h.index.get(QStringLiteral("row_blank")).backup, QStringLiteral("local_only"));
+    QCOMPARE(h.index.get(QStringLiteral("row_b")).backup, QStringLiteral("local_only"));
 
-    // One non-declined target: the empty-scope row does go up.
     h.backup.decline(QStringLiteral("scope_a"));
     h.backup.startPass(QString());
-    QCOMPARE(h.index.get(QStringLiteral("row_x")).backup, QStringLiteral("uploaded"));
+    QCOMPARE(h.index.get(QStringLiteral("row_b")).backup, QStringLiteral("uploaded"));
+    QCOMPARE(h.index.get(QStringLiteral("row_blank")).backup, QStringLiteral("local_only"));
     QCOMPARE(h.transport.puts.size(), 1);
     QCOMPARE(h.transport.puts.at(0).scopeId, QStringLiteral("scope_b"));
+    QCOMPARE(h.transport.puts.at(0).rowId, QStringLiteral("row_b"));
 }
 
 void TstDriveOffer::connectRowHidesWhenTheAccountIsSaved()

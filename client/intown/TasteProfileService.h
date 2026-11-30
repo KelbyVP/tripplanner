@@ -9,8 +9,9 @@ class TasteProfileService
 {
 public:
     explicit TasteProfileService(const QString &storageDir = QString());
+    virtual ~TasteProfileService() = default;
 
-    TasteProfile loadProfile(const QString &travelerId) const;
+    virtual TasteProfile loadProfile(const QString &travelerId) const;
     bool saveProfile(const TasteProfile &profile);
 
     // K3: first open with no profile starts the interview. A profile exists

@@ -281,9 +281,9 @@ void DriveBackupController::startPass(const QString &scopeId)
     // the production wire keeps as the PR 1 stub. Unknown space blocks nothing.
     const qint64 free = queryFreeBytes(resolved);
 
-    // The rows belong to the scope asked (an empty scope is the device's own
-    // rows); the target resolves to the sole non-declined target.
-    const QVector<CaptureRecord> rows = scopeRows(scopeId);
+    // An empty ask resolves to the sole target. Rows are stamped with that
+    // scope id, so the lookup has to use the resolved id.
+    const QVector<CaptureRecord> rows = scopeRows(resolved);
     for (const CaptureRecord &row : rows) {
         if (row.backup == QLatin1String("uploaded"))
             continue;
