@@ -2,6 +2,7 @@
 
 #include <QtTest>
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
@@ -11,6 +12,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -20,6 +22,7 @@
 #include <QUrlQuery>
 
 #include "DayIdentityCache.h"
+#include "OnboardingViewModel.h"
 
 #include "../TravelItemStore.h"
 #include "../TravelItemViewModel.h"
@@ -112,6 +115,26 @@ struct LocalHttpServer
     }
 };
 
+// Airport codes the old fallback invented. A failed lookup must not return them.
+bool resultContainsFabricatedRoute(const QVariant &result)
+{
+    const QByteArray blob = QJsonDocument::fromVariant(result).toJson(QJsonDocument::Compact);
+    return blob.contains("SNA") || blob.contains("JFK") || blob.contains("MSP")
+           || blob.contains("Santa Ana") || blob.contains("Minneapolis");
+}
+
+struct SettingsOrgGuard
+{
+    QString org = QCoreApplication::organizationName();
+    QString app = QCoreApplication::applicationName();
+    ~SettingsOrgGuard()
+    {
+        QSettings().clear();
+        QCoreApplication::setOrganizationName(org);
+        QCoreApplication::setApplicationName(app);
+    }
+};
+
 } // namespace
 
 class TstTravelItemStore : public QObject
@@ -127,6 +150,7 @@ private slots:
         qunsetenv("TP_ARTWORK_EMAIL");
         qunsetenv("TP_SCOPE_ID");
         qunsetenv("TP_TRIP_ID");
+        qunsetenv("TP_FLEET_DOOR_URL");
         TravelItemStore store;
         store.clear();
     }
@@ -175,6 +199,8 @@ private slots:
     void remoteCreatePostsConfiguredTripId();
     void remoteCreateSendsIdentityScope();
     void remoteCreateWithoutScopeDoesNotPost();
+    void testFailedLookupDoesNotFabricateRoute();
+    void testDisplayNameDoesNotMatchTravelerId();
 };
 
 void TstTravelItemStore::testLocalSaveAndLoad()
@@ -470,21 +496,12 @@ void TstTravelItemStore::testFlightLookup()
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
 
-    // No door URL falls back in this call. A configured URL answers later.
-    if (spy.count() == 0)
-        QVERIFY(spy.wait(5000));
+    // No door URL finishes in this call and does not dial a host.
     QCOMPARE(spy.count(), 1);
-
-    QList<QVariant> arguments = spy.takeFirst();
-    bool success = arguments.at(0).toBool();
-    QVERIFY(success);
-
-    QVariantMap result = arguments.at(1).toMap();
-    QVERIFY(!result.isEmpty());
-    QVariantList legs = result.value(QStringLiteral("legs")).toList();
-    QVERIFY(legs.size() >= 1);
-    QVERIFY(!legs[0].toMap().value(QStringLiteral("departureAirport")).toString().isEmpty());
-    QVERIFY(!legs[0].toMap().value(QStringLiteral("arrivalAirport")).toString().isEmpty());
+    QVERIFY(!spy.at(0).at(0).toBool());
+    QCOMPARE(spy.at(0).at(2).toString(), QStringLiteral("Flight lookup is offline."));
+    QVERIFY(!resultContainsFabricatedRoute(spy.at(0).at(1)));
+    QVERIFY(!vm.isLookingUpFlight());
 }
 
 void TstTravelItemStore::testViewModelCreateAndStoreSwap()
@@ -561,8 +578,10 @@ void TstTravelItemStore::testLookupConnectingFallback()
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1423"), QStringLiteral("2026-09-23"));
     QVERIFY(spy.wait(5000));
-    const QVariantMap result = spy.at(0).at(1).toMap();
-    QCOMPARE(result.value(QStringLiteral("legs")).toList().size(), 2);
+    QVERIFY(!spy.at(0).at(0).toBool());
+    QVERIFY(!spy.at(0).at(2).toString().trimmed().isEmpty());
+    QVERIFY(!resultContainsFabricatedRoute(spy.at(0).at(1)));
+    QVERIFY(!vm.isLookingUpFlight());
     qunsetenv("TP_FLEET_DOOR_URL");
 }
 
@@ -791,17 +810,18 @@ void TstTravelItemStore::testFlightLookupHttpSuccess()
 
 void TstTravelItemStore::testFlightLookupDirectFallback()
 {
-    // Point the door at a closed port so the HTTP error path calls
-    // doFallbackLookup. An empty TP_FLEET_DOOR_URL does not dial a host.
+    // A closed port is a failed lookup. It must not invent a route, and an
+    // empty TP_FLEET_DOOR_URL does not dial a host (see testFlightLookup).
     qputenv("TP_FLEET_DOOR_URL", "http://127.0.0.1:1/v1/chat/completions");
 
     TravelItemViewModel vm;
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
     QVERIFY(spy.wait(5000));
-    const QVariantList legs = spy.at(0).at(1).toMap().value(QStringLiteral("legs")).toList();
-    QCOMPARE(legs.size(), 1);
-    QCOMPARE(legs.first().toMap().value(QStringLiteral("arrivalAirport")).toString(), QStringLiteral("JFK"));
+    QVERIFY(!spy.at(0).at(0).toBool());
+    QVERIFY(!spy.at(0).at(2).toString().trimmed().isEmpty());
+    QVERIFY(!resultContainsFabricatedRoute(spy.at(0).at(1)));
+    QVERIFY(!vm.isLookingUpFlight());
     qunsetenv("TP_FLEET_DOOR_URL");
 }
 
@@ -1072,11 +1092,11 @@ void TstTravelItemStore::testFlightLookupFallsBackOnBadHttpBody()
 
     TravelItemViewModel vm;
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
-    // Even flight number -> one-leg deterministic fallback after bad HTTP body.
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
     QVERIFY(spy.wait(5000));
-    QVERIFY(spy.at(0).at(0).toBool());
-    QCOMPARE(spy.at(0).at(1).toMap().value(QStringLiteral("legs")).toList().size(), 1);
+    QVERIFY(!spy.at(0).at(0).toBool());
+    QVERIFY(!spy.at(0).at(2).toString().trimmed().isEmpty());
+    QVERIFY(!resultContainsFabricatedRoute(spy.at(0).at(1)));
     qunsetenv("TP_FLEET_DOOR_URL");
 }
 
@@ -1162,16 +1182,18 @@ void TstTravelItemStore::testLookupEmptyChoicesAndNonObjectContent()
     QSignalSpy emptySpy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1423"), QStringLiteral("2026-09-23"));
     QVERIFY(emptySpy.wait(5000));
-    QVERIFY(emptySpy.at(0).at(0).toBool());
-    QCOMPARE(emptySpy.at(0).at(1).toMap().value(QStringLiteral("legs")).toList().size(), 2);
+    QVERIFY(!emptySpy.at(0).at(0).toBool());
+    QVERIFY(!emptySpy.at(0).at(2).toString().trimmed().isEmpty());
+    QVERIFY(!resultContainsFabricatedRoute(emptySpy.at(0).at(1)));
 
     http.script(QStringLiteral("POST"), QStringLiteral("/v1/chat/completions"), 200,
                 QByteArrayLiteral("{\"choices\":[{\"message\":{\"content\":\"[]\"}}]}"));
     QSignalSpy badSpy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
     QVERIFY(badSpy.wait(5000));
-    QVERIFY(badSpy.at(0).at(0).toBool());
-    QCOMPARE(badSpy.at(0).at(1).toMap().value(QStringLiteral("legs")).toList().size(), 1);
+    QVERIFY(!badSpy.at(0).at(0).toBool());
+    QVERIFY(!badSpy.at(0).at(2).toString().trimmed().isEmpty());
+    QVERIFY(!resultContainsFabricatedRoute(badSpy.at(0).at(1)));
     qunsetenv("TP_FLEET_DOOR_URL");
 }
 
@@ -1507,6 +1529,85 @@ void TstTravelItemStore::remoteCreateWithoutScopeDoesNotPost()
     }
 
     qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::testFailedLookupDoesNotFabricateRoute()
+{
+    qunsetenv("TP_FLEET_DOOR_URL");
+    TravelItemViewModel offline;
+    QSignalSpy evenSpy(&offline, &TravelItemViewModel::flightLookupCompleted);
+    offline.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
+    QCOMPARE(evenSpy.count(), 1);
+    QVERIFY(!evenSpy.at(0).at(0).toBool());
+    QCOMPARE(evenSpy.at(0).at(2).toString(), QStringLiteral("Flight lookup is offline."));
+    QVERIFY(!resultContainsFabricatedRoute(evenSpy.at(0).at(1)));
+
+    QSignalSpy oddSpy(&offline, &TravelItemViewModel::flightLookupCompleted);
+    offline.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1423"), QStringLiteral("2026-09-23"));
+    QCOMPARE(oddSpy.count(), 1);
+    QVERIFY(!oddSpy.at(0).at(0).toBool());
+    QVERIFY(!resultContainsFabricatedRoute(oddSpy.at(0).at(1)));
+
+    qputenv("TP_FLEET_DOOR_URL", "http://127.0.0.1:1/v1/chat/completions");
+    TravelItemViewModel failed;
+    QSignalSpy failSpy(&failed, &TravelItemViewModel::flightLookupCompleted);
+    failed.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
+    QVERIFY(failSpy.wait(5000));
+    QVERIFY(!failSpy.at(0).at(0).toBool());
+    QVERIFY(!failSpy.at(0).at(2).toString().trimmed().isEmpty());
+    QVERIFY(!resultContainsFabricatedRoute(failSpy.at(0).at(1)));
+    QVERIFY(!failed.isLookingUpFlight());
+    qunsetenv("TP_FLEET_DOOR_URL");
+}
+
+void TstTravelItemStore::testDisplayNameDoesNotMatchTravelerId()
+{
+    SettingsOrgGuard guard;
+    QCoreApplication::setOrganizationName(QStringLiteral("TripPlannerTravelerIdTest"));
+    QCoreApplication::setApplicationName(QStringLiteral("TripPlannerTravelerIdTest"));
+    QSettings().clear();
+
+    OnboardingViewModel *onb = OnboardingViewModel::instance();
+    onb->selectTraveler(QStringLiteral("Kelby"));
+    QCOMPARE(onb->currentTraveler(), QStringLiteral("Kelby"));
+    QCOMPARE(onb->currentTravelerId(), QStringLiteral("kelby"));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.clear();
+
+    TravelItem kelby;
+    kelby.id = QStringLiteral("kelby-flight");
+    kelby.itemType = QStringLiteral("flight");
+    kelby.date = QStringLiteral("2026-09-23");
+    kelby.travelerId = QStringLiteral("kelby");
+    kelby.title = QStringLiteral("Kelby flight");
+    store.saveItem(kelby);
+
+    TravelItem jill;
+    jill.id = QStringLiteral("jill-flight");
+    jill.itemType = QStringLiteral("flight");
+    jill.date = QStringLiteral("2026-09-23");
+    jill.travelerId = QStringLiteral("jill");
+    jill.title = QStringLiteral("Jill flight");
+    store.saveItem(jill);
+
+    const QString date = QStringLiteral("2026-09-23");
+    QCOMPARE(store.itemsForDate(date, onb->currentTraveler(), false).size(), 0);
+    const QVector<TravelItem> byId = store.itemsForDate(date, onb->currentTravelerId(), false);
+    QCOMPARE(byId.size(), 1);
+    QCOMPARE(byId.first().id, QStringLiteral("kelby-flight"));
+
+    TravelItemViewModel vm(&store);
+    vm.setActiveFilter(QStringLiteral("mine"));
+    vm.setActiveTravelerId(QString());
+    const QVariantList rows = vm.itemsForDate(date);
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows.first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("kelby-flight"));
+    QCOMPARE(rows.first().toMap().value(QStringLiteral("travelerName")).toString(), QStringLiteral("Kelby"));
+    QVERIFY(rows.first().toMap().value(QStringLiteral("isMine")).toBool());
 }
 
 QTEST_MAIN(TstTravelItemStore)

@@ -21,6 +21,7 @@ class OnboardingViewModel : public QObject
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
     Q_PROPERTY(QString deviceLabel READ deviceLabel WRITE setDeviceLabel NOTIFY deviceLabelChanged)
     Q_PROPERTY(QString currentTraveler READ currentTraveler NOTIFY currentTravelerChanged)
+    Q_PROPERTY(QString currentTravelerId READ currentTravelerId NOTIFY currentTravelerChanged)
     Q_PROPERTY(QVariantList availableTravelers READ availableTravelers CONSTANT)
 
 public:
@@ -35,6 +36,7 @@ public:
     QString deviceLabel() const;
     void setDeviceLabel(const QString &label);
     QString currentTraveler() const;
+    QString currentTravelerId() const;
     QVariantList availableTravelers() const;
 
     /// Normalizes the code and registers this device. Platform is one of

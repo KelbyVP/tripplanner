@@ -59,6 +59,12 @@ QString OnboardingViewModel::currentTraveler() const
     return settings.value(QStringLiteral("display_name")).toString();
 }
 
+QString OnboardingViewModel::currentTravelerId() const
+{
+    QSettings settings;
+    return settings.value(QStringLiteral("tp_traveler_key")).toString().trimmed().toLower();
+}
+
 QVariantList OnboardingViewModel::availableTravelers() const
 {
     return QVariantList{

@@ -93,6 +93,7 @@ TravelItemViewModel::TravelItemViewModel(QObject *parent)
 TravelItemViewModel::TravelItemViewModel(TravelItemStore *store, QObject *parent)
     : QObject(parent)
     , m_store(nullptr)
+    , m_flightNam(new QNetworkAccessManager(this))
 {
     setStore(store ? store : TravelItemStore::instance());
 }
@@ -167,18 +168,12 @@ QVariantList TravelItemViewModel::itemsForDate(const QString &date) const
     if (!m_store)
         return list;
 
-    QString currentTraveler = m_activeTravelerId;
-    if (currentTraveler.isEmpty()) {
-        OnboardingViewModel *onb = OnboardingViewModel::instance();
-        if (onb)
-            currentTraveler = onb->currentTraveler();
-    }
-
-    const QString filterTraveler = (m_activeFilter == QLatin1String("mine")) ? currentTraveler : QStringLiteral("all");
+    const QString travelerId = resolvedTravelerId();
+    const QString filterTraveler = (m_activeFilter == QLatin1String("mine")) ? travelerId : QStringLiteral("all");
     const QVector<TravelItem> items = m_store->itemsForDate(date, filterTraveler, true);
 
     for (const TravelItem &item : items) {
-        list.append(mapFromTravelItem(item, currentTraveler));
+        list.append(mapFromTravelItem(item, travelerId));
     }
     return list;
 }
@@ -191,76 +186,25 @@ QVariantMap TravelItemViewModel::itemById(const QString &id) const
     if (item.id.isEmpty())
         return {};
 
-    QString currentTraveler = m_activeTravelerId;
-    if (currentTraveler.isEmpty()) {
-        OnboardingViewModel *onb = OnboardingViewModel::instance();
-        if (onb)
-            currentTraveler = onb->currentTraveler();
-    }
-    return mapFromTravelItem(item, currentTraveler);
+    return mapFromTravelItem(item, resolvedTravelerId());
 }
 
-void TravelItemViewModel::doFallbackLookup(const QString &airline, const QString &flightNumber, const QString &date)
+QString TravelItemViewModel::resolvedTravelerId() const
 {
-    QVariantMap result;
-    result[QStringLiteral("airline")] = airline;
-    result[QStringLiteral("flightNumber")] = flightNumber;
-    result[QStringLiteral("date")] = date;
+    // Stored rows use the lowercase id. The onboarding display name does not match.
+    if (!m_activeTravelerId.isEmpty())
+        return m_activeTravelerId;
+    OnboardingViewModel *onb = OnboardingViewModel::instance();
+    return onb ? onb->currentTravelerId() : QString();
+}
 
-    int fnum = 0;
-    QString digits;
-    for (QChar c : flightNumber) {
-        if (c.isDigit()) digits.append(c);
+void TravelItemViewModel::finishLookup(bool success, const QVariantMap &result, const QString &error)
+{
+    if (m_isLookingUpFlight) {
+        m_isLookingUpFlight = false;
+        emit isLookingUpFlightChanged();
     }
-    fnum = digits.isEmpty() ? 100 : digits.toInt();
-
-    bool isConnecting = (fnum % 2 == 1);
-    QVariantList legs;
-    QString airName = airline.trimmed();
-    if (airName.isEmpty()) airName = QStringLiteral("Delta");
-
-    if (!isConnecting) {
-        QVariantMap leg1;
-        leg1[QStringLiteral("legIndex")] = 1;
-        leg1[QStringLiteral("airline")] = airName;
-        leg1[QStringLiteral("flightNumber")] = flightNumber;
-        leg1[QStringLiteral("departureAirport")] = QStringLiteral("SNA");
-        leg1[QStringLiteral("departureCity")] = QStringLiteral("Santa Ana");
-        leg1[QStringLiteral("departureTime")] = QStringLiteral("07:15 AM");
-        leg1[QStringLiteral("arrivalAirport")] = QStringLiteral("JFK");
-        leg1[QStringLiteral("arrivalCity")] = QStringLiteral("New York");
-        leg1[QStringLiteral("arrivalTime")] = QStringLiteral("03:45 PM");
-        legs.append(leg1);
-    } else {
-        QVariantMap leg1;
-        leg1[QStringLiteral("legIndex")] = 1;
-        leg1[QStringLiteral("airline")] = airName;
-        leg1[QStringLiteral("flightNumber")] = flightNumber;
-        leg1[QStringLiteral("departureAirport")] = QStringLiteral("SNA");
-        leg1[QStringLiteral("departureCity")] = QStringLiteral("Santa Ana");
-        leg1[QStringLiteral("departureTime")] = QStringLiteral("06:30 AM");
-        leg1[QStringLiteral("arrivalAirport")] = QStringLiteral("MSP");
-        leg1[QStringLiteral("arrivalCity")] = QStringLiteral("Minneapolis");
-        leg1[QStringLiteral("arrivalTime")] = QStringLiteral("12:05 PM");
-        legs.append(leg1);
-
-        QVariantMap leg2;
-        leg2[QStringLiteral("legIndex")] = 2;
-        leg2[QStringLiteral("airline")] = airName;
-        leg2[QStringLiteral("flightNumber")] = QString::number(fnum + 1);
-        leg2[QStringLiteral("departureAirport")] = QStringLiteral("MSP");
-        leg2[QStringLiteral("departureCity")] = QStringLiteral("Minneapolis");
-        leg2[QStringLiteral("departureTime")] = QStringLiteral("01:25 PM");
-        leg2[QStringLiteral("arrivalAirport")] = QStringLiteral("JFK");
-        leg2[QStringLiteral("arrivalCity")] = QStringLiteral("New York");
-        leg2[QStringLiteral("arrivalTime")] = QStringLiteral("05:15 PM");
-        legs.append(leg2);
-    }
-
-    result[QStringLiteral("legs")] = legs;
-    m_isLookingUpFlight = false;
-    emit isLookingUpFlightChanged();
-    emit flightLookupCompleted(true, result, QString());
+    emit flightLookupCompleted(success, result, error);
 }
 
 void TravelItemViewModel::lookupFlight(const QString &airline, const QString &flightNumber, const QString &date)
@@ -270,16 +214,16 @@ void TravelItemViewModel::lookupFlight(const QString &airline, const QString &fl
         return;
     }
 
-    m_isLookingUpFlight = true;
-    emit isLookingUpFlightChanged();
-
     const QString endpointUrl = qEnvironmentVariable("TP_FLEET_DOOR_URL").trimmed();
     if (endpointUrl.isEmpty()) {
-        doFallbackLookup(airline, flightNumber, date);
+        // No host is configured, so this call must not open a socket or invent a route.
+        finishLookup(false, {}, QStringLiteral("Flight lookup is offline."));
         return;
     }
 
-    QNetworkAccessManager *nam = new QNetworkAccessManager(this);
+    m_isLookingUpFlight = true;
+    emit isLookingUpFlightChanged();
+
     QNetworkRequest request;
     request.setUrl(QUrl(endpointUrl));
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
@@ -305,28 +249,30 @@ void TravelItemViewModel::lookupFlight(const QString &airline, const QString &fl
     rootObj[QStringLiteral("messages")] = messages;
     rootObj[QStringLiteral("temperature")] = 0.1;
 
-    QNetworkReply *reply = nam->post(request, QJsonDocument(rootObj).toJson(QJsonDocument::Compact));
+    QNetworkReply *reply = m_flightNam->post(request, QJsonDocument(rootObj).toJson(QJsonDocument::Compact));
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, nam, airline, flightNumber, date]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
-        nam->deleteLater();
 
         if (reply->error() != QNetworkReply::NoError) {
-            doFallbackLookup(airline, flightNumber, date);
+            QString error = reply->errorString().trimmed();
+            if (error.isEmpty())
+                error = QStringLiteral("Flight lookup failed.");
+            finishLookup(false, {}, error);
             return;
         }
 
         const QByteArray responseData = reply->readAll();
         QJsonDocument doc = QJsonDocument::fromJson(responseData);
         if (!doc.isObject()) {
-            doFallbackLookup(airline, flightNumber, date);
+            finishLookup(false, {}, QStringLiteral("Flight lookup returned an unreadable schedule."));
             return;
         }
 
         QJsonObject docObj = doc.object();
         QJsonArray choices = docObj.value(QStringLiteral("choices")).toArray();
         if (choices.isEmpty()) {
-            doFallbackLookup(airline, flightNumber, date);
+            finishLookup(false, {}, QStringLiteral("Flight lookup returned no schedule."));
             return;
         }
 
@@ -338,15 +284,11 @@ void TravelItemViewModel::lookupFlight(const QString &airline, const QString &fl
 
         QJsonDocument contentDoc = QJsonDocument::fromJson(content.toUtf8());
         if (!contentDoc.isObject()) {
-            doFallbackLookup(airline, flightNumber, date);
+            finishLookup(false, {}, QStringLiteral("Flight lookup returned an unreadable schedule."));
             return;
         }
 
-        QJsonObject flightData = contentDoc.object();
-        QVariantMap result = flightData.toVariantMap();
-        m_isLookingUpFlight = false;
-        emit isLookingUpFlightChanged();
-        emit flightLookupCompleted(true, result, QString());
+        finishLookup(true, contentDoc.object().toVariantMap(), QString());
     });
 }
 

@@ -328,6 +328,7 @@ void TstOnboardingVm::testSelectTravelerDirect()
     QCOMPARE(successSpy.count(), 1);
     QCOMPARE(onboardedSpy.count(), 1);
     QCOMPARE(vm.currentTraveler(), QStringLiteral("Kelby"));
+    QCOMPARE(vm.currentTravelerId(), QStringLiteral("kelby"));
 
     QSettings settings;
     QCOMPARE(settings.value(QStringLiteral("tp_user_id")).toString(), QStringLiteral("usr_kelby"));
@@ -338,16 +339,19 @@ void TstOnboardingVm::testSelectTravelerDirect()
     // Select Jill
     vm.selectTraveler(QStringLiteral("jill"));
     QCOMPARE(vm.currentTraveler(), QStringLiteral("Jill"));
+    QCOMPARE(vm.currentTravelerId(), QStringLiteral("jill"));
     QCOMPARE(settings.value(QStringLiteral("tp_user_id")).toString(), QStringLiteral("usr_jill"));
 
     // Select Clint
     vm.selectTraveler(QStringLiteral("clint"));
     QCOMPARE(vm.currentTraveler(), QStringLiteral("Clint"));
+    QCOMPARE(vm.currentTravelerId(), QStringLiteral("clint"));
     QCOMPARE(settings.value(QStringLiteral("tp_user_id")).toString(), QStringLiteral("usr_clint"));
 
     // Select Dawnell
     vm.selectTraveler(QStringLiteral("dawnell"));
     QCOMPARE(vm.currentTraveler(), QStringLiteral("Dawnell"));
+    QCOMPARE(vm.currentTravelerId(), QStringLiteral("dawnell"));
     QCOMPARE(settings.value(QStringLiteral("tp_user_id")).toString(), QStringLiteral("usr_dawnell"));
 }
 
@@ -414,6 +418,7 @@ void TstOnboardingVm::testUnknownTravelerSelect()
 
     vm.selectTraveler(QStringLiteral("guest"));
     QCOMPARE(vm.currentTraveler(), QStringLiteral("guest"));
+    QCOMPARE(vm.currentTravelerId(), QStringLiteral("guest"));
     QSettings settings;
     QCOMPARE(settings.value(QStringLiteral("tp_traveler_key")).toString(), QStringLiteral("guest"));
     QCOMPARE(settings.value(QStringLiteral("tp_device_model")).toString(), QStringLiteral("Android Phone"));
