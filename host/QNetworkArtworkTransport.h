@@ -19,6 +19,7 @@ public:
                  const QByteArray &json) override;
     QString patch(const QUrl &url, const QString &bearer,
                   const QByteArray &json) override;
+    QString destroy(const QUrl &url, const QString &bearer) override;
     AssetTransportSignals *transportSignals() const override;
 
 private:

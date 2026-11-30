@@ -80,6 +80,11 @@ public:
         return start(QStringLiteral("PATCH"), url, bearer, json);
     }
 
+    QString destroy(const QUrl &url, const QString &bearer) override
+    {
+        return start(QStringLiteral("DELETE"), url, bearer, QByteArray());
+    }
+
     AssetTransportSignals *transportSignals() const override
     {
         return &m_transportSignals;

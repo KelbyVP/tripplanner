@@ -6,34 +6,72 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QHostAddress>
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QList>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QUrl>
+#include <QUrlQuery>
 
 #include "../TravelItemStore.h"
 #include "../TravelItemViewModel.h"
 
 namespace {
 
+QString base64Url(const QByteArray &bytes)
+{
+    return QString::fromLatin1(bytes.toBase64(QByteArray::Base64UrlEncoding
+                                              | QByteArray::OmitTrailingEquals));
+}
+
+QString tokenExpiringAt(const QDateTime &when)
+{
+    QJsonObject payload;
+    payload.insert(QStringLiteral("exp"), double(when.toSecsSinceEpoch()));
+    payload.insert(QStringLiteral("id"), QStringLiteral("u1"));
+    return base64Url(QByteArrayLiteral("{\"alg\":\"HS256\"}")) + QStringLiteral(".")
+           + base64Url(QJsonDocument(payload).toJson(QJsonDocument::Compact))
+           + QStringLiteral(".sig");
+}
+
 struct LocalHttpServer
 {
     QTcpServer server;
     QHash<QString, QPair<int, QByteArray>> scripts;
     QStringList methodsSeen;
+    QList<QByteArray> rawRequests;
+    QHash<QTcpSocket *, QByteArray> pending;
 
     bool start()
     {
         QObject::connect(&server, &QTcpServer::newConnection, [this]() {
             QTcpSocket *sock = server.nextPendingConnection();
             QObject::connect(sock, &QTcpSocket::readyRead, [this, sock]() {
-                const QByteArray req = sock->readAll();
-                const int lineEnd = req.indexOf("\r\n");
-                const QString line = QString::fromLatin1(req.left(lineEnd));
+                if (sock->property("tpDone").toBool())
+                    return;
+                pending[sock] += sock->readAll();
+                const QByteArray buf = pending.value(sock);
+                const int hdrEnd = buf.indexOf("\r\n\r\n");
+                if (hdrEnd < 0)
+                    return;
+                int contentLength = 0;
+                const QString header = QString::fromLatin1(buf.left(hdrEnd));
+                const QStringList lines = header.split(QStringLiteral("\r\n"));
+                for (const QString &headerLine : lines) {
+                    if (headerLine.startsWith(QStringLiteral("Content-Length:"), Qt::CaseInsensitive))
+                        contentLength = headerLine.mid(QStringLiteral("Content-Length:").size()).trimmed().toInt();
+                }
+                if (buf.size() < hdrEnd + 4 + contentLength)
+                    return;
+                sock->setProperty("tpDone", true);
+                const QByteArray req = buf.left(hdrEnd + 4 + contentLength);
+                rawRequests.append(req);
+                const QString line = lines.value(0);
                 const int space = line.indexOf(QLatin1Char(' '));
                 const QString method = line.left(space);
                 const int pathStart = space + 1;
@@ -46,12 +84,13 @@ struct LocalHttpServer
                 const auto hit = scripts.value(method + QLatin1Char(' ') + path);
                 const int status = hit.first ? hit.first : 404;
                 const QByteArray body = hit.second;
-                const QByteArray hdr = QByteArrayLiteral("HTTP/1.1 ")
+                const QByteArray resp = QByteArrayLiteral("HTTP/1.1 ")
                     + QByteArray::number(status) + QByteArrayLiteral(" OK\r\n")
                     + QByteArrayLiteral("Content-Length: ") + QByteArray::number(body.size())
-                    + QByteArrayLiteral("\r\nConnection: close\r\n\r\n");
-                sock->write(hdr + body);
+                    + QByteArrayLiteral("\r\nConnection: close\r\n\r\n") + body;
+                sock->write(resp);
                 sock->disconnectFromHost();
+                pending.remove(sock);
             });
             QObject::connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
         });
@@ -79,6 +118,12 @@ class TstTravelItemStore : public QObject
 private slots:
     void init()
     {
+        qunsetenv("TP_TRAVEL_SYNC_URL");
+        qunsetenv("TP_URL");
+        qunsetenv("TP_ARTWORK_PASSWORD");
+        qunsetenv("TP_ARTWORK_EMAIL");
+        qunsetenv("TP_SCOPE_ID");
+        qunsetenv("TP_TRIP_ID");
         TravelItemStore store;
         store.clear();
     }
@@ -123,6 +168,7 @@ private slots:
     void testLookupEmptyChoicesAndNonObjectContent();
     void testCloneMissingIdAndAppendsSeat();
     void testStoreLoadSaveEdgesAndRemoteMerge();
+    void remoteWriteSendsBearerTripAndScope();
 };
 
 void TstTravelItemStore::testLocalSaveAndLoad()
@@ -418,8 +464,9 @@ void TstTravelItemStore::testFlightLookup()
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
 
-    // Wait up to 5 seconds for lookup to complete (either via server or fallback)
-    QVERIFY(spy.wait(5000));
+    // No door URL falls back in this call. A configured URL answers later.
+    if (spy.count() == 0)
+        QVERIFY(spy.wait(5000));
     QCOMPARE(spy.count(), 1);
 
     QList<QVariant> arguments = spy.takeFirst();
@@ -1211,6 +1258,91 @@ void TstTravelItemStore::testStoreLoadSaveEdgesAndRemoteMerge()
     QTRY_VERIFY(failSpy.count() >= 1);
     QVERIFY(store.lastError().contains(QStringLiteral("Remote delete failed")));
     qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::remoteWriteSendsBearerTripAndScope()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    const QString token = tokenExpiringAt(QDateTime::currentDateTimeUtc().addDays(1));
+    QJsonObject record;
+    record.insert(QStringLiteral("id"), QStringLiteral("u1"));
+    QJsonObject auth;
+    auth.insert(QStringLiteral("token"), token);
+    auth.insert(QStringLiteral("record"), record);
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/collections/users/auth-with-password"),
+                200, QJsonDocument(auth).toJson(QJsonDocument::Compact));
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QByteArrayLiteral("{\"items\":[]}"));
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QByteArrayLiteral("{}"));
+
+    const QString base = QStringLiteral("http://127.0.0.1:%1").arg(http.server.serverPort());
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+    qputenv("TP_URL", base.toUtf8());
+    qputenv("TP_ARTWORK_EMAIL", "artwork-client@tripplanner.local");
+    qputenv("TP_ARTWORK_PASSWORD", "secret");
+    qputenv("TP_SCOPE_ID", "scope-1");
+    qputenv("TP_TRIP_ID", "escape-2026");
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+
+    const QString bearer = QStringLiteral("Authorization: Bearer ") + token;
+    auto sawFilter = [&]() {
+        for (const QByteArray &raw : http.rawRequests) {
+            const QString text = QString::fromUtf8(raw);
+            if (!text.startsWith(QStringLiteral("GET ")) || !text.contains(bearer))
+                continue;
+            if (text.contains(QStringLiteral("trip_id")))
+                return false;
+            const int start = text.indexOf(QLatin1Char(' '));
+            const int end = text.indexOf(QLatin1Char(' '), start + 1);
+            const QUrl url(QStringLiteral("http://127.0.0.1") + text.mid(start + 1, end - start - 1));
+            if (QUrlQuery(url).queryItemValue(QStringLiteral("filter"))
+                == QStringLiteral("(trip=\"escape-2026\")"))
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(sawFilter(), 5000);
+
+    TravelItem item;
+    item.itemType = QStringLiteral("flight");
+    item.date = QStringLiteral("2026-09-23");
+    item.travelerId = QStringLiteral("kelby");
+    item.title = QStringLiteral("DL 1");
+    store.saveItem(item);
+
+    auto sawPost = [&]() {
+        for (const QByteArray &raw : http.rawRequests) {
+            const QString text = QString::fromUtf8(raw);
+            if (!text.startsWith(QStringLiteral("POST ")))
+                continue;
+            if (!text.contains(QStringLiteral("/api/collections/trip_items/records")))
+                continue;
+            if (!text.contains(bearer))
+                return false;
+            if (text.contains(QStringLiteral("trip_id")))
+                return false;
+            if (!text.contains(QStringLiteral("\"trip\":\"escape-2026\"")))
+                return false;
+            if (!text.contains(QStringLiteral("\"scope\":\"scope-1\"")))
+                return false;
+            return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(sawPost(), 5000);
+
+    qunsetenv("TP_URL");
+    qunsetenv("TP_ARTWORK_EMAIL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+    qunsetenv("TP_SCOPE_ID");
+    qunsetenv("TP_TRIP_ID");
 }
 
 QTEST_MAIN(TstTravelItemStore)

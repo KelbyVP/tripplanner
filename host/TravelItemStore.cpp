@@ -1,15 +1,18 @@
 #include "TravelItemStore.h"
 
+#include "AssetLoginPool.h"
+#include "QNetworkArtworkTransport.h"
+
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QNetworkReply>
-#include <QNetworkRequest>
+#include <QJsonValue>
+#include <QPointer>
 #include <QRandomGenerator>
 #include <QStandardPaths>
 #include <QUrl>
-#include <QUrlQuery>
 
 namespace {
 
@@ -23,14 +26,6 @@ QString generateRandomId()
         result.append(QLatin1Char(chars[idx]));
     }
     return result;
-}
-
-static QString baseRemoteUrl()
-{
-    const QString env = qEnvironmentVariable("TP_TRAVEL_SYNC_URL").trimmed();
-    if (!env.isEmpty())
-        return env;
-    return QStringLiteral("https:") + QStringLiteral("//pb.rock-my-retirement.com/api/collections/trip_items/records");
 }
 
 } // namespace
@@ -50,7 +45,9 @@ QJsonObject TravelItem::toJson() const
 {
     QJsonObject obj;
     obj[QStringLiteral("id")] = id;
-    obj[QStringLiteral("trip_id")] = tripId;
+    obj[QStringLiteral("trip")] = tripId;
+    if (!scope.isEmpty())
+        obj[QStringLiteral("scope")] = scope;
     obj[QStringLiteral("item_type")] = itemType;
     obj[QStringLiteral("date")] = date;
     if (!endDate.isEmpty())
@@ -69,7 +66,11 @@ TravelItem TravelItem::fromJson(const QJsonObject &obj)
 {
     TravelItem item;
     item.id = obj.value(QStringLiteral("id")).toString();
-    item.tripId = obj.value(QStringLiteral("trip_id")).toString(QStringLiteral("escape-2026"));
+    QString trip = obj.value(QStringLiteral("trip")).toString();
+    if (trip.isEmpty())
+        trip = obj.value(QStringLiteral("trip_id")).toString();
+    item.tripId = trip.isEmpty() ? QStringLiteral("escape-2026") : trip;
+    item.scope = obj.value(QStringLiteral("scope")).toString();
     item.itemType = obj.value(QStringLiteral("item_type")).toString();
     item.date = obj.value(QStringLiteral("date")).toString();
     item.endDate = obj.value(QStringLiteral("endDate")).toString();
@@ -96,9 +97,29 @@ TravelItemStore *TravelItemStore::instance()
 TravelItemStore::TravelItemStore(QObject *parent)
     : QObject(parent)
 {
+    m_transport = std::make_unique<QNetworkArtworkTransport>();
+    m_logins = std::make_unique<AssetLoginPool>();
+    m_remote.setTransport(m_transport.get());
+    m_remote.setLoginPool(m_logins.get());
+    const QString sync = qEnvironmentVariable("TP_TRAVEL_SYNC_URL").trimmed();
+    if (!sync.isEmpty())
+        m_remote.setRecordsUrlOverride(sync);
+    m_remote.setBaseUrl(qEnvironmentVariable("TP_URL").trimmed());
+    QString email = qEnvironmentVariable("TP_ARTWORK_EMAIL").trimmed();
+    if (email.isEmpty())
+        email = QStringLiteral("artwork-client@tripplanner.local");
+    m_remote.setIdentity(email, qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
+    const QString scope = qEnvironmentVariable("TP_SCOPE_ID").trimmed();
+    if (!scope.isEmpty())
+        m_remote.setScopeId(scope);
+    const QString trip = qEnvironmentVariable("TP_TRIP_ID").trimmed();
+    if (!trip.isEmpty())
+        m_remote.setTripId(trip);
     loadLocal();
     refreshRemote();
 }
+
+TravelItemStore::~TravelItemStore() = default;
 
 void TravelItemStore::setStoragePath(const QString &path)
 {
@@ -240,94 +261,61 @@ void TravelItemStore::removeItem(const QString &id)
 
 void TravelItemStore::pushRemote(const TravelItem &item, bool isNew)
 {
-    QUrl url;
-    QNetworkRequest req;
-    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-
-    QJsonObject body = item.toJson();
-
-    QNetworkReply *reply = nullptr;
-    if (isNew) {
-        url = QUrl(baseRemoteUrl());
-        req.setUrl(url);
-        QByteArray data = QJsonDocument(body).toJson(QJsonDocument::Compact);
-        reply = m_nam.post(req, data);
-    } else {
-        url = QUrl(baseRemoteUrl() + QStringLiteral("/") + item.id);
-        req.setUrl(url);
-        QByteArray data = QJsonDocument(body).toJson(QJsonDocument::Compact);
-        reply = m_nam.sendCustomRequest(req, "PATCH", data);
-    }
-
-    if (reply) {
-        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-            reply->deleteLater();
-            if (reply->error() != QNetworkReply::NoError) {
-                m_lastError = QStringLiteral("Remote save failed: %1").arg(reply->errorString());
-                qWarning() << "[TravelItemStore]" << m_lastError;
-                emit syncFailed(m_lastError);
-                emit lastErrorChanged();
-            }
-        });
-    }
+    if (!m_remote.hasEndpoint())
+        return;
+    const QPointer<TravelItemStore> self(this);
+    m_remote.push(item.toJson(), item.id, isNew, [self](bool ok, const QString &error) {
+        if (!self || ok)
+            return;
+        self->m_lastError = QStringLiteral("Remote save failed: %1").arg(error);
+        qWarning() << "[TravelItemStore]" << self->m_lastError;
+        emit self->syncFailed(self->m_lastError);
+        emit self->lastErrorChanged();
+    });
 }
 
 void TravelItemStore::deleteRemote(const QString &id)
 {
-    QUrl url(baseRemoteUrl() + QStringLiteral("/") + id);
-    QNetworkRequest req(url);
-    QNetworkReply *reply = m_nam.deleteResource(req);
-    if (reply) {
-        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-            reply->deleteLater();
-            if (reply->error() != QNetworkReply::NoError) {
-                m_lastError = QStringLiteral("Remote delete failed: %1").arg(reply->errorString());
-                qWarning() << "[TravelItemStore]" << m_lastError;
-                emit syncFailed(m_lastError);
-                emit lastErrorChanged();
-            }
-        });
-    }
+    if (!m_remote.hasEndpoint())
+        return;
+    const QPointer<TravelItemStore> self(this);
+    m_remote.remove(id, [self](bool ok, const QString &error) {
+        if (!self || ok)
+            return;
+        self->m_lastError = QStringLiteral("Remote delete failed: %1").arg(error);
+        qWarning() << "[TravelItemStore]" << self->m_lastError;
+        emit self->syncFailed(self->m_lastError);
+        emit self->lastErrorChanged();
+    });
 }
 
 void TravelItemStore::refreshRemote()
 {
+    if (!m_remote.hasEndpoint())
+        return;
+
     m_isSyncing = true;
     emit syncStatusChanged(true);
 
-    QUrl url(baseRemoteUrl());
-    QUrlQuery query;
-    query.addQueryItem(QStringLiteral("filter"), QStringLiteral("(trip_id='escape-2026')"));
-    query.addQueryItem(QStringLiteral("perPage"), QStringLiteral("500"));
-    url.setQuery(query);
+    const QPointer<TravelItemStore> self(this);
+    m_remote.refresh([self](bool ok, const QString &error, const QJsonArray &remoteItems) {
+        if (!self)
+            return;
+        self->m_isSyncing = false;
+        emit self->syncStatusChanged(false);
 
-    QNetworkRequest req(url);
-    QNetworkReply *reply = m_nam.get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        reply->deleteLater();
-        m_isSyncing = false;
-        emit syncStatusChanged(false);
-
-        if (reply->error() != QNetworkReply::NoError) {
-            m_lastError = QStringLiteral("Sync failed: %1").arg(reply->errorString());
-            qWarning() << "[TravelItemStore]" << m_lastError;
-            emit syncFailed(m_lastError);
-            emit lastErrorChanged();
+        if (!ok) {
+            if (error == QStringLiteral("invalid JSON payload"))
+                self->m_lastError = QStringLiteral("Sync failed: invalid JSON payload");
+            else
+                self->m_lastError = QStringLiteral("Sync failed: %1").arg(error);
+            qWarning() << "[TravelItemStore]" << self->m_lastError;
+            emit self->syncFailed(self->m_lastError);
+            emit self->lastErrorChanged();
             return;
         }
 
-        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        if (!doc.isObject()) {
-            m_lastError = QStringLiteral("Sync failed: invalid JSON payload");
-            qWarning() << "[TravelItemStore]" << m_lastError;
-            emit syncFailed(m_lastError);
-            emit lastErrorChanged();
-            return;
-        }
-
-        QJsonArray remoteItems = doc.object().value(QStringLiteral("items")).toArray();
         bool changed = false;
-
         for (const QJsonValue &val : remoteItems) {
             if (!val.isObject())
                 continue;
@@ -336,27 +324,29 @@ void TravelItemStore::refreshRemote()
                 continue;
 
             int localIdx = -1;
-            for (int i = 0; i < m_items.size(); ++i) {
-                if (m_items[i].id == remote.id) {
+            for (int i = 0; i < self->m_items.size(); ++i) {
+                if (self->m_items[i].id == remote.id) {
                     localIdx = i;
                     break;
                 }
             }
 
             if (localIdx >= 0) {
-                if (remote.updated.isValid() && (!m_items[localIdx].updated.isValid() || remote.updated > m_items[localIdx].updated)) {
-                    m_items[localIdx] = remote;
+                if (remote.updated.isValid()
+                    && (!self->m_items[localIdx].updated.isValid()
+                        || remote.updated > self->m_items[localIdx].updated)) {
+                    self->m_items[localIdx] = remote;
                     changed = true;
                 }
             } else {
-                m_items.append(remote);
+                self->m_items.append(remote);
                 changed = true;
             }
         }
 
         if (changed) {
-            saveLocal();
-            emit itemsChanged();
+            self->saveLocal();
+            emit self->itemsChanged();
         }
     });
 }

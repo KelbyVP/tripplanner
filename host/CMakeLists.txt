@@ -33,6 +33,7 @@ set(TP_NETWORK_SOURCES
     DriveConsentSignIn.cpp
     BlockedQmlNetwork.cpp
     TravelItemStore.cpp
+    TravelItemsRemote.cpp
     TravelItemViewModel.cpp
     UpdateService.cpp
     UpdateApplier.cpp

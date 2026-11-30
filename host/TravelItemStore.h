@@ -1,16 +1,23 @@
 #pragma once
 
+#include "TravelItemsRemote.h"
+
 #include <QDateTime>
 #include <QJsonObject>
-#include <QNetworkAccessManager>
 #include <QObject>
 #include <QString>
 #include <QVector>
+
+#include <memory>
+
+class QNetworkArtworkTransport;
+class AssetLoginPool;
 
 struct TravelItem
 {
     QString id;
     QString tripId{QStringLiteral("escape-2026")};
+    QString scope;
     QString itemType; // "flight" or "hotel"
     QString date;     // YYYY-MM-DD
     QString endDate;  // YYYY-MM-DD (optional, for hotel checkout)
@@ -33,6 +40,7 @@ class TravelItemStore : public QObject
 
 public:
     explicit TravelItemStore(QObject *parent = nullptr);
+    ~TravelItemStore() override;
     static TravelItemStore *instance();
 
     QVector<TravelItem> items() const { return m_items; }
@@ -62,7 +70,9 @@ private:
     QString storagePath() const;
 
     QVector<TravelItem> m_items;
-    QNetworkAccessManager m_nam;
+    std::unique_ptr<QNetworkArtworkTransport> m_transport;
+    std::unique_ptr<AssetLoginPool> m_logins;
+    TravelItemsRemote m_remote;
     bool m_isSyncing{false};
     QString m_storagePath;
     QString m_lastError;
