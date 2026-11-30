@@ -27,7 +27,12 @@
  * refuses any TP_URL that is not loopback and says so. That refusal is the
  * whole reason the check is here rather than in the caller.
  */
+import PocketBase from "pocketbase"
 import { seedReferenceTrip } from "../tests/fixtures/reference-trip.js"
+
+/** A local asset worker, not kelby@ or jill@. */
+const LOCAL_WORKER_EMAIL = "asset-worker@tripplanner.local"
+const LOCAL_WORKER_PASSWORD = "TestPass-AssetWorker-2026!"
 
 const url = process.env.TP_URL || ""
 const email = process.env.TP_ADMIN_EMAIL
@@ -52,6 +57,19 @@ if (!LOOPBACK.test(url)) {
 
 const seeded = await seedReferenceTrip(url, { email, password })
 
+const pb = new PocketBase(url)
+pb.autoCancellation(false)
+await pb.collection("_superusers").authWithPassword(email, password)
+const workerUser = await pb.collection("users").create({
+  email: LOCAL_WORKER_EMAIL,
+  password: LOCAL_WORKER_PASSWORD,
+  passwordConfirm: LOCAL_WORKER_PASSWORD,
+  emailVisibility: true,
+  display_name: "Asset worker",
+  verified: true,
+})
+await pb.collection("asset_workers").create({ user: workerUser.id })
+
 console.log(
   JSON.stringify(
     {
@@ -73,8 +91,8 @@ console.log(
        * most of the pipeline missing.
        */
       worker: {
-        email: seeded.users.kelby.email,
-        password: seeded.password,
+        email: workerUser.email,
+        password: LOCAL_WORKER_PASSWORD,
       },
     },
     null,

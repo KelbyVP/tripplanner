@@ -406,6 +406,8 @@ try {
     "host/tests/tools/pocketbase_exe.test.js",
     "host/tests/tools/provider_registry.test.js",
     "host/tests/tools/seed_report.test.js",
+    "host/tests/tools/seed_escape_deadlines.test.js",
+    "host/tests/tools/seed_local_worker.test.js",
     "host/tests/tools/migrate_up.test.js",
     "host/tests/tools/serve_guard.test.js",
     "host/tests/tools/keel_dag.test.js",
