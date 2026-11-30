@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Word-budget gate for the client chrome.
 
-This gate counts QML text literals, the nav labels of the C++ destination
-table, and stubLine copy. Bound chrome (the Today.* and LeaveBy.* strings the
+This gate counts QML text literals and the nav labels of the C++ destination
+table. Bound chrome (the Today.* and LeaveBy.* strings the
 ViewModels compose) is counted in tst_hero_chrome.cpp from the
 allow-list getters, per screen, at rest. A renamed bind that is not
 in CHROME or CONTENT fails the gate, so a screen cannot paint an
@@ -12,7 +12,7 @@ Content is not chrome. Occasion-sheet detail binds stay out of the count.
 CaptureBar is icon-only at rest. Toast strings live on Capture; they are
 not at-rest chrome. BIND_RE is `Today|LeaveBy|Ports|Pack|Memories|Screening|Chrome`. Bound chrome is a C++ pin.
 
-CHROME_BUDGET is the measured literal + nav + stub total. Do not cut
+CHROME_BUDGET is the measured literal + nav total. Do not cut
 shipping copy to fit a number.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Measured after stubLine joined the count; incremented to 24 with Money tab (Brief 21 K8).
+# Measured at 24 with the Money tab (Brief 21 K8). The cap stays 24.
 CHROME_BUDGET = 24
 LITERAL_WORD_CAP = 12
 
@@ -311,7 +311,6 @@ LITERAL_RE = re.compile(r'text:\s*"([^"]+)"')
 # form in that file is what these two patterns match; the C++ test
 # tst_destination_catalogue holds the table itself.
 NAV_RE = re.compile(r'\.label = QStringLiteral\("([^"]+)"\)')
-STUB_RE = re.compile(r'\.stubLine = QStringLiteral\("([^"]*)"\)')
 
 
 def words(text: str) -> int:
@@ -342,7 +341,6 @@ if not nav_labels:
     print("FAIL word-budget: the destination table named no nav label")
     raise SystemExit(1)
 nav_words = sum(words(label) for label in nav_labels)
-stub_words = sum(words(line) for line in STUB_RE.findall(tab_block[1]) if line)
 
 found: list[str] = []
 names: list[str] = []
@@ -358,8 +356,8 @@ if unknown:
     failed = True
 
 literal_words = sum(words(s) for s in found)
-total = literal_words + nav_words + stub_words
-print(f"at-rest chrome words: {total} (qml {literal_words} + nav {nav_words} + stub {stub_words})")
+total = literal_words + nav_words
+print(f"at-rest chrome words: {total} (qml {literal_words} + nav {nav_words})")
 if total > CHROME_BUDGET:
     print(f"FAIL word-budget: {total} over {CHROME_BUDGET}")
     failed = True

@@ -409,9 +409,3 @@ void FaceProbeWorker::run()
         emit probeFinished(false, QString::fromUtf8(ex.what()));
     }
 }
-
-void tpRunFaceProbeAsync(QObject *parent)
-{
-    auto *worker = new FaceProbeWorker(parent);
-    worker->start();
-}

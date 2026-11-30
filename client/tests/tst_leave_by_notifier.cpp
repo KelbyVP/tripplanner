@@ -34,6 +34,7 @@
 #include <QTimeZone>
 
 #include "LeaveByNotifier.h"
+#include "platform/INotifierPlatform.h"
 #include "LeaveByTypes.h"
 
 namespace {

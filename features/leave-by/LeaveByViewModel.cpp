@@ -1,5 +1,6 @@
 #include "LeaveByViewModel.h"
 
+#include "platform/INotifierPlatform.h"
 #include "StartupClock.h"
 
 #include "SemanticPalette.h"

@@ -33,11 +33,11 @@ void TstDestinationModel::tabsProjectEveryColumnQmlReads()
     const QVariantList tabs = model.tabs();
     QCOMPARE(tabs.size(), DestinationCatalogue::tabs().size());
     const QVariantMap first = tabs.first().toMap();
-    // JillBottomNav reads id and label; AppFrame reads page and stubLine.
+    // JillBottomNav reads id and label; AppFrame reads page.
     QCOMPARE(first.value(QStringLiteral("id")).toString(), QStringLiteral("today"));
     QCOMPARE(first.value(QStringLiteral("label")).toString(), QStringLiteral("Today"));
     QCOMPARE(first.value(QStringLiteral("page")).toString(), QStringLiteral("today"));
-    QCOMPARE(first.value(QStringLiteral("stubLine")).toString(), QString());
+    QVERIFY(!first.contains(QStringLiteral("stubLine")));
     QCOMPARE(first.value(QStringLiteral("destination")).toString(),
              QStringLiteral("today"));
 }
@@ -144,7 +144,7 @@ void TstDestinationModel::projectionMatchesTheCatalogue()
             DestinationCatalogue::tabById(row.value(QStringLiteral("id")).toString());
         QCOMPARE(row.value(QStringLiteral("label")).toString(), source.label);
         QCOMPARE(row.value(QStringLiteral("page")).toString(), source.page);
-        QCOMPARE(row.value(QStringLiteral("stubLine")).toString(), source.stubLine);
+        QVERIFY(!row.contains(QStringLiteral("stubLine")));
         QCOMPARE(row.value(QStringLiteral("destination")).toString(),
                  source.destination);
     }

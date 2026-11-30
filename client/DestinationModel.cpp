@@ -14,7 +14,6 @@ QVariantMap mapOf(const TabRow &row)
         {QStringLiteral("id"), row.id},
         {QStringLiteral("label"), row.label},
         {QStringLiteral("page"), row.page},
-        {QStringLiteral("stubLine"), row.stubLine},
         {QStringLiteral("destination"), row.destination},
     };
 }

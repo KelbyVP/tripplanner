@@ -15,5 +15,3 @@ public:
 signals:
     void probeFinished(bool ok, const QString &reason);
 };
-
-void tpRunFaceProbeAsync(QObject *parent = nullptr);
