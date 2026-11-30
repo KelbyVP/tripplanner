@@ -597,7 +597,7 @@ void TstCaptureVideo::noWallClockOrVideoSource()
     QVERIFY2(!ctrl.contains("m_saveTicks < 20"), "1 s harvest hang is gone");
     QVERIFY2(ctrl.contains("sample()"), "clip remaining reads sample()");
     QVERIFY2(!ctrl.contains("secsTo"), "clip remaining is not wall secsTo");
-    const QByteArray hdr = readRepo(QStringLiteral("client/capture/CaptureSources.h"));
+    const QByteArray hdr = readRepo(QStringLiteral("client/capture/MediaSource.h"));
     QVERIFY2(hdr.contains("struct MediaTake"), "D10 MediaTake");
     QVERIFY2(!hdr.contains("clipCapped() const"), "clipCapped moved onto MediaTake");
 }

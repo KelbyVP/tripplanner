@@ -1,5 +1,5 @@
 #include "memories/MemoriesViewModel.h"
-#include "capture/CaptureSources.h"
+#include "capture/LocationSource.h"
 
 #include "ITripRepository.h"
 #include "capture/CaptureController.h"

@@ -233,10 +233,8 @@ qt_add_qml_module(TripPlannerCore
         TripPlanner.Skin
     QML_FILES
         qml/main.qml
-        qml/SplashFrame.qml
         qml/AppFrame.qml
         qml/MemoriesHost.qml
-        qml/StubScreen.qml
         qml/components/JillBottomNav.qml
         qml/components/PersistentFrame.qml
         qml/components/NavIcon.qml

@@ -1,4 +1,5 @@
 #include "capture/CaptureController.h"
+#include "capture/CaptureSources.h"
 
 #include "StartupClock.h"
 

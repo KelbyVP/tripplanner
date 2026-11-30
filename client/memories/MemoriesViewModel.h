@@ -2,6 +2,7 @@
 
 #include "capture/CaptureIndex.h"
 #include "capture/DriveBackupController.h"
+#include "capture/DriveSignIn.h"
 #include "capture/LibraryScanner.h"
 #include "faces/EnrollmentPhoto.h"
 #include "faces/FaceIndex.h"

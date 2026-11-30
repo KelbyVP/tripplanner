@@ -2,7 +2,10 @@
 
 #include "capture/CaptureClock.h"
 #include "capture/CaptureIndex.h"
-#include "capture/CaptureSources.h"
+#include "capture/ClockSource.h"
+#include "capture/LocationSource.h"
+#include "capture/MediaSource.h"
+#include "capture/StorageSource.h"
 #include "platform/IPlatformServices.h"
 
 #include <QAbstractListModel>
@@ -51,7 +54,7 @@ private:
 /// before aborting). Kind legs on this spine are only the ones inventoried in
 /// docs/reviews/wave-awt-media-capture-seam/01-spec.md §3.2 (L1-L10); a new
 /// undeclared kind branch here is a defect, and new MediaSource verbs land only
-/// via the entry rule on CaptureSources.h.
+/// via the entry rule on MediaSource.h.
 class CaptureSession : public QObject
 {
     Q_OBJECT

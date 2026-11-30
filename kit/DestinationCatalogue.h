@@ -45,13 +45,11 @@ struct OverlayRow {
 };
 
 /// One nav row this build paints. `destination` is the app-spec destination it
-/// files under; `page` is the screen the shell loads; `stubLine` is the one
-/// line a destination with no screen shows, and is empty on a built one.
+/// files under; `page` is the screen the shell loads.
 struct TabRow {
     QString id;
     QString label;
     QString page;
-    QString stubLine;
     QString destination;
 };
 

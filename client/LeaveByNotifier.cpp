@@ -1,6 +1,7 @@
 #include "LeaveByNotifier.h"
 
 #include "JsonFileStore.h"
+#include "platform/INotifierPlatform.h"
 
 #include <QDir>
 #include <QFileInfo>

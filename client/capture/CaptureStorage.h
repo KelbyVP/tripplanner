@@ -1,6 +1,6 @@
 #pragma once
 
-#include "capture/CaptureSources.h"
+#include "capture/StorageSource.h"
 
 class CaptureStorage : public StorageSource
 {

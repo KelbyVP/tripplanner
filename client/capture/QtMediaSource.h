@@ -1,6 +1,6 @@
 #pragma once
 
-#include "capture/CaptureSources.h"
+#include "capture/MediaSource.h"
 
 #include <QImage>
 #include <QObject>

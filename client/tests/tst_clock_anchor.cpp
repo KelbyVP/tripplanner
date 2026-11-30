@@ -345,8 +345,8 @@ void TstClockAnchor::noCapturePathCanSetGnssTrust()
     // The two cited seams, by name. An empty read is a MISSING file, and a
     // missing file would satisfy both bans silently, so existence is asserted
     // first: renaming either one has to fail here, not pass quietly.
-    const QByteArray seam = readRepo(QStringLiteral("client/capture/CaptureSources.h"));
-    QVERIFY2(!seam.isEmpty(), "client/capture/CaptureSources.h is cited and must exist");
+    const QByteArray seam = readRepo(QStringLiteral("client/capture/LocationSource.h"));
+    QVERIFY2(!seam.isEmpty(), "client/capture/LocationSource.h is cited and must exist");
     QVERIFY2(!seam.contains("fixTimestampMs"),
              "no seam may carry a position timestamp into the ledger");
     const QByteArray android = readRepo(QStringLiteral("client/capture/QtLocationSource.cpp"));

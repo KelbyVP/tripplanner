@@ -1,4 +1,5 @@
 #include "capture/DriveBackupController.h"
+#include "capture/DriveTransport.h"
 
 #include "JsonFileStore.h"
 
