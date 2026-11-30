@@ -9,7 +9,7 @@
 #include <QTest>
 
 namespace {
-const QString kRegisterPath = QStringLiteral("/api/tp/register");
+const QString kRegisterPath = QStringLiteral("/api/tp/devices/register");
 const QString kHost = QStringLiteral("http://tp.test");
 
 ArtworkReply answer(int status, const QString &device, const QString &user, const QString &error = QString())
@@ -44,7 +44,7 @@ private slots:
     void rejectionOnMissingOrInvalidCode();
     void rejectionOnAlreadyRedeemedCode();
     void inFlightRequestSkipping();
-    void readsFromEnvironmentIfCodeIsEmpty();
+    void emptyCodeDoesNotReadEnvironment();
     void testEdgeCases();
 };
 
@@ -79,18 +79,28 @@ void TstDeviceRegister::successfulRegistration()
                 answer(200, QStringLiteral("device-1"), QStringLiteral("user-1")));
 
     bool called = false;
-    DeviceRegisterChannel channel(fake, [&called] { called = true; });
+    Registration got;
+    QString error;
+    DeviceRegisterChannel channel(fake);
     channel.setBaseUrl(kHost);
 
-    channel.registerDevice(QStringLiteral("abcd"), QStringLiteral("My Phone"), QStringLiteral("Android"));
+    channel.registerDevice(QStringLiteral("abcd"), QStringLiteral("My Phone"), QStringLiteral("Android"),
+                           [&](const Registration &registration, const QString &err) {
+                               called = true;
+                               got = registration;
+                               error = err;
+                           });
 
     QCOMPARE(fake.count(QStringLiteral("POST"), kRegisterPath), 1);
     QTRY_VERIFY(called);
+    QVERIFY(error.isEmpty());
+    QCOMPARE(got.deviceId, QStringLiteral("device-1"));
+    QCOMPARE(got.userId, QStringLiteral("user-1"));
     QVERIFY(channel.lastError().isEmpty());
 
     QSettings settings;
-    QCOMPARE(settings.value(QStringLiteral("tp_device_id")).toString(), QStringLiteral("device-1"));
-    QCOMPARE(settings.value(QStringLiteral("tp_user_id")).toString(), QStringLiteral("user-1"));
+    QVERIFY(settings.value(QStringLiteral("tp_device_id")).toString().isEmpty());
+    QVERIFY(settings.value(QStringLiteral("tp_user_id")).toString().isEmpty());
 }
 
 void TstDeviceRegister::rejectionOnMissingOrInvalidCode()
@@ -147,7 +157,7 @@ void TstDeviceRegister::inFlightRequestSkipping()
     QTRY_VERIFY(!channel.inFlight());
 }
 
-void TstDeviceRegister::readsFromEnvironmentIfCodeIsEmpty()
+void TstDeviceRegister::emptyCodeDoesNotReadEnvironment()
 {
     qputenv("TP_INVITE_CODE", "env-code");
     FakeArtworkTransport fake;
@@ -157,12 +167,12 @@ void TstDeviceRegister::readsFromEnvironmentIfCodeIsEmpty()
     DeviceRegisterChannel channel(fake);
     channel.setBaseUrl(kHost);
 
-    channel.registerDevice(QString(), QString(), QString());
+    QString error;
+    channel.registerDevice(QString(), QString(), QString(),
+                           [&](const Registration &, const QString &err) { error = err; });
 
-    QCOMPARE(fake.count(QStringLiteral("POST"), kRegisterPath), 1);
-    const ArtworkCall call = fake.calls().at(0);
-    const QJsonObject body = QJsonDocument::fromJson(call.json).object();
-    QCOMPARE(body.value(QStringLiteral("code")).toString(), QStringLiteral("env-code"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kRegisterPath), 0);
+    QCOMPARE(error, QStringLiteral("no invite code provided"));
 }
 
 void TstDeviceRegister::testEdgeCases()

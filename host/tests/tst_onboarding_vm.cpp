@@ -1,6 +1,7 @@
 #include "TpNoModalDialogs.h"
 
 #include "OnboardingViewModel.h"
+#include "OnboardingService.h"
 #include "DeviceRegisterChannel.h"
 #include "fake/FakeArtworkTransport.h"
 
@@ -11,7 +12,7 @@
 #include <QTest>
 
 namespace {
-const QString kRegisterPath = QStringLiteral("/api/tp/register");
+const QString kRegisterPath = QStringLiteral("/api/tp/devices/register");
 const QString kHost = QStringLiteral("http://tp.test");
 
 ArtworkReply answer(int status, const QString &device, const QString &user,
@@ -32,6 +33,24 @@ ArtworkReply answer(int status, const QString &device, const QString &user,
     }
     return reply;
 }
+
+struct OnboardingRig
+{
+    FakeArtworkTransport fake;
+    DeviceRegisterChannel channel;
+    OnboardingService service;
+    OnboardingViewModel vm;
+
+    explicit OnboardingRig(bool withHost = true)
+        : channel(fake)
+        , service(channel)
+        , vm(service)
+    {
+        if (withHost)
+            channel.setBaseUrl(kHost);
+    }
+};
+
 } // namespace
 
 class TstOnboardingVm : public QObject
@@ -57,7 +76,6 @@ private slots:
     void testEmptyCodeShowsValidation();
     void testDeviceLabelSetter();
     void testUnknownTravelerSelect();
-    void testCreateReturnsSingleton();
     void anIdleWatchSettlesImmediately();
     void pollWhileTheChannelIsBusyDoesNothing();
 };
@@ -90,9 +108,8 @@ void TstOnboardingVm::cleanup()
 
 void TstOnboardingVm::testInitialUnboardedState()
 {
-    FakeArtworkTransport fake;
-    DeviceRegisterChannel channel(fake);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    OnboardingViewModel &vm = rig.vm;
 
     QVERIFY(!vm.isOnboarded());
     QVERIFY(!vm.inFlight());
@@ -106,18 +123,14 @@ void TstOnboardingVm::testPreExistingCredentials()
     settings.setValue(QStringLiteral("tp_user_id"), QStringLiteral("user-1"));
     settings.sync();
 
-    FakeArtworkTransport fake;
-    DeviceRegisterChannel channel(fake);
-    OnboardingViewModel vm(channel);
-
-    QVERIFY(vm.isOnboarded());
+    OnboardingRig rig;
+    QVERIFY(rig.vm.isOnboarded());
 }
 
 void TstOnboardingVm::testCodeNormalization()
 {
-    FakeArtworkTransport fake;
-    DeviceRegisterChannel channel(fake);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    OnboardingViewModel &vm = rig.vm;
 
     QCOMPARE(vm.normalizeCode(QStringLiteral("  River  Nacho Gulp Plywood ")),
              QStringLiteral("river-nacho-gulp-plywood"));
@@ -137,13 +150,10 @@ void TstOnboardingVm::testCodeNormalization()
 
 void TstOnboardingVm::testSuccessfulRedemption()
 {
-    FakeArtworkTransport fake;
-    fake.script(QStringLiteral("POST"), kRegisterPath,
-                answer(200, QStringLiteral("device-1"), QStringLiteral("user-1")));
-
-    DeviceRegisterChannel channel(fake);
-    channel.setBaseUrl(kHost);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath,
+                    answer(200, QStringLiteral("device-1"), QStringLiteral("user-1")));
+    OnboardingViewModel &vm = rig.vm;
 
     bool succeeded = false;
     QObject::connect(&vm, &OnboardingViewModel::registrationSucceeded,
@@ -151,7 +161,7 @@ void TstOnboardingVm::testSuccessfulRedemption()
 
     vm.redeemCode(QStringLiteral(" river  nacho gulp plywood "));
 
-    const ArtworkCall call = fake.calls().at(0);
+    const ArtworkCall call = rig.fake.calls().at(0);
     const QJsonObject body = QJsonDocument::fromJson(call.json).object();
     QCOMPARE(body.value(QStringLiteral("code")).toString(),
              QStringLiteral("river-nacho-gulp-plywood"));
@@ -172,34 +182,32 @@ void TstOnboardingVm::testSuccessfulRedemption()
 
 void TstOnboardingVm::testErrorTransformations()
 {
-    FakeArtworkTransport fake;
-    DeviceRegisterChannel channel(fake);
-    channel.setBaseUrl(kHost);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    OnboardingViewModel &vm = rig.vm;
 
     // Unknown code -> "We do not know that code. Check each word."
-    fake.script(QStringLiteral("POST"), kRegisterPath,
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath,
                 answer(400, QString(), QString(), QStringLiteral("no invite carries that code")));
     vm.redeemCode(QStringLiteral("unknown-code-here"));
     QTRY_COMPARE(vm.errorMessage(),
                  QStringLiteral("We do not know that code. Check each word."));
     QVERIFY(!vm.inFlight());
 
-    fake.script(QStringLiteral("POST"), kRegisterPath,
-                answer(400, QString(), QString(), QStringLiteral("no invite code provided")));
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath,
+                    answer(400, QString(), QString(), QStringLiteral("no invite code provided")));
     vm.redeemCode(QStringLiteral("short"));
     QTRY_COMPARE(vm.errorMessage(),
                  QStringLiteral("Enter all 4 words of your invite code."));
 
-    fake.script(QStringLiteral("POST"), kRegisterPath,
-                answer(400, QString(), QString(), QStringLiteral("code used, sorry")));
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath,
+                    answer(400, QString(), QString(), QStringLiteral("code used, sorry")));
     vm.redeemCode(QStringLiteral("word used comma"));
     QTRY_COMPARE(vm.errorMessage(),
                  QStringLiteral("That code was already used."));
 
     // Already redeemed -> "That code was already used."
-    fake.script(QStringLiteral("POST"), kRegisterPath,
-                answer(400, QString(), QString(), QStringLiteral("already been redeemed")));
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath,
+                    answer(400, QString(), QString(), QStringLiteral("already been redeemed")));
     vm.redeemCode(QStringLiteral("used-code-four"));
     QTRY_COMPARE(vm.errorMessage(),
                  QStringLiteral("That code was already used."));
@@ -209,7 +217,7 @@ void TstOnboardingVm::testErrorTransformations()
     ArtworkReply offline;
     offline.status = 0;
     offline.error = QStringLiteral("connection refused");
-    fake.script(QStringLiteral("POST"), kRegisterPath, offline);
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath, offline);
     vm.redeemCode(QStringLiteral("offline-here-four"));
     QTRY_COMPARE(vm.errorMessage(),
                  QStringLiteral("No connection. Check Wi-Fi or cellular."));
@@ -218,9 +226,8 @@ void TstOnboardingVm::testErrorTransformations()
 
 void TstOnboardingVm::anIdleWatchSettlesImmediately()
 {
-    FakeArtworkTransport fake;
-    DeviceRegisterChannel channel(fake);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig(false);
+    OnboardingViewModel &vm = rig.vm;
     vm.redeemCode(QStringLiteral("no-host-four"));
     QVERIFY(!vm.inFlight());
     QVERIFY(!vm.errorMessage().isEmpty());
@@ -228,16 +235,14 @@ void TstOnboardingVm::anIdleWatchSettlesImmediately()
 
 void TstOnboardingVm::pollWhileTheChannelIsBusyDoesNothing()
 {
-    FakeArtworkTransport fake;
-    fake.setAutoDeliver(false);
-    DeviceRegisterChannel channel(fake);
-    channel.setBaseUrl(kHost);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    rig.fake.setAutoDeliver(false);
+    OnboardingViewModel &vm = rig.vm;
     vm.redeemCode(QStringLiteral("first-code-one-two"));
     QVERIFY(vm.inFlight());
-    QVERIFY(channel.inFlight());
+    QVERIFY(rig.channel.inFlight());
     QTest::qWait(40);
-    QVERIFY(channel.inFlight());
+    QVERIFY(rig.channel.inFlight());
     QVERIFY(vm.inFlight());
 }
 
@@ -245,44 +250,36 @@ void TstOnboardingVm::testHeadlessBootstrap()
 {
     qputenv("TP_INVITE_CODE", "env-code-four");
 
-    FakeArtworkTransport fake;
-    fake.script(QStringLiteral("POST"), kRegisterPath,
-                answer(200, QStringLiteral("device-3"), QStringLiteral("user-3")));
-
-    DeviceRegisterChannel channel(fake);
-    channel.setBaseUrl(kHost);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath,
+                    answer(200, QStringLiteral("device-3"), QStringLiteral("user-3")));
+    OnboardingViewModel &vm = rig.vm;
 
     // Env var path with an empty CLI code.
     QVERIFY(vm.processHeadlessBootstrap(QString()));
-    const ArtworkCall call = fake.calls().at(0);
+    const ArtworkCall call = rig.fake.calls().at(0);
     const QJsonObject body = QJsonDocument::fromJson(call.json).object();
     QCOMPARE(body.value(QStringLiteral("code")).toString(), QStringLiteral("env-code-four"));
     QTRY_VERIFY(vm.isOnboarded());
 
     // Prefer the explicitly passed CLI code over the environment.
-    FakeArtworkTransport fake2;
-    fake2.script(QStringLiteral("POST"), kRegisterPath,
-                 answer(200, QStringLiteral("device-4"), QStringLiteral("user-4")));
-    DeviceRegisterChannel channel2(fake2);
-    channel2.setBaseUrl(kHost);
-    OnboardingViewModel vm2(channel2);
-    QVERIFY(vm2.processHeadlessBootstrap(QStringLiteral("cli-code-four")));
-    QTRY_VERIFY(vm2.isOnboarded());
+    OnboardingRig rig2;
+    rig2.fake.script(QStringLiteral("POST"), kRegisterPath,
+                     answer(200, QStringLiteral("device-4"), QStringLiteral("user-4")));
+    QVERIFY(rig2.vm.processHeadlessBootstrap(QStringLiteral("cli-code-four")));
+    QTRY_VERIFY(rig2.vm.isOnboarded());
 
     // No code anywhere -> false.
     qputenv("TP_INVITE_CODE", "");
-    OnboardingViewModel vm3(channel2);
+    OnboardingViewModel vm3(rig2.service);
     QVERIFY(!vm3.processHeadlessBootstrap(QStringLiteral("  ")));
 }
 
 void TstOnboardingVm::testInFlightGuardPreventsRetries()
 {
-    FakeArtworkTransport fake;
-    // Do not provide a reply immediately so request stays in flight
-    DeviceRegisterChannel channel(fake);
-    channel.setBaseUrl(kHost);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    rig.fake.setAutoDeliver(false);
+    OnboardingViewModel &vm = rig.vm;
 
     vm.redeemCode(QStringLiteral("first-code-one-two"));
     QVERIFY(vm.inFlight());
@@ -290,8 +287,8 @@ void TstOnboardingVm::testInFlightGuardPreventsRetries()
     // Attempting a second redemption or retry while in-flight must be safely ignored
     vm.redeemCode(QStringLiteral("second-code-three-four"));
     // The underlying channel only has the first call queued
-    QCOMPARE(fake.calls().size(), 1);
-    const ArtworkCall call = fake.calls().at(0);
+    QCOMPARE(rig.fake.calls().size(), 1);
+    const ArtworkCall call = rig.fake.calls().at(0);
     const QJsonObject body = QJsonDocument::fromJson(call.json).object();
     QCOMPARE(body.value(QStringLiteral("code")).toString(), QStringLiteral("first-code-one-two"));
 }
@@ -317,9 +314,8 @@ void TstOnboardingVm::testInviteFromArguments()
 
 void TstOnboardingVm::testSelectTravelerDirect()
 {
-    FakeArtworkTransport fake;
-    DeviceRegisterChannel channel(fake);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    OnboardingViewModel &vm = rig.vm;
 
     QVERIFY(!vm.isOnboarded());
 
@@ -357,11 +353,8 @@ void TstOnboardingVm::testSelectTravelerDirect()
 
 void TstOnboardingVm::testAvailableTravelers()
 {
-    FakeArtworkTransport fake;
-    DeviceRegisterChannel channel(fake);
-    OnboardingViewModel vm(channel);
-
-    const QVariantList list = vm.availableTravelers();
+    OnboardingRig rig;
+    const QVariantList list = rig.vm.availableTravelers();
     QCOMPARE(list.size(), 4);
 
     QStringList keys;
@@ -376,28 +369,25 @@ void TstOnboardingVm::testAvailableTravelers()
 
 void TstOnboardingVm::testRetryAfterFailure()
 {
-    FakeArtworkTransport fake;
-    fake.script(QStringLiteral("POST"), kRegisterPath,
-                answer(400, QString(), QString(), QStringLiteral("no invite carries that code")));
-    DeviceRegisterChannel channel(fake);
-    channel.setBaseUrl(kHost);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath,
+                    answer(400, QString(), QString(), QStringLiteral("no invite carries that code")));
+    OnboardingViewModel &vm = rig.vm;
 
     vm.redeemCode(QStringLiteral("bad-code-here-four"));
     QTRY_COMPARE(vm.errorMessage(),
                  QStringLiteral("We do not know that code. Check each word."));
 
-    fake.script(QStringLiteral("POST"), kRegisterPath,
-                answer(200, QStringLiteral("device-retry"), QStringLiteral("user-retry")));
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath,
+                    answer(200, QStringLiteral("device-retry"), QStringLiteral("user-retry")));
     vm.retry();
     QTRY_VERIFY(vm.isOnboarded());
 }
 
 void TstOnboardingVm::testEmptyCodeShowsValidation()
 {
-    FakeArtworkTransport fake;
-    DeviceRegisterChannel channel(fake);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    OnboardingViewModel &vm = rig.vm;
 
     vm.redeemCode(QStringLiteral("   "));
     QCOMPARE(vm.errorMessage(), QStringLiteral("Enter all 4 words of your invite code."));
@@ -406,9 +396,8 @@ void TstOnboardingVm::testEmptyCodeShowsValidation()
 
 void TstOnboardingVm::testDeviceLabelSetter()
 {
-    FakeArtworkTransport fake;
-    DeviceRegisterChannel channel(fake);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    OnboardingViewModel &vm = rig.vm;
 
     QSignalSpy spy(&vm, &OnboardingViewModel::deviceLabelChanged);
     vm.setDeviceLabel(QStringLiteral("Kelby phone"));
@@ -420,22 +409,14 @@ void TstOnboardingVm::testDeviceLabelSetter()
 
 void TstOnboardingVm::testUnknownTravelerSelect()
 {
-    FakeArtworkTransport fake;
-    DeviceRegisterChannel channel(fake);
-    OnboardingViewModel vm(channel);
+    OnboardingRig rig;
+    OnboardingViewModel &vm = rig.vm;
 
     vm.selectTraveler(QStringLiteral("guest"));
     QCOMPARE(vm.currentTraveler(), QStringLiteral("guest"));
     QSettings settings;
     QCOMPARE(settings.value(QStringLiteral("tp_traveler_key")).toString(), QStringLiteral("guest"));
     QCOMPARE(settings.value(QStringLiteral("tp_device_model")).toString(), QStringLiteral("Android Phone"));
-}
-
-void TstOnboardingVm::testCreateReturnsSingleton()
-{
-    OnboardingViewModel *a = OnboardingViewModel::create(nullptr, nullptr);
-    OnboardingViewModel *b = OnboardingViewModel::instance();
-    QCOMPARE(a, b);
 }
 
 QTEST_MAIN(TstOnboardingVm)
