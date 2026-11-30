@@ -26,6 +26,10 @@ public:
     void setBaseUrl(const QString &baseUrl);
     void setIdentity(const QString &email, const QString &password);
     void setScopeId(const QString &scopeId);
+    /// Scope for a create when the item and the override are both empty.
+    /// `date` is the item date, YYYY-MM-DD. An empty result fails the create
+    /// before any request.
+    void setIdentityScope(std::function<QString(const QString &date)> source);
     void setTripId(const QString &tripId);
     /// Full records URL. Tests point this at a local server; an empty value
     /// means the base URL's trip_items collection.
@@ -43,13 +47,13 @@ private:
     QUrl recordsRoot() const;
     QJsonObject written(const QJsonObject &body) const;
 
-    IAssetTransport *m_transport{nullptr};
     AssetLoginPool *m_pool{nullptr};
     std::unique_ptr<AssetReplyRouter> m_router;
     QString m_baseUrl;
     QString m_email;
     QString m_password;
     QString m_scopeId;
+    std::function<QString(const QString &date)> m_identityScope;
     QString m_tripId{QStringLiteral("escape-2026")};
     QString m_recordsOverride;
 };

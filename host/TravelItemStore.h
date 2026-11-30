@@ -10,6 +10,7 @@
 
 #include <memory>
 
+class AssetChannel;
 class QNetworkArtworkTransport;
 class AssetLoginPool;
 
@@ -42,6 +43,12 @@ public:
     explicit TravelItemStore(QObject *parent = nullptr);
     ~TravelItemStore() override;
     static TravelItemStore *instance();
+    /// The day-identity channel the session already holds. A create reads its scope.
+    static void followIdentity(AssetChannel *identity);
+    /// Drops the channel when it is the one `followIdentity` stored.
+    static void unfollowIdentity(AssetChannel *identity);
+    /// Last-good day calendar. Empty uses the session's days directory.
+    void setIdentityCacheRoot(const QString &root);
 
     QVector<TravelItem> items() const { return m_items; }
     QVector<TravelItem> itemsForDate(const QString &date, const QString &travelerId = QString(), bool includeAll = true) const;
@@ -75,5 +82,6 @@ private:
     TravelItemsRemote m_remote;
     bool m_isSyncing{false};
     QString m_storagePath;
+    QString m_identityCacheRoot;
     QString m_lastError;
 };

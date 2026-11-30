@@ -10,6 +10,8 @@
 #include <QJsonDocument>
 #include <QUrlQuery>
 
+#include <utility>
+
 namespace {
 
 QUrl recordsUrl(const QUrl &base, const QString &collection)
@@ -37,10 +39,9 @@ TravelItemsRemote::~TravelItemsRemote() = default;
 
 void TravelItemsRemote::setTransport(IAssetTransport *transport)
 {
-    m_transport = transport;
     m_router.reset();
-    if (m_transport)
-        m_router = std::make_unique<AssetReplyRouter>(*m_transport);
+    if (transport)
+        m_router = std::make_unique<AssetReplyRouter>(*transport);
 }
 
 void TravelItemsRemote::setLoginPool(AssetLoginPool *pool)
@@ -62,6 +63,11 @@ void TravelItemsRemote::setIdentity(const QString &email, const QString &passwor
 void TravelItemsRemote::setScopeId(const QString &scopeId)
 {
     m_scopeId = scopeId.trimmed();
+}
+
+void TravelItemsRemote::setIdentityScope(std::function<QString(const QString &date)> source)
+{
+    m_identityScope = std::move(source);
 }
 
 void TravelItemsRemote::setTripId(const QString &tripId)
@@ -91,7 +97,7 @@ QUrl TravelItemsRemote::recordsRoot() const
 QJsonObject TravelItemsRemote::written(const QJsonObject &body) const
 {
     QJsonObject out = body;
-    if (out.value(QStringLiteral("trip")).toString().isEmpty())
+    if (!m_tripId.isEmpty())
         out.insert(QStringLiteral("trip"), m_tripId);
     if (out.value(QStringLiteral("scope")).toString().isEmpty() && !m_scopeId.isEmpty())
         out.insert(QStringLiteral("scope"), m_scopeId);
@@ -220,13 +226,25 @@ void TravelItemsRemote::push(const QJsonObject &body, const QString &id, bool is
             done(false, QStringLiteral("no endpoint"));
         return;
     }
-    withAuth([this, body, id, isNew, done](const QString &bearer, bool ok, const QString &error) {
+    QJsonObject stamped = written(body);
+    if (isNew && stamped.value(QStringLiteral("scope")).toString().isEmpty()) {
+        const QString scope = m_identityScope
+            ? m_identityScope(stamped.value(QStringLiteral("date")).toString()).trimmed()
+            : QString();
+        if (scope.isEmpty()) {
+            if (done)
+                done(false, QStringLiteral("scope is required"));
+            return;
+        }
+        stamped.insert(QStringLiteral("scope"), scope);
+    }
+    withAuth([this, stamped, id, isNew, done](const QString &bearer, bool ok, const QString &error) {
         if (!ok) {
             if (done)
                 done(false, error);
             return;
         }
-        const QByteArray json = QJsonDocument(written(body)).toJson(QJsonDocument::Compact);
+        const QByteArray json = QJsonDocument(stamped).toJson(QJsonDocument::Compact);
         QUrl url = recordsRoot();
         auto finish = [done](const ArtworkReply &reply) {
             QString why;

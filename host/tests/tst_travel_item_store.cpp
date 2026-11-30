@@ -14,9 +14,12 @@
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QDate>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QUrlQuery>
+
+#include "DayIdentityCache.h"
 
 #include "../TravelItemStore.h"
 #include "../TravelItemViewModel.h"
@@ -169,6 +172,9 @@ private slots:
     void testCloneMissingIdAndAppendsSeat();
     void testStoreLoadSaveEdgesAndRemoteMerge();
     void remoteWriteSendsBearerTripAndScope();
+    void remoteCreatePostsConfiguredTripId();
+    void remoteCreateSendsIdentityScope();
+    void remoteCreateWithoutScopeDoesNotPost();
 };
 
 void TstTravelItemStore::testLocalSaveAndLoad()
@@ -785,9 +791,8 @@ void TstTravelItemStore::testFlightLookupHttpSuccess()
 
 void TstTravelItemStore::testFlightLookupDirectFallback()
 {
-    // Force the network path to fail so doFallbackLookup runs. An empty
-    // TP_FLEET_DOOR_URL falls through to spark-c076.local, which can answer on
-    // the house network and would make this test assert against live LLM JSON.
+    // Point the door at a closed port so the HTTP error path calls
+    // doFallbackLookup. An empty TP_FLEET_DOOR_URL does not dial a host.
     qputenv("TP_FLEET_DOOR_URL", "http://127.0.0.1:1/v1/chat/completions");
 
     TravelItemViewModel vm;
@@ -984,6 +989,7 @@ void TstTravelItemStore::testNewItemPostsToRemote()
     TravelItem item;
     item.date = QStringLiteral("2026-09-23");
     item.title = QStringLiteral("Brand new");
+    item.scope = QStringLiteral("scope-1");
     store.saveItem(item);
 
     QTRY_VERIFY(http.methodsSeen.contains(QStringLiteral("POST /api/collections/trip_items/records")));
@@ -1343,6 +1349,164 @@ void TstTravelItemStore::remoteWriteSendsBearerTripAndScope()
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_SCOPE_ID");
     qunsetenv("TP_TRIP_ID");
+}
+
+void TstTravelItemStore::remoteCreatePostsConfiguredTripId()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QByteArrayLiteral("{\"items\":[]}"));
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QByteArrayLiteral("{}"));
+
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    qputenv("TP_TRIP_ID", "voyage-44");
+    qputenv("TP_SCOPE_ID", "scope-1");
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+
+    auto sawFilter = [&]() {
+        for (const QByteArray &raw : http.rawRequests) {
+            const QString text = QString::fromUtf8(raw);
+            if (!text.startsWith(QStringLiteral("GET ")))
+                continue;
+            const int start = text.indexOf(QLatin1Char(' '));
+            const int end = text.indexOf(QLatin1Char(' '), start + 1);
+            const QUrl url(QStringLiteral("http://127.0.0.1") + text.mid(start + 1, end - start - 1));
+            if (QUrlQuery(url).queryItemValue(QStringLiteral("filter"))
+                == QStringLiteral("(trip=\"voyage-44\")"))
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(sawFilter(), 5000);
+
+    TravelItem item;
+    item.itemType = QStringLiteral("flight");
+    item.date = QStringLiteral("2026-09-23");
+    item.title = QStringLiteral("DL 1");
+    store.saveItem(item);
+
+    auto sawPost = [&]() {
+        for (const QByteArray &raw : http.rawRequests) {
+            const QString text = QString::fromUtf8(raw);
+            if (!text.startsWith(QStringLiteral("POST ")))
+                continue;
+            if (!text.contains(QStringLiteral("/api/collections/trip_items/records")))
+                continue;
+            if (text.contains(QStringLiteral("escape-2026")))
+                return false;
+            if (!text.contains(QStringLiteral("\"trip\":\"voyage-44\"")))
+                return false;
+            return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(sawPost(), 5000);
+
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+    qunsetenv("TP_TRIP_ID");
+    qunsetenv("TP_SCOPE_ID");
+}
+
+void TstTravelItemStore::remoteCreateSendsIdentityScope()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QByteArrayLiteral("{\"items\":[]}"));
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QByteArrayLiteral("{}"));
+
+    qunsetenv("TP_SCOPE_ID");
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString cacheRoot = dir.filePath(QStringLiteral("days"));
+    QVERIFY(QDir().mkpath(cacheRoot));
+    DayIdentitySnapshot snapshot;
+    snapshot.trip.id = QStringLiteral("voyage-44");
+    snapshot.trip.start = QDate(2026, 9, 1);
+    snapshot.trip.end = QDate(2026, 9, 30);
+    snapshot.liveDate = QDate(2026, 9, 23);
+    DayIdentityRow day;
+    day.id = QStringLiteral("day-23");
+    day.date = snapshot.liveDate;
+    day.scope = QStringLiteral("scope-held-by-day");
+    snapshot.days.append(day);
+    QVERIFY(DayIdentityCache(cacheRoot).write(snapshot));
+
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.setIdentityCacheRoot(cacheRoot);
+
+    TravelItem item;
+    item.itemType = QStringLiteral("flight");
+    item.date = QStringLiteral("2026-09-23");
+    item.title = QStringLiteral("DL 9");
+    QVERIFY(item.scope.isEmpty());
+    store.saveItem(item);
+
+    auto sawPost = [&]() {
+        for (const QByteArray &raw : http.rawRequests) {
+            const QString text = QString::fromUtf8(raw);
+            if (!text.startsWith(QStringLiteral("POST ")))
+                continue;
+            if (!text.contains(QStringLiteral("/api/collections/trip_items/records")))
+                continue;
+            if (!text.contains(QStringLiteral("\"scope\":\"scope-held-by-day\"")))
+                return false;
+            return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(sawPost(), 5000);
+
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::remoteCreateWithoutScopeDoesNotPost()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QByteArrayLiteral("{\"items\":[]}"));
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QByteArrayLiteral("{}"));
+
+    qunsetenv("TP_SCOPE_ID");
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString cacheRoot = dir.filePath(QStringLiteral("empty-days"));
+    QVERIFY(QDir().mkpath(cacheRoot));
+
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.setIdentityCacheRoot(cacheRoot);
+
+    QSignalSpy failSpy(&store, &TravelItemStore::syncFailed);
+    TravelItem item;
+    item.date = QStringLiteral("2026-09-23");
+    item.title = QStringLiteral("No scope");
+    QVERIFY(item.scope.isEmpty());
+    store.saveItem(item);
+
+    QTRY_VERIFY(failSpy.count() >= 1);
+    QVERIFY(store.lastError().contains(QStringLiteral("Remote save failed")));
+    QVERIFY(store.lastError().contains(QStringLiteral("scope is required")));
+    for (const QByteArray &raw : http.rawRequests) {
+        const QString text = QString::fromUtf8(raw);
+        QVERIFY(!text.startsWith(QStringLiteral("POST ")));
+    }
+
+    qunsetenv("TP_TRAVEL_SYNC_URL");
 }
 
 QTEST_MAIN(TstTravelItemStore)

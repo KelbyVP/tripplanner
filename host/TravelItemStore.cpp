@@ -1,8 +1,11 @@
 #include "TravelItemStore.h"
 
+#include "AssetChannel.h"
 #include "AssetLoginPool.h"
+#include "DayIdentityCache.h"
 #include "QNetworkArtworkTransport.h"
 
+#include <QDate>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -15,6 +18,53 @@
 #include <QUrl>
 
 namespace {
+
+AssetChannel *g_identity = nullptr;
+
+QString defaultDayIdentityRoot()
+{
+    // Same directory ArtworkSession gives the day-identity channel.
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/days/");
+}
+
+QString scopeOnDay(const DayIdentitySnapshot &snapshot, const QString &itemDate)
+{
+    const QDate wanted = QDate::fromString(itemDate, Qt::ISODate);
+    if (wanted.isValid()) {
+        for (const DayIdentityRow &day : snapshot.days) {
+            if (day.date == wanted && !day.scope.trimmed().isEmpty())
+                return day.scope.trimmed();
+        }
+    }
+    if (snapshot.liveDate.isValid()) {
+        for (const DayIdentityRow &day : snapshot.days) {
+            if (day.date == snapshot.liveDate && !day.scope.trimmed().isEmpty())
+                return day.scope.trimmed();
+        }
+    }
+    for (const DayIdentityRow &day : snapshot.days) {
+        if (!day.scope.trimmed().isEmpty())
+            return day.scope.trimmed();
+    }
+    return {};
+}
+
+QString heldIdentityScope(const QString &cacheRoot, const QString &itemDate)
+{
+    if (g_identity) {
+        const QString live = scopeOnDay(g_identity->identitySnapshot(), itemDate);
+        if (!live.isEmpty())
+            return live;
+    }
+    const QString root = cacheRoot.isEmpty() ? defaultDayIdentityRoot() : cacheRoot;
+    if (root.isEmpty())
+        return {};
+    DayIdentitySnapshot snapshot;
+    if (!DayIdentityCache(root).read(&snapshot))
+        return {};
+    return scopeOnDay(snapshot, itemDate);
+}
 
 QString generateRandomId()
 {
@@ -94,6 +144,22 @@ TravelItemStore *TravelItemStore::instance()
     return s_instance;
 }
 
+void TravelItemStore::followIdentity(AssetChannel *identity)
+{
+    g_identity = identity;
+}
+
+void TravelItemStore::unfollowIdentity(AssetChannel *identity)
+{
+    if (g_identity == identity)
+        g_identity = nullptr;
+}
+
+void TravelItemStore::setIdentityCacheRoot(const QString &root)
+{
+    m_identityCacheRoot = root.trimmed();
+}
+
 TravelItemStore::TravelItemStore(QObject *parent)
     : QObject(parent)
 {
@@ -101,6 +167,9 @@ TravelItemStore::TravelItemStore(QObject *parent)
     m_logins = std::make_unique<AssetLoginPool>();
     m_remote.setTransport(m_transport.get());
     m_remote.setLoginPool(m_logins.get());
+    m_remote.setIdentityScope([this](const QString &date) {
+        return heldIdentityScope(m_identityCacheRoot, date);
+    });
     const QString sync = qEnvironmentVariable("TP_TRAVEL_SYNC_URL").trimmed();
     if (!sync.isEmpty())
         m_remote.setRecordsUrlOverride(sync);
