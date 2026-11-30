@@ -273,9 +273,10 @@ void TravelItemViewModel::lookupFlight(const QString &airline, const QString &fl
     m_isLookingUpFlight = true;
     emit isLookingUpFlightChanged();
 
-    QString endpointUrl = qEnvironmentVariable("TP_FLEET_DOOR_URL").trimmed();
+    const QString endpointUrl = qEnvironmentVariable("TP_FLEET_DOOR_URL").trimmed();
     if (endpointUrl.isEmpty()) {
-        endpointUrl = QStringLiteral("http:") + QStringLiteral("//spark-c076.local:8000/v1/chat/completions");
+        doFallbackLookup(airline, flightNumber, date);
+        return;
     }
 
     QNetworkAccessManager *nam = new QNetworkAccessManager(this);

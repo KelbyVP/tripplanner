@@ -106,9 +106,28 @@ Write-Host "Qt kit: $QtPrefix"
 
 # 1) No-network greps. Host channel C++ and tst_artwork_channel may use QNetwork.
 # QML and all other C++ stay off the network (Brief 06b K7, K20).
+# client\qml is a QML root the app and features scans do not cover.
+# A scheme string joined to "//host" is still a URL. startsWith("https:")
+# has no following "//" and must not match $splitUrl.
+$splitUrl = '["'']https?:["'']\)?\s*\+?\s*(?:QStringLiteral\(|QLatin1String\()?\s*["'']//'
+$netAllow = @(
+    @{ Rel = "host\DriveUploadTransport.cpp"; Reason = "Drive consent endpoint"; Token = "https://" },
+    @{ Rel = "host\DriveHttp.cpp"; Reason = "Drive token, about, and files endpoints"; Token = "https://" },
+    @{ Rel = "host\DriveOAuth.cpp"; Reason = "Drive scope URL"; Token = "https://" },
+    @{ Rel = "host\DriveOAuth.h"; Reason = "Drive scope URL"; Token = "https://" },
+    @{ Rel = "host\UpdateService.h"; Reason = "update feed"; Token = "https://" },
+    @{ Rel = "CMakeLists.txt"; Reason = "FetchContent pin _ANDROID_OPENSSL_URL"; Token = "_ANDROID_OPENSSL_URL" }
+)
+function Find-NetAllow([string]$rel) {
+    foreach ($row in $script:netAllow) {
+        if ($row.Rel -eq $rel) { return $row }
+    }
+    return $null
+}
 $netHits = @()
 $qmlRoots = @(
     (Join-Path $RepoRoot "app\qml"),
+    (Join-Path $RepoRoot "client\qml"),
     (Join-Path $RepoRoot "features")
 )
 foreach ($qmlRoot in $qmlRoots) {
@@ -116,7 +135,7 @@ foreach ($qmlRoot in $qmlRoots) {
     Get-ChildItem -Path $qmlRoot -Recurse -Include *.qml -ErrorAction SilentlyContinue | Where-Object {
         $_.FullName -notmatch '[\\/]tests[\\/]'
     } | ForEach-Object {
-        $hits = Select-String -Path $_.FullName -Pattern "XMLHttpRequest|WebSocket|http://|https://|QNetwork|:8091"
+        $hits = Select-String -Path $_.FullName -Pattern "XMLHttpRequest|WebSocket|http://|https://|QNetwork|:8091|$splitUrl" -AllMatches
         foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
     }
 }
@@ -140,7 +159,7 @@ foreach ($keelHome in $cppHomes) {
     Get-ChildItem -Path $homePath -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | Where-Object {
         $_.FullName -notmatch '[\\/]tests[\\/]' -and $_.FullName -notmatch '[\\/]vendor[\\/]'
     } | ForEach-Object {
-        $hits = Select-String -Path $_.FullName -Pattern "QNetwork|QHttp|PocketBase|:8091|http://|https://"
+        $hits = Select-String -Path $_.FullName -Pattern "QNetwork|QHttp|PocketBase|:8091|http://|https://|$splitUrl" -AllMatches
         foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
     }
 }
@@ -157,18 +176,17 @@ if (Test-Path $hostRoot) {
         if ($rel.StartsWith($RepoRoot)) {
             $rel = $rel.Substring($RepoRoot.Length).TrimStart("\")
         }
-        # DriveOAuth must compare Google's full scope URL. The other three
-        # name the token, about, files, and consent endpoints. https:// only.
-        $isDriveFile = $rel -eq "host\DriveUploadTransport.cpp" -or $rel -eq "host\DriveHttp.cpp" -or $rel -eq "host\DriveHttp.h" -or $rel -eq "host\DriveOAuth.cpp" -or $rel -eq "host\DriveOAuth.h"
-        $hits = Select-String -Path $_.FullName -Pattern ":8091|100\.102\.12\.105|http://|https://|PocketBase|QWebSocket"
+        # https:// is waived only in a cited file, and only when every match
+        # on the line is that token. A split, http://, the live port, or the
+        # live address on the same line still fails.
+        $entry = Find-NetAllow $rel
+        $hits = Select-String -Path $_.FullName -Pattern ":8091|100\.102\.12\.105|http://|https://|PocketBase|QWebSocket|$splitUrl" -AllMatches
         foreach ($h in $hits) {
-            # Only an https:// hit is waived, and only in the Drive files
-            # named above. Every other pattern still fails there, and every
-            # other file still records all of them, including client.
             $waive = $false
-            if ($isDriveFile) {
+            if ($entry -and $entry.Token -eq "https://") {
+                $waive = @($h.Matches).Count -gt 0
                 foreach ($m in $h.Matches) {
-                    if ($m.Value -eq "https://") { $waive = $true }
+                    if ($m.Value -ne "https://") { $waive = $false }
                 }
             }
             if ($waive) { continue }
@@ -186,13 +204,23 @@ if (Test-Path $channelTest) {
 Get-ChildItem -Path $RepoRoot -Recurse -Filter CMakeLists.txt -ErrorAction SilentlyContinue | Where-Object {
     $_.FullName -notmatch '[\\/](node_modules|_work|_local|_verify|build)[\\/]'
 } | ForEach-Object {
-    $hits = Select-String -Path $_.FullName -Pattern "find_package\(Qt6.*Network|Qt6::Network|Qt6::Http|http://|https://"
+    $hits = Select-String -Path $_.FullName -Pattern "find_package\(Qt6.*Network|Qt6::Network|Qt6::Http|http://|https://|$splitUrl" -AllMatches
     foreach ($h in $hits) {
         if ($h.Line -match "FATAL_ERROR") { continue }
         $line = $h.Line
+        $rel = $h.Path
+        if ($rel.StartsWith($RepoRoot)) {
+            $rel = $rel.Substring($RepoRoot.Length).TrimStart("\")
+        }
         $isHttpLiteral = ($line -match "http://|https://|Qt6::Http")
+        $isSplit = ($line -match $splitUrl)
         $isNetwork = ($line -match "Qt6::Network|find_package\(Qt6.*Network")
-        if ($isNetwork -and -not $isHttpLiteral) {
+        # The openssl FetchContent pin is a split on purpose. A real http
+        # URL on that same line is not the pin.
+        if ($isSplit -and -not $isHttpLiteral -and $rel -eq "CMakeLists.txt" -and $line -match "_ANDROID_OPENSSL_URL") {
+            continue
+        }
+        if ($isNetwork -and -not $isHttpLiteral -and -not $isSplit) {
             $rel = $h.Path
             if ($rel.StartsWith($RepoRoot)) {
                 $rel = $rel.Substring($RepoRoot.Length).TrimStart("\")
@@ -206,6 +234,20 @@ Get-ChildItem -Path $RepoRoot -Recurse -Filter CMakeLists.txt -ErrorAction Silen
             if ($allow) { continue }
         }
         $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())"
+    }
+}
+foreach ($row in $netAllow) {
+    if ([string]::IsNullOrWhiteSpace($row.Reason)) {
+        $netHits += "allowlist entry has no reason: $($row.Rel)"
+    }
+    $allowed = Join-Path $RepoRoot $row.Rel
+    if (-not (Test-Path $allowed)) {
+        $netHits += "allowlist names a file that is gone: $($row.Rel)"
+        continue
+    }
+    $body = Get-Content -Path $allowed -Raw
+    if ($body -notmatch [regex]::Escape($row.Token)) {
+        $netHits += "allowlist entry no longer needed: $($row.Rel) does not spell $($row.Token)"
     }
 }
 

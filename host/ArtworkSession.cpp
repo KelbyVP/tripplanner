@@ -14,6 +14,7 @@
 #include "QNetworkArtworkTransport.h"
 #include "SyncPushChannel.h"
 #include "SyncPullChannel.h"
+#include "TravelItemStore.h"
 #include "platform/IPlatformServices.h"
 #include "store/DeviceStore.h"
 #include "sync/SyncedCollections.h"
@@ -107,6 +108,7 @@ ArtworkSession::~ArtworkSession()
     // that repoint (SessionAttach.cpp) and registers it here.
     if (g_willDestroy)
         g_willDestroy(this);
+    TravelItemStore::unfollowIdentity(&m_impl->identity);
     delete m_impl;
 }
 
@@ -178,6 +180,9 @@ void ArtworkSession::configureFromEnvironment()
         qEnvironmentVariable("TP_TRIP_RESERVATION").trimmed());
     m_impl->identity.setLiveDateOverride(DayIdentityProject::parsePbDate(
         qEnvironmentVariable("TP_LIVE_DATE").trimmed()));
+    // Trip item creates copy scope off this channel, the calendar the session
+    // already loaded. The store does not open a second one.
+    TravelItemStore::followIdentity(&m_impl->identity);
 
     // I-2. The write side of the repository, wired here because this is the one
     // place that knows the server, the device and the disk. Without it every

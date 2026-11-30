@@ -56,7 +56,7 @@ signals:
 private:
     void adoptInstalledIdentity();
 
-    QString m_baseUrl{QStringLiteral("https:") + QStringLiteral("//pb.rock-my-retirement.com/updates-tripplanner")};
+    QString m_baseUrl{QStringLiteral("https://pb.rock-my-retirement.com/updates-tripplanner")};
     QString m_currentVersion;
     int m_currentVersionCode{0};
     QNetworkAccessManager m_nam;

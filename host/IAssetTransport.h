@@ -43,6 +43,9 @@ public:
     /// Start a PATCH. Same contract as post. Brief 17 K10: packing check-off.
     virtual QString patch(const QUrl &url, const QString &bearer,
                           const QByteArray &json) = 0;
+    /// Start a DELETE. Same contract as get. Default does nothing so a
+    /// transport that never removes a row stays compilable.
+    virtual QString destroy(const QUrl &, const QString &) { return {}; }
 
     virtual AssetTransportSignals *transportSignals() const = 0;
 

@@ -34,6 +34,8 @@ public:
                  Lifetime lifetime = Lifetime::Cancellable);
     QString patch(const QUrl &url, const QString &bearer, const QByteArray &json,
                   std::function<void(ArtworkReply)> done);
+    QString destroy(const QUrl &url, const QString &bearer,
+                    std::function<void(ArtworkReply)> done);
 
     void cancel(const QString &requestId);
     void cancelAll();
