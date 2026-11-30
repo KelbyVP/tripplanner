@@ -8,7 +8,6 @@
 #include <QDir>
 #include <QHash>
 #include <QImage>
-#include <QTimeZone>
 
 namespace {
 
@@ -202,7 +201,8 @@ ScanGateResult LibraryScan::open()
             }
         }
         if (!canScan(live)) {
-            const QDateTime now = QDateTime::fromMSecsSinceEpoch(0, QTimeZone::UTC);
+            const QDateTime now = m_clock ? m_clock->utcNow()
+                                         : QDateTime::currentDateTimeUtc();
             m_state->setPromptRefusedAt(now.toString(Qt::ISODate));
             m_state->setAccessLevel(accessName(live));
             m_state->save();

@@ -337,6 +337,7 @@ private slots:
     void aLoneFrameNeverPaysForTheEyeStage();
     void theEyeStageOpensTheFrameEnumerateLeftEmpty();
     void coverageEdges();
+    void promptRefusalStampsTheClockNotEpoch();
 };
 
 void TstLibraryScan::fourAccessRows()
@@ -1695,6 +1696,34 @@ void TstLibraryScan::coverageEdges()
                               QStringLiteral("cc"));
     QVERIFY(!emptyLoad.windowsIsNew(QStringLiteral("r"), QStringLiteral("c.jpg"), 12, 3,
                                     QStringLiteral("cc")));
+}
+
+void TstLibraryScan::promptRefusalStampsTheClockNotEpoch()
+{
+    const QString epoch =
+        QDateTime::fromMSecsSinceEpoch(0, QTimeZone::UTC).toString(Qt::ISODate);
+
+    Harness h;
+    h.scanner.live = LibraryAccess::Denied;
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::FallbackPicker);
+    const QString expected = h.clock.utc.toString(Qt::ISODate);
+    QCOMPARE(h.state.promptRefusedAt(), expected);
+    QVERIFY(expected != epoch);
+    ScanState readBack(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    QVERIFY(readBack.load());
+    QCOMPARE(readBack.promptRefusedAt(), expected);
+
+    Harness noClock;
+    noClock.scan.setClock(nullptr);
+    noClock.scanner.live = LibraryAccess::Denied;
+    const QDateTime before = QDateTime::currentDateTimeUtc().addSecs(-2);
+    QCOMPARE(noClock.scan.open().outcome, ScanOutcome::FallbackPicker);
+    const QDateTime stamped =
+        QDateTime::fromString(noClock.state.promptRefusedAt(), Qt::ISODate);
+    QVERIFY(stamped.isValid());
+    QVERIFY(stamped >= before);
+    QVERIFY(stamped <= QDateTime::currentDateTimeUtc().addSecs(2));
+    QVERIFY(noClock.state.promptRefusedAt() != epoch);
 }
 
 QTEST_MAIN(TstLibraryScan)

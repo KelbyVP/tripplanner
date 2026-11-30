@@ -99,6 +99,9 @@ tp_add_cpp_test(tst_day_shortlist_failclosed tst_day_shortlist_failclosed.cpp
 tp_add_cpp_test(tst_capture_controller tst_capture_controller.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_qt_location_source tst_qt_location_source.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_capture_session tst_capture_session.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})

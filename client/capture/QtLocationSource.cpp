@@ -2,12 +2,12 @@
 
 #include <QMutexLocker>
 
+#include <thread>
+
 #ifdef Q_OS_ANDROID
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <QtCore/private/qandroidextras_p.h>
-
-#include <thread>
 #endif
 
 namespace {
@@ -85,6 +85,20 @@ void QtLocationSource::refresh() const
     m_coords = c;
     m_accuracyM = loc.callMethod<jfloat>("getAccuracy");
     env.checkAndClearExceptions();
+    schedulePlaceLookup(c.lat, c.lon);
+#else
+    return;
+#endif
+}
+
+QtLocationSource::~QtLocationSource()
+{
+    if (m_placeThread.joinable())
+        m_placeThread.join();
+}
+
+void QtLocationSource::schedulePlaceLookup(double lat, double lon) const
+{
     {
         QMutexLocker lock(&m_placeLock);
         if (m_placeStarted || !m_placeName.isEmpty())
@@ -93,16 +107,27 @@ void QtLocationSource::refresh() const
     }
     // The place lookup is a network call. It used to run on the UI thread,
     // after a four-second wait for a fix the UI thread could not deliver.
-    std::thread([this, lat = c.lat, lon = c.lon] {
-        const QString place = geocodePlace(lat, lon);
+    // The worker writes this object, so destruction waits for it.
+    if (m_placeThread.joinable())
+        m_placeThread.join();
+    m_placeThread = std::thread([this, lat, lon] {
+        const QString place = lookupPlace(lat, lon);
         QMutexLocker lock(&m_placeLock);
         if (place.isEmpty())
             m_placeStarted = false;
         else
             m_placeName = place;
-    }).detach();
+    });
+}
+
+QString QtLocationSource::lookupPlace(double lat, double lon) const
+{
+#ifdef Q_OS_ANDROID
+    return geocodePlace(lat, lon);
 #else
-    return;
+    Q_UNUSED(lat);
+    Q_UNUSED(lon);
+    return {};
 #endif
 }
 

@@ -305,7 +305,9 @@ void CaptureSession::persistFirstUse()
 {
     if (m_appStatePath.isEmpty())
         return;
+    // The file holds more than this flag. Replacing the object drops the rest.
     QJsonObject body;
+    JsonFileStore::read(m_appStatePath, &body);
     body.insert(QStringLiteral("first_use_done"), true);
     JsonFileStore::write(m_appStatePath, body);
 }
