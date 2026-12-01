@@ -1,5 +1,7 @@
 #include "TripGateViewModel.h"
 
+#include "RecordId.h"
+
 #include <QCoreApplication>
 #include <QUuid>
 #include <QVariantMap>
@@ -322,7 +324,7 @@ QString TripGateViewModel::createTrip(const QString &name, const QString &kind,
         return {};
 
     TripCatalogEntry trip;
-    trip.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    trip.id = newRecordId();
     trip.name = trimmed;
     trip.kind = kind;
     trip.start = QDate::fromString(startIso, Qt::ISODate);

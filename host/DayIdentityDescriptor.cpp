@@ -1,5 +1,7 @@
 #include "DayIdentityDescriptor.h"
 
+#include "AssetDescriptor.h"
+
 #include "ArtworkEnsure.h"
 #include "DayIdentityCache.h"
 #include "DayIdentityProject.h"
@@ -12,14 +14,6 @@
 // store. AssetChannel runs them and learns nothing about trips or days.
 
 namespace {
-
-QUrl recordsUrl(const QUrl &base, const QString &collection)
-{
-    QUrl url(base);
-    url.setPath(QStringLiteral("/api/collections/") + collection
-                + QStringLiteral("/records"));
-    return url;
-}
 
 QUrl dayIdentityTripByIdUrl(const QUrl &base, const QString &tripId)
 {

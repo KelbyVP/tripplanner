@@ -1,5 +1,7 @@
 #include "FixtureRepository.h"
 
+#include "TravelerId.h"
+
 #include "FixtureTrip.h"
 
 #include <QJsonArray>
@@ -153,11 +155,7 @@ QString FixtureRepository::packingTravelerId() const
         return m_packingTravelerId;
     const QJsonArray plans = packingPlans();
     if (!plans.isEmpty()) {
-        const QJsonValue traveler = plans.first().toObject().value(QStringLiteral("traveler"));
-        if (traveler.isString())
-            return traveler.toString();
-        if (traveler.isObject())
-            return traveler.toObject().value(QStringLiteral("id")).toString();
+        return travelerIdOf(plans.first().toObject());
     }
     return {};
 }

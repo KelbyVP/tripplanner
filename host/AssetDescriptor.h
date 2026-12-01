@@ -13,6 +13,20 @@
 #include <QUrl>
 #include <QVector>
 
+/// PocketBase records list for one collection. The descriptors share this
+/// path; each one adds its own query.
+inline QUrl recordsUrl(const QUrl &base, const QString &collection)
+{
+    QUrl url(base);
+    url.setPath(QStringLiteral("/api/collections/") + collection
+                + QStringLiteral("/records"));
+    return url;
+}
+
+/// Used when a descriptor carries no refresh interval of its own.
+constexpr int kDefaultOccasionRefreshMs = 60000;
+constexpr int kDefaultGroupRefreshMs = 15000;
+
 /// One request the channel will run.
 struct AssetJob {
     enum class Kind { Primary, Prefetch, Occasion, RetryPending, PrefetchOccasionList };

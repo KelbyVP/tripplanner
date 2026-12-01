@@ -17,12 +17,6 @@
 
 namespace {
 
-/// Brief 11 K24. Only reached when a descriptor carries no interval of its own.
-const int kDefaultOccasionRefreshMs = 60000;
-
-/// Brief 14. Only reached when a descriptor carries no interval of its own.
-const int kDefaultGroupRefreshMs = 15000;
-
 /// Brief 11 K23. One Escape sailing is 17 days, so a calendar longer than that
 /// is a defect or another trip - either way it must not become a request storm
 /// behind one paint.

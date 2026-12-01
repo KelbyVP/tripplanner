@@ -1,5 +1,7 @@
 #include "ArtworkEnsure.h"
 
+#include "ReplyJson.h"
+
 #include "ArtworkCache.h"
 #include "ArtworkPipelineLog.h"
 #include "AssetReplyRouter.h"
@@ -20,17 +22,6 @@ const QString kReady = QStringLiteral("ready");
 const QString kOffline = QStringLiteral("offline");
 const QString kFailed = QStringLiteral("failed");
 const QString kPostcard = QStringLiteral("postcard");
-
-QJsonObject objectOf(const ArtworkReply &reply)
-{
-    const QJsonDocument doc = QJsonDocument::fromJson(reply.body);
-    return doc.isObject() ? doc.object() : QJsonObject();
-}
-
-QJsonArray itemsOf(const ArtworkReply &reply)
-{
-    return objectOf(reply).value(QStringLiteral("items")).toArray();
-}
 
 QString imageName(const QJsonObject &row)
 {

@@ -1,5 +1,7 @@
 #include "AssetChannel.h"
 
+#include "ReplyJson.h"
+
 #include "AssetLoginPool.h"
 
 #include <memory>
@@ -90,17 +92,6 @@ QString collectionRecordsPath(const AssetDescriptor &descriptor)
 {
     return QStringLiteral("/api/collections/") + QString(descriptor.collection)
         + QStringLiteral("/records");
-}
-
-QJsonObject objectOf(const ArtworkReply &reply)
-{
-    const QJsonDocument doc = QJsonDocument::fromJson(reply.body);
-    return doc.isObject() ? doc.object() : QJsonObject();
-}
-
-QJsonArray itemsOf(const ArtworkReply &reply)
-{
-    return objectOf(reply).value(QStringLiteral("items")).toArray();
 }
 
 /// One page of a records-API list response, or nothing. The two identity walks
@@ -730,7 +721,8 @@ int AssetChannel::occasionRefreshMs() const
 {
     // K24 lives on the descriptor, so the interval and the freshness window are
     // one number rather than two that can drift apart.
-    return m_descriptor.refreshMs > 0 ? m_descriptor.refreshMs : 60000;
+    return m_descriptor.refreshMs > 0 ? m_descriptor.refreshMs
+                                     : kDefaultOccasionRefreshMs;
 }
 
 /// True when the day moved on while this request was in flight, in which case

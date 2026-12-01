@@ -60,3 +60,11 @@ QVector<ClockAnchor> anchorsFromClocks(const QVector<ClockObservation> &clocks);
 /// this one.
 ClockAnchor sampleAnchor(IPlatformServices &platform, qint64 wallMs,
                          int tzOffsetMin, std::optional<int> shipOffsetMin);
+
+class IClock;
+
+/// One untrusted anchor on the index. A missing index or a missing platform
+/// writes nothing: there is no stub platform standing in for a session that
+/// was never given one.
+void writeUntrustedAnchor(CaptureIndex *index, IPlatformServices *platform,
+                          const IClock *clock, std::optional<int> shipOffsetMin);

@@ -1,5 +1,8 @@
 #include "AssetChannel.h"
 
+#include "ReplyJson.h"
+#include "TravelerId.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -14,27 +17,6 @@ const QString kPackReady = QStringLiteral("ready");
 const QString kPackOffline = QStringLiteral("offline");
 const QString kPackFailed = QStringLiteral("failed");
 const QString kPackEmpty = QStringLiteral("empty");
-
-QJsonObject packObjectOf(const ArtworkReply &reply)
-{
-    const QJsonDocument doc = QJsonDocument::fromJson(reply.body);
-    return doc.isObject() ? doc.object() : QJsonObject();
-}
-
-QJsonArray packItemsOf(const ArtworkReply &reply)
-{
-    return packObjectOf(reply).value(QStringLiteral("items")).toArray();
-}
-
-QString travelerIdOfPlan(const QJsonObject &plan)
-{
-    const QJsonValue traveler = plan.value(QStringLiteral("traveler"));
-    if (traveler.isString())
-        return traveler.toString();
-    if (traveler.isObject())
-        return traveler.toObject().value(QStringLiteral("id")).toString();
-    return {};
-}
 
 QString travelerUserIdOfPlan(const QJsonObject &plan)
 {
@@ -97,7 +79,7 @@ QJsonObject AssetChannel::selectedPackPlan() const
 {
     for (const QJsonValue &value : m_packPlans) {
         const QJsonObject plan = value.toObject();
-        if (travelerIdOfPlan(plan) == m_packTravelerId)
+        if (travelerIdOf(plan) == m_packTravelerId)
             return plan;
     }
     if (m_packPlans.isEmpty())
@@ -222,7 +204,7 @@ void AssetChannel::listPackScopes()
                          finishPack(kPackFailed, QStringLiteral("scopes failed"));
                          return;
                      }
-                     const QJsonArray scopes = packItemsOf(reply);
+                     const QJsonArray scopes = itemsOf(reply);
                      if (!m_descriptor.pack.isWardrobeMember(scopes, m_userId)) {
                          m_packPlans = QJsonArray();
                          m_packCanEdit = false;
@@ -260,7 +242,7 @@ void AssetChannel::listPackPlans()
                          return;
                      }
                      const QJsonArray visible =
-                         m_descriptor.pack.visiblePlans(packItemsOf(reply));
+                         m_descriptor.pack.visiblePlans(itemsOf(reply));
                      if (visible.isEmpty()) {
                          m_packPlans = QJsonArray();
                          if (m_descriptor.pack.cacheClearTrip)
@@ -271,7 +253,7 @@ void AssetChannel::listPackPlans()
                      m_packPlans = visible;
                      bool travelerOk = false;
                      for (const QJsonValue &value : m_packPlans) {
-                         if (travelerIdOfPlan(value.toObject()) == m_packTravelerId
+                         if (travelerIdOf(value.toObject()) == m_packTravelerId
                              && !m_packTravelerId.isEmpty()) {
                              travelerOk = true;
                              break;
@@ -282,12 +264,12 @@ void AssetChannel::listPackPlans()
                          for (const QJsonValue &value : m_packPlans) {
                              const QJsonObject plan = value.toObject();
                              if (travelerUserIdOfPlan(plan) == m_userId) {
-                                 match = travelerIdOfPlan(plan);
+                                 match = travelerIdOf(plan);
                                  break;
                              }
                          }
                          if (match.isEmpty())
-                             match = travelerIdOfPlan(m_packPlans.at(0).toObject());
+                             match = travelerIdOf(m_packPlans.at(0).toObject());
                          m_packTravelerId = match;
                      }
                      applyPackLive(m_packPlans);

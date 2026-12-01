@@ -13,6 +13,9 @@
 
 #include <optional>
 
+constexpr int kCaptionMaxChars = 500;
+constexpr int kTrashRetentionDays = 7;
+
 /// Brief 15 index.json entries[] row. Every schema key is a named field so a
 /// round trip cannot drop an empty. No server_id: K33 keeps one remote key.
 

@@ -2,6 +2,7 @@
 
 #include "JsonFileStore.h"
 #include "capture/CaptureHash.h"
+#include "RecordId.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -32,7 +33,7 @@ const QString kUnknown = QStringLiteral("unknown");
 
 QString newId()
 {
-    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+    return newRecordId();
 }
 
 bool relocateFile(const QString &from, const QString &to)
@@ -755,7 +756,7 @@ bool FileCaptureIndex::setCaption(const QString &id, const QString &text)
     if (m_blocked || m_root.isEmpty())
         return false;
     const QString trimmed = text.trimmed();
-    if (trimmed.size() > 500)
+    if (trimmed.size() > kCaptionMaxChars)
         return false;
     const int at = indexOfId(m_entries, id);
     if (at < 0)
@@ -883,7 +884,7 @@ bool FileCaptureIndex::confirmTrash(const QString &id)
     if (at < 0)
         return false;
     m_entries[at].reviewState = kTrash;
-    m_entries[at].trashAfter = now().addDays(7).toString(Qt::ISODate);
+    m_entries[at].trashAfter = now().addDays(kTrashRetentionDays).toString(Qt::ISODate);
     return save();
 }
 

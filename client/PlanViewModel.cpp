@@ -1,6 +1,7 @@
 #include "PlanViewModel.h"
 
 #include "TripGateViewModel.h"
+#include "RecordId.h"
 
 #include <QUuid>
 
@@ -282,7 +283,7 @@ QString PlanViewModel::addSegment(const QString &kind, const QString &operatorNa
         return {};
 
     SegmentCatalogEntry seg;
-    seg.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    seg.id = newRecordId();
     seg.tripId = m_activeTripId;
     seg.kind = kind;
     seg.operatorName = operatorName;

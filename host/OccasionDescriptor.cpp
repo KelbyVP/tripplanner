@@ -107,7 +107,7 @@ const AssetDescriptor kOccasionDescriptor{
     nullptr,
     nullptr,
     {nullptr, nullptr},
-    60000, // K24: the repository owns the timer; this is its interval.
+    kDefaultOccasionRefreshMs, // K24: the repository owns the timer; this is its interval.
     {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
     {
         occasionListUrl,

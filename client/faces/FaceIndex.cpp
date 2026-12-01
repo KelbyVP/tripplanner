@@ -3,6 +3,7 @@
 #include "JsonFileStore.h"
 #include "capture/CaptureIndex.h"
 #include "faces/FaceEmbedder.h"
+#include "RecordId.h"
 
 #include <QDir>
 #include <QFile>
@@ -21,7 +22,7 @@ const QString kGallery = QStringLiteral("gallery");
 
 QString newId()
 {
-    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+    return newRecordId();
 }
 
 QJsonObject boxToJson(const DetectedFace &box)

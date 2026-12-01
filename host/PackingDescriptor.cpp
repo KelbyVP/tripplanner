@@ -1,5 +1,8 @@
 #include "PackingDescriptor.h"
 
+#include "AssetDescriptor.h"
+#include "TravelerId.h"
+
 #include "ArtworkEnsure.h"
 #include "JsonFileStore.h"
 
@@ -32,14 +35,6 @@ const QLatin1StringView kPackingEmailKey("packingEmail");
 const QLatin1StringView kTripIdKey("tripId");
 const QLatin1StringView kPlansKey("plans");
 const QLatin1StringView kTravelerKey("selectedTravelerId");
-
-QUrl recordsUrl(const QUrl &base, const QString &collection)
-{
-    QUrl url(base);
-    url.setPath(QStringLiteral("/api/collections/") + collection
-                + QStringLiteral("/records"));
-    return url;
-}
 
 QUrl packingScopesUrl(const QUrl &base)
 {
@@ -176,16 +171,6 @@ bool packingIsWardrobeEditor(const QJsonArray &scopes, const QString &userId)
             return true;
     }
     return false;
-}
-
-QString travelerIdOf(const QJsonObject &plan)
-{
-    const QJsonValue traveler = plan.value(QStringLiteral("traveler"));
-    if (traveler.isString())
-        return traveler.toString();
-    if (traveler.isObject())
-        return traveler.toObject().value(QStringLiteral("id")).toString();
-    return {};
 }
 
 int statusRank(const QString &status)

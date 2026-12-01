@@ -1,6 +1,7 @@
 #pragma once
 
 #include "capture/CaptureSources.h"
+#include "RecordId.h"
 
 /// In-memory stand-ins for the capture seams. A capture test includes this
 /// header and passes the object in. Production targets do not include it,
@@ -160,7 +161,7 @@ private:
     {
         const QString path = QDir::temp().filePath(
             QLatin1String("tp-fake-")
-            + QUuid::createUuid().toString(QUuid::WithoutBraces)
+            + newRecordId()
             + QLatin1String(".mp4"));
         QFile file(path);
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))

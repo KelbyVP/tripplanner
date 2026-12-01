@@ -151,7 +151,7 @@ public:
         if (at < 0)
             return false;
         const QString trimmed = text.trimmed();
-        if (trimmed.size() > 500)
+        if (trimmed.size() > kCaptionMaxChars)
             return false;
         m_entries[at].caption = trimmed;
         return true;
@@ -237,7 +237,7 @@ public:
         if (m_protected.contains(id))
             return false;
         m_entries[at].reviewState = QStringLiteral("trash");
-        m_entries[at].trashAfter = now().addDays(7).toString(Qt::ISODate);
+        m_entries[at].trashAfter = now().addDays(kTrashRetentionDays).toString(Qt::ISODate);
         return true;
     }
 

@@ -4,6 +4,7 @@
 #include "capture/CaptureHash.h"
 #include "capture/CaptureKindTable.h"
 #include "capture/ClockAnchor.h"
+#include "RecordId.h"
 #include "faces/FaceIndex.h"
 #include "speech/ISpeechController.h"
 
@@ -245,14 +246,7 @@ void CaptureSession::setPlatform(IPlatformServices *platform)
 
 void CaptureSession::writeClockAnchor()
 {
-    if (!m_index)
-        return;
-    IPlatformServices *p = m_platform ? m_platform : stubPlatformServices();
-    const IClock &clock = m_clock ? *m_clock : systemClock();
-    const QDateTime wall = clock.wallNow();
-    const ClockAnchor a = sampleAnchor(*p, wall.toMSecsSinceEpoch(),
-                                       wall.offsetFromUtc() / 60, m_stamp.shipOffsetMin);
-    m_index->appendClock(clockFromAnchor(a));
+    writeUntrustedAnchor(m_index, m_platform, m_clock, m_stamp.shipOffsetMin);
 }
 
 void CaptureSession::notePositionFix()
@@ -400,7 +394,7 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     const ClockStamp stamped = stamp(in);
 
     CaptureRecord row;
-    row.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    row.id = newRecordId();
     row.kind = kind;
     row.source = QStringLiteral("app_capture");
     row.mime = CaptureKindTable::mimeFor(kind);
@@ -456,7 +450,7 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     }
 
     ClockObservation obs;
-    obs.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    obs.id = newRecordId();
     obs.entryId = row.id;
     obs.deviceLocalId = row.deviceLocalId;
     obs.dayDate = row.dayDate;

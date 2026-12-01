@@ -1,6 +1,9 @@
 #include "capture/ClockAnchor.h"
 
-#include <QUuid>
+#include "RecordId.h"
+#include "IClock.h"
+
+#include <QDateTime>
 
 qint64 bootWallMs(const ClockAnchor &a)
 {
@@ -111,7 +114,7 @@ ClockAnchor sampleAnchor(IPlatformServices &platform, qint64 wallMs,
                          int tzOffsetMin, std::optional<int> shipOffsetMin)
 {
     ClockAnchor a;
-    a.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    a.id = newRecordId();
     a.bootId = platform.bootId();
     a.monoMs = platform.monotonicMs();
     a.wallMs = wallMs;
@@ -124,4 +127,16 @@ ClockAnchor sampleAnchor(IPlatformServices &platform, qint64 wallMs,
     a.tzOffsetMin = tzOffsetMin;
     a.shipOffsetMin = shipOffsetMin;
     return a;
+}
+
+void writeUntrustedAnchor(CaptureIndex *index, IPlatformServices *platform,
+                          const IClock *clock, std::optional<int> shipOffsetMin)
+{
+    if (!index || !platform)
+        return;
+    const IClock &used = clock ? *clock : systemClock();
+    const QDateTime wall = used.wallNow();
+    const ClockAnchor a = sampleAnchor(*platform, wall.toMSecsSinceEpoch(),
+                                       wall.offsetFromUtc() / 60, shipOffsetMin);
+    index->appendClock(clockFromAnchor(a));
 }

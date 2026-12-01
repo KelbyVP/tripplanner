@@ -1,6 +1,7 @@
 #include "screening/ScreenVerdict.h"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace {
 
@@ -14,6 +15,8 @@ const char *const kCategoryTokens[kScreenCategoryCount] = {
     "screenshot",
     "unflattering",
 };
+
+static_assert(std::size(kCategoryTokens) == kScreenCategoryCount);
 
 } // namespace
 

@@ -2,6 +2,7 @@
 
 #include "capture/CaptureHash.h"
 #include "capture/MediaInstant.h"
+#include "RecordId.h"
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -188,7 +189,7 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         }
 
         CaptureRecord row;
-        row.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        row.id = newRecordId();
         row.kind = kind;
         row.source = QStringLiteral("imported");
         row.importFilename = photo.filename;
@@ -240,7 +241,7 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         row.path = folder + QLatin1Char('/') + row.id + extOf(mime, photo.filename);
 
         ClockObservation obs;
-        obs.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        obs.id = newRecordId();
         obs.entryId = row.id;
         obs.deviceLocalId = row.deviceLocalId;
         obs.dayDate = row.dayDate;

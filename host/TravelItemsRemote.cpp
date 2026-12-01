@@ -1,5 +1,7 @@
 #include "TravelItemsRemote.h"
 
+#include "AssetDescriptor.h"
+
 #include "ArtworkEnsure.h"
 #include "AssetLoginPool.h"
 #include "AssetReplyRouter.h"
@@ -13,13 +15,6 @@
 #include <utility>
 
 namespace {
-
-QUrl recordsUrl(const QUrl &base, const QString &collection)
-{
-    QUrl url(base);
-    url.setPath(QStringLiteral("/api/collections/") + collection + QStringLiteral("/records"));
-    return url;
-}
 
 bool failed(const ArtworkReply &reply, QString *why)
 {
