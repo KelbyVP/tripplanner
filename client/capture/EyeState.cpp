@@ -1,6 +1,7 @@
 #include "capture/EyeState.h"
 
 #include "faces/FaceDetector.h"
+#include "faces/FaceModelSpec.h"
 
 #include <QBuffer>
 #include <QImage>
@@ -10,17 +11,17 @@
 
 #include <algorithm>
 
-// The detector letterboxes its input to the model's own tensor edge -- 320x320 for the
+// The detector letterboxes its input to the model's own tensor edge, kYunetInput for the
 // vendored yunet.onnx (OnnxFaceBackend::detect). The scan used to hand this stage
 // `LibraryItem::thumbnail`, 64 px on the long edge and JPEG 70, a replica built for the block
 // hash and the chip; by the time YuNet saw it, it was a 5x upscale of that replica. W1
 // measured the cost over 413 photographs on 2026-09-03: a face was found on the thumbnail in
-// 33 frames (8.0%) against 248 (60.0%) on the frame itself. 320 is the whole of what the
-// detector reads and not one pixel more -- going past it only decodes detail the letterbox is
-// about to throw away.
+// 33 frames (8.0%) against 248 (60.0%) on the frame itself. The model edge is the whole of
+// what the detector reads and not one pixel more -- going past it only decodes detail the
+// letterbox is about to throw away.
 int eyeStageMinLongEdge()
 {
-    return 320;
+    return kYunetInput;
 }
 
 QByteArray eyeStageImage(const QByteArray &full)
