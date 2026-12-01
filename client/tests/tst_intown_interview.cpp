@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QFile>
 #include <QObject>
 #include <QTest>
 #include <QTemporaryDir>
@@ -32,6 +33,8 @@ private slots:
     void closedVocabulariesLoadFromThePack();
     void vetoOnCantBoundsTheCantTap();
     void missingPackIsEmpty();
+    void aPlaceOutsideThePackIsAMiss();
+    void anHourOutsideTheDayIsBlank();
 
     void firstChipsBecomeInterests();
     void unknownTagIsRefused();
@@ -108,6 +111,43 @@ void tst_intown_interview::missingPackIsEmpty()
     // A miss never invents: an unreadable pack loads empty and the interview
     // never starts on an empty pack.
     QVERIFY(InTownPack::load(QStringLiteral("/nonexistent/pack.json")).isEmpty());
+}
+
+void tst_intown_interview::aPlaceOutsideThePackIsAMiss()
+{
+    const InTownPack pack = InTownPack::load(packPath());
+    QVERIFY(pack.findPlace(QStringLiteral("Halifax"), QStringLiteral("Canada")));
+    QVERIFY(!pack.findPlace(QStringLiteral("Nowhere"), QStringLiteral("Canada")));
+}
+
+void tst_intown_interview::anHourOutsideTheDayIsBlank()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile file(dir.filePath(QStringLiteral("pack.json")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QVERIFY(file.write(R"({
+      "places": [{
+        "place_name": "X",
+        "country": "Y",
+        "options": [{ "id": "a", "hours_open": 0, "hours_close": 1500, "tags": ["walk"] }]
+      }],
+      "interview": {
+        "questions": [{ "id": 1, "target": "other", "options": {"Yes": false, "No": "no"} }]
+      }
+    })") > 0);
+    file.close();
+
+    const InTownPack pack = InTownPack::load(file.fileName());
+    QCOMPARE(pack.places.size(), 1);
+    QCOMPARE(pack.places.first().options.first().hoursOpen, QString());
+    QCOMPARE(pack.places.first().options.first().hoursClose, QString());
+    QCOMPARE(pack.interview.questions.size(), 1);
+    QVERIFY(pack.interview.questions.first().chips.isEmpty());
+    QCOMPARE(pack.interview.questions.first().optionValues.value(QStringLiteral("Yes")),
+             QStringLiteral("false"));
+    QCOMPARE(pack.interview.questions.first().optionValues.value(QStringLiteral("No")),
+             QStringLiteral("no"));
 }
 
 void tst_intown_interview::firstChipsBecomeInterests()

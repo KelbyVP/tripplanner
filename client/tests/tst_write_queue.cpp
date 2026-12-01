@@ -185,6 +185,8 @@ private slots:
     // WriteQueue - remote apply
     void remoteApplyUpdatesBaseAndRev();
     void remoteApplyWithPendingEditsUpdatesBaseRevButKeepsOverlay();
+    void remoteApplyOnAnUndeclaredCollectionChangesNothing();
+    void remoteApplyClearsAFieldTheServerNoLongerSends();
 
 private:
     QJsonObject m_pack;
@@ -920,6 +922,32 @@ void TstWriteQueue::remoteApplyWithPendingEditsUpdatesBaseRevButKeepsOverlay()
     const kvp::sync::PushEnvelope envelope = waiting.value().at(0);
     QCOMPARE(envelope.baseRev, 8);
     QCOMPARE(envelope.changed.value(QStringLiteral("note")).base.toString(), QStringLiteral("remote-note"));
+}
+
+void TstWriteQueue::remoteApplyOnAnUndeclaredCollectionChangesNothing()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    queue.applyRemote(QStringLiteral("days"), QStringLiteral("row-1"), 3, QJsonObject());
+    QCOMPARE(queue.baseRev(QStringLiteral("days"), QStringLiteral("row-1")), 0);
+}
+
+void TstWriteQueue::remoteApplyClearsAFieldTheServerNoLongerSends()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    queue.enqueue(WriteProject::writeFor(m_synced, wireRow(4), QStringLiteral("note"),
+                                         QJsonValue(QStringLiteral("local-edit"))));
+
+    QJsonObject remoteValues;
+    remoteValues.insert(QStringLiteral("id"), QStringLiteral("row-1"));
+    queue.applyRemote(m_synced, QStringLiteral("row-1"), 9, remoteValues);
+
+    kvp::sync::OfflineQueue raw(store.records(), m_registry);
+    const auto waiting = raw.pending(m_synced);
+    QVERIFY(waiting.ok());
+    QCOMPARE(waiting.value().size(), 1);
+    QVERIFY(waiting.value().at(0).changed.value(QStringLiteral("note")).base.isNull());
 }
 
 QTEST_MAIN(TstWriteQueue)
