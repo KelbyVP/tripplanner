@@ -4,6 +4,7 @@
 
 #include "money/money_view_model.h"
 #include "fake/FakeTripRepository.h"
+#include "support/EscapeDays.h"
 
 class TstMoneyViewModel : public QObject
 {
@@ -20,6 +21,11 @@ private slots:
 };
 
 namespace {
+QVector<DayRow> escapeDays()
+{
+    return tptest::escapeDays();
+}
+
 
 DayRow day(const QDate &date, const QString &kind, const QString &portName,
            const QString &country)
@@ -30,45 +36,6 @@ DayRow day(const QDate &date, const QString &kind, const QString &portName,
     row.portName = portName;
     row.country = country;
     return row;
-}
-
-QVector<DayRow> escapeDays()
-{
-    return {
-        day(QDate(2026, 9, 26), QStringLiteral("embark"), QStringLiteral("New York"),
-            QStringLiteral("USA")),
-        day(QDate(2026, 9, 27), QStringLiteral("sea"), QStringLiteral("Atlantic"),
-            QString()),
-        day(QDate(2026, 9, 28), QStringLiteral("port"), QStringLiteral("Halifax"),
-            QStringLiteral("Canada")),
-        day(QDate(2026, 9, 29), QStringLiteral("port"), QStringLiteral("Sydney NS"),
-            QStringLiteral("Canada")),
-        day(QDate(2026, 9, 30), QStringLiteral("sea"),
-            QStringLiteral("Atlantic crossing"), QString()),
-        day(QDate(2026, 10, 1), QStringLiteral("sea"),
-            QStringLiteral("Atlantic crossing"), QString()),
-        day(QDate(2026, 10, 2), QStringLiteral("sea"),
-            QStringLiteral("Atlantic crossing"), QString()),
-        day(QDate(2026, 10, 3), QStringLiteral("sea"),
-            QStringLiteral("Atlantic crossing"), QString()),
-        day(QDate(2026, 10, 4), QStringLiteral("port"),
-            QStringLiteral("Ponta Delgada"), QStringLiteral("Portugal")),
-        day(QDate(2026, 10, 5), QStringLiteral("sea"), QString(), QString()),
-        day(QDate(2026, 10, 6), QStringLiteral("port"), QStringLiteral("Madeira"),
-            QStringLiteral("Portugal")),
-        day(QDate(2026, 10, 7), QStringLiteral("port"), QStringLiteral("Gibraltar"),
-            QStringLiteral("UK territory")),
-        day(QDate(2026, 10, 8), QStringLiteral("port"), QStringLiteral("Motril"),
-            QStringLiteral("Spain")),
-        day(QDate(2026, 10, 9), QStringLiteral("port"), QStringLiteral("Melilla"),
-            QStringLiteral("Spain")),
-        day(QDate(2026, 10, 10), QStringLiteral("port"), QStringLiteral("Ibiza"),
-            QStringLiteral("Spain")),
-        day(QDate(2026, 10, 11), QStringLiteral("port"),
-            QStringLiteral("Palma de Mallorca"), QStringLiteral("Spain")),
-        day(QDate(2026, 10, 12), QStringLiteral("disembark"),
-            QStringLiteral("Barcelona"), QStringLiteral("Spain")),
-    };
 }
 
 } // namespace

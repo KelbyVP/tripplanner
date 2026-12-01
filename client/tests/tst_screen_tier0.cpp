@@ -20,8 +20,14 @@
 #include "screening/Tier0Screen.h"
 
 #include "fake/FakeScreenBackend.h"
+#include "support/ByteWriters.h"
 
 namespace {
+
+using tptest::put16le;
+using tptest::put32le;
+using tptest::put16be;
+using tptest::asciiZ;
 
 /// The nine screens the rule table names, plus the two desktop grabs. The test
 /// carries its own copy on purpose: a silent edit to the production table then
@@ -32,33 +38,6 @@ const int kScreens[][2] = {
     {1440, 2560},  {1440, 3120},  {1620, 2160}, {1668, 2388}, {2048, 2732},
     {2160, 3840},
 };
-
-void put16le(QByteArray &out, quint16 v)
-{
-    out.append(char(v & 0xFF));
-    out.append(char((v >> 8) & 0xFF));
-}
-
-void put32le(QByteArray &out, quint32 v)
-{
-    out.append(char(v & 0xFF));
-    out.append(char((v >> 8) & 0xFF));
-    out.append(char((v >> 16) & 0xFF));
-    out.append(char((v >> 24) & 0xFF));
-}
-
-void put16be(QByteArray &out, quint16 v)
-{
-    out.append(char((v >> 8) & 0xFF));
-    out.append(char(v & 0xFF));
-}
-
-QByteArray asciiZ(const QString &text)
-{
-    QByteArray bytes = text.toUtf8();
-    bytes.append('\0');
-    return bytes;
-}
 
 /// A JPEG carrying nothing but IFD0 Make and Model. Enough to prove the rule
 /// reads a real camera stamp through the one EXIF reader.

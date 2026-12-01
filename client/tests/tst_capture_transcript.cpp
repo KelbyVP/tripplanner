@@ -16,23 +16,22 @@
 #include "fake/FakeSpeechController.h"
 #include "speech/NullSpeechBackend.h"
 #include "speech/SpeechController.h"
+#include "support/RepoBytes.h"
+#include "support/SpeechHarness.h"
 
 namespace {
 
-QByteArray readRaw(const QString &path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return file.readAll();
-}
+using Harness = tptest::SpeechHarness;
 
-QByteArray readRepo(const QString &relative)
+using tptest::readRaw;
+using tptest::readRepo;
+
+
+void consumeFirstUse(Harness &h)
 {
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
 }
 
 class HangSpeechBackend : public ISpeechBackend
@@ -48,60 +47,6 @@ public:
     int startCount{0};
     int cancelCount{0};
     QString lastPath;
-};
-
-struct Harness {
-    QTemporaryDir tmp;
-    FakePlatformServices platform;
-    FakeCaptureIndex index;
-    FakeMediaSource media;
-    FakeClockSource clock;
-    FakeLocationSource location;
-    FakeStorageSource storage;
-    FakeSpeechController speech;
-    CaptureController cap{nullptr};
-
-    Harness()
-    {
-        cap.setIndex(&index);
-        cap.setPlatform(&platform);
-        cap.setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
-        index.root = QDir(tmp.path()).filePath(QStringLiteral("captures"));
-        cap.setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
-        cap.setSources(&media, &clock, &location, &storage);
-        speech.setAvailable(false);
-        speech.rowGate = &index;
-        cap.setSpeech(&speech);
-        DayIdentityRow day;
-        day.date = QDate(2026, 9, 28);
-        day.id = QStringLiteral("day_02");
-        day.portName = QStringLiteral("Halifax");
-        day.segmentTimeOffsetMin = 0;
-        cap.setDayStamp(dayStampFrom(&day));
-    }
-
-    ~Harness()
-    {
-        cap.setSpeech(nullptr);
-        cap.setIndex(nullptr);
-        cap.setSources(nullptr, nullptr, nullptr, nullptr);
-        cap.setPlatform(nullptr);
-        cap.setAppStatePath(QString());
-        cap.setMediaRoot(QString());
-    }
-
-    QString mediaFileFor(const CaptureRecord &row) const
-    {
-        return QDir(QDir(tmp.path()).filePath(QStringLiteral("captures")))
-            .filePath(row.path);
-    }
-
-    void consumeFirstUse()
-    {
-        cap.startVoice();
-        cap.stopVoice();
-        QCOMPARE(cap.toast(), QStringLiteral("Saved to you only."));
-    }
 };
 
 } // namespace
@@ -130,7 +75,7 @@ private slots:
 void TstCaptureTranscript::successfulFakeTranscriptKeepsAudio()
 {
     Harness h;
-    h.consumeFirstUse();
+    consumeFirstUse(h);
     h.speech.setAvailable(true);
     h.speech.setNext(QStringLiteral("harbour tour"));
     h.cap.startVoice();
@@ -179,7 +124,7 @@ void TstCaptureTranscript::nullRecognizerKeepsAudioEmptyTranscript()
 void TstCaptureTranscript::deniedRecognizerKeepsAudioEmptyTranscript()
 {
     Harness h;
-    h.consumeFirstUse();
+    consumeFirstUse(h);
     h.speech.setAvailable(true);
     h.speech.setNextError(QStringLiteral("Speech recognition denied."));
     h.cap.startVoice();
@@ -196,7 +141,7 @@ void TstCaptureTranscript::watchdogTimeoutKeepsAudioEmptyTranscript()
     HangSpeechBackend hang;
     SpeechController speech(&hang, 50);
     Harness h;
-    h.consumeFirstUse();
+    consumeFirstUse(h);
     h.cap.setSpeech(&speech);
 
     h.cap.startVoice();
@@ -217,7 +162,7 @@ void TstCaptureTranscript::watchdogTimeoutKeepsAudioEmptyTranscript()
 void TstCaptureTranscript::emptyResultKeepsAudioEmptyTranscript()
 {
     Harness h;
-    h.consumeFirstUse();
+    consumeFirstUse(h);
     h.speech.setAvailable(true);
     h.speech.setNext(QStringLiteral("   "));
     h.cap.startVoice();
@@ -231,7 +176,7 @@ void TstCaptureTranscript::emptyResultKeepsAudioEmptyTranscript()
 void TstCaptureTranscript::photoAndVideoDoNotCallRecognizer()
 {
     Harness h;
-    h.consumeFirstUse();
+    consumeFirstUse(h);
     h.speech.setAvailable(true);
     const int afterVoice = h.speech.startCount;
     h.cap.openCamera();
@@ -314,7 +259,7 @@ void TstCaptureTranscript::noNetworkLiteralsUnderClientSpeech()
 void TstCaptureTranscript::acquireConflictLeavesTranscriptEmpty()
 {
     Harness h;
-    h.consumeFirstUse();
+    consumeFirstUse(h);
     h.speech.setAvailable(true);
     h.speech.setNext(QStringLiteral("harbour tour"));
     QVERIFY(h.speech.tryAcquire(QStringLiteral("other")));
@@ -328,7 +273,7 @@ void TstCaptureTranscript::acquireConflictLeavesTranscriptEmpty()
 void TstCaptureTranscript::staleRecognizedDoesNotWriteTranscript()
 {
     Harness h;
-    h.consumeFirstUse();
+    consumeFirstUse(h);
     h.speech.simulateRecognized(QStringLiteral("stale"));
     QVERIFY(h.index.listVisible().last().transcript.isEmpty());
     h.cap.setIndex(nullptr);
@@ -340,7 +285,7 @@ void TstCaptureTranscript::secondVoiceTakeWhileListeningDoesNotRetarget()
     HangSpeechBackend hang;
     SpeechController speech(&hang, 5000);
     Harness h;
-    h.consumeFirstUse();
+    consumeFirstUse(h);
     h.cap.setSpeech(&speech);
 
     h.cap.startVoice();
@@ -382,7 +327,7 @@ void TstCaptureTranscript::errorLegReleasesAcquireAndNextTakeStillTranscribes()
     // listening/pending guards. Failures keep audio - and must not wedge
     // the next take.
     Harness h;
-    h.consumeFirstUse();
+    consumeFirstUse(h);
     h.speech.setAvailable(true);
     h.speech.setNextError(QStringLiteral("Speech recognition denied."));
     h.cap.startVoice();

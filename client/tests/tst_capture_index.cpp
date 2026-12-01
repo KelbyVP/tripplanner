@@ -26,8 +26,11 @@
 #include "capture/CaptureIndex.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePlatformServices.h"
+#include "support/RepoBytes.h"
 
 namespace {
+
+using tptest::readRaw;
 
 const QString kPhotoId = QStringLiteral("c0ffee00-0000-4000-8000-000000000001");
 const QString kDevice = QStringLiteral("8f3c0a1e-4b2d-4c1a-9e0f-7a6b5c4d3e2f");
@@ -147,14 +150,6 @@ bool writeRaw(const QString &path, const QByteArray &bytes)
     const bool ok = file.write(bytes) == bytes.size();
     file.close();
     return ok;
-}
-
-QByteArray readRaw(const QString &path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return file.readAll();
 }
 
 QJsonObject readJson(const QString &path)

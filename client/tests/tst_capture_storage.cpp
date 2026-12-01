@@ -7,16 +7,11 @@
 #include <QTemporaryDir>
 
 #include "capture/CaptureStorage.h"
+#include "support/RepoBytes.h"
 
 namespace {
 
-QByteArray readRepo(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
-}
+using tptest::readRepo;
 
 const qint64 kFiftyMiB = 50LL * 1024 * 1024;
 const qint64 kTwoHundredMiB = 200LL * 1024 * 1024;

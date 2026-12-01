@@ -10,8 +10,11 @@
 
 #include "capture/DuplicateGrouper.h"
 #include "capture/FrameScore.h"
+#include "support/RepoBytes.h"
 
 namespace {
+
+using tptest::readRepo;
 
 QByteArray hashWithOnes(int bitCount)
 {
@@ -56,14 +59,6 @@ QByteArray jpegChecker(int w, int h)
     buf.open(QIODevice::WriteOnly);
     img.save(&buf, "JPEG", 92);
     return bytes;
-}
-
-QByteArray readRepo(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
 }
 
 } // namespace

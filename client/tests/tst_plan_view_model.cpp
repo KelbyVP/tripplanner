@@ -6,6 +6,7 @@
 #include <QDate>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include "support/EscapeDays.h"
 
 class TstPlanViewModel : public QObject
 {
@@ -21,44 +22,20 @@ private slots:
 };
 
 namespace {
-DayRow day(const QDate &date, const QString &kind, const QString &portName,
-           const QString &country, const QString &id = QString())
-{
-    DayRow row;
-    row.date = date;
-    row.kind = kind;
-    row.portName = portName;
-    row.country = country;
-    row.id = id.isEmpty() ? portName : id;
-    if (!country.isEmpty())
-        row.portTitle = portName + QStringLiteral(", ") + country;
-    else
-        row.portTitle = portName;
-    return row;
-}
-
 QVector<DayRow> escapeDays()
 {
-    return {
-        day(QDate(2026, 9, 26), QStringLiteral("embark"), QStringLiteral("New York"), QStringLiteral("USA")),
-        day(QDate(2026, 9, 27), QStringLiteral("sea"), QStringLiteral("Atlantic"), QString()),
-        day(QDate(2026, 9, 28), QStringLiteral("port"), QStringLiteral("Halifax"), QStringLiteral("Canada")),
-        day(QDate(2026, 9, 29), QStringLiteral("port"), QStringLiteral("Sydney NS"), QStringLiteral("Canada")),
-        day(QDate(2026, 9, 30), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
-        day(QDate(2026, 10, 1), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
-        day(QDate(2026, 10, 2), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
-        day(QDate(2026, 10, 3), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
-        day(QDate(2026, 10, 4), QStringLiteral("port"), QStringLiteral("Ponta Delgada"), QStringLiteral("Portugal")),
-        day(QDate(2026, 10, 5), QStringLiteral("sea"), QString(), QString()),
-        day(QDate(2026, 10, 6), QStringLiteral("port"), QStringLiteral("Madeira"), QStringLiteral("Portugal")),
-        day(QDate(2026, 10, 7), QStringLiteral("port"), QStringLiteral("Gibraltar"), QStringLiteral("UK territory")),
-        day(QDate(2026, 10, 8), QStringLiteral("port"), QStringLiteral("Motril"), QStringLiteral("Spain")),
-        day(QDate(2026, 10, 9), QStringLiteral("port"), QStringLiteral("Melilla"), QStringLiteral("Spain")),
-        day(QDate(2026, 10, 10), QStringLiteral("port"), QStringLiteral("Ibiza"), QStringLiteral("Spain")),
-        day(QDate(2026, 10, 11), QStringLiteral("port"), QStringLiteral("Palma de Mallorca"), QStringLiteral("Spain")),
-        day(QDate(2026, 10, 12), QStringLiteral("disembark"), QStringLiteral("Barcelona"), QStringLiteral("Spain")),
-    };
+    QVector<DayRow> rows = tptest::escapeDays();
+    for (DayRow &row : rows) {
+        if (row.id.isEmpty())
+            row.id = row.portName;
+        if (row.country.isEmpty())
+            row.portTitle = row.portName;
+        else
+            row.portTitle = row.portName + QStringLiteral(", ") + row.country;
+    }
+    return rows;
 }
+
 } // namespace
 
 void TstPlanViewModel::emptyRepositoryDoesNotCrash()

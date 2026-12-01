@@ -20,24 +20,12 @@
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakeFaceBackend.h"
 #include "fake/FakePlatformServices.h"
+#include "support/RepoBytes.h"
 
 namespace {
 
-QByteArray readRepo(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
-}
-
-QByteArray readRaw(const QString &path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return file.readAll();
-}
+using tptest::readRaw;
+using tptest::readRepo;
 
 QByteArray captureTreeBlob()
 {

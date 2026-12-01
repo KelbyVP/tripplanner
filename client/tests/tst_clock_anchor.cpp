@@ -23,16 +23,11 @@
 
 #include <QBuffer>
 #include <QImage>
+#include "support/RepoBytes.h"
 
 namespace {
 
-QByteArray readRepo(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
-}
+using tptest::readRepo;
 
 /// Every `.cpp` / `.h` under one or more repo-relative roots, read once. A file
 /// it cannot open is RECORDED, never skipped: a source guard that shrugs at an

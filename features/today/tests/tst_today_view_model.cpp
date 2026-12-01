@@ -757,51 +757,64 @@ void TstTodayViewModel::detailHeroSourceUsesChannelDayId()
     QVERIFY(vm.detailHeroSource().startsWith(QStringLiteral("file:")));
 }
 
+struct PrefetchChannel {
+    QTemporaryDir tmp;
+    FakeArtworkTransport fake;
+    AssetChannel channel;
+
+    PrefetchChannel(const QString &occId, const QString &label)
+        : channel(fake, kArtworkDescriptor)
+    {
+        ArtworkReply auth;
+        auth.status = 200;
+        auth.body = QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}");
+        fake.script(QStringLiteral("POST"),
+                    QStringLiteral("/api/collections/users/auth-with-password"), auth);
+        ArtworkReply days;
+        days.status = 200;
+        days.body = QByteArrayLiteral(
+            "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
+            "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
+        fake.script(QStringLiteral("GET"),
+                    QStringLiteral("/api/collections/days/records"), days);
+        const QByteArray occasion = QStringLiteral(
+            "{\"items\":[{\"id\":\"%1\",\"start\":\"07:30\","
+            "\"label\":\"%2\",\"scope\":\"scope-1\"}]}")
+                                        .arg(occId, label)
+                                        .toUtf8();
+        ArtworkReply occ;
+        occ.status = 200;
+        occ.body = occasion;
+        fake.script(QStringLiteral("GET"),
+                    QStringLiteral("/api/collections/occasions/records"), occ);
+        ArtworkReply file;
+        file.status = 200;
+        file.body = QByteArrayLiteral("webp-bytes");
+        fake.script(QStringLiteral("GET"),
+                    QStringLiteral("/api/files/artworks/art-1/card.webp"), file);
+        channel.setPassword(QStringLiteral("secret"));
+        channel.setCacheRoot(tmp.path());
+        channel.setPortTitle(QStringLiteral("Halifax, Canada"));
+        channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
+        // C40: the occasion walk keys on the visible day's date, so it needs one.
+        channel.setVisibleDate(QDate(2026, 9, 28));
+        ArtworkReply dayArt;
+        dayArt.status = 200;
+        dayArt.body = QByteArrayLiteral(
+            "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
+            "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\","
+            "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]}");
+        fake.script(QStringLiteral("GET"),
+                    QStringLiteral("/api/collections/artworks/records"), dayArt);
+    }
+};
+
 void TstTodayViewModel::detailHeroSourceUsesPrefetchedLabel()
 {
-    QTemporaryDir tmp;
-    QVERIFY(tmp.isValid());
-    FakeArtworkTransport fake;
-    ArtworkReply auth;
-    auth.status = 200;
-    auth.body = QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}");
-    fake.script(QStringLiteral("POST"),
-                QStringLiteral("/api/collections/users/auth-with-password"), auth);
-    ArtworkReply days;
-    days.status = 200;
-    days.body = QByteArrayLiteral(
-        "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-        "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/collections/days/records"), days);
-    ArtworkReply occ;
-    occ.status = 200;
-    occ.body = QByteArrayLiteral(
-        "{\"items\":[{\"id\":\"occ1\",\"start\":\"07:30\","
-        "\"label\":\"Breakfast\",\"scope\":\"scope-1\"}]}");
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/collections/occasions/records"), occ);
-    ArtworkReply file;
-    file.status = 200;
-    file.body = QByteArrayLiteral("webp-bytes");
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/files/artworks/art-1/card.webp"), file);
-
-    AssetChannel channel(fake, kArtworkDescriptor);
-    channel.setPassword(QStringLiteral("secret"));
-    channel.setCacheRoot(tmp.path());
-    channel.setPortTitle(QStringLiteral("Halifax, Canada"));
-    channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
-    // C40: the occasion walk keys on the visible day's date, so it needs one.
-    channel.setVisibleDate(QDate(2026, 9, 28));
-    ArtworkReply dayArt;
-    dayArt.status = 200;
-    dayArt.body = QByteArrayLiteral(
-        "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
-        "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\","
-        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]}");
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/collections/artworks/records"), dayArt);
+    PrefetchChannel rig(QStringLiteral("occ1"), QStringLiteral("Breakfast"));
+    QVERIFY(rig.tmp.isValid());
+    AssetChannel &channel = rig.channel;
+    FakeArtworkTransport &fake = rig.fake;
     channel.ensurePostcard();
     QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
     ArtworkReply occArt;
@@ -824,49 +837,10 @@ void TstTodayViewModel::detailHeroSourceUsesPrefetchedLabel()
 
 void TstTodayViewModel::detailHeroSourceIgnoresOtherLabelAtSameIndex()
 {
-    QTemporaryDir tmp;
-    QVERIFY(tmp.isValid());
-    FakeArtworkTransport fake;
-    ArtworkReply auth;
-    auth.status = 200;
-    auth.body = QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}");
-    fake.script(QStringLiteral("POST"),
-                QStringLiteral("/api/collections/users/auth-with-password"), auth);
-    ArtworkReply days;
-    days.status = 200;
-    days.body = QByteArrayLiteral(
-        "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-        "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/collections/days/records"), days);
-    ArtworkReply occ;
-    occ.status = 200;
-    occ.body = QByteArrayLiteral(
-        "{\"items\":[{\"id\":\"occ-ashore\",\"start\":\"07:30\","
-        "\"label\":\"Ashore / tender\",\"scope\":\"scope-1\"}]}");
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/collections/occasions/records"), occ);
-    ArtworkReply file;
-    file.status = 200;
-    file.body = QByteArrayLiteral("webp-bytes");
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/files/artworks/art-1/card.webp"), file);
-
-    AssetChannel channel(fake, kArtworkDescriptor);
-    channel.setPassword(QStringLiteral("secret"));
-    channel.setCacheRoot(tmp.path());
-    channel.setPortTitle(QStringLiteral("Halifax, Canada"));
-    channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
-    // C40: the occasion walk keys on the visible day's date, so it needs one.
-    channel.setVisibleDate(QDate(2026, 9, 28));
-    ArtworkReply dayArt;
-    dayArt.status = 200;
-    dayArt.body = QByteArrayLiteral(
-        "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
-        "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\","
-        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]}");
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/collections/artworks/records"), dayArt);
+    PrefetchChannel rig(QStringLiteral("occ-ashore"), QStringLiteral("Ashore / tender"));
+    QVERIFY(rig.tmp.isValid());
+    AssetChannel &channel = rig.channel;
+    FakeArtworkTransport &fake = rig.fake;
     channel.ensurePostcard();
     QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
     ArtworkReply occArt;
@@ -1758,6 +1732,19 @@ void scriptEmptyArtworks(FakeArtworkTransport &fake)
                     "\"role\":\"postcard\"}"));
 }
 
+void scriptSizedApprovedCard(FakeArtworkTransport &fake)
+{
+    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
+                    "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
+                    "\"image\":\"card.webp\",\"image_sha256\":\"abc\","
+                    "\"width\":1080,\"height\":720}]}"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-1/card.webp"),
+                200, QByteArrayLiteral("webp-bytes"));
+}
+
 void scriptLivePostcard(FakeArtworkTransport &fake)
 {
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
@@ -1813,15 +1800,7 @@ void TstTodayViewModel::heroSourcePrefersChannelCachedFileUrl()
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
                     "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
     TpSegmentScript::scriptNone(fake);
-    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
-                QByteArrayLiteral(
-                    "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
-                    "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
-                    "\"image\":\"card.webp\",\"image_sha256\":\"abc\","
-                    "\"width\":1080,\"height\":720}]}"));
-    scriptReply(fake, QStringLiteral("GET"),
-                QStringLiteral("/api/files/artworks/art-1/card.webp"),
-                200, QByteArrayLiteral("webp-bytes"));
+    scriptSizedApprovedCard(fake);
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -1854,15 +1833,7 @@ void TstTodayViewModel::todayHeroLogIncludesFilePathWhenReady()
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
                     "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
     TpSegmentScript::scriptNone(fake);
-    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
-                QByteArrayLiteral(
-                    "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
-                    "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
-                    "\"image\":\"card.webp\",\"image_sha256\":\"abc\","
-                    "\"width\":1080,\"height\":720}]}"));
-    scriptReply(fake, QStringLiteral("GET"),
-                QStringLiteral("/api/files/artworks/art-1/card.webp"),
-                200, QByteArrayLiteral("webp-bytes"));
+    scriptSizedApprovedCard(fake);
 
     AssetChannel channel(fake, kArtworkDescriptor);
     channel.setPassword(QStringLiteral("secret"));
@@ -2308,15 +2279,7 @@ void TstTodayViewModel::todayHeroLogKeepsTheLastPathWhenTheCacheFileVanishes()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptHalifaxAndSydneyDays(fake);
-    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
-                QByteArrayLiteral(
-                    "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
-                    "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
-                    "\"image\":\"card.webp\",\"image_sha256\":\"abc\","
-                    "\"width\":1080,\"height\":720}]}"));
-    scriptReply(fake, QStringLiteral("GET"),
-                QStringLiteral("/api/files/artworks/art-1/card.webp"),
-                200, QByteArrayLiteral("webp-bytes"));
+    scriptSizedApprovedCard(fake);
 
     AssetChannel channel(fake, kArtworkDescriptor);
     channel.setPassword(QStringLiteral("secret"));
@@ -2399,15 +2362,7 @@ void TstTodayViewModel::seaDayHeroDoesNotKeepPreviousPort()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptHalifaxAndSydneyDays(fake);
-    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
-                QByteArrayLiteral(
-                    "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
-                    "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
-                    "\"image\":\"card.webp\",\"image_sha256\":\"abc\","
-                    "\"width\":1080,\"height\":720}]}"));
-    scriptReply(fake, QStringLiteral("GET"),
-                QStringLiteral("/api/files/artworks/art-1/card.webp"),
-                200, QByteArrayLiteral("webp-bytes"));
+    scriptSizedApprovedCard(fake);
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -2438,15 +2393,7 @@ void TstTodayViewModel::pollReadyPrefetchesOtherDays()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptHalifaxAndSydneyDays(fake);
-    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
-                QByteArrayLiteral(
-                    "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
-                    "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
-                    "\"image\":\"card.webp\",\"image_sha256\":\"abc\","
-                    "\"width\":1080,\"height\":720}]}"));
-    scriptReply(fake, QStringLiteral("GET"),
-                QStringLiteral("/api/files/artworks/art-1/card.webp"),
-                200, QByteArrayLiteral("webp-bytes"));
+    scriptSizedApprovedCard(fake);
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -2699,15 +2646,7 @@ void TstTodayViewModel::pollTimeoutWhenReadyPrefetches()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptHalifaxAndSydneyDays(fake);
-    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
-                QByteArrayLiteral(
-                    "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
-                    "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
-                    "\"image\":\"card.webp\",\"image_sha256\":\"abc\","
-                    "\"width\":1080,\"height\":720}]}"));
-    scriptReply(fake, QStringLiteral("GET"),
-                QStringLiteral("/api/files/artworks/art-1/card.webp"),
-                200, QByteArrayLiteral("webp-bytes"));
+    scriptSizedApprovedCard(fake);
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -3298,15 +3237,7 @@ void TstTodayViewModel::heroMemoryKeysThePortNameFromTheRepository()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptHalifaxAndSydneyDays(fake);
-    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
-                QByteArrayLiteral(
-                    "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
-                    "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
-                    "\"image\":\"card.webp\",\"image_sha256\":\"abc\","
-                    "\"width\":1080,\"height\":720}]}"));
-    scriptReply(fake, QStringLiteral("GET"),
-                QStringLiteral("/api/files/artworks/art-1/card.webp"),
-                200, QByteArrayLiteral("webp-bytes"));
+    scriptSizedApprovedCard(fake);
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());

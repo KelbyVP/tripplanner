@@ -25,6 +25,7 @@
 #include "fake/FakeCaptureIndex.h"
 #include "store/FileKeyValueStore.h"
 #include "JsonFileStore.h"
+#include "support/DriveSeed.h"
 
 namespace {
 
@@ -80,19 +81,7 @@ struct Harness {
     bool seed(const QString &kind, const QString &id,
               const QString &scopeId, qint64 byteCount)
     {
-        CaptureRecord row;
-        row.id = id;
-        row.kind = kind;
-        row.source = QStringLiteral("app_capture");
-        row.path = id + QStringLiteral(".dat");
-        row.bytes = byteCount;
-        row.mime = QStringLiteral("application/octet-stream");
-        row.scopeKind = QStringLiteral("personal");
-        row.scopeId = scopeId;
-        row.backup = QStringLiteral("local_only");
-        ClockObservation clock;
-        return index.commitFile(row, QByteArray(byteCount, 'x'),
-                                QByteArray(), QString(), clock);
+        return tptest::seedLocalCapture(index, kind, id, scopeId, byteCount);
     }
 
     QString mediaPath(const CaptureRecord &row) const

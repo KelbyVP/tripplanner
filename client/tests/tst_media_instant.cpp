@@ -8,65 +8,26 @@
 
 #include "capture/DayBinder.h"
 #include "capture/MediaInstant.h"
+#include "support/ByteWriters.h"
+#include "support/RepoBytes.h"
 
 namespace {
 
-void put16le(QByteArray &out, quint16 v)
-{
-    out.append(char(v & 0xFF));
-    out.append(char((v >> 8) & 0xFF));
-}
+using tptest::readRepo;
 
-void put32le(QByteArray &out, quint32 v)
-{
-    out.append(char(v & 0xFF));
-    out.append(char((v >> 8) & 0xFF));
-    out.append(char((v >> 16) & 0xFF));
-    out.append(char((v >> 24) & 0xFF));
-}
-
-void put16be(QByteArray &out, quint16 v)
-{
-    out.append(char((v >> 8) & 0xFF));
-    out.append(char(v & 0xFF));
-}
-
-void put32be(QByteArray &out, quint32 v)
-{
-    out.append(char((v >> 24) & 0xFF));
-    out.append(char((v >> 16) & 0xFF));
-    out.append(char((v >> 8) & 0xFF));
-    out.append(char(v & 0xFF));
-}
-
-QByteArray asciiZ(const QString &text)
-{
-    QByteArray bytes = text.toUtf8();
-    bytes.append('\0');
-    return bytes;
-}
-
-void appendIfdEntry(QByteArray &ifd, quint16 tag, quint16 type, quint32 count, quint32 valueOrOffset)
-{
-    put16le(ifd, tag);
-    put16le(ifd, type);
-    put32le(ifd, count);
-    put32le(ifd, valueOrOffset);
-}
-
-QByteArray wrapApp1(const QByteArray &payload)
-{
-    QByteArray jpeg;
-    jpeg.append(char(0xFF));
-    jpeg.append(char(0xD8));
-    jpeg.append(char(0xFF));
-    jpeg.append(char(0xE1));
-    put16be(jpeg, quint16(payload.size() + 2));
-    jpeg.append(payload);
-    jpeg.append(char(0xFF));
-    jpeg.append(char(0xD9));
-    return jpeg;
-}
+using tptest::put16le;
+using tptest::put32le;
+using tptest::put16be;
+using tptest::put32be;
+using tptest::asciiZ;
+using tptest::appendIfdEntry;
+using tptest::wrapApp1;
+using tptest::exifPayload;
+using tptest::jpegNaiveAndGps;
+using tptest::box;
+using tptest::mvhd;
+using tptest::mp4WithMvhd;
+using tptest::kUnixTo1904;
 
 QByteArray jpegExif(const QString &dateTimeOriginal, const QString &offset)
 {
@@ -138,55 +99,6 @@ QByteArray jpegExifMakeModel(const QString &make, const QString &model)
     return wrapApp1(payload);
 }
 
-QByteArray jpegNaiveAndGps(const QString &dateTimeOriginal, const QString &dateStamp,
-                           int h, int m, int s)
-{
-    QByteArray dtBytes = dateTimeOriginal.toUtf8();
-    if (!dtBytes.isEmpty() && dtBytes.size() < 20)
-        dtBytes.append('\0');
-    const QByteArray dateBytes = asciiZ(dateStamp);
-    const quint32 ifd0 = 8;
-    const quint32 ifd0Size = 2 + 2 * 12 + 4;
-    const quint32 exifIfd = ifd0 + ifd0Size;
-    const quint32 exifIfdSize = 2 + 12 + 4;
-    const quint32 gpsIfd = exifIfd + exifIfdSize;
-    const quint32 gpsSize = 2 + 2 * 12 + 4;
-    const quint32 dtOff = gpsIfd + gpsSize;
-    const quint32 dateOff = dtOff + quint32(dtBytes.size());
-    const quint32 timeOff = dateOff + quint32(dateBytes.size());
-
-    QByteArray tiff;
-    tiff.append("II");
-    put16le(tiff, 42);
-    put32le(tiff, ifd0);
-    put16le(tiff, 2);
-    appendIfdEntry(tiff, 0x8769, 4, 1, exifIfd);
-    appendIfdEntry(tiff, 0x8825, 4, 1, gpsIfd);
-    put32le(tiff, 0);
-    put16le(tiff, 1);
-    appendIfdEntry(tiff, 0x9003, 2, quint32(dtBytes.size()), dtOff);
-    put32le(tiff, 0);
-    put16le(tiff, 2);
-    appendIfdEntry(tiff, 0x001D, 2, quint32(dateBytes.size()), dateOff);
-    appendIfdEntry(tiff, 0x0007, 5, 3, timeOff);
-    put32le(tiff, 0);
-    tiff.append(dtBytes);
-    tiff.append(dateBytes);
-    put32le(tiff, quint32(h));
-    put32le(tiff, 1);
-    put32le(tiff, quint32(m));
-    put32le(tiff, 1);
-    put32le(tiff, quint32(s));
-    put32le(tiff, 1);
-
-    QByteArray payload;
-    payload.append("Exif");
-    payload.append(char(0));
-    payload.append(char(0));
-    payload.append(tiff);
-    return wrapApp1(payload);
-}
-
 QByteArray jpegGps(const QString &dateStamp, int h, int m, int s)
 {
     const QByteArray dateBytes = asciiZ(dateStamp);
@@ -224,38 +136,6 @@ QByteArray jpegGps(const QString &dateStamp, int h, int m, int s)
     return wrapApp1(payload);
 }
 
-QByteArray box(const char *type, const QByteArray &payload)
-{
-    QByteArray out;
-    put32be(out, quint32(8 + payload.size()));
-    out.append(type, 4);
-    out.append(payload);
-    return out;
-}
-
-QByteArray mvhd(quint32 creation1904)
-{
-    QByteArray body;
-    body.append(char(0));
-    body.append(char(0));
-    body.append(char(0));
-    body.append(char(0));
-    put32be(body, creation1904);
-    put32be(body, creation1904);
-    put32be(body, 1000);
-    put32be(body, 1000);
-    return box("mvhd", body);
-}
-
-const quint32 kUnixTo1904 = 2082844800u;
-
-QByteArray mp4WithMvhd(const QDateTime &utc)
-{
-    const quint32 creation = quint32(utc.toSecsSinceEpoch() + kUnixTo1904);
-    QByteArray moov = box("moov", mvhd(creation));
-    QByteArray ftyp = box("ftyp", QByteArray("isomisom"));
-    return ftyp + moov;
-}
 
 QByteArray mp4WithQtDate(const QString &iso)
 {
@@ -276,14 +156,6 @@ QByteArray mp4WithQtDate(const QString &iso)
     QByteArray udta = box("udta", box("meta", meta));
     QByteArray moov = box("moov", mvhd(0) + udta);
     return box("ftyp", QByteArray("qt  qt  ")) + moov;
-}
-
-QByteArray readRepo(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
 }
 
 } // namespace

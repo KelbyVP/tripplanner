@@ -15,8 +15,11 @@
 
 #include "capture/CaptureIndex.h"
 #include "fake/FakePlatformServices.h"
+#include "support/RepoBytes.h"
 
 namespace {
+
+using tptest::readRaw;
 
 const QString kPhotoId = QStringLiteral("c0ffee00-0000-4000-8000-000000000001");
 
@@ -43,14 +46,6 @@ CaptureRecord samplePhoto()
 QString indexPath(const QString &root)
 {
     return QDir(root).filePath(QStringLiteral("index.json"));
-}
-
-QByteArray readRaw(const QString &path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return file.readAll();
 }
 
 bool writeRaw(const QString &path, const QByteArray &bytes)
