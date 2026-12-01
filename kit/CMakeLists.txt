@@ -5,6 +5,7 @@ qt_add_library(TripPlannerKitDomain STATIC
     ChannelState.cpp
     CheckinVerb.cpp
     DayIdentityProject.cpp
+    DayIdentityRecord.cpp
     AshoreWindow.cpp
     DestinationCatalogue.cpp
     LayoutCatalogue.cpp

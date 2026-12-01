@@ -21,7 +21,7 @@
 #include "sync/WriteQueue.h"
 
 #include <QLatin1StringView>
-#include <QStandardPaths>
+#include "AppPaths.h"
 #include <QString>
 
 #include <array>
@@ -121,7 +121,7 @@ void ArtworkSession::configureFromEnvironment()
         : envEmail;
     const QString password = qEnvironmentVariable("TP_ARTWORK_PASSWORD");
     const QString appData =
-        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        AppPaths::appData();
 
     // K16: the same smallest editor login for every channel. Each one still
     // auths itself; only the credentials are shared.

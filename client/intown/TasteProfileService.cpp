@@ -2,13 +2,13 @@
 #include "JsonFileStore.h"
 #include <QDir>
 #include <QFile>
-#include <QStandardPaths>
+#include "AppPaths.h"
 
 TasteProfileService::TasteProfileService(const QString &storageDir)
     : m_storageDir(storageDir)
 {
     if (m_storageDir.isEmpty()) {
-        m_storageDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/taste_profiles");
+        m_storageDir = AppPaths::appData() + QStringLiteral("/taste_profiles");
     }
     QDir().mkpath(m_storageDir);
 }

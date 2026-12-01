@@ -1326,9 +1326,10 @@ void TstLeaveByViewModel::theViewModelHoldsNoChannelNoFileAndNoSettings()
     // class chose for itself, is the shape 6.4.7 exists to stop.
     QVERIFY(header.contains(QStringLiteral("LeaveByCache m_cache")));
     QVERIFY(header.contains(QStringLiteral("void setCacheRoot")));
-    QCOMPARE(body.count(QStringLiteral("QStandardPaths::writableLocation")), 1);
+    QCOMPARE(body.count(QStringLiteral("AppPaths::appData")), 1);
+    QVERIFY(!body.contains(QStringLiteral("QStandardPaths")));
     QVERIFY(body.mid(body.indexOf(QStringLiteral("LeaveByViewModel::create")))
-                .contains(QStringLiteral("QStandardPaths")));
+                .contains(QStringLiteral("AppPaths")));
     // The engine owns every clock format; a TimeDomain call here would be a
     // formatter in the painter and would need a fourth name on Guard A's list.
     QVERIFY(!body.contains(QStringLiteral("TimeDomain::")));

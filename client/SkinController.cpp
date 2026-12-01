@@ -4,7 +4,7 @@
 #include "SemanticPalette.h"
 
 #include <QQmlEngine>
-#include <QSettings>
+#include "ISettingsStore.h"
 
 namespace {
 
@@ -133,7 +133,7 @@ void SkinController::apply(const SkinTokens &tokens)
 
 void SkinController::persist() const
 {
-    QSettings settings;
+    QSettingsStore settings;
     settings.setValue(QLatin1String(kSkinIdKey), m_tokens.id);
 }
 
@@ -147,7 +147,7 @@ void SkinController::restore()
     }
     // byId falls back to the first skin, so an id from an older build cannot
     // leave the screen without tokens.
-    QSettings settings;
+    QSettingsStore settings;
     m_tokens = SkinCatalogue::byId(settings.value(QLatin1String(kSkinIdKey)).toString());
 }
 

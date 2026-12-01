@@ -5,7 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
-#include <QStandardPaths>
+#include "AppPaths.h"
 
 ArtworkPipelineLog &ArtworkPipelineLog::instance()
 {
@@ -16,7 +16,7 @@ ArtworkPipelineLog &ArtworkPipelineLog::instance()
 QString ArtworkPipelineLog::defaultPath()
 {
     // AppDataLocation is Roaming/TripPlanner/TripPlanner after main() sets org+app.
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+    return QDir(AppPaths::appData())
         .filePath(QStringLiteral("logs/artwork-pipeline.log"));
 }
 

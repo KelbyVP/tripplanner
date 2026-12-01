@@ -4,7 +4,7 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QStandardPaths>
+#include "AppPaths.h"
 
 #ifdef Q_OS_ANDROID
 #include <QJniObject>
@@ -18,9 +18,9 @@ UpdateApplier::UpdateApplier(QObject *parent)
 
 QString UpdateApplier::targetDownloadPath(const QString &version)
 {
-    QString baseDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    QString baseDir = AppPaths::cache();
     if (baseDir.isEmpty())
-        baseDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+        baseDir = AppPaths::temp();
     QString updateDir = QDir(baseDir).filePath(QStringLiteral("updates"));
     QDir().mkpath(updateDir);
     return QDir(updateDir).filePath(QStringLiteral("TripPlanner-%1.apk").arg(version));

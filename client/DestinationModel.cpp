@@ -4,7 +4,7 @@
 
 #include "DestinationCatalogue.h"
 
-#include <QSettings>
+#include "ISettingsStore.h"
 
 namespace {
 
@@ -104,13 +104,13 @@ void DestinationModel::setLastDestination(const QString &dest)
 {
     if (dest.isEmpty())
         return;
-    QSettings settings(QStringLiteral("KelbyVP"), QStringLiteral("TripPlanner"));
+    QSettingsStore settings(QStringLiteral("KelbyVP"), QStringLiteral("TripPlanner"));
     settings.setValue(QStringLiteral("last_destination"), dest);
 }
 
 QString DestinationModel::lastDestination()
 {
-    QSettings settings(QStringLiteral("KelbyVP"), QStringLiteral("TripPlanner"));
+    QSettingsStore settings(QStringLiteral("KelbyVP"), QStringLiteral("TripPlanner"));
     return settings.value(QStringLiteral("last_destination"), QStringLiteral("today")).toString();
 }
 
