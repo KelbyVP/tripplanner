@@ -93,7 +93,9 @@ describe("ids_lib", () => {
     const files = walk(join(root, "host/pb_hooks"), []).concat(walk(join(root, "host/tools"), []))
     const hits = []
     for (const file of files) {
-      if (file.endsWith("shared/ids_lib.js")) continue
+      // join() uses backslashes on the Windows gate, so a forward-slash
+      // suffix never matches the one legal definition and the lint reports it.
+      if (file.replace(/\\/g, "/").endsWith("host/pb_hooks/shared/ids_lib.js")) continue
       const src = stripComments(readFileSync(file, "utf8"))
       if (/function\s+asId\s*\(/.test(src) || /function\s+asIdList\s*\(/.test(src)) {
         hits.push(file)
