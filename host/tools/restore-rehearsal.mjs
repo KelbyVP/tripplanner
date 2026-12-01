@@ -147,11 +147,16 @@ export function parseArgs(argv) {
     password: "",
     outPath: "",
     foundationScript: "",
+    preflight: false,
   }
   const args = Array.isArray(argv) ? argv.slice(2) : []
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
     const next = args[i + 1]
+    if (a === "--preflight") {
+      out.preflight = true
+      continue
+    }
     if (a === "--copy" && next) {
       out.copyPath = next
       i++
@@ -588,7 +593,28 @@ export async function runRehearsal(opts = {}) {
   }
 }
 
+export function preflight(opts) {
+  const o = opts || {}
+  try {
+    assertRehearsalPort(o.port)
+    assertCopyPath(o.copyPath, o.io)
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : String(e) }
+  }
+}
+
 export async function main(argv = process.argv, opts = {}) {
+  const flags = parseArgs(Array.isArray(argv) ? argv : [])
+  if (flags.preflight) {
+    const result = preflight({
+      port: flags.port,
+      copyPath: flags.copyPath,
+      io: opts && opts.io,
+    })
+    if (!result.ok) return failClosed(result.error)
+    return { ok: true, exitCode: 0, errors: [], line: "PASS  preflight" }
+  }
   return runRehearsal({
     ...opts,
     argv,

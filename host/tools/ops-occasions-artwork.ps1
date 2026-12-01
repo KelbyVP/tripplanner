@@ -98,6 +98,7 @@ $files = @(
   "reminders_eval_io.js",
   "reminders_eval_lib.js",
   "reminders_util.js",
+  "deliver_plan.js",
   "reminders_deliver.pb.js",
   # TDD step 2b.5: task_cutover_lib.js, reminders_util.js and
   # reminders_lib.js read concern-key policy from this pack instead of

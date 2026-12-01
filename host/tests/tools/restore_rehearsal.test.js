@@ -32,6 +32,7 @@ import {
   isProductionPbData,
   assertRehearsalPort,
   assertCopyPath,
+  preflight,
   parseFoundationOutput,
   healthTrackerAnswers,
   healthUrl,
@@ -1427,6 +1428,31 @@ describe("restore-rehearsal CLI seams", () => {
   })
 })
 
+describe("preflight", () => {
+  it("refuses forbidden ports, a missing copy, and production data (error)", async () => {
+    const ht = preflight({ port: FORBIDDEN_PORTS.healthTracker, copyPath: "x" })
+    assert.equal(ht.ok, false)
+    assert.match(ht.error, /Health Tracker/)
+    const prod = preflight({ port: FORBIDDEN_PORTS.production, copyPath: "x" })
+    assert.match(prod.error, /production port/)
+    const missing = preflight({ port: 18093, copyPath: join(root, "missing-pb-data-copy") })
+    assert.match(missing.error, /missing copy path/)
+    const live = preflight({ port: 18093, copyPath: PRODUCTION_PB_DATA })
+    assert.match(live.error, /production pb_data/)
+    const cli = await main([
+      "node",
+      "restore-rehearsal.mjs",
+      "--preflight",
+      "--port",
+      String(FORBIDDEN_PORTS.healthTracker),
+      "--copy",
+      "x",
+    ])
+    assert.equal(cli.ok, false)
+    assert.match(cli.errors[0], /Health Tracker/)
+  })
+})
+
 describe("restore-rehearsal.ps1 wrapper", () => {
   it("the rehearsal script exists and is ASCII (expected)", () => {
     assert.equal(existsSync(ps1Path), true)
@@ -1438,10 +1464,17 @@ describe("restore-rehearsal.ps1 wrapper", () => {
 
   it("refuses 8090/8091, never migrate down, never stops production (boundary)", () => {
     const src = readFileSync(ps1Path, "utf8")
-    assert.match(src, /refusing Health Tracker port/)
-    assert.match(src, /refusing production port/)
+    assert.match(src, /--preflight/)
     assert.match(src, /Get-TripPlannerTopology/)
-    assert.match(src, /missing copy path/)
+    const pre = src.indexOf("--preflight")
+    const copy = src.indexOf("Copy-Item")
+    const spin = src.search(/=\s*Start-LocalPocketBase/)
+    assert.ok(pre >= 0 && pre < copy, "preflight must run before the copy")
+    assert.ok(pre < spin, "preflight must run before Start-LocalPocketBase")
+    const mjsGuards = readFileSync(mjsPath, "utf8")
+    assert.match(mjsGuards, /refusing Health Tracker port/)
+    assert.match(mjsGuards, /refusing production port/)
+    assert.match(mjsGuards, /missing copy path/)
     assert.doesNotMatch(src, /migrate down/)
     assert.doesNotMatch(src, /migrate\s+down/)
     assert.doesNotMatch(src, /LocalPort\s+8090/)

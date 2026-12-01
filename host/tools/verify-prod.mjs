@@ -1,13 +1,12 @@
 /**
  * Read-only production probe. Superuser GET only.
  */
-import { createHash } from "node:crypto"
-import { readFileSync, readdirSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { connectAdmin } from "./artwork-cli-bootstrap.mjs"
-import { MANIFEST_HEADING_RE } from "./content-manifest-lib.mjs"
+import { MANIFEST_HEADING_RE, hashSortedIds } from "./content-manifest-lib.mjs"
 import {
   APPEND_ONLY_CLASS,
   PINNED,
@@ -75,13 +74,11 @@ export function parseSpineRules(text) {
   return { users, scopes }
 }
 
-export const SPECIAL_RULES = parseSpineRules(
-  readFileSync(join(defaultRoot, "host/pb_migrations/001_access_spine.js"), "utf8")
-)
+const { SPINE_RULES } = require(join(defaultRoot, "host/pb_hooks/collection_rules.js"))
+export const SPECIAL_RULES = SPINE_RULES
 
 export function hashIds(ids) {
-  const sorted = (ids || []).map(String).sort()
-  return createHash("sha256").update(sorted.join("\n"), "utf8").digest("hex")
+  return hashSortedIds(ids || [])
 }
 
 export function parseArgs(argv) {
@@ -287,40 +284,20 @@ function parseManifestFile(path, readFile) {
   return parseManifest(text)
 }
 
-export function loadExpectedRules(root, io) {
-  const fs = io || { readdirSync, readFileSync }
-  const { RULES, TEMPLATE_OF } = require(
+export function loadExpectedRules(root) {
+  const { RULES, TEMPLATE_OF, SPINE_RULES: spine } = require(
     join(root, "host/pb_hooks/collection_rules.js")
   )
-  const expected = {}
-  const dir = join(root, "host/pb_migrations")
-  let files
-  try {
-    files = fs.readdirSync(dir)
-  } catch (e) {
-    throw new Error("unreadable migrations: " + (e && e.message ? e.message : String(e)))
+  // users and scopes are SPINE_RULES in collection_rules.js. 001 still writes
+  // the same strings; the probe does not parse that migration to learn them.
+  // Per-collection templates are TEMPLATE_OF, not the define() call a
+  // collection was born with (devices T4 then T7, conflicts T1 then T6).
+  if (!spine || !spine.users || !spine.scopes) {
+    throw new Error("spine rules missing")
   }
-  // The migrations are still read, for the two spine collections 001 builds by
-  // hand. The per-collection templates are NOT read from the `define()` calls:
-  // `devices` is created T4 in 002 and moved to T7 in 020, and `conflicts` T1
-  // then T6, so a regex over the creates would expect production to be serving
-  // the template each collection was born with. TEMPLATE_OF is the one home for
-  // what a collection carries now (TDD steps 1.4 and 1.13, gap C8).
-  for (const file of files) {
-    if (!String(file).endsWith(".js")) continue
-    let text
-    try {
-      text = fs.readFileSync(join(dir, file), "utf8")
-    } catch (e) {
-      throw new Error(
-        "unreadable migrations: " + (e && e.message ? e.message : String(e))
-      )
-    }
-    if (/users\.listRule/.test(text) || /name:\s*"scopes"/.test(text)) {
-      const special = parseSpineRules(text)
-      expected.users = special.users
-      expected.scopes = special.scopes
-    }
+  const expected = {
+    users: spine.users,
+    scopes: spine.scopes,
   }
   for (const name of Object.keys(TEMPLATE_OF)) {
     const template = TEMPLATE_OF[name]
@@ -334,9 +311,6 @@ export function loadExpectedRules(root, io) {
       updateRule: rules.updateRule,
       deleteRule: rules.deleteRule,
     }
-  }
-  if (!expected.users || !expected.scopes) {
-    throw new Error("001 users/scopes rules missing")
   }
   return expected
 }
@@ -518,6 +492,54 @@ export async function snapshotLive(pb, root) {
   return { cols, manifest: { collections } }
 }
 
+export async function checkRules(ctx) {
+  return compareRules(ctx.liveCols, ctx.expected, ctx.manifest)
+}
+
+export async function checkUniqueIndex(ctx) {
+  const tasks = ctx.app.find((c) => c.name === "tasks")
+  if (!tasks) return ["collection tasks missing on server"]
+  if (!hasUniqueConcernIndex(tasks.indexes)) {
+    return ["missing unique index idx_tasks_concern"]
+  }
+  return []
+}
+
+export async function checkCounts(ctx) {
+  const errors = []
+  const liveByName = {}
+  for (const col of ctx.app) {
+    try {
+      const exp = ctx.manifest.collections[col.name]
+      const appendOnly = Boolean(exp) && exp.growth === APPEND_ONLY_CLASS
+      const ids = await listIds(ctx.pb, col.name, appendOnly ? "created,id" : "")
+      liveByName[col.name] = { count: ids.length, ids_sha256: hashIds(ids) }
+      if (appendOnly) {
+        const hist = ids.slice(0, exp.count)
+        liveByName[col.name].historical = {
+          count: hist.length,
+          ids_sha256: hashIds(hist),
+        }
+      }
+    } catch (e) {
+      errors.push(
+        "unreadable collection " +
+          col.name +
+          ": " +
+          (e && e.message ? e.message : String(e))
+      )
+    }
+  }
+  errors.push(...compareCounts(liveByName, ctx.manifest))
+  return errors
+}
+
+export const PROBE_CHECKS = [
+  { name: "rules", run: checkRules },
+  { name: "unique-index", run: checkUniqueIndex },
+  { name: "counts", run: checkCounts },
+]
+
 function failClosed(message) {
   const errors = Array.isArray(message) ? message : [String(message)]
   return {
@@ -586,42 +608,11 @@ export async function runProbe(opts = {}) {
     return failClosed(e && e.message ? e.message : String(e))
   }
 
+  const ctx = { pb, app, liveCols, expected, manifest }
   const errors = []
-  errors.push(...compareRules(liveCols, expected, manifest))
-
-  const tasks = app.find((c) => c.name === "tasks")
-  if (!tasks) {
-    errors.push("collection tasks missing on server")
-  } else if (!hasUniqueConcernIndex(tasks.indexes)) {
-    errors.push("missing unique index idx_tasks_concern")
+  for (const check of PROBE_CHECKS) {
+    errors.push(...(await check.run(ctx)))
   }
-
-  const liveByName = {}
-  for (const col of app) {
-    try {
-      const exp = manifest.collections[col.name]
-      const appendOnly = Boolean(exp) && exp.growth === APPEND_ONLY_CLASS
-      // One read serves both assertions for an append-only collection: the
-      // whole list gives the floor, its oldest-first prefix gives the baseline.
-      const ids = await listIds(pb, col.name, appendOnly ? "created,id" : "")
-      liveByName[col.name] = { count: ids.length, ids_sha256: hashIds(ids) }
-      if (appendOnly) {
-        const hist = ids.slice(0, exp.count)
-        liveByName[col.name].historical = {
-          count: hist.length,
-          ids_sha256: hashIds(hist),
-        }
-      }
-    } catch (e) {
-      errors.push(
-        "unreadable collection " +
-          col.name +
-          ": " +
-          (e && e.message ? e.message : String(e))
-      )
-    }
-  }
-  errors.push(...compareCounts(liveByName, manifest))
 
   if (errors.length) return failClosed(errors)
   const n = Object.keys(manifest.collections).length

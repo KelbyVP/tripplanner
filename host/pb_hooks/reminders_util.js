@@ -82,20 +82,14 @@ function statusFromState(state) {
   return map[state] || "open"
 }
 
-var RESEND_AFTER_DAYS = 3
+function deliverPlan() {
+  return loadHook("deliver_plan.js")
+}
+
+var RESEND_AFTER_DAYS = deliverPlan().RESEND_AFTER_DAYS
 
 function shouldResend(task, today, resendAfterDays) {
-  var state = task.state || (task.get && task.get("state"))
-  if (state === "confirmed" || state === "dismissed") return false
-  if (state === "due" || state === "open" || !state) return true
-  if (state !== "sent") return true
-  var last = task.last_sent_at || (task.get && task.get("last_sent_at"))
-  if (!last) return true
-  var lastDay = String(last).slice(0, 10)
-  var n = typeof resendAfterDays === "number" ? resendAfterDays : RESEND_AFTER_DAYS
-  var gap = daysBetween(lastDay, today)
-  if (gap === null) return true
-  return gap >= n
+  return deliverPlan().shouldResend(task, today, resendAfterDays)
 }
 
 /**
