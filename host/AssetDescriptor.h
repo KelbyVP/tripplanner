@@ -13,8 +13,8 @@
 #include <QUrl>
 #include <QVector>
 
-/// PocketBase records list for one collection. The descriptors share this
-/// path; each one adds its own query.
+/// Records list for one collection. The descriptors share this path;
+/// each one adds its own query.
 inline QUrl recordsUrl(const QUrl &base, const QString &collection)
 {
     QUrl url(base);
