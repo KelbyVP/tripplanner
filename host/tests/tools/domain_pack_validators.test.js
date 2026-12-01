@@ -35,6 +35,14 @@ import {
   validatePack as validatePortClimate,
   defaultPaths as portClimatePaths,
 } from "../../tools/sync-port-climate.mjs"
+import {
+  validatePack as validatePortCoordinates,
+  defaultPaths as portCoordinatePaths,
+} from "../../tools/sync-port-coordinates.mjs"
+import {
+  validatePack as validatePortPhrases,
+  defaultPaths as portPhrasePaths,
+} from "../../tools/sync-port-phrases.mjs"
 import { existsSync, readFileSync } from "node:fs"
 
 const require = createRequire(import.meta.url)
@@ -718,5 +726,57 @@ describe("sync-port-climate validatePack", () => {
     assert.match(issues((p) => { p.ports[0].temp_min_c = 40 }).join("|"), /temp_min_c above temp_max_c/)
     assert.match(issues((p) => { delete p.default }).join("|"), /default band is missing/)
     assert.deepEqual(validatePortClimate(null).issues, ["missing pack"])
+  })
+})
+
+describe("sync-port-coordinates validatePack", () => {
+  const coordinates = JSON.parse(readFileSync(portCoordinatePaths().jsonPath, "utf8"))
+  const issues = (mutate) => issuesFor(validatePortCoordinates, mutate, coordinates)
+
+  it("accepts the voyage ports and the nine walk berths (expected)", () => {
+    const result = validatePortCoordinates(coordinates)
+    assert.deepEqual(result.issues, [])
+    assert.equal(result.ok, true)
+    assert.equal(coordinates.ports.length, 11)
+    assert.equal(coordinates.ports[0].port_name, "New York")
+    assert.equal(coordinates.ports[10].port_name, "Barcelona")
+  })
+
+  it("refuses a berth that drifts past 4 decimals (error)", () => {
+    assert.match(
+      issues((p) => {
+        const row = p.ports.find((port) => port.port_name === "Halifax")
+        row.lat = 44.64
+      }).join("|"),
+      /Halifax .*does not match walk berth/
+    )
+    assert.match(issues((p) => { p.ports = p.ports.filter((port) => port.port_name !== "Barcelona") }).join("|"), /Barcelona is missing/)
+  })
+
+  it("refuses a latitude past the pole and a missing pack (boundary)", () => {
+    assert.match(issues((p) => { p.ports[0].lat = 91 }).join("|"), /lat is out of range/)
+    assert.deepEqual(validatePortCoordinates(null).issues, ["missing pack"])
+  })
+})
+
+describe("sync-port-phrases validatePack", () => {
+  const phrases = JSON.parse(readFileSync(portPhrasePaths().jsonPath, "utf8"))
+
+  it("keeps the three language tables and their match tokens (expected)", () => {
+    const result = validatePortPhrases(phrases)
+    assert.deepEqual(result.issues, [])
+    assert.equal(phrases.default_language, "en")
+    assert.deepEqual(phrases.languages.map((language) => language.code), ["es", "pt", "fr"])
+    assert.deepEqual(phrases.languages[0].match, ["Barcelona", "Spain", "Motril", "Melilla", "Ibiza", "Palma"])
+    assert.equal(phrases.languages[0].phrases.length, 5)
+    assert.equal(phrases.languages[1].phrases.length, 5)
+    assert.equal(phrases.languages[2].phrases.length, 5)
+  })
+
+  it("refuses a short phrase table and a missing pack (error)", () => {
+    const broken = JSON.parse(JSON.stringify(phrases))
+    broken.languages[0].phrases = broken.languages[0].phrases.slice(0, 2)
+    assert.match(validatePortPhrases(broken).issues.join("|"), /fewer than 5 phrases/)
+    assert.deepEqual(validatePortPhrases(null).issues, ["missing pack"])
   })
 })

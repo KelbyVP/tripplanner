@@ -1,5 +1,7 @@
 #include "PortEmergencyViewModel.h"
 
+#include "PortPack.h"
+
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QUrl>
@@ -23,25 +25,9 @@ QString sanitizedTelNumber(const QString &rawNumber)
     return out;
 }
 
-/// The itinerary's country per port, as the Ports list spells it. The contact
-/// struct carries no country, so the directory of ten is the one table.
 QString countryForPort(const QString &portName)
 {
-    if (portName.compare(QLatin1String("Halifax"), Qt::CaseInsensitive) == 0
-        || portName.compare(QLatin1String("Sydney NS"), Qt::CaseInsensitive) == 0)
-        return QStringLiteral("Canada");
-    if (portName.compare(QLatin1String("Ponta Delgada"), Qt::CaseInsensitive) == 0
-        || portName.compare(QLatin1String("Madeira"), Qt::CaseInsensitive) == 0)
-        return QStringLiteral("Portugal");
-    if (portName.compare(QLatin1String("Gibraltar"), Qt::CaseInsensitive) == 0)
-        return QStringLiteral("UK territory");
-    if (portName.compare(QLatin1String("Motril"), Qt::CaseInsensitive) == 0
-        || portName.compare(QLatin1String("Melilla"), Qt::CaseInsensitive) == 0
-        || portName.compare(QLatin1String("Ibiza"), Qt::CaseInsensitive) == 0
-        || portName.compare(QLatin1String("Palma de Mallorca"), Qt::CaseInsensitive) == 0
-        || portName.compare(QLatin1String("Barcelona"), Qt::CaseInsensitive) == 0)
-        return QStringLiteral("Spain");
-    return QString();
+    return PortPack::countryFor(portName);
 }
 
 } // namespace

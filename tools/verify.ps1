@@ -157,6 +157,8 @@ try {
     @{ Script = "host/tools/sync-screen-panels.mjs"; Fail = "screen panel JSON/JS twin drift (sync-screen-panels failed)"; LogName = "sync-screen-panels" },
     @{ Script = "host/tools/sync-port-climate.mjs"; Fail = "port climate JSON/JS twin drift (sync-port-climate failed)"; LogName = "sync-port-climate" },
     @{ Script = "host/tools/sync-currency-rates.mjs"; Fail = "currency rate JSON/JS twin drift (sync-currency-rates failed)"; LogName = "sync-currency-rates" },
+    @{ Script = "host/tools/sync-port-coordinates.mjs"; Fail = "port coordinate JSON/JS twin drift (sync-port-coordinates failed)"; LogName = "sync-port-coordinates" },
+    @{ Script = "host/tools/sync-port-phrases.mjs"; Fail = "port phrase JSON/JS twin drift (sync-port-phrases failed)"; LogName = "sync-port-phrases" },
     @{ Script = "host/tools/sync-synced-collections.mjs"; Fail = "synced collection JSON/JS twin drift (sync-synced-collections failed)"; LogName = "sync-synced-collections" },
     @{ Script = "host/tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" },
     @{ Script = "host/tools/sync-vendored.mjs"; Fail = "vendored kvp-shared copy drift (sync-vendored failed)"; LogName = "sync-vendored" }

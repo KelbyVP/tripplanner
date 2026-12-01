@@ -1,32 +1,10 @@
 #include "VoyageStatsService.h"
+
 #include "Geo.h"
-#include <cmath>
+#include "PortPack.h"
+
 #include <QSet>
-
-namespace {
-
-struct GeoCoord {
-    double lat;
-    double lon;
-};
-
-std::optional<GeoCoord> portCoord(const QString &portName)
-{
-    if (portName.contains(QLatin1String("New York"), Qt::CaseInsensitive)) return GeoCoord{40.7128, -74.0060};
-    if (portName.contains(QLatin1String("Halifax"), Qt::CaseInsensitive)) return GeoCoord{44.6379, -63.5646};
-    if (portName.contains(QLatin1String("Sydney"), Qt::CaseInsensitive)) return GeoCoord{46.1421, -60.2007};
-    if (portName.contains(QLatin1String("Ponta Delgada"), Qt::CaseInsensitive)) return GeoCoord{37.7383, -25.6618};
-    if (portName.contains(QLatin1String("Madeira"), Qt::CaseInsensitive) || portName.contains(QLatin1String("Funchal"), Qt::CaseInsensitive)) return GeoCoord{32.6423, -16.9105};
-    if (portName.contains(QLatin1String("Gibraltar"), Qt::CaseInsensitive)) return GeoCoord{36.1476, -5.3658};
-    if (portName.contains(QLatin1String("Motril"), Qt::CaseInsensitive)) return GeoCoord{36.7150, -3.5180};
-    if (portName.contains(QLatin1String("Melilla"), Qt::CaseInsensitive)) return GeoCoord{35.2947, -2.9285};
-    if (portName.contains(QLatin1String("Ibiza"), Qt::CaseInsensitive)) return GeoCoord{38.9083, 1.4515};
-    if (portName.contains(QLatin1String("Palma"), Qt::CaseInsensitive)) return GeoCoord{39.5546, 2.6288};
-    if (portName.contains(QLatin1String("Barcelona"), Qt::CaseInsensitive)) return GeoCoord{41.3700, 2.1800};
-    return std::nullopt;
-}
-
-} // namespace
+#include <cmath>
 
 VoyageStats VoyageStatsService::calculateStats(const QVector<DayRow> &days) const
 {
@@ -35,7 +13,7 @@ VoyageStats VoyageStatsService::calculateStats(const QVector<DayRow> &days) cons
 
     QSet<QString> uniqueCountries;
     double totalNm = 0.0;
-    std::optional<GeoCoord> prevCoord;
+    std::optional<PortCoord> prevCoord;
     QString prevPort;
 
     double minLon = 999.0;
@@ -54,7 +32,7 @@ VoyageStats VoyageStatsService::calculateStats(const QVector<DayRow> &days) cons
         }
 
         if (!day.portName.trimmed().isEmpty() && day.kind != QLatin1String("sea")) {
-            auto coord = portCoord(day.portName);
+            const std::optional<PortCoord> coord = PortPack::coordFor(day.portName);
             if (coord) {
                 if (coord->lon < minLon) {
                     minLon = coord->lon;

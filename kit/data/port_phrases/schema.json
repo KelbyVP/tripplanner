@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "pack_version": {
+      "type": "string",
+      "minLength": 1,
+      "missing": "pack_version is missing"
+    },
+    "default_language": {
+      "type": "string",
+      "minLength": 2,
+      "missing": "default_language is missing"
+    },
+    "languages": {
+      "type": "array",
+      "minItems": 3,
+      "missing": "languages is missing or empty",
+      "empty": "languages is empty",
+      "abort": true,
+      "items": {
+        "type": "object",
+        "missing": "language {index} is not an object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 2,
+            "missing": "language {index} code is missing"
+          },
+          "match": {
+            "type": "array",
+            "minItems": 1,
+            "missing": "language {index} match is missing",
+            "empty": "language {index} match is empty",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "language {index} holds an empty match"
+            }
+          },
+          "phrases": {
+            "type": "array",
+            "minItems": 1,
+            "missing": "language {index} phrases is missing",
+            "empty": "language {index} phrases is empty"
+          }
+        }
+      }
+    }
+  }
+}
