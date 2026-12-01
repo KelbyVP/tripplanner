@@ -12,6 +12,66 @@
 /// byte-identical (seam spec §3.2 L5/L6/L8, drafts PR 2).
 namespace CaptureKindTable {
 
+inline int captureTickMs()
+{
+    return 50;
+}
+
+inline int clipCapMs()
+{
+    return 180000;
+}
+
+inline QString mimeForSuffix(const QString &suffix)
+{
+    const QString s = suffix.toLower();
+    if (s == QLatin1String("png"))
+        return QStringLiteral("image/png");
+    if (s == QLatin1String("webp"))
+        return QStringLiteral("image/webp");
+    if (s == QLatin1String("heic") || s == QLatin1String("heif"))
+        return QStringLiteral("image/heic");
+    if (s == QLatin1String("mp4"))
+        return QStringLiteral("video/mp4");
+    if (s == QLatin1String("m4a"))
+        return QStringLiteral("audio/mp4");
+    if (s == QLatin1String("jpg") || s == QLatin1String("jpeg"))
+        return QStringLiteral("image/jpeg");
+    return {};
+}
+
+inline QString extForMime(const QString &mime)
+{
+    if (mime == QLatin1String("image/png"))
+        return QStringLiteral(".png");
+    if (mime == QLatin1String("image/webp"))
+        return QStringLiteral(".webp");
+    if (mime == QLatin1String("image/heic"))
+        return QStringLiteral(".heic");
+    if (mime == QLatin1String("video/mp4"))
+        return QStringLiteral(".mp4");
+    if (mime == QLatin1String("image/jpeg"))
+        return QStringLiteral(".jpg");
+    return {};
+}
+
+inline QString extForSuffix(const QString &suffix)
+{
+    return extForMime(mimeForSuffix(suffix));
+}
+
+inline QString kindForSuffix(const QString &suffix)
+{
+    const QString s = suffix.toLower();
+    if (s == QLatin1String("jpg") || s == QLatin1String("jpeg"))
+        return QStringLiteral("photo");
+    if (s == QLatin1String("m4a"))
+        return QStringLiteral("voice");
+    if (s == QLatin1String("mp4"))
+        return QStringLiteral("video");
+    return {};
+}
+
 inline QString extFor(const QString &kind)
 {
     if (kind == QLatin1String("voice"))

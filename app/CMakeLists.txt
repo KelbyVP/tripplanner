@@ -335,7 +335,7 @@ if(ANDROID)
     set_target_properties(TripPlannerApp PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
         QT_ANDROID_ABIS "arm64-v8a"
-        QT_ANDROID_PACKAGE_NAME "com.kelbyvp.tripplanner"
+        QT_ANDROID_PACKAGE_NAME "${TP_ANDROID_PACKAGE_NAME}"
         QT_ANDROID_APP_NAME "Are We There Yet"
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
         QT_ANDROID_VERSION_CODE ${TP_VERSION_CODE}

@@ -1,4 +1,5 @@
 #include "faces/OnnxFaceBackend.h"
+#include "faces/YunetDecode.h"
 #include "faces/OrtRuntime.h"
 #include "faces/OrtSession.h"
 
@@ -91,7 +92,7 @@ std::vector<OrtFace> decodeYunet(const std::vector<Ort::Value> &outs, int padW, 
                 float clsScore = std::min(1.f, std::max(0.f, cls[idx]));
                 float objScore = std::min(1.f, std::max(0.f, obj[idx]));
                 const float score = std::sqrt(clsScore * objScore);
-                if (score < 0.6f)
+                if (!yunetScoreKeeps(score))
                     continue;
                 const float cx = (static_cast<float>(c) + packedAt(bbox, bboxN, idx, 0, 4))
                     * static_cast<float>(stride);
@@ -120,7 +121,7 @@ std::vector<OrtFace> decodeYunet(const std::vector<Ort::Value> &outs, int padW, 
             continue;
         kept.push_back(faces[i]);
         for (size_t j = i + 1; j < faces.size(); ++j) {
-            if (!dead[j] && iouOf(faces[i], faces[j]) > 0.3f)
+            if (!dead[j] && yunetNmsSuppresses(iouOf(faces[i], faces[j])))
                 dead[j] = 1;
         }
     }
@@ -198,8 +199,8 @@ QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
         return {};
     try {
         auto shape = yunet->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
-        int inH = 320;
-        int inW = 320;
+        int inH = kYunetInput;
+        int inW = kYunetInput;
         if (shape.size() >= 4) {
             if (shape[2] > 0)
                 inH = static_cast<int>(shape[2]);
@@ -264,7 +265,8 @@ QVector<float> OnnxFaceBackend::embed(const QByteArray &image, const DetectedFac
     if (x1 - x0 < 4 || y1 - y0 < 4)
         return {};
     const QImage crop = src.copy(x0, y0, x1 - x0, y1 - y0)
-                            .scaled(112, 112, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                            .scaled(kSfaceEdge, kSfaceEdge, Qt::IgnoreAspectRatio,
+                                    Qt::SmoothTransformation)
                             .convertToFormat(QImage::Format_RGB888);
     try {
         std::vector<float> blob;
@@ -275,18 +277,18 @@ QVector<float> OnnxFaceBackend::embed(const QByteArray &image, const DetectedFac
         const char *inNames[] = {inName.get()};
         const char *outNames[] = {outName.get()};
         Ort::MemoryInfo mem = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-        const int64_t sfaceShape[4] = {1, 3, 112, 112};
+        const int64_t sfaceShape[4] = {1, 3, kSfaceEdge, kSfaceEdge};
         Ort::Value input = Ort::Value::CreateTensor<float>(
             mem, blob.data(), blob.size(), sfaceShape, 4);
         auto outs = (*sface).Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 1);
         if (outs.empty())
             return {};
         const int n = static_cast<int>(tensorCount(outs[0]));
-        if (n != 128)
+        if (n != kSfaceDim)
             return {};
         const float *data = tensorData(outs[0]);
-        QVector<float> embedding(128);
-        for (int i = 0; i < 128; ++i)
+        QVector<float> embedding(kSfaceDim);
+        for (int i = 0; i < kSfaceDim; ++i)
             embedding[i] = data[i];
         return embedding;
     } catch (const Ort::Exception &) {

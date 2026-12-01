@@ -58,7 +58,7 @@ QString mintPkceVerifier()
 
 // The consent state: one opaque token Google must echo back verbatim, so the
 // redirect parse can refuse an answer that is not the answer to this consent.
-QString mintConsentState()
+QString mintOAuthConsentToken()
 {
     return QUuid::createUuid().toString(QUuid::Id128);
 }
@@ -135,7 +135,7 @@ QString DriveUploadTransport::oauthClientId()
 QString DriveUploadTransport::consentUrl(const QString &scopeId)
 {
     m_codeVerifier = mintPkceVerifier();
-    m_pendingState = mintConsentState();
+    m_pendingState = mintOAuthConsentToken();
     m_pendingScopeId = scopeId;
     // Persist the pending consent before the URL returns, on every platform.
     // The redirect that answers later reads the scope and verifier back from

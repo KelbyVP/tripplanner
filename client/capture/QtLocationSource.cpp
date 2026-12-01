@@ -1,5 +1,7 @@
 #include "capture/QtLocationSource.h"
 
+#include "AndroidIds.h"
+
 #include <QMutexLocker>
 
 #include <thread>
@@ -72,7 +74,7 @@ void QtLocationSource::refresh() const
         return;
     QJniEnvironment env;
     const QJniObject loc = QJniObject::callStaticObjectMethod(
-        "com/kelbyvp/tripplanner/GpsFix", "lastKnown",
+        TP_ANDROID_PACKAGE_JNI "/GpsFix", "lastKnown",
         "(Landroid/content/Context;)Landroid/location/Location;",
         ctx.object());
     if (env.checkAndClearExceptions() || !loc.isValid())

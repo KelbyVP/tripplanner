@@ -5,6 +5,15 @@ project(TripPlanner VERSION 0.6.40 LANGUAGES C CXX)
 # and QT_ANDROID_VERSION_CODE both read this number.
 math(EXPR TP_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 
+# One package id. The JNI class names and the FileProvider authority are
+# generated from it. app/CMakeLists.txt reads the same variable.
+set(TP_ANDROID_PACKAGE_NAME "com.kelbyvp.tripplanner")
+string(REPLACE "." "/" TP_ANDROID_PACKAGE_JNI "${TP_ANDROID_PACKAGE_NAME}")
+configure_file(
+    "${CMAKE_SOURCE_DIR}/client/platform/AndroidIds.h.in"
+    "${CMAKE_BINARY_DIR}/generated/AndroidIds.h"
+    @ONLY)
+
 # C++20 and Qt 6.11 match the sibling app in D:\Projects\Diet.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

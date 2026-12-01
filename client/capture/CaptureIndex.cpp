@@ -2,6 +2,7 @@
 
 #include "JsonFileStore.h"
 #include "capture/CaptureHash.h"
+#include "capture/CaptureKindTable.h"
 #include "RecordId.h"
 
 #include <QBuffer>
@@ -426,21 +427,10 @@ void FileCaptureIndex::recoverUnmatched() const
             }
             if (matched)
                 continue;
-            const QString ext = file.suffix().toLower();
-            QString kind;
-            QString mime;
-            if (ext == QLatin1String("jpg")) {
-                kind = QStringLiteral("photo");
-                mime = QStringLiteral("image/jpeg");
-            } else if (ext == QLatin1String("m4a")) {
-                kind = QStringLiteral("voice");
-                mime = QStringLiteral("audio/mp4");
-            } else if (ext == QLatin1String("mp4")) {
-                kind = QStringLiteral("video");
-                mime = QStringLiteral("video/mp4");
-            } else {
+            const QString kind = CaptureKindTable::kindForSuffix(file.suffix());
+            if (kind.isEmpty())
                 continue;
-            }
+            const QString mime = CaptureKindTable::mimeFor(kind);
             CaptureRecord row;
             const QUuid parsed = QUuid::fromString(stem);
             row.id = parsed.isNull() ? newId() : stem;

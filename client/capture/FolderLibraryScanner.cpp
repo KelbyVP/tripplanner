@@ -1,5 +1,8 @@
 #include "capture/FolderLibraryScanner.h"
 
+#include "capture/CaptureKindTable.h"
+#include "capture/ThumbnailSpec.h"
+
 #include <QBuffer>
 #include <QDir>
 #include <QDirIterator>
@@ -16,9 +19,10 @@ QByteArray thumbnailOf(const QString &path)
     QImageReader reader(path);
     QSize scaled = reader.size();
     if (scaled.isValid()) {
-        if (scaled.width() > 64 || scaled.height() > 64)
-            scaled.scale(64, 64, Qt::KeepAspectRatio);
-        scaled = QSize(qMax(16, scaled.width()), qMax(16, scaled.height()));
+        if (scaled.width() > kThumbnailEdgePx || scaled.height() > kThumbnailEdgePx)
+            scaled.scale(kThumbnailEdgePx, kThumbnailEdgePx, Qt::KeepAspectRatio);
+        scaled = QSize(qMax(kThumbnailFloorPx, scaled.width()),
+                       qMax(kThumbnailFloorPx, scaled.height()));
         reader.setScaledSize(scaled);
     }
     const QImage img = reader.read();
@@ -27,24 +31,15 @@ QByteArray thumbnailOf(const QString &path)
     QByteArray out;
     QBuffer buf(&out);
     buf.open(QIODevice::WriteOnly);
-    img.save(&buf, "JPEG", 70);
+    img.save(&buf, "JPEG", kThumbnailJpegQuality);
     return out;
 }
 
 QString mimeFor(const QFileInfo &info, bool isVideo)
 {
     if (isVideo)
-        return QStringLiteral("video/mp4");
-    const QString s = info.suffix().toLower();
-    if (s == QLatin1String("png"))
-        return QStringLiteral("image/png");
-    if (s == QLatin1String("heic") || s == QLatin1String("heif"))
-        return QStringLiteral("image/heic");
-    if (s == QLatin1String("webp"))
-        return QStringLiteral("image/webp");
-    if (s == QLatin1String("jpg") || s == QLatin1String("jpeg"))
-        return QStringLiteral("image/jpeg");
-    return {};
+        return CaptureKindTable::mimeFor(QStringLiteral("video"));
+    return CaptureKindTable::mimeForSuffix(info.suffix());
 }
 
 const qint64 kMetaPrefix = 256 * 1024;

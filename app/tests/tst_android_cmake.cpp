@@ -169,7 +169,11 @@ void TstAndroidCmake::cmakeSetsDeploymentSettings()
     const QByteArray block = androidBlock(readCmake());
     QVERIFY2(!block.isEmpty(), "if(ANDROID) is missing");
     QVERIFY(block.contains("QT_ANDROID_PACKAGE_NAME"));
-    QVERIFY(block.contains("com.kelbyvp.tripplanner"));
+    QVERIFY(block.contains("${TP_ANDROID_PACKAGE_NAME}"));
+    QFile rootFile(QDir(clientRoot()).filePath(QStringLiteral("CMakeLists.txt")));
+    QVERIFY(rootFile.open(QIODevice::ReadOnly));
+    const QByteArray root = rootFile.readAll();
+    QVERIFY(root.contains("set(TP_ANDROID_PACKAGE_NAME \"com.kelbyvp.tripplanner\")"));
     QVERIFY(block.contains("QT_ANDROID_MIN_SDK_VERSION"));
     QVERIFY(block.contains("33"));
     QVERIFY(block.contains("QT_ANDROID_TARGET_SDK_VERSION"));

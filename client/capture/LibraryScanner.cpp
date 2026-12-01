@@ -9,6 +9,11 @@
 #include <QHash>
 #include <QImage>
 
+bool LibraryScanner::isFolderMode() const
+{
+    return apiLevel() == 0 || mediaStoreVersion().isEmpty();
+}
+
 namespace {
 
 const qint64 k48hMs = 48LL * 3600LL * 1000LL;
@@ -45,7 +50,7 @@ bool indexHasSha(CaptureIndex *index, const QString &sha)
 bool watermarkKeeps(const LibraryItem &item, LibraryScanner &scanner, ScanState &state,
                     bool cursorVoid)
 {
-    if (scanner.apiLevel() == 0 || scanner.mediaStoreVersion().isEmpty()) {
+    if (scanner.isFolderMode()) {
         const QString sha = item.bytes.isEmpty() ? QString() : sha256Hex(item.bytes);
         const qint64 size = item.bytesSize > 0 ? item.bytesSize : qint64(item.bytes.size());
         return state.windowsIsNew(QString(), item.relativePath, size,
@@ -218,8 +223,7 @@ ScanGateResult LibraryScan::open()
         return gate;
     m_state->setAccessLevel(accessName(live));
     const QVector<LibraryItem> raw = m_scanner->enumerate();
-    const bool windows = m_scanner->apiLevel() == 0
-        || m_scanner->mediaStoreVersion().isEmpty();
+    const bool windows = m_scanner->isFolderMode();
     GenerationCursorInput cursor;
     cursor.liveVersion = m_scanner->mediaStoreVersion();
     cursor.storedVersion = m_state->mediaStoreVersion();
@@ -406,7 +410,7 @@ ImportResult LibraryScan::approve(const QString &key)
     if (m_state) {
         if (chosen.item.generationAdded > m_state->generationAdded())
             m_state->setGenerationAdded(chosen.item.generationAdded);
-        if (m_scanner && (m_scanner->apiLevel() == 0 || m_scanner->mediaStoreVersion().isEmpty())) {
+        if (m_scanner && m_scanner->isFolderMode()) {
             m_state->markWindowsSeen(QString(), chosen.item.relativePath, chosen.item.bytesSize,
                                      chosen.item.mtime.isValid()
                                          ? chosen.item.mtime.toMSecsSinceEpoch()

@@ -73,6 +73,8 @@ public:
     virtual int promptCount() const = 0;
     virtual QString mediaStoreVersion() const = 0;
     virtual int apiLevel() const = 0;
+    /// Desktop folder scan: no API level, or no MediaStore generation.
+    bool isFolderMode() const;
     virtual QVector<LibraryItem> enumerate() const = 0;
     /// Full file bytes for one key. Enumerate may leave bytes empty (K38).
     virtual QByteArray loadBytes(const QString &key) const;

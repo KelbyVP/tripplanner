@@ -2,6 +2,7 @@
 // fail closed on fatal error
 #include "FaceProbe.h"
 #include "faces/OrtRuntime.h"
+#include "faces/YunetDecode.h"
 #include "faces/OrtSession.h"
 
 #include <dlfcn.h>
@@ -146,7 +147,7 @@ std::vector<FaceBox> decodeYunet(const std::vector<Ort::Value> &outs, int inW, i
                 const float cls = sigmoid(tensorAt(clsVal, idx));
                 const float obj = sigmoid(tensorAt(objVal, idx));
                 const float score = std::sqrt(cls * obj);
-                if (score < 0.6f)
+                if (!yunetScoreKeeps(score))
                     continue;
                 const float cx = (float(x) + 0.5f) * float(stride);
                 const float cy = (float(y) + 0.5f) * float(stride);
@@ -164,7 +165,7 @@ std::vector<FaceBox> decodeYunet(const std::vector<Ort::Value> &outs, int inW, i
             }
         }
     }
-    return nms(candidates, 0.3f);
+    return nms(candidates, kYunetNmsIou);
 }
 
 QImage letterbox(const QImage &src, int targetW, int targetH, float *scale, int *padX, int *padY)
@@ -298,8 +299,8 @@ void FaceProbeWorker::run()
 
     try {
         auto yunetIn = yunet->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
-        int inH = 320;
-        int inW = 320;
+        int inH = kYunetInput;
+        int inW = kYunetInput;
         if (yunetIn.size() >= 4) {
             if (yunetIn[2] > 0) inH = static_cast<int>(yunetIn[2]);
             if (yunetIn[3] > 0) inW = static_cast<int>(yunetIn[3]);
@@ -367,7 +368,8 @@ void FaceProbeWorker::run()
         }
 
         const QImage face = src.copy(cropX, cropY, cropX2 - cropX, cropY2 - cropY)
-                                .scaled(112, 112, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                                .scaled(kSfaceEdge, kSfaceEdge, Qt::IgnoreAspectRatio,
+                                        Qt::SmoothTransformation)
                                 .convertToFormat(QImage::Format_RGB888);
 
         std::vector<float> sfaceBlob;
@@ -376,7 +378,7 @@ void FaceProbeWorker::run()
         auto sfaceOutName = sface->GetOutputNameAllocated(0, allocator);
         const char *sfaceInNames[] = {sfaceInName.get()};
         const char *sfaceOutNames[] = {sfaceOutName.get()};
-        const int64_t sfaceShape[4] = {1, 3, 112, 112};
+        const int64_t sfaceShape[4] = {1, 3, kSfaceEdge, kSfaceEdge};
         Ort::Value sfaceInput = Ort::Value::CreateTensor<float>(
             mem, sfaceBlob.data(), sfaceBlob.size(), sfaceShape, 4);
 
@@ -396,7 +398,7 @@ void FaceProbeWorker::run()
             std::snprintf(line, sizeof(line), "TP_FACE_PROBE sface dim %d", sfaceCount);
             probeLog(line);
         }
-        if (sfaceCount != 128) {
+        if (sfaceCount != kSfaceDim) {
             probeWarn("TP_FACE_PROBE FAIL SFace dim is not 128");
             emit probeFinished(false, QStringLiteral("SFace dim is not 128"));
             return;

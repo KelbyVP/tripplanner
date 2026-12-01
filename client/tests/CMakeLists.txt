@@ -138,6 +138,8 @@ tp_add_cpp_test(tst_face_signature tst_face_signature.cpp
 tp_add_cpp_test(tst_face_index tst_face_index.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_yunet_decode tst_yunet_decode.cpp
+    LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_face_backend tst_face_backend.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
