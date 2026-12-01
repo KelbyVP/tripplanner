@@ -1,4 +1,6 @@
 #include "PrepareViewModel.h"
+
+#include "EntryRulesEvaluator.h"
 #include "TripRepositorySignals.h"
 
 RequirementListModel::RequirementListModel(QObject *parent)
@@ -223,65 +225,25 @@ void PrepareViewModel::evaluate()
         if (tripEnd.isNull() || day.date > tripEnd)
             tripEnd = day.date;
 
-        QString country = day.country.trimmed();
-        if (!country.isEmpty() && !visitedCountries.contains(country) && country != "USA") {
+        const QString country = day.country.trimmed();
+        if (!country.isEmpty() && !visitedCountries.contains(country))
             visitedCountries.append(country);
-        }
     }
 
     QVector<EntryRequirement> reqs;
     QStringList portNames;
     QStringList portCountries;
 
-    // Passport validity check (6 months after trip end date)
-    QDate requiredPassportExpiry = tripEnd.addMonths(6);
-    QString passportStatus = "action_needed";
-    if (m_passportExpiry.isValid() && m_passportExpiry >= requiredPassportExpiry) {
-        passportStatus = "valid";
-    }
-
-    reqs.append({
-        "Multiple",
-        "Passport",
-        passportStatus,
-        "6-month rule",
-        tripStart,
-        QString("Passport must be valid until %1 (6 months after trip end)").arg(requiredPassportExpiry.toString(Qt::ISODate))
-    });
-
-    // Visa/ETA requirements
-    for (const QString &country : visitedCountries) {
-        QString status = "action_needed";
-        QString details = "";
-        QString chip = "Check entry";
-        QString reqType = "Visa/ETA";
-
-        if (country == "Canada") {
-            if (m_nationality == "US") {
-                status = "exempt";
-                chip = "eTA exempt";
-                details = "US citizens are exempt from Canada eTA. Confirm on official IRCC pages.";
-            } else {
-                chip = "eTA needed";
-                details = "Check Canada entry documents (eTA).";
-            }
-        } else if (country == "Portugal" || country == "Spain") {
-            chip = "90/180 rule";
-            details = "Schengen area. Check 90/180 rule and ETIAS (if applicable).";
-        } else if (country == "UK territory" || country == "Gibraltar") {
-            chip = "UK border";
-            details = "Gibraltar entry rules (not Schengen). Verify current rules.";
-        } else {
-            details = "Verify entry requirements.";
-        }
-
+    const QVector<PrepareDisplayRow> rows = EntryRulesEvaluator::evaluate(
+        tripEnd, m_passportExpiry, m_nationality, visitedCountries);
+    for (const PrepareDisplayRow &row : rows) {
         reqs.append({
-            country,
-            reqType,
-            status,
-            chip,
-            tripStart, // Approximation
-            details
+            row.country,
+            row.requirementType,
+            row.status,
+            row.chip,
+            tripStart,
+            row.details,
         });
     }
 

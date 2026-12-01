@@ -1,0 +1,71 @@
+{
+  "cases": [
+    {
+      "id": "us-canada-valid-passport",
+      "nationality": "US",
+      "passport_expiry": "2027-06-01",
+      "trip_end": "2026-10-12",
+      "countries": ["Canada", "USA", "Portugal", "Canada"],
+      "rows": [
+        {
+          "country": "Multiple",
+          "requirement_type": "Passport",
+          "status": "valid",
+          "chip_label": "6-month rule",
+          "details": "Passport must be valid until 2027-04-12 (6 months after trip end)"
+        },
+        {
+          "country": "Canada",
+          "requirement_type": "Visa/ETA",
+          "status": "exempt",
+          "chip_label": "eTA exempt",
+          "details": "US citizens are exempt from Canada eTA. Confirm on official IRCC pages."
+        },
+        {
+          "country": "Portugal",
+          "requirement_type": "Visa/ETA",
+          "status": "action_needed",
+          "chip_label": "90/180 rule",
+          "details": "Schengen area. Check 90/180 rule and ETIAS (if applicable)."
+        }
+      ]
+    },
+    {
+      "id": "other-nationality-short-passport",
+      "nationality": "GB",
+      "passport_expiry": "2026-12-01",
+      "trip_end": "2026-10-12",
+      "countries": ["Canada", "Gibraltar", "France"],
+      "rows": [
+        {
+          "country": "Multiple",
+          "requirement_type": "Passport",
+          "status": "action_needed",
+          "chip_label": "6-month rule",
+          "details": "Passport must be valid until 2027-04-12 (6 months after trip end)"
+        },
+        {
+          "country": "Canada",
+          "requirement_type": "Visa/ETA",
+          "status": "action_needed",
+          "chip_label": "eTA needed",
+          "details": "Check Canada entry documents (eTA)."
+        },
+        {
+          "country": "Gibraltar",
+          "requirement_type": "Visa/ETA",
+          "status": "action_needed",
+          "chip_label": "UK border",
+          "details": "Gibraltar entry rules (not Schengen). Verify current rules."
+        },
+        {
+          "country": "France",
+          "requirement_type": "Visa/ETA",
+          "status": "action_needed",
+          "chip_label": "Check entry",
+          "details": "Verify entry requirements."
+        }
+      ]
+    }
+  ]
+}

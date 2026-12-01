@@ -133,6 +133,13 @@ qt_add_resources(TripPlannerClient "vocabularypack"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_VOCABULARY_PACK})
 
+set(TP_ENTRY_RULES "${CMAKE_SOURCE_DIR}/kit/data/entry_rules/packs/2026.09.1.json")
+set_source_files_properties(${TP_ENTRY_RULES}
+    PROPERTIES QT_RESOURCE_ALIAS "kit/data/entry_rules/packs/2026.09.1.json")
+qt_add_resources(TripPlannerClient "entryrules"
+    PREFIX "/qt/qml/TripPlanner"
+    FILES ${TP_ENTRY_RULES})
+
 qt_add_library(TripPlannerPorts STATIC
     PortsViewModel.cpp
 )
@@ -166,6 +173,7 @@ tp_forbid_network(TripPlannerMoney)
 
 qt_add_library(TripPlannerPack STATIC
     PackViewModel.cpp
+    prepare/EntryRulesEvaluator.cpp
     prepare/PrepareViewModel.cpp
     pack/LuggageBalanceCalculator.cpp
     pack/PortClimateAdvisoryService.cpp

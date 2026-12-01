@@ -1,4 +1,99 @@
 {
   "type": "object",
-  "missing": "missing pack"
+  "missing": "missing pack",
+  "properties": {
+    "prepare_display": {
+      "type": "object",
+      "missing": "prepare_display is missing",
+      "abort": true,
+      "properties": {
+        "non_regime_countries": {
+          "type": "array",
+          "minItems": 1,
+          "missing": "prepare non_regime_countries is missing",
+          "empty": "prepare non_regime_countries is empty",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "missing": "prepare non_regime_countries holds an empty name"
+          }
+        },
+        "passport": {
+          "type": "object",
+          "missing": "prepare passport rule is missing",
+          "abort": true,
+          "properties": {
+            "country_label": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "passport country_label is missing"
+            },
+            "requirement_type": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "passport requirement_type is missing"
+            },
+            "chip_label": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "passport chip_label is missing"
+            },
+            "months_after_trip_end": {
+              "type": "integer",
+              "minimum": 1,
+              "missing": "passport months_after_trip_end is missing"
+            },
+            "valid_status": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "passport valid_status is missing"
+            },
+            "needed_status": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "passport needed_status is missing"
+            },
+            "detail_template": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "passport detail_template is missing"
+            }
+          }
+        },
+        "fallback": {
+          "type": "object",
+          "missing": "prepare fallback is missing",
+          "abort": true,
+          "properties": {
+            "requirement_type": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "fallback requirement_type is missing"
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "fallback status is missing"
+            },
+            "chip_label": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "fallback chip_label is missing"
+            },
+            "details": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "fallback details is missing"
+            }
+          }
+        },
+        "regimes": {
+          "type": "array",
+          "minItems": 1,
+          "missing": "prepare regimes are missing",
+          "empty": "prepare regimes are empty"
+        }
+      }
+    }
+  }
 }

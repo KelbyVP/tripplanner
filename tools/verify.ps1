@@ -313,6 +313,7 @@ try {
     "host/tests/reminders/task_status_model_hook.test.js",
     "host/tests/reminders/integration.test.js",
     "host/tests/entry/entry_rules.test.js",
+    "host/tests/entry/prepare_display.test.js",
     "host/tests/entry/lib_gaps.test.js",
     "host/tests/entry/pack_vocabulary.test.js",
     "host/tests/entry/shared_pack_shape.test.js",

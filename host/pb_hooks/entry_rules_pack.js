@@ -33,6 +33,84 @@ module.exports = {
   "non_regime_countries": [
     "USA"
   ],
+  "prepare_display": {
+    "non_regime_countries": [
+      "USA"
+    ],
+    "passport": {
+      "country_label": "Multiple",
+      "requirement_type": "Passport",
+      "chip_label": "6-month rule",
+      "months_after_trip_end": 6,
+      "valid_status": "valid",
+      "needed_status": "action_needed",
+      "detail_template": "Passport must be valid until {date} (6 months after trip end)"
+    },
+    "fallback": {
+      "requirement_type": "Visa/ETA",
+      "status": "action_needed",
+      "chip_label": "Check entry",
+      "details": "Verify entry requirements.",
+      "country_codes": []
+    },
+    "regimes": [
+      {
+        "id": "canada",
+        "match_countries": [
+          "Canada"
+        ],
+        "country_codes": [
+          "CA"
+        ],
+        "requirement_type": "Visa/ETA",
+        "by_nationality": {
+          "US": {
+            "status": "exempt",
+            "chip_label": "eTA exempt",
+            "details": "US citizens are exempt from Canada eTA. Confirm on official IRCC pages."
+          }
+        },
+        "non_us_eta": {
+          "status": "action_needed",
+          "chip_label": "eTA needed",
+          "details": "Check Canada entry documents (eTA)."
+        }
+      },
+      {
+        "id": "schengen",
+        "match_countries": [
+          "Portugal",
+          "Spain"
+        ],
+        "country_codes": [
+          "PT",
+          "ES"
+        ],
+        "requirement_type": "Visa/ETA",
+        "default": {
+          "status": "action_needed",
+          "chip_label": "90/180 rule",
+          "details": "Schengen area. Check 90/180 rule and ETIAS (if applicable)."
+        }
+      },
+      {
+        "id": "gibraltar",
+        "match_countries": [
+          "UK territory",
+          "Gibraltar"
+        ],
+        "country_codes": [
+          "GI"
+        ],
+        "requirement_type": "Visa/ETA",
+        "default": {
+          "status": "action_needed",
+          "chip_label": "UK border",
+          "details": "Gibraltar entry rules (not Schengen). Verify current rules."
+        }
+      }
+    ]
+  },
   "sources": [
     {
       "id": "travel_gc_ca_eta",
