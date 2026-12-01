@@ -4,6 +4,7 @@
  */
 
 var intownPack = require("./intown_pack.js")
+var scopeLib = require("./scope_lib.js")
 
 function groupWindows(days) {
   if (!days || !days.length) return []
@@ -187,12 +188,9 @@ function mayCommit(auth, scopeRecord) {
 }
 
 function requestBody(e) {
-  if (!e) return {}
-  if (typeof e.requestInfo === "function") {
-    var info = e.requestInfo()
-    if (info && info.body) return info.body
-  }
-  return e.body || {}
+  var body = scopeLib.requestBody(e)
+  if (body) return body
+  return (e && e.body) || {}
 }
 
 function postCommit(e) {
@@ -315,5 +313,6 @@ module.exports = {
   rebuildInTownWindows: rebuildInTownWindows,
   mayCommit: mayCommit,
   postCommit: postCommit,
+  requestBody: requestBody,
 }
 

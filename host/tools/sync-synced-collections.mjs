@@ -16,11 +16,13 @@
  */
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const root = repoRoot()
-const PACK_VERSION = "2026.09.1"
+const PACK_VERSION = activePackVersion(
+  path.join(root, "kit", "data", "sync_collections", "packs")
+)
 
 /**
  * The two policies TDD 6.9 names, spelled as `kvp::sync::conflictPolicyName`

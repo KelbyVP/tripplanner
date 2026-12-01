@@ -8,6 +8,7 @@
  *
  * Does not run the worker. Does not approve rows.
  */
+import { createRequire } from "node:module"
 import { connectAdmin } from "./lib/pb-connect.mjs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -25,11 +26,8 @@ export { DEFAULT_ARTWORK_EMAIL, planSeed }
 const EMAIL = process.env.TP_ADMIN_EMAIL
 const PASS = process.env.TP_ADMIN_PASSWORD
 
-function asId(value) {
-  if (!value) return ""
-  if (typeof value === "string") return value
-  return value.id || ""
-}
+const require = createRequire(import.meta.url)
+const asId = require("../pb_hooks/shared/ids_lib.js").asSeedId
 
 function listIds(rel) {
   if (!Array.isArray(rel)) return []

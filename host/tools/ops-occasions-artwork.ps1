@@ -163,7 +163,15 @@ $files = @(
   "pipeline/descriptors.js",
   "pipeline/enqueue.js",
   "pipeline/load.js",
-  "pipeline/resolve.js"
+  "pipeline/resolve.js",
+  "shared/ids_lib.js",
+  "shared/date_lib.js",
+  "shared/subject_facts_lib.js",
+  "shared/lifecycle_lib.js",
+  "shared/record_lib.js",
+  "shared/pack_load_lib.js",
+  "shared/text_lib.js",
+  "shared/notice_lib.js"
 )
 # The seven per-subject hooks the engine replaced. Left in place on the
 # destination they would be a SECOND wired half, and every subject would
@@ -181,7 +189,7 @@ $retired = @(
   "occasions_artwork_lib.js",
   "occasions_caption.pb.js"
 )
-foreach ($sub in @("pipeline", "dispatch")) {
+foreach ($sub in @("pipeline", "dispatch", "shared")) {
   $subDst = Join-Path $dst $sub
   if (-not (Test-Path $subDst)) {
     New-Item -ItemType Directory -Path $subDst | Out-Null

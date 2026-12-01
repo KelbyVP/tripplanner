@@ -80,10 +80,23 @@ function assertProvenanceFrozen(assetLib, existing, record, from) {
   }
 }
 
+/**
+ * The try/catch every asset create shares. kindHooks.apply does the fill.
+ * kindHooks.prefix names the stage when a raw error becomes a 400.
+ */
+function stampCreate(e, kindHooks) {
+  try {
+    kindHooks.apply(e)
+  } catch (err) {
+    fail(kindHooks.prefix, err)
+  }
+}
+
 module.exports = {
   originalOf: originalOf,
   fail: fail,
   assertStatusLadder: assertStatusLadder,
   assertProvenanceComplete: assertProvenanceComplete,
   assertProvenanceFrozen: assertProvenanceFrozen,
+  stampCreate: stampCreate,
 }

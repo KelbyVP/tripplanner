@@ -15,9 +15,7 @@ const util = require(join(root, "host/pb_hooks/reminders_util.js"))
 
 export { ITEM_DEFS, ISOLATION_ITEM_DEFS, packing }
 
-export function asId(v) {
-  return util.asId(v)
-}
+export const asId = util.asId
 
 export function occasionsForSeededDays(occasions, days) {
   const ids = {}

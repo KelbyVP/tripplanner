@@ -7,11 +7,13 @@
  *   node host/tools/sync-task-policy.mjs --write
  */
 import path from "node:path"
-import { makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const root = repoRoot()
-const PACK_VERSION = "2026.09.1"
+const PACK_VERSION = activePackVersion(
+  path.join(root, "kit", "data", "task_policy", "packs")
+)
 const MATCH = { prefix: true, contains: true }
 
 export function validatePack(pack) {

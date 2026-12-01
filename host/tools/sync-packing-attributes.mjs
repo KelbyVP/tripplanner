@@ -7,11 +7,13 @@
  *   node host/tools/sync-packing-attributes.mjs --write
  */
 import path from "node:path"
-import { makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const root = repoRoot()
-const PACK_VERSION = "2026.09.1"
+const PACK_VERSION = activePackVersion(
+  path.join(root, "kit", "data", "packing_attributes", "packs")
+)
 
 function wholeAtLeast(value, floor) {
   return typeof value === "number" && isFinite(value) && value % 1 === 0 && value >= floor

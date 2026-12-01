@@ -14,10 +14,10 @@ var asId = reminders.asId
 var parseUTC = reminders.parseUTC
 var formatUTC = reminders.formatUTC
 
-var ACTIVE_PACK_VERSION = "2026.09.1"
+var ACTIVE_PACK_VERSION = packModule.pack_version
 
 /** `tasks.detail` column width. One number, three libraries (gap S18). */
-var DETAIL_LIMIT = 1000
+var DETAIL_LIMIT = require("./shared/text_lib.js").DETAIL_LIMIT
 
 /**
  * Fixture / seed country string -> regime id.

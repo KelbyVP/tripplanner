@@ -10,8 +10,15 @@ var catalog = require("./catalog.js")
 var hashLib = require("./hash_lib.js")
 var ident = require("./ident_lib.js")
 var resolve = require("./pipeline/resolve.js")
+var factsLib = require("./shared/subject_facts_lib.js")
+var lifecycle = require("./shared/lifecycle_lib.js")
+var descriptors = require("./pipeline/descriptors.js")
 
-var ACTIVE_ARTWORK_PACK_VERSION = "2026.08.1"
+var ACTIVE_ARTWORK_PACK_VERSION = require("./artwork_style_pack.js").pack_version
+var isEmptyValue = factsLib.isEmptyValue
+var nonEmpty = factsLib.nonEmpty
+var subjectFacts = factsLib.subjectFacts
+var seasonFromDate = factsLib.seasonFromDate
 
 function loadPack() {
   return require("./artwork_style_pack.js")
@@ -39,13 +46,7 @@ function renderFact(name, value) {
   return ""
 }
 
-var LEGAL_TRANSITIONS = {
-  requested: { generating: true, failed: true },
-  generating: { review: true, approved: true, failed: true, requested: true },
-  review: { approved: true, rejected: true },
-  approved: { published: true },
-  published: { superseded: true },
-}
+var LEGAL_TRANSITIONS = lifecycle.transitionsFor(descriptors.ARTWORK_DESCRIPTOR)
 
 var SUBJECT_IDENTITY_FIELDS = [
   "subject_collection",
@@ -76,16 +77,7 @@ function timeOfDayFor(kind) {
   return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : ""
 }
 
-var PROVENANCE_FIELDS = [
-  "prompt",
-  "prompt_hash",
-  "prompt_version",
-  "style_version",
-  "provider_id",
-  "model_id",
-  "seed",
-  "params_json",
-]
+var PROVENANCE_FIELDS = lifecycle.provenanceFields(descriptors.ARTWORK_DESCRIPTOR)
 
 // One copy of the hashing primitives, shared with caption_lib.js. See
 // hash_lib.js for why they are not held twice.
@@ -93,32 +85,12 @@ var stableStringify = hashLib.stableStringify
 var sha256WithBackend = hashLib.sha256WithBackend
 var sha256Bytes = hashLib.sha256Bytes
 
-function isEmptyValue(v) {
-  return v == null || v === ""
-}
-
-function subjectFacts(collection, row, spec) {
-  if (!row || !spec || !Array.isArray(spec.facts)) return []
-  var out = []
-  for (var i = 0; i < spec.facts.length; i++) {
-    var name = spec.facts[i]
-    var value = row[name]
-    if (isEmptyValue(value)) continue
-    out.push({ name: name, value: value })
-  }
-  return out
-}
-
 // The identity primitives, shared with walk_lib.js. See ident_lib.js for why
 // they are not held twice: a slug function, a subject key, a seed derivation
 // and an attempt counter are not what Brief 09 K7 keeps apart.
 var slugPart = ident.slugPart
 var getUniqueID = ident.getUniqueID
 var subjectKey = ident.subjectKey
-
-function nonEmpty(s) {
-  return s != null && String(s) !== ""
-}
 
 function derivePrompt(facts, style, context) {
   var list = Array.isArray(facts) ? facts : []
@@ -205,22 +177,6 @@ function copySubjectFacts(target, subject, spec) {
     dest[name] = resolve.coerceDate(v)
   }
   return dest
-}
-
-function monthOf(date) {
-  var s = String(date || "")
-  var m = parseInt(s.slice(5, 7), 10)
-  return isFinite(m) ? m : 0
-}
-
-function seasonFromDate(date) {
-  var m = monthOf(date)
-  if (m === 9 || m === 10) return "early autumn light"
-  if (m === 11) return "late autumn light"
-  if (m === 12 || m === 1 || m === 2) return "winter light"
-  if (m === 3 || m === 4 || m === 5) return "spring light"
-  if (m === 6 || m === 7 || m === 8) return "summer light"
-  return ""
 }
 
 function timeOfDayFromStart(start) {

@@ -26,6 +26,28 @@ export function runTwinIfMain(metaUrl, twin, argv) {
   process.exit(twin.run({ write: args.includes("--write") }))
 }
 
+/**
+ * The version named by the one JSON pack in `packsDir`. The filename and
+ * pack_version have to match. A directory with two packs has no single
+ * active version.
+ */
+export function activePackVersion(packsDir) {
+  const names = fs.readdirSync(packsDir).filter((n) => n.endsWith(".json"))
+  if (names.length !== 1) {
+    throw new Error(
+      "activePackVersion: " + packsDir + " has " + names.length + " json packs"
+    )
+  }
+  const json = JSON.parse(fs.readFileSync(path.join(packsDir, names[0]), "utf8"))
+  const version = String((json && json.pack_version) || "")
+  if (!version || names[0] !== version + ".json") {
+    throw new Error(
+      "activePackVersion: filename " + names[0] + " does not match pack_version " + version
+    )
+  }
+  return version
+}
+
 export function stableStringify(value) {
   if (value === null || typeof value !== "object") {
     return JSON.stringify(value)

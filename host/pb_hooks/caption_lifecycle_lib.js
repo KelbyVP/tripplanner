@@ -29,7 +29,13 @@ var shared = require("./asset_lifecycle_lib.js")
  * from.
  */
 function stampCreate(e) {
-  try {
+  shared.stampCreate(e, {
+    prefix: "caption create: ",
+    apply: applyCaptionCreate,
+  })
+}
+
+function applyCaptionCreate(e) {
     var descriptor = descriptors.CAPTION_DESCRIPTOR
     var collection = String(e.record.get("subject_collection") || "")
     var spec = (catalog.CAPTION_OF || {})[collection]
@@ -97,9 +103,6 @@ function stampCreate(e) {
       e.record.set("text_raw", filled.text_raw)
       e.record.set("text_hash", filled.text_hash)
     }
-  } catch (err) {
-    shared.fail("caption create: ", err)
-  }
 }
 
 /**

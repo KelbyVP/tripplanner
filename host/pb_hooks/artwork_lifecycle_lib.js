@@ -61,7 +61,13 @@ function tripStartOf(app, subject) {
  * a rendered image.
  */
 function stampCreate(e) {
-  try {
+  shared.stampCreate(e, {
+    prefix: "artwork create: ",
+    apply: applyArtworkCreate,
+  })
+}
+
+function applyArtworkCreate(e) {
     var descriptor = descriptors.ARTWORK_DESCRIPTOR
     var collection = String(e.record.get("subject_collection") || "")
     var spec = (catalog.ARTWORK_OF || {})[collection]
@@ -131,9 +137,6 @@ function stampCreate(e) {
         workerOnly[w] === "width" || workerOnly[w] === "height" ? 0 : ""
       )
     }
-  } catch (err) {
-    shared.fail("artwork create: ", err)
-  }
 }
 
 /**

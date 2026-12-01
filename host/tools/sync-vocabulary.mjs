@@ -7,11 +7,13 @@
  *   node host/tools/sync-vocabulary.mjs --write
  */
 import path from "node:path"
-import { makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const root = repoRoot()
-const PACK_VERSION = "2026.09.1"
+const PACK_VERSION = activePackVersion(
+  path.join(root, "kit", "data", "vocabulary", "packs")
+)
 
 /** Every enumeration the pack must carry. A missing one is a silent hole. */
 const ENUM_KEYS = [

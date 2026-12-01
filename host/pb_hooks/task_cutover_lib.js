@@ -10,9 +10,7 @@
 var cash = require("./cash_planner_lib.js")
 var policy = require("./task_policy_lib.js")
 
-function asId(v) {
-  return cash.asId(v)
-}
+var asId = cash.asId
 
 /**
  * TDD step 2b.5 (gap S34): this was `indexOf(":cash_order") >= 0`, a policy

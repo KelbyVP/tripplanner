@@ -9,10 +9,9 @@
  * own, and walk_lib.js would have been the third - which is the shape CLAUDE.md
  * names outright: do not add a third copy.
  *
- * artwork_prompt_lib.js and walk_lib.js both answer from here. caption_lib.js
- * still holds its own day-keyed pair; that is one copy too many and it is named
- * as such rather than quietly tolerated, but moving it belongs with the Brief 09
- * K7 file-text guard rather than with a schema migration.
+ * artwork_prompt_lib.js, caption_lib.js, and walk_lib.js all answer from here.
+ * caption used to keep a second slug and subject key. Those names are
+ * ident.slugPart and ident.subjectKey now.
  *
  * No database, no clock, no network, no randomness.
  */

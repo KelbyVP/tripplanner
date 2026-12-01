@@ -8,11 +8,13 @@
  */
 import path from "node:path"
 import { createRequire } from "node:module"
-import { makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const root = repoRoot()
-const PACK_VERSION = "2026.09.1"
+const PACK_VERSION = activePackVersion(
+  path.join(root, "kit", "data", "timeline", "packs")
+)
 const HHMM = /^([01][0-9]|2[0-3]):([0-5][0-9])$/
 
 function vocabulary() {

@@ -186,6 +186,12 @@ var CAPTION_DESCRIPTOR = {
     "seed",
     "params_json",
   ],
+  // Caption's ladder adds two edges artwork forbids. lifecycle_lib owns the
+  // base; these are the only extras.
+  extraTransitions: {
+    review: { requested: true },
+    approved: { superseded: true },
+  },
   logTag: "caption",
 }
 

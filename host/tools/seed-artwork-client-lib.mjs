@@ -3,13 +3,12 @@
  * Does not talk to PocketBase.
  */
 
+import { createRequire } from "node:module"
+
 export const DEFAULT_ARTWORK_EMAIL = "artwork-client@tripplanner.local"
 
-function asId(value) {
-  if (!value) return ""
-  if (typeof value === "string") return value
-  return value.id || ""
-}
+const require = createRequire(import.meta.url)
+const asId = require("../pb_hooks/shared/ids_lib.js").asSeedId
 
 function listIds(rel) {
   if (!Array.isArray(rel)) return []
