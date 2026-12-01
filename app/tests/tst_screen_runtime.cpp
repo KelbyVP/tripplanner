@@ -25,7 +25,7 @@
 #include <QDir>
 #include <QFile>
 
-#include "screening/OnnxScreenBackend.h"
+#include "vision-onnx/OnnxScreenBackend.h"
 #include "media/ScreenVerdict.h"
 
 #include <cmath>

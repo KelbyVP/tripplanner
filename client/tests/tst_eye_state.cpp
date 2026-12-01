@@ -89,7 +89,7 @@ void TstEyeState::theModelAnswersOpenNotClosed()
     QVERIFY2(bytes.contains("prob_open"), "the model output is named prob_open");
     QVERIFY2(!bytes.contains("prob_closed"), "the model has no closed-probability output");
 
-    const QByteArray backend = readRepo(QStringLiteral("client/faces/OcecEyeBackend.cpp"));
+    const QByteArray backend = readRepo(QStringLiteral("client/vision-onnx/OcecEyeBackend.cpp"));
     QVERIFY2(backend.contains("prob_open"),
              "the backend must name the tensor it is interpreting");
     QVERIFY2(backend.contains("data[0] <= 0.5f"),
@@ -151,7 +151,7 @@ void TstEyeState::theEyeStageDecodesAtTheDetectorEdge()
 void TstEyeState::theDetectorEdgeIsTheModelInputEdge()
 {
     const QByteArray spec = readRepo(QStringLiteral("client/faces/FaceModelSpec.h"));
-    const QByteArray backend = readRepo(QStringLiteral("client/faces/OnnxFaceBackend.cpp"));
+    const QByteArray backend = readRepo(QStringLiteral("client/vision-onnx/OnnxFaceBackend.cpp"));
     QVERIFY2(!spec.isEmpty(), "the model spec is missing");
     QVERIFY2(!backend.isEmpty(), "the detector source is missing");
     QVERIFY2(spec.contains("constexpr int kYunetInput = 320;"),
@@ -304,7 +304,7 @@ void TstEyeState::ctestNeverLoadsOcec()
 void TstEyeState::ocecBackendIsAppOnly()
 {
     const QByteArray model(kOcecModel);
-    const QByteArray backend = readRepo(QStringLiteral("client/faces/OcecEyeBackend.cpp"));
+    const QByteArray backend = readRepo(QStringLiteral("client/vision-onnx/OcecEyeBackend.cpp"));
     QVERIFY2(!backend.isEmpty(), "OcecEyeBackend.cpp is missing");
     QVERIFY2(backend.contains(model), "PR 9 consumes the shipped eye model");
     QVERIFY2(backend.contains("Ort::Session"), "must construct Ort::Session for OCEC");

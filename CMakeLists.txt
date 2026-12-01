@@ -75,6 +75,8 @@ if(TP_BUILD_TESTS)
     enable_testing()
 endif()
 
+include(app/cmake/TpOnnxRuntime.cmake)
+
 add_subdirectory(kit)
 add_subdirectory(client)
 add_subdirectory(host)

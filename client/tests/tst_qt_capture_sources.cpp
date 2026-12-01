@@ -9,8 +9,8 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 
-#include "capture/QtMediaSource.h"
-#include "capture/QtScreenMedia.h"
+#include "capture-qt/QtMediaSource.h"
+#include "capture-qt/QtScreenMedia.h"
 #include "support/RepoBytes.h"
 
 namespace {
@@ -20,7 +20,7 @@ using tptest::readRepo;
 QString mediaPath()
 {
     return QDir(QStringLiteral(TP_REPO_ROOT))
-        .filePath(QStringLiteral("client/capture/QtMediaSource.cpp"));
+        .filePath(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
 }
 
 } // namespace
@@ -99,7 +99,7 @@ void TstQtCaptureSources::videoOffscreenIsFalse()
 
 void TstQtCaptureSources::videoSourcePinsEncodeAndFailClosed()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
     QVERIFY2(cpp.contains("1920"), "default request is 1920 wide");
     QVERIFY2(cpp.contains("1080"), "default request is 1080 high");
@@ -129,7 +129,7 @@ void TstQtCaptureSources::videoSourcePinsEncodeAndFailClosed()
 
 void TstQtCaptureSources::videoStillDoesNotStealRecorderPayload()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
     QVERIFY2(!cpp.contains("MediaKind::Video && !pendingStop"),
              "finishStill must fill poster for Video even when pendingStop");
@@ -175,7 +175,7 @@ void TstQtCaptureSources::verifyUiExemptsExactMediaSourceFile()
     // same shape: an exact file name, twice - once so the file is not reported
     // as never loaded, and once so its lines are not measured.
     QVERIFY2(QFileInfo(QDir(QStringLiteral(TP_REPO_ROOT))
-                           .filePath(QStringLiteral("client/capture/QtScreenMedia.cpp")))
+                           .filePath(QStringLiteral("client/capture-qt/QtScreenMedia.cpp")))
                  .isFile(),
              "QtScreenMedia.cpp is missing; exemption is untestable");
     QVERIFY2(text.contains("-ieq \"QtScreenMedia.cpp\""),
@@ -202,7 +202,7 @@ void TstQtCaptureSources::doesNotFinalizeOnApplicationState()
     src.applicationStateChanged();
     QCOMPARE(src.probe(), false);
 
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
     QVERIFY2(!cpp.contains("ApplicationInactive"),
              "QtMediaSource must not stop on ApplicationInactive");
@@ -218,11 +218,11 @@ void TstQtCaptureSources::sourceLivesUnderClientCaptureWithoutNetwork()
     QVERIFY(info.isFile());
     QCOMPARE(info.fileName(), QStringLiteral("QtMediaSource.cpp"));
     const QString abs = QDir::fromNativeSeparators(info.absoluteFilePath());
-    QVERIFY2(abs.contains(QStringLiteral("/client/capture/")),
-             "QtMediaSource.cpp must live under client/capture/");
+    QVERIFY2(abs.contains(QStringLiteral("/client/capture-qt/")),
+             "QtMediaSource.cpp must live under client/capture-qt/");
 
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
-    const QByteArray hdr = readRepo(QStringLiteral("client/capture/QtMediaSource.h"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
+    const QByteArray hdr = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.h"));
     QVERIFY(!cpp.contains("QNetwork"));
     QVERIFY(!cpp.contains("http://"));
     QVERIFY(!cpp.contains("https://"));
@@ -241,7 +241,7 @@ void TstQtCaptureSources::sourceLivesUnderClientCaptureWithoutNetwork()
 
 void TstQtCaptureSources::hardwarePinsDoNotFakeLevelOrPumpEvents()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
     QVERIFY2(!cpp.contains("processEvents"), "stop must not pump the GUI loop");
     QVERIFY2(!cpp.contains("QEventLoop"), "QEventLoop is a verify-ui FAIL");
@@ -274,8 +274,8 @@ void TstQtCaptureSources::hardwarePinsDoNotFakeLevelOrPumpEvents()
 
 void TstQtCaptureSources::photoSourcePinsJpegOrientationNoClockExif()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
-    const QByteArray hdr = readRepo(QStringLiteral("client/capture/QtMediaSource.h"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
+    const QByteArray hdr = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.h"));
     QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
     QVERIFY2(cpp.contains("92"), "JPEG quality must be 92");
     QVERIFY2(cpp.contains("0x0112"), "must write EXIF Orientation tag 0x0112");
@@ -297,7 +297,7 @@ void TstQtCaptureSources::photoSourcePinsJpegOrientationNoClockExif()
 
 void TstQtCaptureSources::photoStillUsesViewfinderNotImageCapture()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
     const int at = cpp.indexOf("bool QtMediaSource::captureStill(");
     QVERIFY2(at >= 0, "captureStill is missing");
@@ -321,7 +321,7 @@ void TstQtCaptureSources::photoStillUsesViewfinderNotImageCapture()
 
 void TstQtCaptureSources::videoStartDoesNotCaptureAStill()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     const int at = cpp.indexOf("bool QtMediaSource::startVideo()");
     QVERIFY2(at >= 0, "startVideo is missing");
     const int next = cpp.indexOf("\nbool QtMediaSource::", at + 10);
@@ -359,7 +359,7 @@ void TstQtCaptureSources::videoRecordLeavesTheLiveCameraUp()
     QVERIFY2(openBody.contains("preview(MediaKind::Video)"),
              "a video preview has no QImageCapture attached");
 
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     const int at = cpp.indexOf("bool QtMediaSource::startVideo()");
     const int next = cpp.indexOf("\nbool QtMediaSource::", at + 10);
     QVERIFY2(at >= 0 && next > at, "startVideo is missing");
@@ -453,7 +453,7 @@ void TstQtCaptureSources::viewfinderRotationBecomesPixels()
 
 void TstQtCaptureSources::facingSelectsFrontOrRearCamera()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     QVERIFY2(cpp.contains("QCameraDevice::FrontFace"),
              "front selects the front-facing camera");
     QVERIFY2(cpp.contains("QCameraDevice::BackFace"),
@@ -474,7 +474,7 @@ void TstQtCaptureSources::facingSelectsFrontOrRearCamera()
 
 void TstQtCaptureSources::stillRescueReRequestsOnTheLiveCamera()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
     QVERIFY2(cpp.contains("bool QtMediaSource::retryStill()"),
              "the stall rescue seam is QtMediaSource::retryStill");
@@ -497,8 +497,8 @@ void TstQtCaptureSources::stillRescueReRequestsOnTheLiveCamera()
 
 void TstQtCaptureSources::videoHarvestLeavesTempAndDoesNotReadAll()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
-    const QByteArray hdr = readRepo(QStringLiteral("client/capture/QtMediaSource.h"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
+    const QByteArray hdr = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.h"));
     QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
     QVERIFY2(cpp.contains("tempPath = p"), "video harvest fills tempPath");
     const QString text = QString::fromUtf8(cpp);
@@ -523,7 +523,7 @@ void TstQtCaptureSources::videoHarvestLeavesTempAndDoesNotReadAll()
 
 void TstQtCaptureSources::abortRemovesActualLocationAndKeepsPreviewCamera()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     const QString text = QString::fromUtf8(cpp);
     QRegularExpression abortActual(
         QStringLiteral("void QtMediaSource::abort\\(\\)[\\s\\S]{0,900}actualLocation"));
@@ -576,7 +576,7 @@ void TstQtCaptureSources::screenMediaAsksNothingWhenNoTimeIsNamed()
 void TstQtCaptureSources::screenMediaSourcePinsTheSinkAndTheFailClosedShape()
 {
     const QByteArray source =
-        readRepo(QStringLiteral("client/capture/QtScreenMedia.cpp"));
+        readRepo(QStringLiteral("client/capture-qt/QtScreenMedia.cpp"));
     QVERIFY(!source.isEmpty());
     // It decodes through a sink, and it never plays: playing would decode every
     // frame between the sample times, which is the cost K9's cadence avoids.
@@ -599,7 +599,7 @@ void TstQtCaptureSources::screenMediaSourcePinsTheSinkAndTheFailClosedShape()
     QVERIFY(!source.contains("QNetwork"));
 
     const QByteArray header =
-        readRepo(QStringLiteral("client/capture/QtScreenMedia.h"));
+        readRepo(QStringLiteral("client/capture-qt/QtScreenMedia.h"));
     QVERIFY(!header.isEmpty());
     // bytes() is inherited, not re-implemented: one read of a file, one story
     // about what an unreadable one looks like.
@@ -611,7 +611,9 @@ void TstQtCaptureSources::screenMediaSourcePinsTheSinkAndTheFailClosedShape()
 void TstQtCaptureSources::screenMediaIsOnTheAppTargetAndNotOnTheClientLibrary()
 {
     const QByteArray appCmake = readRepo(QStringLiteral("app/CMakeLists.txt"));
-    QVERIFY(appCmake.contains("client/capture/QtScreenMedia.cpp"));
+    QVERIFY(appCmake.contains("TripPlannerMediaQt"));
+    const QByteArray mediaQt = readRepo(QStringLiteral("client/capture-qt/CMakeLists.txt"));
+    QVERIFY(mediaQt.contains("QtScreenMedia.cpp"));
 
     const QByteArray clientCmake = readRepo(QStringLiteral("client/CMakeLists.txt"));
     QVERIFY2(!clientCmake.contains("QtScreenMedia"),

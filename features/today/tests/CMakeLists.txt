@@ -23,4 +23,4 @@ tp_add_cpp_test(tst_day_events tst_day_events.cpp
 tp_add_qml_test(tst_qml_today
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
     RESOURCES
-    LIBRARIES TripPlannerTodayplugin TripPlannerClientplugin TripPlannerRouteMapplugin)
+    LIBRARIES TripPlannerTodayplugin TripPlannerSkinplugin TripPlannerRouteMapplugin)

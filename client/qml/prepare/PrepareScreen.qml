@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import TripPlanner.Skin
 import TripPlanner.Pack
+import TripPlanner.Prepare
 
 // Brief 22. The Prepare destination: Pack and Readiness under one segmented
 // switch. PackScreen.qml stays intact for tst_pack_screen.qml (K1); the

@@ -1,4 +1,4 @@
-#include "faces/OrtSession.h"
+#include "vision-onnx/OrtSession.h"
 
 #include <QDir>
 #include <QDirIterator>

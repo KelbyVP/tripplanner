@@ -198,10 +198,12 @@ void TstAndroidCmake::androidOmitsClipScreenModel()
     // Intentional apk-shrink layout: phone ANDROID builds force screening
     // weights out (share stays fail-closed) while desktop may still embed them.
     // QtLoader style plugins stay; that contract lives in build-android.ps1.
-    const QByteArray text = readCmake();
-    QVERIFY2(!text.isEmpty(), "app/CMakeLists.txt is missing");
-    const int package = text.indexOf("QT_ANDROID_PACKAGE_NAME");
-    QVERIFY2(package >= 0, "QT_ANDROID_PACKAGE_NAME is missing");
+    QFile onnxFile(QDir(clientRoot()).filePath(QStringLiteral("app/cmake/TpOnnxRuntime.cmake")));
+    QVERIFY2(onnxFile.open(QIODevice::ReadOnly), "app/cmake/TpOnnxRuntime.cmake is missing");
+    const QByteArray text = codeOnly(onnxFile.readAll());
+    QVERIFY2(readCmake().contains("QT_ANDROID_PACKAGE_NAME"),
+             "QT_ANDROID_PACKAGE_NAME is missing");
+    const int package = text.size() + 1;
     // Anchor on the omit STATUS (not the default OFF before discovery): an
     // earlier set(TP_HAS_SCREEN_MODEL OFF) is the unset baseline, not the shrink.
     const int omitMsg = text.indexOf("omitting clip_vision_int8.onnx");

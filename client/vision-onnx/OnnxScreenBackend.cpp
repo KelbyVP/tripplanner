@@ -1,7 +1,7 @@
-#include "screening/OnnxScreenBackend.h"
+#include "vision-onnx/OnnxScreenBackend.h"
 
-#include "faces/OrtRuntime.h"
-#include "faces/OrtSession.h"
+#include "vision-onnx/OrtRuntime.h"
+#include "vision-onnx/OrtSession.h"
 #include "screening/ScreenImagePrep.h"
 
 #include <QDir>

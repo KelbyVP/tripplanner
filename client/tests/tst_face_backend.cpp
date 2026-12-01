@@ -14,7 +14,7 @@ using tptest::readRepo;
 QString backendPath()
 {
     return QDir(QStringLiteral(TP_REPO_ROOT))
-        .filePath(QStringLiteral("client/faces/OnnxFaceBackend.cpp"));
+        .filePath(QStringLiteral("client/vision-onnx/OnnxFaceBackend.cpp"));
 }
 
 } // namespace
@@ -66,11 +66,11 @@ void TstFaceBackend::sourceLivesUnderClientFacesWithoutNetwork()
     QVERIFY(info.isFile());
     QCOMPARE(info.fileName(), QStringLiteral("OnnxFaceBackend.cpp"));
     const QString abs = QDir::fromNativeSeparators(info.absoluteFilePath());
-    QVERIFY2(abs.contains(QStringLiteral("/client/faces/")),
-             "OnnxFaceBackend.cpp must live under client/faces/");
+    QVERIFY2(abs.contains(QStringLiteral("/client/vision-onnx/")),
+             "OnnxFaceBackend.cpp must live under client/vision-onnx/");
 
-    const QByteArray cpp = readRepo(QStringLiteral("client/faces/OnnxFaceBackend.cpp"));
-    const QByteArray hdr = readRepo(QStringLiteral("client/faces/OnnxFaceBackend.h"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/vision-onnx/OnnxFaceBackend.cpp"));
+    const QByteArray hdr = readRepo(QStringLiteral("client/vision-onnx/OnnxFaceBackend.h"));
     QVERIFY(!cpp.contains("QNetwork"));
     QVERIFY(!cpp.contains("http://"));
     QVERIFY(!cpp.contains("https://"));
@@ -85,7 +85,7 @@ void TstFaceBackend::sourceLivesUnderClientFacesWithoutNetwork()
 
 void TstFaceBackend::consumesYunetAndSfaceNotOcec()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/faces/OnnxFaceBackend.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/vision-onnx/OnnxFaceBackend.cpp"));
     QVERIFY2(!cpp.isEmpty(), "OnnxFaceBackend.cpp is missing");
     QVERIFY2(cpp.contains("yunet.onnx"), "must consume yunet.onnx");
     QVERIFY2(cpp.contains("sface.onnx"), "must consume sface.onnx");
@@ -95,7 +95,7 @@ void TstFaceBackend::consumesYunetAndSfaceNotOcec()
 
 void TstFaceBackend::compilesRealYunetSfaceLoadPath()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/faces/OnnxFaceBackend.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/vision-onnx/OnnxFaceBackend.cpp"));
     QVERIFY2(!cpp.isEmpty(), "OnnxFaceBackend.cpp is missing");
     QVERIFY2(cpp.contains("Ort::Session"), "must construct Ort::Session for YuNet/SFace");
     QVERIFY2(cpp.contains(".Run("), "must run the sessions");

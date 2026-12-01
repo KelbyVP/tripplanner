@@ -249,13 +249,13 @@ void TstModels::cmakeShipsThePromptsTable()
 {
     // The table is committed and always ships. The weights are conditional; the
     // table is not, because without it the backend has nothing to refuse with.
-    const QString cmake = readText(QStringLiteral("app/CMakeLists.txt"));
+    const QString cmake = readText(QStringLiteral("app/cmake/TpOnnxRuntime.cmake"));
     QVERIFY(cmake.contains(QStringLiteral("assets/models/screen_prompts.json")));
 }
 
 void TstModels::cmakeDefinesTheScreenModelOnlyWhenBothHalvesAgree()
 {
-    const QString cmake = readText(QStringLiteral("app/CMakeLists.txt"));
+    const QString cmake = readText(QStringLiteral("app/cmake/TpOnnxRuntime.cmake"));
     QVERIFY(cmake.contains(QStringLiteral("TP_HAS_SCREEN_MODEL")));
     // Present is not enough: CMake hashes the file on disk and compares it to
     // the table's own model_sha256, so a stale download and a fresh table
@@ -270,14 +270,16 @@ void TstModels::cmakeCompilesTheScreenBackendOnlyIntoTheApp()
     // compiles them, Client must not, or TripPlannerClient acquires an ONNX
     // Runtime dependency and every ctest binary needs one.
     QVERIFY(readText(QStringLiteral("app/CMakeLists.txt"))
-                .contains(QStringLiteral("screening/OnnxScreenBackend.cpp")));
+                .contains(QStringLiteral("TripPlannerOnnx")));
+    QVERIFY(readText(QStringLiteral("client/vision-onnx/CMakeLists.txt"))
+                .contains(QStringLiteral("OnnxScreenBackend.cpp")));
     QVERIFY(!readText(QStringLiteral("client/CMakeLists.txt"))
                  .contains(QStringLiteral("OnnxScreenBackend")));
 }
 
 void TstModels::theScreenBackendDelegatesEveryDecisionToThePureHalf()
 {
-    const QString backend = readText(QStringLiteral("client/screening/OnnxScreenBackend.cpp"));
+    const QString backend = readText(QStringLiteral("client/vision-onnx/OnnxScreenBackend.cpp"));
     QVERIFY(!backend.isEmpty());
     // This file is coverage-skipped by name, so anything decided inside it is
     // decided where no test measures it. The table, the preprocessing and the
@@ -342,7 +344,7 @@ void TstModels::theScreenBackendIsExecutedBySomething()
     // failure rather than a silent return to an unexecuted backend.
     const QString tests = readText(QStringLiteral("client/tests/CMakeLists.txt"));
     QVERIFY(tests.contains(QStringLiteral("tst_screen_backend")));
-    QVERIFY(tests.contains(QStringLiteral("screening/OnnxScreenBackend.cpp")));
+    QVERIFY(tests.contains(QStringLiteral("client/vision-onnx/OnnxScreenBackend.cpp")));
     QVERIFY(QFileInfo(QDir(clientRoot())
                           .filePath(QStringLiteral("client/tests/tst_screen_backend.cpp")))
                 .isFile());
@@ -364,7 +366,7 @@ void TstModels::cmakeSaysHowToGetTheScreenModelWhenItIsAbsent()
     // configure time. Fetching the weights and rebuilding therefore changes
     // nothing at all, with no line of output anywhere saying why. The message
     // is the only thing that closes that loop.
-    const QString cmake = readText(QStringLiteral("app/CMakeLists.txt"));
+    const QString cmake = readText(QStringLiteral("app/cmake/TpOnnxRuntime.cmake"));
     QVERIFY(cmake.contains(QStringLiteral("fetch-models.ps1")));
     QVERIFY(cmake.contains(QStringLiteral("configure again")));
 }
@@ -430,7 +432,7 @@ void TstModels::cmakeWiresTheWindowsRuntimeAndShipsItsLibrary()
     // one of this project's two shipping platforms. Discovery is now one block
     // for both platforms, and the Windows arm has to carry the import library
     // and put the DLL beside the exe, or the app builds and will not start.
-    const QString cmake = readText(QStringLiteral("app/CMakeLists.txt"));
+    const QString cmake = readText(QStringLiteral("app/cmake/TpOnnxRuntime.cmake"));
     QVERIFY(cmake.contains(QStringLiteral("TP_HAS_ORT_RUNTIME")));
     QVERIFY(cmake.contains(QStringLiteral("onnxruntime.lib")));
     QVERIFY(cmake.contains(QStringLiteral("onnxruntime.dll")));
@@ -438,9 +440,10 @@ void TstModels::cmakeWiresTheWindowsRuntimeAndShipsItsLibrary()
     // ORT_API_MANUAL_INIT is the Android arm's contract with dlopen. A Windows
     // build links the import library, so defining it there would leave
     // Ort::GetApi() pointing at nothing.
-    const int manual = cmake.count(QStringLiteral("PRIVATE ORT_API_MANUAL_INIT"));
+    const QString onnx = readText(QStringLiteral("client/vision-onnx/CMakeLists.txt"));
+    const int manual = onnx.count(QStringLiteral("ORT_API_MANUAL_INIT"));
     QCOMPARE(manual, 1);
-    QVERIFY(cmake.contains(QStringLiteral("target_compile_definitions(TripPlannerApp PRIVATE TP_HAS_ORT)")));
+    QVERIFY(onnx.contains(QStringLiteral("target_compile_definitions(TripPlannerOnnx PUBLIC TP_HAS_ORT)")));
 }
 
 void TstModels::cmakeDoesNotEmbedWeightsNothingCanRun()
@@ -449,7 +452,7 @@ void TstModels::cmakeDoesNotEmbedWeightsNothingCanRun()
     // else. A desktop build with the weights fetched carried all of them into
     // TripPlannerApp.exe and could not read one byte, and said
     // "this build carries no screening model" while holding it.
-    const QString cmake = readText(QStringLiteral("app/CMakeLists.txt"));
+    const QString cmake = readText(QStringLiteral("app/cmake/TpOnnxRuntime.cmake"));
     const int runtimeGate = cmake.indexOf(QStringLiteral("TP_HAS_ORT_RUNTIME"));
     const int modelGate = cmake.indexOf(QStringLiteral("set(TP_HAS_SCREEN_MODEL OFF)"));
     QVERIFY(runtimeGate >= 0);
