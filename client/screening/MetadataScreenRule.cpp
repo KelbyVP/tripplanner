@@ -1,37 +1,43 @@
 #include "screening/MetadataScreenRule.h"
 
+#include "PackReader.h"
 #include "capture/MediaInstant.h"
 
 #include <QBuffer>
 #include <QImageReader>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QPair>
 #include <QSize>
+#include <QVector>
 
 #include <algorithm>
 
 namespace {
 
-/// Panels the four travelers' devices and the machines they grab from actually
-/// have, short side first. A screenshot is exactly panel-sized; a photograph
-/// off the same phone is not (4032x3024 on an iPhone, and every Android sensor
-/// is wider still), so the table discriminates without a model.
-constexpr int kDeviceScreens[][2] = {
-    {750, 1334},  // iPhone 6, 7, 8, SE 2/3
-    {828, 1792},  // iPhone XR, 11
-    {1080, 1920}, // Android FHD, and a 1080p desktop grab
-    {1080, 2400}, // the common Android 20:9 panel
-    {1125, 2436}, // iPhone X, XS, 11 Pro
-    {1170, 2532}, // iPhone 12, 13, 14, 16e
-    {1179, 2556}, // iPhone 15, 16
-    {1242, 2688}, // iPhone XS Max, 11 Pro Max
-    {1284, 2778}, // iPhone 12, 13, 14 Pro Max
-    {1290, 2796}, // iPhone 15, 16 Pro Max
-    {1440, 2560}, // Android QHD
-    {1440, 3120}, // Pixel Pro
-    {1620, 2160}, // iPad 10.2
-    {1668, 2388}, // iPad Pro 11, iPad Air
-    {2048, 2732}, // iPad Pro 12.9
-    {2160, 3840}, // a 4K desktop grab
-};
+/// The 16 device panels live in kit/data/screen_panels. A screenshot is
+/// exactly panel-sized; a photograph off the same phone is not, so the pack
+/// discriminates without a model. A missing pack matches nothing.
+const QVector<QPair<int, int>> &deviceScreens()
+{
+    static const QVector<QPair<int, int>> screens = [] {
+        Q_INIT_RESOURCE(screenpanels);
+        const PackRead read = PackReader::shipped(QStringLiteral(
+            ":/qt/qml/TripPlanner/kit/data/screen_panels/packs/2026.09.1.json"));
+        QVector<QPair<int, int>> out;
+        if (!read.ok())
+            return out;
+        const QJsonArray panels = read.document.object().value(QStringLiteral("panels")).toArray();
+        for (const QJsonValue &row : panels) {
+            const QJsonObject panel = row.toObject();
+            out.append(qMakePair(panel.value(QStringLiteral("short_px")).toInt(),
+                                 panel.value(QStringLiteral("long_px")).toInt()));
+        }
+        return out;
+    }();
+    return screens;
+}
 
 /// The Brief 15 source token MediaImport stamps on anything that came in from
 /// the picker (MediaImport.cpp: row.source = "imported"). Capture writes
@@ -51,8 +57,8 @@ bool screenMatchesKnownDeviceScreen(int widthPx, int heightPx)
         return false;
     const int shortSide = std::min(widthPx, heightPx);
     const int longSide = std::max(widthPx, heightPx);
-    for (const auto &screen : kDeviceScreens) {
-        if (shortSide == screen[0] && longSide == screen[1])
+    for (const auto &screen : deviceScreens()) {
+        if (shortSide == screen.first && longSide == screen.second)
             return true;
     }
     return false;

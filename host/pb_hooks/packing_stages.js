@@ -5,6 +5,12 @@
  */
 
 var lib = require("./packing_helpers.js")
+var attributes = require("./packing_attributes_pack.js")
+
+function isWarmItemOnHotTrip(item, tHighMax) {
+  var warmth = Number(item.attributes.warmth)
+  return warmth >= attributes.warmth_over_min && tHighMax >= attributes.hot_trip_high_c
+}
 
 var FACETS = {
   formality: {
@@ -149,8 +155,7 @@ function scoreStageC(item, occasions, colorBase, lines, tHighMax) {
   if (col === colorBase) score += lib.SCORE_BASE_MATCH
   if (lib.NEUTRAL_COLORS.indexOf(col) >= 0) score += lib.SCORE_NEUTRAL_COLOR
   if (lib.formalityOfItem(item) >= 3) score += lib.SCORE_MULTI_FORMALITY_BAND
-  var warmth = Number(item.attributes.warmth)
-  if (warmth >= 5 && tHighMax >= 24) score -= lib.PENALTY_WARMTH_OVER
+  if (isWarmItemOnHotTrip(item, tHighMax)) score -= lib.PENALTY_WARMTH_OVER
   var haveCat = false
   for (var i = 0; i < lines.length; i++) {
     if (lines[i].category === item.category) haveCat = true
@@ -178,9 +183,8 @@ function pushGap(gaps, kind, occ, reason, keys) {
 }
 
 function leaveOutReason(item, lines, tHighMax, colorBase) {
-  var warmth = Number(item.attributes.warmth)
-  if (warmth >= 5 && tHighMax >= 24) {
-    return "Too warm for Med highs; layers cover Canada."
+  if (isWarmItemOnHotTrip(item, tHighMax)) {
+    return attributes.leave_out_warm_reason
   }
   if (item.category === "underwear" || item.category === "sleep") {
     return "Spare cap — enough underwear/sleep already included."
@@ -345,7 +349,7 @@ function pickStageCItem(state) {
 
 function stageC(state) {
   var guard = 0
-  while (guard < 200) {
+  while (guard < attributes.stage_c_max_iterations) {
     guard++
     if (!anyFormalityOpen(state.occasions)) break
     var best = pickStageCItem(state)
@@ -683,6 +687,7 @@ module.exports = {
   stageH: stageH,
   stageI: stageI,
   stageJ: stageJ,
+  isWarmItemOnHotTrip: isWarmItemOnHotTrip,
   itemCoversNamedFacet: itemCoversNamedFacet,
   facetStillOpen: facetStillOpen,
   suggestedForFacet: suggestedForFacet,

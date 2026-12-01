@@ -728,6 +728,26 @@ if (-not $fixtureText.ContainsKey("escape_day6.json")) {
 }
 Write-Host ("PASS fixture-label " + $fixtureFiles.Count + " file(s)")
 
+# Ticket 20. The 16 device panel sizes live in kit/data/screen_panels.
+# Pasting the table back into MetadataScreenRule.cpp restores the copy this
+# pack exists to remove. The caption model and uniqueness numbers live in
+# the caption voice pack; a client source that hard-codes them is a second home.
+$screenRule = Join-Path $ClientRoot "screening\MetadataScreenRule.cpp"
+$screenText = Get-Content $screenRule -Raw
+if ($screenText -match "750,\s*1334") {
+    Write-Fail "MetadataScreenRule.cpp still embeds the device panel table"
+}
+$panelPack = Join-Path $RepoRoot "kit\data\screen_panels\packs\2026.09.1.json"
+if (-not (Test-Path $panelPack)) { Write-Fail "missing screen_panels pack" }
+$clientSources = Get-ChildItem $ClientRoot -Recurse -Include *.cpp,*.h,*.qml -File
+foreach ($src in $clientSources) {
+    $text = Get-Content $src.FullName -Raw
+    if ($text -match "max_tokens:\s*24" -or $text -match "word_jaccard_max") {
+        Write-Fail ("caption pack constant in client source: " + $src.FullName)
+    }
+}
+Write-Host "PASS pack-reader constants live in the packs"
+
 # 2b) Artwork manifest: every fixture artworkKey resolves, every entry
 # file exists, every sha256 matches. Orphans in assets/artwork fail.
 $manifestPath = Join-Path $ClientRoot "assets\artwork\artwork_manifest.json"

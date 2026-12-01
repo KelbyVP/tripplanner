@@ -256,11 +256,12 @@ export async function generateOne(opts) {
   let modelId = provider.id || "fake"
   let resultParams = params
   try {
+    const packParams = (voice && voice.model_params) || {}
     const result = await provider.generate({
       prompt: row.prompt,
       seed: row.seed,
-      max_tokens: params.max_tokens || 24,
-      stop: params.stop || ["\n"],
+      max_tokens: params.max_tokens == null ? packParams.max_tokens : params.max_tokens,
+      stop: params.stop == null ? packParams.stop : params.stop,
       params,
     })
     const check = classifyProviderResult(result)

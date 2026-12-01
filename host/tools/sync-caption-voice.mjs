@@ -138,6 +138,23 @@ export function validatePack(pack) {
       issues.push("provider " + name + " missing license")
     }
   }
+  const structural = validateAgainstSchema(pack, SCHEMA)
+  for (const issue of structural.issues) issues.push(issue)
+  const params = pack.model_params
+  if (params && typeof params === "object" && !Array.isArray(params)) {
+    if (typeof params.temperature !== "number" || !isFinite(params.temperature)) {
+      issues.push("model_params.temperature is not a number")
+    }
+  }
+  const uniqueness = pack.uniqueness
+  if (uniqueness && typeof uniqueness === "object" && !Array.isArray(uniqueness)) {
+    for (const key of ["word_jaccard_max", "char_jaccard_max"]) {
+      const value = uniqueness[key]
+      if (typeof value !== "number" || !isFinite(value)) {
+        issues.push("uniqueness." + key + " is not a number")
+      }
+    }
+  }
   return { ok: issues.length === 0, issues }
 }
 
@@ -159,6 +176,8 @@ const twin = makeTwin({
     "max_chars",
     "target_words",
     "providers",
+    "model_params",
+    "uniqueness",
   ],
   header: {
     brief: "Caption voice pack twin (Brief 09).",

@@ -84,6 +84,10 @@ const twin = makeTwin({
     "formality_map",
     "category_defaults",
     "quota_variables",
+    "warmth_over_min",
+    "hot_trip_high_c",
+    "stage_c_max_iterations",
+    "leave_out_warm_reason",
   ],
   header: {
     brief: "Packing attribute pack twin (TDD step 2b.6, gap S27).",

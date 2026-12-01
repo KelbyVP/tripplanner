@@ -73,6 +73,18 @@ function validPack(overrides = {}) {
         device: "cpu",
       },
     },
+    model_params: {
+      max_tokens: 24,
+      stop: ["\n"],
+      temperature: 0.7,
+      timeout_ms: 15000,
+    },
+    uniqueness: {
+      word_ngram: 3,
+      char_ngram: 4,
+      word_jaccard_max: 0.34,
+      char_jaccard_max: 0.55,
+    },
     ...overrides,
   }
 }
@@ -273,6 +285,21 @@ describe("caption voice pack twin", () => {
       })
     )
     assert.equal(nullProvider.ok, false)
+  })
+
+  it("refuses a pack that drops model or uniqueness numbers (error)", () => {
+    const noParams = validPack()
+    delete noParams.model_params
+    assert.match(validatePack(noParams).issues.join("|"), /model_params is missing/)
+    const noUniq = validPack()
+    delete noUniq.uniqueness
+    assert.match(validatePack(noUniq).issues.join("|"), /uniqueness is missing/)
+    const badTemp = validPack()
+    badTemp.model_params = { ...badTemp.model_params, temperature: "warm" }
+    assert.match(validatePack(badTemp).issues.join("|"), /temperature is not a number/)
+    const badMax = validPack()
+    badMax.uniqueness = { ...badMax.uniqueness, word_jaccard_max: null }
+    assert.match(validatePack(badMax).issues.join("|"), /word_jaccard_max is not a number/)
   })
 
   it("stableStringify is exported (edge)", () => {

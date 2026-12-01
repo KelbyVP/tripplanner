@@ -89,14 +89,15 @@ export async function generateDay(day, fixture, ledger, batchSalt, writer) {
     if (!filled.ok) {
       return { ok: false, date: day.date, reasons: filled.errors, raw: "" }
     }
+    const model = voice.model_params
     const result = await generateFn({
       prompt: filled.prompt,
       seed: (Number(filled.seed) ^ Number(batchSalt || 0)) >>> 0,
-      max_tokens: 24,
-      stop: ["\n"],
+      max_tokens: model.max_tokens,
+      stop: model.stop,
       params: {
         timeout_ms: TIMEOUT_MS,
-        temperature: Math.min(1.25, 0.7 + 0.08 * (attempt - 1)),
+        temperature: Math.min(1.25, model.temperature + 0.08 * (attempt - 1)),
       },
     })
     lastRaw = result && result.text

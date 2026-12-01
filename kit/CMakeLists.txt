@@ -13,6 +13,7 @@ qt_add_library(TripPlannerKit STATIC
     ActionCatalogue.cpp
     FrameChrome.cpp
     InTownFit.cpp
+    PackReader.cpp
 )
 # Vendored from kvp-shared (TDD 01 Phase 5 steps 5.0 and 5.1). TripPlanner
 # vendors instead of adding the sibling checkout to the build, because

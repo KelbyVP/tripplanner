@@ -23,6 +23,30 @@ function loadVoice(packOverride) {
   return packOverride || require("./caption_voice_pack.js")
 }
 
+// Length, model, and uniqueness live on the voice pack. A test that hands a
+// minimal synthetic voice keeps its own numbers and takes the rest from the
+// shipped pack, so a fixture does not have to restate the model.
+function withPackRules(voice) {
+  var loaded = loadVoice()
+  if (!voice) return loaded
+  var needs =
+    voice.min_words == null ||
+    voice.max_words == null ||
+    voice.max_chars == null ||
+    !voice.model_params ||
+    !voice.uniqueness
+  if (!needs) return voice
+  var out = {}
+  var keys = Object.keys(voice)
+  for (var i = 0; i < keys.length; i++) out[keys[i]] = voice[keys[i]]
+  if (out.min_words == null) out.min_words = loaded.min_words
+  if (out.max_words == null) out.max_words = loaded.max_words
+  if (out.max_chars == null) out.max_chars = loaded.max_chars
+  if (!out.model_params) out.model_params = loaded.model_params
+  if (!out.uniqueness) out.uniqueness = loaded.uniqueness
+  return out
+}
+
 function loadClimate() {
   return require("./packing_climate_pack.js")
 }
@@ -530,7 +554,8 @@ function ledgerRows(rows, selfKey) {
 
 function uniquenessCheck(text, ledger, spec, selfKey) {
   var original = text == null ? "" : String(text)
-  var voice = (spec && spec.voice) || loadVoice()
+  var voice = withPackRules((spec && spec.voice) || null)
+  var rules = voice.uniqueness
   var tokens = (spec && spec.placeTokens) || []
   var reasons = []
   if (!original.replace(/^\s+|\s+$/g, "")) {
@@ -538,10 +563,10 @@ function uniquenessCheck(text, ledger, spec, selfKey) {
     return { ok: false, reasons: reasons, uniqueness_score: 0, text: original }
   }
   var candidate = original
-  if (wordCount(candidate) < (voice.min_words || 4) || wordCount(candidate) > (voice.max_words || 6)) {
+  if (wordCount(candidate) < voice.min_words || wordCount(candidate) > voice.max_words) {
     reasons.push("words")
   }
-  if (candidate.length > (voice.max_chars || 28)) reasons.push("chars")
+  if (candidate.length > voice.max_chars) reasons.push("chars")
   if (placeOpener(candidate, tokens)) reasons.push("place opener")
   if (mentionsToken(candidate, (spec && spec.foreignTokens) || [])) reasons.push("wrong place")
   if (bannedPrefix(candidate, voice)) reasons.push("prefix stem")
@@ -549,19 +574,19 @@ function uniquenessCheck(text, ledger, spec, selfKey) {
   var peers = ledgerRows(ledger, selfKey)
   var score = 0
   var candBigram = openingBigram(candidate)
-  var candWords = wordNgrams(candidate, 3)
-  var candChars = charNgrams(candidate, 4)
+  var candWords = wordNgrams(candidate, rules.word_ngram)
+  var candChars = charNgrams(candidate, rules.char_ngram)
   for (var i = 0; i < peers.length; i++) {
     var peer = peers[i]
     var peerText = peer.text
     var peerBigram = openingBigram(peerText)
     if (candBigram && peerBigram && candBigram === peerBigram) reasons.push("opening bigram")
-    var wj = jaccard(candWords, wordNgrams(peerText, 3))
-    var cj = jaccard(candChars, charNgrams(peerText, 4))
+    var wj = jaccard(candWords, wordNgrams(peerText, rules.word_ngram))
+    var cj = jaccard(candChars, charNgrams(peerText, rules.char_ngram))
     var peerScore = wj > cj ? wj : cj
     if (peerScore > score) score = peerScore
-    if (wj > 0.34) reasons.push("trigram jaccard")
-    if (cj > 0.55) reasons.push("char jaccard")
+    if (wj > rules.word_jaccard_max) reasons.push("trigram jaccard")
+    if (cj > rules.char_jaccard_max) reasons.push("char jaccard")
   }
   var uniq = []
   var seen = {}
@@ -687,12 +712,12 @@ function todayHint(context, voice) {
 }
 
 function buildWriterPrompt(facts, context, voice, ledger, attempt) {
-  var v = voice || loadVoice()
+  var v = withPackRules(voice)
   var date = displayDate((context && context.date) || factNamed(facts, "date"))
   var today = todayHint(context, v)
-  var minW = v.min_words || 4
-  var maxW = v.max_words || 6
-  var maxChars = v.max_chars || 28
+  var minW = v.min_words
+  var maxW = v.max_words
+  var maxChars = v.max_chars
   var retry =
     Number(attempt) >= 2
       ? "Previous drafts were rejected. Stay in " +
@@ -724,16 +749,11 @@ function buildWriterPrompt(facts, context, voice, ledger, attempt) {
     "\n" +
     retry +
     "Reply with the caption only."
-  return { prompt: prompt, stop: ["\n"], max_tokens: 24 }
+  return { prompt: prompt, stop: v.model_params.stop, max_tokens: v.model_params.max_tokens }
 }
 
 function defaultParams() {
-  return JSON.stringify({
-    max_tokens: 24,
-    stop: ["\n"],
-    temperature: 0.7,
-    timeout_ms: 15000,
-  })
+  return JSON.stringify(loadVoice().model_params)
 }
 
 function validateCaptionRequest(row, spec) {

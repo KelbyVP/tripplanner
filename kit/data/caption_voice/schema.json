@@ -1,4 +1,51 @@
 {
   "type": "object",
-  "missing": "missing pack"
+  "missing": "missing pack",
+  "properties": {
+    "model_params": {
+      "type": "object",
+      "missing": "model_params is missing",
+      "abort": true,
+      "properties": {
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "missing": "model_params.max_tokens is not a positive whole number"
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "missing": "model_params.timeout_ms is not a positive whole number"
+        },
+        "stop": {
+          "type": "array",
+          "minItems": 1,
+          "missing": "model_params.stop is missing",
+          "empty": "model_params.stop is empty",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "missing": "model_params.stop holds an empty token"
+          }
+        }
+      }
+    },
+    "uniqueness": {
+      "type": "object",
+      "missing": "uniqueness is missing",
+      "abort": true,
+      "properties": {
+        "word_ngram": {
+          "type": "integer",
+          "minimum": 1,
+          "missing": "uniqueness.word_ngram is not a positive whole number"
+        },
+        "char_ngram": {
+          "type": "integer",
+          "minimum": 1,
+          "missing": "uniqueness.char_ngram is not a positive whole number"
+        }
+      }
+    }
+  }
 }
