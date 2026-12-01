@@ -24,7 +24,9 @@ import {
   reclaimExpired,
   runQueue,
   shouldContinueLoop,
+  withTerminal,
 } from "./asset-lease-lib.mjs"
+import { parseAssetWorkerFlags } from "./lib/args.mjs"
 
 /**
  * The claim protocol is not caption's to hold either. These were byte-for-byte
@@ -45,41 +47,18 @@ export {
  * decision the worker must not overwrite, whereas the artwork worker itself
  * writes `approved` at the end of a successful render.
  */
-const TERMINAL = {
-  rejected: true,
-  failed: true,
-  superseded: true,
-  published: true,
-  approved: true,
-}
+const TERMINAL = withTerminal({ approved: true })
 
 export function parseCaptionWorkerFlags(argv) {
-  const flags = {
-    maxCaptions: 1,
+  return parseAssetWorkerFlags(argv, {
+    maxKey: "maxCaptions",
+    maxFlag: "--max-captions",
+    maxDefault: 1,
     providerId: "ollama-local",
-    leaseMinutes: 10,
-    intervalSeconds: 0,
-    hold: false,
-  }
-  const args = Array.isArray(argv) ? argv : []
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--max-captions") flags.maxCaptions = Number(args[++i])
-    else if (args[i] === "--provider") flags.providerId = args[++i]
-    else if (args[i] === "--lease-minutes") flags.leaseMinutes = Number(args[++i])
-    else if (args[i] === "--interval-seconds") {
-      flags.intervalSeconds = Number(args[++i])
-    } else if (args[i] === "--hold") flags.hold = true
-  }
-  if (!Number.isFinite(flags.maxCaptions) || flags.maxCaptions < 1) {
-    flags.maxCaptions = 1
-  }
-  if (!Number.isFinite(flags.leaseMinutes) || flags.leaseMinutes < 1) {
-    flags.leaseMinutes = 10
-  }
-  if (!Number.isFinite(flags.intervalSeconds) || flags.intervalSeconds < 0) {
-    flags.intervalSeconds = 0
-  }
-  return flags
+    leaseDefault: 10,
+    hold: true,
+    clamp: true,
+  })
 }
 
 /**

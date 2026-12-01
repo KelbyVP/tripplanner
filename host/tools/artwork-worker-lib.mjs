@@ -20,6 +20,7 @@ import {
   shouldContinueLoop,
   storedStatus,
 } from "./asset-lease-lib.mjs"
+import { parseAssetWorkerFlags } from "./lib/args.mjs"
 
 /**
  * The claim protocol is not artwork's to hold. Every one of these was a
@@ -67,22 +68,13 @@ export function pickRequested(rows, maxImages) {
 }
 
 export function parseWorkerFlags(argv) {
-  const flags = {
-    maxImages: 1,
+  return parseAssetWorkerFlags(argv, {
+    maxKey: "maxImages",
+    maxFlag: "--max-images",
+    maxDefault: 1,
     providerId: "sdxl-comfyui",
-    leaseMinutes: 20,
-    intervalSeconds: 0,
-  }
-  const args = Array.isArray(argv) ? argv : []
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--max-images") flags.maxImages = Number(args[++i])
-    else if (args[i] === "--provider") flags.providerId = args[++i]
-    else if (args[i] === "--lease-minutes") flags.leaseMinutes = Number(args[++i])
-    else if (args[i] === "--interval-seconds") {
-      flags.intervalSeconds = Number(args[++i])
-    }
-  }
-  return flags
+    leaseDefault: 20,
+  })
 }
 
 export function artworkImageFile(bytes, name) {
