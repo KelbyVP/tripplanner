@@ -324,17 +324,12 @@ const BINDINGS = {
   "host/tools/verify-prod.mjs#0": {
     collection: null,
     fields: [],
-    why: "hashIds sorts id strings",
+    why: "compareRules sorts expected collection names, which are strings",
   },
   "host/tools/verify-prod.mjs#1": {
     collection: null,
     fields: [],
-    why: "sorts manifest collection names, which are strings",
-  },
-  "host/tools/verify-prod.mjs#2": {
-    collection: null,
-    fields: [],
-    why: "sorts collection names for a stable comparison order",
+    why: "compareCounts sorts collection names for a stable comparison order",
   },
 }
 
