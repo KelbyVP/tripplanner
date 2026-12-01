@@ -7,7 +7,13 @@
  *   node host/tools/sync-vocabulary.mjs --write
  */
 import path from "node:path"
-import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import {
+  activePackVersion,
+  loadPackSchema,
+  makeTwin,
+  runTwinIfMain,
+  validateAgainstSchema,
+} from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const root = repoRoot()
@@ -83,12 +89,11 @@ function checkTotalMap(issues, pack, mapKey, enumKey, valueCheck) {
   }
 }
 
+const SCHEMA = loadPackSchema(path.join(root, "kit", "data", "vocabulary"))
+
 export function validatePack(pack) {
+  if (!pack || typeof pack !== "object") return validateAgainstSchema(pack, SCHEMA)
   const issues = []
-  if (!pack || typeof pack !== "object") {
-    issues.push("missing pack")
-    return { ok: false, issues }
-  }
   for (const key of ENUM_KEYS) checkEnum(issues, pack, key)
   checkTotalMap(issues, pack, "default_watch", "document_kinds", (offsets) => {
     if (!Array.isArray(offsets) || offsets.length === 0) return "is not a list of offsets"

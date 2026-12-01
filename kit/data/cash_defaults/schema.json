@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "pack_version": { "type": "string", "minLength": 1, "missing": "pack_version is missing" },
+    "home_currency": { "type": "string", "minLength": 1, "missing": "home_currency is missing" },
+    "countries": { "type": "object", "minProperties": 1, "missing": "countries is missing", "empty": "countries is empty" }
+  }
+}

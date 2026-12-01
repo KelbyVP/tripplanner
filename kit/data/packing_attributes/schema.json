@@ -1,0 +1,101 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "missing": "layers is missing or empty",
+      "abort": true
+    },
+    "category_defaults": {
+      "type": "object",
+      "missing": "category_defaults is missing",
+      "minProperties": 1,
+      "empty": "category_defaults is empty",
+      "abort": true,
+      "map": {
+        "type": "object",
+        "missing": "category {key} is not an object",
+        "properties": {
+          "formality": {
+            "type": "integer",
+            "minimum": 0,
+            "missing": "category {key} formality is not a whole number of at least 0"
+          },
+          "warmth": {
+            "type": "integer",
+            "minimum": 0,
+            "missing": "category {key} warmth is not a whole number of at least 0"
+          }
+        }
+      }
+    },
+    "formality_map": {
+      "type": "object",
+      "missing": "formality_map is missing",
+      "minProperties": 1,
+      "empty": "formality_map is empty",
+      "map": {
+        "type": "integer",
+        "minimum": 1,
+        "missing": "dress code {key} maps to something that is not a formality"
+      }
+    },
+    "formality_layer_ok": {
+      "type": "object",
+      "missing": "formality_layer_ok is missing",
+      "keyPattern": "^[0-9]+$",
+      "keyPatternMessage": "formality_layer_ok level {key} is not a number",
+      "properties": {
+        "1": {
+          "type": "array",
+          "minItems": 1,
+          "absent": "formality_layer_ok has no level 1, which is the fallback",
+          "missing": "formality_layer_ok level 1 lists no categories"
+        }
+      },
+      "map": {
+        "type": "array",
+        "minItems": 1,
+        "missing": "formality_layer_ok level {key} lists no categories"
+      }
+    },
+    "quota_variables": {
+      "type": "array",
+      "minItems": 1,
+      "missing": "quota_variables is missing or empty",
+      "unique": {
+        "id": "quota variable {value} appears twice"
+      },
+      "items": {
+        "type": "object",
+        "missing": "quota variable undefined is not a legal name",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "missing": "quota variable {json} is not a legal name",
+            "abort": true
+          },
+          "why": {
+            "type": "string",
+            "minLength": 20,
+            "missing": "quota variable {id} has no real why"
+          }
+        }
+      }
+    },
+    "default_dress_formality": {
+      "type": "integer",
+      "minimum": 1,
+      "missing": "default_dress_formality is missing"
+    },
+    "default_item_formality": {
+      "type": "integer",
+      "minimum": 1,
+      "missing": "default_item_formality is missing"
+    }
+  }
+}

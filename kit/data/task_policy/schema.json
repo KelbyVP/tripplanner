@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "default_source": {
+      "type": "string",
+      "minLength": 1,
+      "missing": "default_source is missing, and sourceFor needs a fallback"
+    },
+    "policies": {
+      "type": "array",
+      "minItems": 1,
+      "missing": "policies is missing or empty",
+      "abort": true,
+      "unique": {
+        "id": "policy id {value} appears twice",
+        "token": "token {value} appears twice"
+      },
+      "items": {
+        "type": "object",
+        "missing": "a policy row is not an object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "missing": "a policy row has no id"
+          },
+          "match": {
+            "type": "string",
+            "enum": ["prefix", "contains"],
+            "missing": "policy {id} match must be prefix or contains",
+            "enumMessage": "policy {id} match must be prefix or contains"
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "missing": "policy {id} has no token"
+          },
+          "stamps_document_on_confirm": {
+            "type": "boolean",
+            "missing": "policy {id} does not declare stamps_document_on_confirm true or false"
+          },
+          "scope_bound": {
+            "type": "boolean",
+            "missing": "policy {id} does not declare scope_bound true or false"
+          },
+          "source": {
+            "type": "string",
+            "missing": "policy {id} source must be a string, empty for no opinion"
+          },
+          "why": {
+            "type": "string",
+            "minLength": 40,
+            "missing": "policy {id} has no real why"
+          }
+        }
+      }
+    }
+  }
+}

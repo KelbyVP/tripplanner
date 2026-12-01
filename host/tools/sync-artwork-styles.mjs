@@ -9,7 +9,7 @@
 import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
-import { makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import { loadPackSchema, makeTwin, runTwinIfMain, validateAgainstSchema } from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -39,35 +39,12 @@ export var REQUIRED_FACT_PHRASES = [
 
 const requireHook = createRequire(import.meta.url)
 
+const SCHEMA = loadPackSchema(path.join(root, "kit", "data", "artwork_styles"))
+
 export function validatePack(pack) {
-  const issues = []
-  if (!pack || typeof pack !== "object") {
-    issues.push("missing pack")
-    return { ok: false, issues }
-  }
-  const styles = pack.styles
-  if (!styles || typeof styles !== "object" || Object.keys(styles).length < 1) {
-    issues.push("styles table is empty")
-  } else {
-    for (const name of Object.keys(styles)) {
-      const style = styles[name] || {}
-      for (const key of ["medium", "palette", "line", "composition"]) {
-        if (style[key] == null || style[key] === "") {
-          issues.push("style " + name + " missing " + key)
-        }
-      }
-    }
-  }
-  const roles = pack.roles || {}
-  for (const name of Object.keys(roles)) {
-    const role = roles[name] || {}
-    if (!Array.isArray(role.render) || role.render.length < 2) {
-      issues.push("role " + name + " missing render")
-    }
-    if (!Array.isArray(role.deliver) || role.deliver.length < 2) {
-      issues.push("role " + name + " missing deliver")
-    }
-  }
+  const structural = validateAgainstSchema(pack, SCHEMA)
+  if (!pack || typeof pack !== "object" || Array.isArray(pack)) return structural
+  const issues = structural.issues.slice()
   // Phase G / C43. The keys are SUBJECT kinds - day kinds and occasion kinds -
   // and the table is deliberately partial (an absent kind falls through to the
   // subject's own start time). What it may not do is name a kind no column can
@@ -87,43 +64,6 @@ export function validatePack(pack) {
       if (typeof timeOfDay[kind] !== "string" || !timeOfDay[kind].trim()) {
         issues.push("time_of_day." + kind + " is empty")
       }
-    }
-  }
-  const phrases = pack.fact_phrases
-  if (!phrases || typeof phrases !== "object") {
-    issues.push("fact_phrases table is missing")
-  } else {
-    for (const name of REQUIRED_FACT_PHRASES) {
-      if (!phrases[name]) {
-        issues.push("fact_phrases missing " + name)
-        continue
-      }
-      const mode = phrases[name].mode
-      if (FACT_PHRASE_MODES.indexOf(mode) < 0) {
-        issues.push("fact_phrases " + name + " unknown mode " + (mode || "(missing)"))
-      }
-    }
-    for (const name of Object.keys(phrases)) {
-      const spec = phrases[name] || {}
-      if (FACT_PHRASE_MODES.indexOf(spec.mode) < 0) {
-        issues.push("fact_phrases " + name + " unknown mode " + (spec.mode || "(missing)"))
-      }
-    }
-  }
-  const providers = pack.providers || {}
-  for (const name of Object.keys(providers)) {
-    const provider = providers[name] || {}
-    const license = provider.license
-    if (license == null || license === "") {
-      issues.push("provider " + name + " missing license")
-      continue
-    }
-    if (/^<.*>$/.test(String(license))) {
-      issues.push("provider " + name + " license looks like a placeholder")
-      continue
-    }
-    if (LICENSE_ALLOWED.indexOf(String(license)) < 0) {
-      issues.push("provider " + name + " license not allowed: " + license)
     }
   }
   return { ok: issues.length === 0, issues }

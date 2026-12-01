@@ -9,7 +9,13 @@
 import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
-import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import {
+  activePackVersion,
+  loadPackSchema,
+  makeTwin,
+  runTwinIfMain,
+  validateAgainstSchema,
+} from "./sync-pack-twin.mjs"
 import { DAY_DEFS } from "../../kit/data/trips/reference-trip-data.js"
 import { repoRoot } from "./lib/repo-root.mjs"
 
@@ -30,12 +36,11 @@ function loadVoicePack() {
   return require(path.join(root, "host", "pb_hooks", "caption_voice_pack.js"))
 }
 
+const SCHEMA = loadPackSchema(path.join(root, "kit", "data", "caption_facts"))
+
 export function validatePack(pack) {
+  if (!pack || typeof pack !== "object") return validateAgainstSchema(pack, SCHEMA)
   const issues = []
-  if (!pack || typeof pack !== "object") {
-    issues.push("missing pack")
-    return { ok: false, issues }
-  }
   const byDate = pack.by_date
   if (!byDate || typeof byDate !== "object") {
     issues.push("by_date table is missing")

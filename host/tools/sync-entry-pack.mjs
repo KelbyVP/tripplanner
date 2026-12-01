@@ -12,7 +12,7 @@
 import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
-import { makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import { loadPackSchema, makeTwin, runTwinIfMain, validateAgainstSchema } from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -28,12 +28,11 @@ const root = repoRoot()
  * or a kind the pack does not declare, and a declared mode must have a
  * resolver in `entry_rules_lib.DEADLINE_RESOLVERS`.
  */
+const SCHEMA = loadPackSchema(path.join(root, "kit", "data", "entry_rules"))
+
 export function validatePack(pack) {
+  if (!pack || typeof pack !== "object") return validateAgainstSchema(pack, SCHEMA)
   const issues = []
-  if (!pack || typeof pack !== "object") {
-    issues.push("missing pack")
-    return { ok: false, issues }
-  }
   for (const key of [
     "deadline_modes",
     "check_kinds",
