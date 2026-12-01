@@ -85,27 +85,39 @@ QJniObject stringArray(QJniEnvironment &env, const QStringList &cols)
     return QJniObject(arr);
 }
 
-QString cursorString(const QJniObject &cursor, const QString &col)
+class MediaStoreCursor
 {
-    QJniObject name = QJniObject::fromString(col);
-    const jint idx = cursor.callMethod<jint>(
-        "getColumnIndex", "(Ljava/lang/String;)I", name.object<jstring>());
-    if (idx < 0)
-        return {};
-    QJniObject value = cursor.callObjectMethod(
-        "getString", "(I)Ljava/lang/String;", idx);
-    return value.isValid() ? value.toString() : QString();
-}
+public:
+    explicit MediaStoreCursor(const QJniObject &cursor)
+        : m_cursor(cursor)
+    {
+    }
 
-qint64 cursorLong(const QJniObject &cursor, const QString &col)
-{
-    QJniObject name = QJniObject::fromString(col);
-    const jint idx = cursor.callMethod<jint>(
-        "getColumnIndex", "(Ljava/lang/String;)I", name.object<jstring>());
-    if (idx < 0)
-        return 0;
-    return cursor.callMethod<jlong>("getLong", "(I)J", idx);
-}
+    QString string(const QString &col) const
+    {
+        QJniObject name = QJniObject::fromString(col);
+        const jint idx = m_cursor.callMethod<jint>(
+            "getColumnIndex", "(Ljava/lang/String;)I", name.object<jstring>());
+        if (idx < 0)
+            return {};
+        QJniObject value = m_cursor.callObjectMethod(
+            "getString", "(I)Ljava/lang/String;", idx);
+        return value.isValid() ? value.toString() : QString();
+    }
+
+    qint64 longValue(const QString &col) const
+    {
+        QJniObject name = QJniObject::fromString(col);
+        const jint idx = m_cursor.callMethod<jint>(
+            "getColumnIndex", "(Ljava/lang/String;)I", name.object<jstring>());
+        if (idx < 0)
+            return 0;
+        return m_cursor.callMethod<jlong>("getLong", "(I)J", idx);
+    }
+
+private:
+    QJniObject m_cursor;
+};
 
 void appendCollection(QVector<LibraryItem> *out, const QJniObject &resolver,
                       const QJniObject &collection, bool video)
@@ -138,10 +150,11 @@ void appendCollection(QVector<LibraryItem> *out, const QJniObject &resolver,
         nullptr);
     if (env.checkAndClearExceptions() || !cursor.isValid())
         return;
+    MediaStoreCursor row(cursor);
     while (cursor.callMethod<jboolean>("moveToNext", "()Z")) {
-        if (cursorLong(cursor, QStringLiteral("is_pending")) != 0)
+        if (row.longValue(QStringLiteral("is_pending")) != 0)
             continue;
-        const qint64 id = cursorLong(cursor, QStringLiteral("_id"));
+        const qint64 id = row.longValue(QStringLiteral("_id"));
         QJniObject itemUri = QJniObject::callStaticObjectMethod(
             "android/content/ContentUris",
             "withAppendedId",
@@ -152,21 +165,21 @@ void appendCollection(QVector<LibraryItem> *out, const QJniObject &resolver,
             continue;
         LibraryItem item;
         item.key = itemUri.toString();
-        item.filename = cursorString(cursor, QStringLiteral("_display_name"));
-        item.mime = cursorString(cursor, QStringLiteral("mime_type"));
+        item.filename = row.string(QStringLiteral("_display_name"));
+        item.mime = row.string(QStringLiteral("mime_type"));
         item.kind = video ? QStringLiteral("video") : QStringLiteral("photo");
         item.isVideo = video;
-        item.bytesSize = cursorLong(cursor, QStringLiteral("_size"));
-        item.generationAdded = cursorLong(cursor, QStringLiteral("generation_added"));
-        const qint64 addedSec = cursorLong(cursor, QStringLiteral("date_added"));
+        item.bytesSize = row.longValue(QStringLiteral("_size"));
+        item.generationAdded = row.longValue(QStringLiteral("generation_added"));
+        const qint64 addedSec = row.longValue(QStringLiteral("date_added"));
         item.dateAddedMs = addedSec > 100000000000LL ? addedSec : addedSec * 1000;
-        item.dateTakenMs = cursorLong(cursor, QStringLiteral("datetaken"));
-        const qint64 modifiedSec = cursorLong(cursor, QStringLiteral("date_modified"));
+        item.dateTakenMs = row.longValue(QStringLiteral("datetaken"));
+        const qint64 modifiedSec = row.longValue(QStringLiteral("date_modified"));
         const qint64 modifiedMs =
             modifiedSec > 100000000000LL ? modifiedSec : modifiedSec * 1000;
         if (modifiedMs > 0)
             item.mtime = QDateTime::fromMSecsSinceEpoch(modifiedMs, QTimeZone::UTC);
-        item.relativePath = cursorString(cursor, QStringLiteral("relative_path"));
+        item.relativePath = row.string(QStringLiteral("relative_path"));
         if (item.relativePath.isEmpty())
             item.relativePath = item.filename;
         out->append(item);
