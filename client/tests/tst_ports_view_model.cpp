@@ -51,6 +51,14 @@ private slots:
 };
 
 namespace {
+DayRow day(const QDate &date, const QString &kind, const QString &portName,
+           const QString &country, const QString &id = QString())
+{
+    DayRow row = tptest::escapeDay(date, kind, portName, country);
+    row.id = id.isEmpty() ? portName : id;
+    return row;
+}
+
 QVector<DayRow> escapeDays()
 {
     QVector<DayRow> rows = tptest::escapeDays();
