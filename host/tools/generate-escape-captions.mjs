@@ -20,9 +20,10 @@ const DAYS_SPEC = catalog.CAPTION_OF.days
 import { generate as ollamaGenerate } from "./caption-providers/ollama-local.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 import {
+  captionManifestPath,
   planCaptionExport,
+  publishCaptionPlan,
   readExistingManifest,
-  writeManifest,
   sha256Text,
 } from "./export-caption-bundle-lib.mjs"
 
@@ -200,9 +201,7 @@ export async function generateEscapeCaptions(opts) {
   if (!reviewed.ok) {
     return { ok: false, error: reviewed.issues.join("; "), rows, failed: [] }
   }
-  const dest =
-    options.destPath ||
-    path.join(root, "client", "assets", "captions", "captions_manifest.json")
+  const dest = options.destPath || captionManifestPath(root)
   const existing = readExistingManifest(dest)
   const plan = planCaptionExport({
     approved: rows,
@@ -213,7 +212,7 @@ export async function generateEscapeCaptions(opts) {
   if (!plan.ok) {
     return { ok: false, error: (plan.issues || []).join("; "), rows, failed: [], plan }
   }
-  if (options.write) writeManifest(dest, plan)
+  if (options.write) publishCaptionPlan({ destPath: dest, plan })
   return { ok: true, rows, plan, failed: [] }
 }
 
@@ -239,10 +238,8 @@ export async function main(argv = process.argv, generateFn = generateEscapeCapti
       last = result
     }
     if (write) {
-      const dest =
-        io.destPath ||
-        path.join(root, "client", "assets", "captions", "captions_manifest.json")
-      writeManifest(dest, last.plan)
+      const dest = io.destPath || captionManifestPath(root)
+      publishCaptionPlan({ destPath: dest, plan: last.plan })
     }
     console.log(
       "ok " + last.rows.length + (write ? "  wrote " + last.plan.bundle_version : "  dry-run")

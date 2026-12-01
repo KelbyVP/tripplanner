@@ -21,6 +21,22 @@ import { andScope } from "./lib/export-of.mjs"
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = repoRoot()
 
+/** The one path a caption bundle is written to. */
+export function captionManifestPath(base = root) {
+  return path.join(base, "client", "assets", "captions", "captions_manifest.json")
+}
+
+/**
+ * Write a planned caption bundle. A dry run returns without touching the file.
+ * Callers pass `writeManifest` only in tests.
+ */
+export function publishCaptionPlan(opts = {}) {
+  if (opts.dryRun) return { ok: true, wrote: false, destPath: opts.destPath }
+  const write = opts.writeManifest || writeManifest
+  write(opts.destPath, opts.plan, opts.fsImpl)
+  return { ok: true, wrote: true, destPath: opts.destPath }
+}
+
 /** Bundle versioning is not caption's; both exporters held the same body. */
 export { nextBundleVersion }
 

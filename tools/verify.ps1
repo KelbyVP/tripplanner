@@ -397,6 +397,7 @@ try {
     "host/tests/tools/pb_bootstrap.test.js",
     "host/tests/tools/topology.test.js",
     "host/tests/tools/tool_imports.test.js",
+    "host/tests/tools/request_cli.test.js",
     "host/tests/tools/export_of.test.js",
     "host/tests/tools/twin_parity.test.js",
     "host/tests/tools/ops_file_list.test.js",

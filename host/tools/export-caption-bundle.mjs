@@ -3,14 +3,13 @@
  *   node host/tools/export-caption-bundle.mjs
  *   node host/tools/export-caption-bundle.mjs --dry-run
  */
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import {
+  captionManifestPath,
   runExport,
   rowsFromEscapeItinerary,
   planCaptionExport,
+  publishCaptionPlan,
   readExistingManifest,
-  writeManifest,
 } from "./export-caption-bundle-lib.mjs"
 import { connectAdmin, runCli } from "./artwork-cli-bootstrap.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
@@ -29,7 +28,7 @@ async function main() {
     process.exit(2)
   }
   const fromItinerary = process.argv.includes("--from-itinerary")
-  const dest = path.join(root, "client", "assets", "captions", "captions_manifest.json")
+  const dest = captionManifestPath(root)
   if (fromItinerary) {
     const built = rowsFromEscapeItinerary()
     if (!built.ok) {
@@ -48,7 +47,7 @@ async function main() {
       )
       process.exit(1)
     }
-    if (!dryRun) writeManifest(dest, plan)
+    if (!dryRun) publishCaptionPlan({ destPath: dest, plan })
     console.log(
       "itinerary " +
         Object.keys(plan.entries || {}).length +

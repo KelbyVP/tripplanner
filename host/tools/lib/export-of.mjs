@@ -133,7 +133,7 @@ export const EXPORT_OF = {
     scope: "never",
     why:
       "offline caption batch: holds no PocketBase client, reads the day defs " +
-      "out of kit/data/trips, and writes client/assets/captions from those " +
+      "out of kit/data/trips, and the caption exporter writes the bundle " +
       "- no scope-bearing row is read, so nothing crosses a boundary",
   },
   "sync-vendored.mjs": { scope: "never", why: "vendored source sync; reads no row" },
