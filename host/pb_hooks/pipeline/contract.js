@@ -63,6 +63,22 @@ var CONTEXT_SHAPES = { subject: true, envelope: true }
 var PACK_ARGS = { entry: true, module: true }
 var SOURCE_KINDS = { one: true, many: true }
 
+/** Closed vocabularies. assertDescriptor walks this table; the message stays
+ *  "unknown <label> <value>" so the shape tests keep matching. */
+var ENUM_FIELDS = [
+  { key: "coalescePolicy", table: POLICIES },
+  { key: "liveQuery", table: QUERY_MODES },
+  { key: "contextShape", table: CONTEXT_SHAPES },
+  { key: "packArg", table: PACK_ARGS },
+]
+
+/** Present-or-null strings. factsFn words the failure as a function name. */
+var NULLABLE_STRINGS = [
+  { key: "partitionField", noun: "a field name" },
+  { key: "snapshotField", noun: "a field name" },
+  { key: "factsFn", noun: "a function name" },
+]
+
 function fail(message) {
   throw new Error("pipeline contract: " + message)
 }
@@ -103,26 +119,17 @@ function assertDescriptor(descriptor) {
       fail(String(d.name || "(unnamed)") + ": " + key + " is required")
     }
   }
-  if (!POLICIES[d.coalescePolicy]) {
-    fail(d.name + ": unknown coalescePolicy " + d.coalescePolicy)
+  for (var e = 0; e < ENUM_FIELDS.length; e++) {
+    var rule = ENUM_FIELDS[e]
+    if (!rule.table[d[rule.key]]) {
+      fail(d.name + ": unknown " + rule.key + " " + d[rule.key])
+    }
   }
-  if (!QUERY_MODES[d.liveQuery]) {
-    fail(d.name + ": unknown liveQuery " + d.liveQuery)
-  }
-  if (!CONTEXT_SHAPES[d.contextShape]) {
-    fail(d.name + ": unknown contextShape " + d.contextShape)
-  }
-  if (!PACK_ARGS[d.packArg]) {
-    fail(d.name + ": unknown packArg " + d.packArg)
-  }
-  if (d.partitionField != null && typeof d.partitionField !== "string") {
-    fail(d.name + ": partitionField must be a field name or null")
-  }
-  if (d.snapshotField != null && typeof d.snapshotField !== "string") {
-    fail(d.name + ": snapshotField must be a field name or null")
-  }
-  if (d.factsFn != null && typeof d.factsFn !== "string") {
-    fail(d.name + ": factsFn must be a function name or null")
+  for (var n = 0; n < NULLABLE_STRINGS.length; n++) {
+    var nullable = NULLABLE_STRINGS[n]
+    if (d[nullable.key] != null && typeof d[nullable.key] !== "string") {
+      fail(d.name + ": " + nullable.key + " must be " + nullable.noun + " or null")
+    }
   }
   if (d.fillExtra != null && !Array.isArray(d.fillExtra)) {
     fail(d.name + ": fillExtra must be a list or null")

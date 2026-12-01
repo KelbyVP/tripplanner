@@ -225,63 +225,45 @@ function mergePlan(existing, builtFromPack, opts) {
   return rebuilt
 }
 
-function buildCashPlans(input) {
-  if (!input || typeof input !== "object") {
-    throw new Error("buildCashPlans: input object required")
-  }
-  var trip = input.trip || {}
-  var days = Array.isArray(input.days) ? input.days : []
-  var pack = loadCashPack(input.pack)
-  var opts = input.opts || {}
-  var scopeId = asId(opts.scope_id)
-  if (!scopeId) {
-    throw new Error("buildCashPlans: opts.scope_id required")
-  }
-  var partySize =
-    typeof opts.party_size === "number" && opts.party_size > 0
-      ? Math.trunc(opts.party_size)
-      : pack.default_party_size || 2
-  var known = Object.keys(pack.countries || {})
-  var portMap = cashDaysByCountry(days, known, pack)
-  var existingList = Array.isArray(opts.existingPlans) ? opts.existingPlans : []
+function indexExisting(existingList, known, pack, scopeId) {
   var existingByCountry = {}
-  for (var e = 0; e < existingList.length; e++) {
-    var ep = existingList[e]
+  var list = Array.isArray(existingList) ? existingList : []
+  for (var e = 0; e < list.length; e++) {
+    var ep = list[e]
     var ec = normalizeCashCountry(ep.country, known, pack)
     if (!ec) continue
-    if (asId(ep.scope_id || ep.scope) && asId(ep.scope_id || ep.scope) !== scopeId) {
-      continue
-    }
+    if (asId(ep.scope_id || ep.scope) && asId(ep.scope_id || ep.scope) !== scopeId) continue
     existingByCountry[ec] = ep
   }
+  return existingByCountry
+}
 
-  // Countries a day that spends local cash lands in, with a pack entry
+function countriesForDays(days, known, pack) {
   var countrySet = {}
-  for (var d = 0; d < days.length; d++) {
-    var day = days[d] || {}
-    var kind = String(day.kind || "")
-    if (!dayKindLib.spendsLocalCash(kind)) continue
+  var list = Array.isArray(days) ? days : []
+  for (var d = 0; d < list.length; d++) {
+    var day = list[d] || {}
+    if (!dayKindLib.spendsLocalCash(String(day.kind || ""))) continue
     var nc = normalizeCashCountry(day.country, known, pack)
-    if (!nc) continue
-    if (!pack.countries[nc]) continue
+    if (!nc || !pack.countries[nc]) continue
     countrySet[nc] = true
   }
+  return countrySet
+}
 
-  // Optional activity lines
-  var activityLinesByCountry = {}
-  var activities = Array.isArray(opts.activities) ? opts.activities : []
-  for (var a = 0; a < activities.length; a++) {
-    var act = activities[a]
+function activityLinesByCountry(activities, known, pack) {
+  var byCountry = {}
+  var list = Array.isArray(activities) ? activities : []
+  for (var a = 0; a < list.length; a++) {
+    var act = list[a]
     if (!act || !act.cash_required) continue
     var ac = normalizeCashCountry(act.country, known, pack)
     if (!ac) continue
     var unitAmount = act.cost
-    if (unitAmount == null || !isFinite(Number(unitAmount))) {
-      unitAmount = pack.default_cash_operator
-    }
+    if (unitAmount == null || !isFinite(Number(unitAmount))) unitAmount = pack.default_cash_operator
     if (unitAmount == null || !isFinite(Number(unitAmount))) continue
-    if (!activityLinesByCountry[ac]) activityLinesByCountry[ac] = []
-    activityLinesByCountry[ac].push({
+    if (!byCountry[ac]) byCountry[ac] = []
+    byCountry[ac].push({
       id: "activity:" + asId(act.id || a),
       category: "operator",
       label: act.name || "Cash operator",
@@ -292,63 +274,96 @@ function buildCashPlans(input) {
       note: "",
     })
   }
+  return byCountry
+}
 
+function planForCountry(country, cfg, portDays, partySize, extra, trip, scopeId, pack, existing, opts) {
+  var lines = []
+  var packLines = Array.isArray(cfg.lines) ? cfg.lines : []
+  for (var li = 0; li < packLines.length; li++) {
+    var pl = packLines[li]
+    var amt = lineAmount(pl, partySize, portDays)
+    if (amt == null) continue
+    lines.push({
+      id: pl.id || "line" + li,
+      category: pl.category || "",
+      label: pl.label || pl.id || "",
+      unit: pl.unit || "flat",
+      unit_amount: Number(pl.unit_amount),
+      amount: amt,
+      source: "pack",
+      note: pl.note || "",
+    })
+  }
+  var added = extra || []
+  for (var xi = 0; xi < added.length; xi++) lines.push(added[xi])
+  var total = 0
+  var reasons = []
+  for (var t = 0; t < lines.length; t++) {
+    total += Number(lines[t].amount) || 0
+    if (lines[t].category) reasons.push(lines[t].category)
+  }
+  var prefs = cfg.denominations_pref || ["20", "10", "5"]
+  var built = {
+    trip_id: asId(trip.id),
+    scope_id: scopeId,
+    country: country,
+    currency: cfg.currency || "",
+    party_size: partySize,
+    amount: Math.round(total),
+    denominations: allocateDenominations(Math.round(total), prefs),
+    lines: lines,
+    reasons: reasons,
+    guidance: cfg.guidance || {},
+    pack_version: pack.pack_version,
+    status: "draft",
+    user_edited: false,
+    actual_amount: null,
+    notes: "",
+    include_in_bank_order: cfg.include_in_bank_order !== false,
+  }
+  return mergePlan(existing, built, opts)
+}
+
+function buildCashPlans(input) {
+  if (!input || typeof input !== "object") {
+    throw new Error("buildCashPlans: input object required")
+  }
+  var trip = input.trip || {}
+  var days = Array.isArray(input.days) ? input.days : []
+  var pack = loadCashPack(input.pack)
+  var opts = input.opts || {}
+  var scopeId = asId(opts.scope_id)
+  if (!scopeId) throw new Error("buildCashPlans: opts.scope_id required")
+  var partySize =
+    typeof opts.party_size === "number" && opts.party_size > 0
+      ? Math.trunc(opts.party_size)
+      : pack.default_party_size || 2
+  var known = Object.keys(pack.countries || {})
+  var portMap = cashDaysByCountry(days, known, pack)
+  var existingByCountry = indexExisting(opts.existingPlans, known, pack, scopeId)
+  var countrySet = countriesForDays(days, known, pack)
+  var activityByCountry = activityLinesByCountry(opts.activities, known, pack)
   var countries = Object.keys(countrySet).sort()
   var out = []
   for (var c = 0; c < countries.length; c++) {
     var country = countries[c]
     var cfg = pack.countries[country]
     if (!cfg) continue
-    var portDays = portMap[country] || 0
-    var lines = []
-    var packLines = Array.isArray(cfg.lines) ? cfg.lines : []
-    for (var li = 0; li < packLines.length; li++) {
-      var pl = packLines[li]
-      var amt = lineAmount(pl, partySize, portDays)
-      if (amt == null) continue
-      lines.push({
-        id: pl.id || "line" + li,
-        category: pl.category || "",
-        label: pl.label || pl.id || "",
-        unit: pl.unit || "flat",
-        unit_amount: Number(pl.unit_amount),
-        amount: amt,
-        source: "pack",
-        note: pl.note || "",
-      })
-    }
-    var extra = activityLinesByCountry[country] || []
-    for (var xi = 0; xi < extra.length; xi++) lines.push(extra[xi])
-
-    var total = 0
-    var reasons = []
-    for (var t = 0; t < lines.length; t++) {
-      total += Number(lines[t].amount) || 0
-      if (lines[t].category) reasons.push(lines[t].category)
-    }
-    total = Math.round(total)
-
-    var prefs = cfg.denominations_pref || ["20", "10", "5"]
-    var built = {
-      trip_id: asId(trip.id),
-      scope_id: scopeId,
-      country: country,
-      currency: cfg.currency || "",
-      party_size: partySize,
-      amount: total,
-      denominations: allocateDenominations(total, prefs),
-      lines: lines,
-      reasons: reasons,
-      guidance: cfg.guidance || {},
-      pack_version: pack.pack_version,
-      status: "draft",
-      user_edited: false,
-      actual_amount: null,
-      notes: "",
-      include_in_bank_order: cfg.include_in_bank_order !== false,
-    }
-    var merged = mergePlan(existingByCountry[country], built, opts)
-    out.push(merged)
+    out.push(
+      planForCountry(
+        country,
+        cfg,
+        portMap[country] || 0,
+        partySize,
+        activityByCountry[country],
+        trip,
+        scopeId,
+        pack,
+        existingByCountry[country],
+        opts
+      )
+    )
   }
   return out
 }
@@ -425,6 +440,36 @@ function genericCashOrderDetail() {
  * Sets amount_bearing: true only when detail carries currency amounts and
  * bank scope is not trip primary.
  */
+function cashOrderDetail(sum, allowAmounts) {
+  var totals = Array.isArray(sum.totals) ? sum.totals : []
+  if (!allowAmounts) return { detail: genericCashOrderDetail(), amountBearing: false }
+  if (!totals.length) {
+    return {
+      detail: "Order foreign cash before sailing. Lead time applies even when plan lines are empty.",
+      amountBearing: false,
+    }
+  }
+  var parts = []
+  for (var i = 0; i < totals.length; i++) {
+    var t = totals[i]
+    var countries = []
+    var bc = sum.by_country || []
+    for (var j = 0; j < bc.length; j++) {
+      if (String(bc[j].currency).toUpperCase() === String(t.currency).toUpperCase()) {
+        countries.push(bc[j].country)
+      }
+    }
+    var label = countries.length ? countries.join("+") : t.currency
+    parts.push(t.currency + " " + t.amount + " (" + label + ")")
+  }
+  var detail =
+    "Order before sailing. Estimate:\n" +
+    parts.join(" · ") +
+    ".\nPrefer small notes. Port ATMs charge fees. Estimates only — edit cash plans if needed."
+  if (sum.pack_version) detail += "\npack " + sum.pack_version
+  return { detail: detail, amountBearing: true }
+}
+
 function buildCashOrderPrompt(tripPlain, summary, opts) {
   opts = opts || {}
   var bankScope = asId(opts.bank_order_scope_id)
@@ -435,41 +480,10 @@ function buildCashOrderPrompt(tripPlain, summary, opts) {
   var tripId = asId(trip.id || "t")
   var tripPrimary = asId(trip.scope_id || trip.scope)
   var sum = summary || { totals: [], by_country: [] }
-  var totals = Array.isArray(sum.totals) ? sum.totals : []
-
-  // Hard rule: never amount-bearing detail on trip primary scope
   var allowAmounts = Boolean(bankScope && tripPrimary && bankScope !== tripPrimary)
-  var detail = ""
-  var amountBearing = false
-
-  if (!allowAmounts) {
-    detail = genericCashOrderDetail()
-    amountBearing = false
-  } else if (totals.length) {
-    var parts = []
-    for (var i = 0; i < totals.length; i++) {
-      var t = totals[i]
-      var countries = []
-      var bc = sum.by_country || []
-      for (var j = 0; j < bc.length; j++) {
-        if (String(bc[j].currency).toUpperCase() === String(t.currency).toUpperCase()) {
-          countries.push(bc[j].country)
-        }
-      }
-      var label = countries.length ? countries.join("+") : t.currency
-      parts.push(t.currency + " " + t.amount + " (" + label + ")")
-    }
-    detail =
-      "Order before sailing. Estimate:\n" +
-      parts.join(" · ") +
-      ".\nPrefer small notes. Port ATMs charge fees. Estimates only — edit cash plans if needed."
-    if (sum.pack_version) detail += "\npack " + sum.pack_version
-    amountBearing = true
-  } else {
-    detail =
-      "Order foreign cash before sailing. Lead time applies even when plan lines are empty."
-    amountBearing = false
-  }
+  var written = cashOrderDetail(sum, allowAmounts)
+  var detail = written.detail
+  var amountBearing = written.amountBearing
   detail = packLib.truncate(detail, DETAIL_LIMIT, "...")
 
   return [
@@ -559,15 +573,9 @@ function includeInBankOrder(pack, country) {
   return pack.countries[key].include_in_bank_order !== false
 }
 
-function reconcileCashPlans(plans, expenses, opts) {
-  opts = opts || {}
-  var planList = Array.isArray(plans) ? plans : []
-  var expList = Array.isArray(expenses) ? expenses : []
-  var dayCountry = opts.dayCountryMap || {}
-  var rows = []
-  var unallocated = []
-
+function indexCashPlans(plans) {
   var planIndex = {}
+  var planList = Array.isArray(plans) ? plans : []
   for (var i = 0; i < planList.length; i++) {
     var p = planList[i]
     var key =
@@ -576,12 +584,18 @@ function reconcileCashPlans(plans, expenses, opts) {
       normalizeCashCountry(p.country) +
       "|" +
       String(p.currency || "").toUpperCase()
-    planIndex[key] = {
-      plan: p,
-      actual: 0,
-      expense_ids: [],
-    }
+    planIndex[key] = { plan: p, actual: 0, expense_ids: [] }
   }
+  return planIndex
+}
+
+function reconcileCashPlans(plans, expenses, opts) {
+  opts = opts || {}
+  var expList = Array.isArray(expenses) ? expenses : []
+  var dayCountry = opts.dayCountryMap || {}
+  var rows = []
+  var unallocated = []
+  var planIndex = indexCashPlans(plans)
 
   for (var e = 0; e < expList.length; e++) {
     var ex = expList[e]

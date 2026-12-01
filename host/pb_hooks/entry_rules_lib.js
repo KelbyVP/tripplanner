@@ -130,6 +130,48 @@ var cmpDate = packLib.cmpDate
  *
  * @returns {object[]} { regimeId, firstEntryDate, lastExitDate, countries[] }
  */
+function uniqueCountries(matched, from, to) {
+  var countries = []
+  var end = to == null ? matched.length - 1 : to
+  for (var c = from || 0; c <= end; c++) {
+    if (countries.indexOf(matched[c].country) < 0) countries.push(matched[c].country)
+  }
+  return countries
+}
+
+function visitsForRegime(id, regime, matched) {
+  var out = []
+  var firstOnly = regime.first_entry_only !== false
+  if (firstOnly) {
+    out.push({
+      regimeId: id,
+      firstEntryDate: matched[0].date,
+      lastExitDate: matched[matched.length - 1].date,
+      countries: uniqueCountries(matched),
+    })
+    return out
+  }
+  var runStart = 0
+  while (runStart < matched.length) {
+    var runEnd = runStart
+    while (runEnd + 1 < matched.length) {
+      var prev = parseUTC(matched[runEnd].date)
+      var next = parseUTC(matched[runEnd + 1].date)
+      if (!prev || !next) break
+      if (next.getTime() - prev.getTime() !== 24 * 60 * 60 * 1000) break
+      runEnd++
+    }
+    out.push({
+      regimeId: id,
+      firstEntryDate: matched[runStart].date,
+      lastExitDate: matched[runEnd].date,
+      countries: uniqueCountries(matched, runStart, runEnd),
+    })
+    runStart = runEnd + 1
+  }
+  return out
+}
+
 function resolveRegimeVisits(days, pack) {
   pack = loadPack(pack)
   var list = Array.isArray(days) ? days.slice() : []
@@ -174,47 +216,8 @@ function resolveRegimeVisits(days, pack) {
   var ids = Object.keys(daysByRegime)
   for (var k = 0; k < ids.length; k++) {
     var id = ids[k]
-    var regime = regimeById[id]
-    var matched = daysByRegime[id]
-    var firstOnly = regime.first_entry_only !== false
-
-    if (firstOnly) {
-      var countries = []
-      for (var c = 0; c < matched.length; c++) {
-        if (countries.indexOf(matched[c].country) < 0) countries.push(matched[c].country)
-      }
-      out.push({
-        regimeId: id,
-        firstEntryDate: matched[0].date,
-        lastExitDate: matched[matched.length - 1].date,
-        countries: countries,
-      })
-    } else {
-      var runStart = 0
-      while (runStart < matched.length) {
-        var runEnd = runStart
-        while (runEnd + 1 < matched.length) {
-          var prev = parseUTC(matched[runEnd].date)
-          var next = parseUTC(matched[runEnd + 1].date)
-          if (!prev || !next) break
-          if (next.getTime() - prev.getTime() !== 24 * 60 * 60 * 1000) break
-          runEnd++
-        }
-        var runCountries = []
-        for (var rc = runStart; rc <= runEnd; rc++) {
-          if (runCountries.indexOf(matched[rc].country) < 0) {
-            runCountries.push(matched[rc].country)
-          }
-        }
-        out.push({
-          regimeId: id,
-          firstEntryDate: matched[runStart].date,
-          lastExitDate: matched[runEnd].date,
-          countries: runCountries,
-        })
-        runStart = runEnd + 1
-      }
-    }
+    var visits = visitsForRegime(id, regimeById[id], daysByRegime[id])
+    for (var vi = 0; vi < visits.length; vi++) out.push(visits[vi])
   }
 
   out.sort(function (a, b) {
@@ -274,21 +277,14 @@ function assertCountryMapsConsistent(pack) {
 /**
  * Pinned party filter (design Brief 03).
  */
-function selectTripParty(trip, travelers, scopes, opts) {
-  trip = trip || {}
-  travelers = Array.isArray(travelers) ? travelers : []
-  scopes = Array.isArray(scopes) ? scopes : []
-  opts = opts || {}
-
-  var tripScopeId = asId(trip.scope || trip.scope_id)
-  var tripScope = null
+function scopeById(scopes, scopeId) {
   for (var i = 0; i < scopes.length; i++) {
-    if (asId(scopes[i].id) === tripScopeId) {
-      tripScope = scopes[i]
-      break
-    }
+    if (asId(scopes[i].id) === scopeId) return scopes[i]
   }
+  return null
+}
 
+function memberUserIdsOf(tripScope) {
   var memberUserIds = {}
   if (tripScope && Array.isArray(tripScope.members)) {
     for (var m = 0; m < tripScope.members.length; m++) {
@@ -296,39 +292,36 @@ function selectTripParty(trip, travelers, scopes, opts) {
       if (mid) memberUserIds[mid] = true
     }
   }
+  return memberUserIds
+}
 
-  var allow = opts.allowlistTravelerIds
-  // Fail-closed: if caller passed an array (even empty), honor it as the party.
-  // Empty allowlist => no one. Only omit the option to use membership fallback.
-  if (Array.isArray(allow)) {
-    var allowSet = {}
-    for (var a = 0; a < allow.length; a++) {
-      var aid = asId(allow[a])
-      if (aid) allowSet[aid] = true
-    }
-    var partyAllow = []
-    for (var t = 0; t < travelers.length; t++) {
-      var trav = travelers[t]
-      var tid = asId(trav.id)
-      if (!tid || !allowSet[tid]) continue
-      if (tripScope) {
-        var uid = asId(trav.user || trav.user_id)
-        if (!uid || !memberUserIds[uid]) continue
-      }
-      partyAllow.push(trav)
-    }
-    return partyAllow
+function partyFromAllowlist(travelers, allow, tripScope, memberUserIds) {
+  var allowSet = {}
+  for (var a = 0; a < allow.length; a++) {
+    var aid = asId(allow[a])
+    if (aid) allowSet[aid] = true
   }
+  var party = []
+  for (var t = 0; t < travelers.length; t++) {
+    var trav = travelers[t]
+    var tid = asId(trav.id)
+    if (!tid || !allowSet[tid]) continue
+    if (tripScope) {
+      var uid = asId(trav.user || trav.user_id)
+      if (!uid || !memberUserIds[uid]) continue
+    }
+    party.push(trav)
+  }
+  return party
+}
 
+function partyFromMembership(trip, travelers, scopes, tripScopeId, memberUserIds) {
   var tripId = asId(trip.id)
   var personalTripScopeIds = {}
   for (var s = 0; s < scopes.length; s++) {
     var sc = scopes[s]
-    if (tripId && asId(sc.trip) === tripId) {
-      personalTripScopeIds[asId(sc.id)] = true
-    }
+    if (tripId && asId(sc.trip) === tripId) personalTripScopeIds[asId(sc.id)] = true
   }
-
   var party = []
   for (var j = 0; j < travelers.length; j++) {
     var T = travelers[j]
@@ -340,6 +333,19 @@ function selectTripParty(trip, travelers, scopes, opts) {
     if (inTripScope || inTripLinked) party.push(T)
   }
   return party
+}
+
+function selectTripParty(trip, travelers, scopes, opts) {
+  trip = trip || {}
+  travelers = Array.isArray(travelers) ? travelers : []
+  scopes = Array.isArray(scopes) ? scopes : []
+  opts = opts || {}
+  var tripScopeId = asId(trip.scope || trip.scope_id)
+  var tripScope = scopeById(scopes, tripScopeId)
+  var memberUserIds = memberUserIdsOf(tripScope)
+  var allow = opts.allowlistTravelerIds
+  if (Array.isArray(allow)) return partyFromAllowlist(travelers, allow, tripScope, memberUserIds)
+  return partyFromMembership(trip, travelers, scopes, tripScopeId, memberUserIds)
 }
 
 function entryConcernKey(tripId, regimeId, checkId, travelerId) {
@@ -572,127 +578,66 @@ function isPassportKind(kind) {
 /**
  * Pure. No today. Always sets source:"entry".
  */
-function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
-  pack = loadPack(pack)
-  tripPlain = tripPlain || {}
-  var tripId = asId(tripPlain.id)
-  if (!tripId) {
-    throw new Error("buildEntryPrompts: trip id required")
-  }
-
-  var party = Array.isArray(partyTravelers) ? partyTravelers : []
-  if (!party.length) return []
-
-  var visits = resolveRegimeVisits(days, pack)
+function regimeIndex(pack) {
   var regimeById = {}
-  for (var r = 0; r < pack.regimes.length; r++) {
-    regimeById[pack.regimes[r].id] = pack.regimes[r]
-  }
+  for (var r = 0; r < pack.regimes.length; r++) regimeById[pack.regimes[r].id] = pack.regimes[r]
+  return regimeById
+}
 
+function nationalityNeeded(tripPlain, tripId, traveler, passport, visits, pack) {
+  var travelerId = asId(traveler.id)
+  return packLib.makeNotice({
+    concern_key: entryMetaConcernKey(tripId, "nationality_needed", travelerId),
+    deadline: tripPlain.start
+      ? String(tripPlain.start).slice(0, 10)
+      : visits[0]
+        ? visits[0].firstEntryDate
+        : null,
+    remediation_days: 3,
+    buffer_days: 7,
+    title: "Record traveler nationality for entry checks",
+    module: "entry",
+    source: "entry",
+    traveler_id: travelerId,
+    document_id: null,
+    scope_id: resolveScopeId(tripPlain, traveler, passport),
+    authority: "check",
+    pack_version: pack.pack_version,
+    detail:
+      "Nationality is required to select entry checklist items. Checklist only; not legal advice.",
+    offset_days: 0,
+  })
+}
+
+function promptForCheck(tripPlain, tripId, traveler, nationality, passport, visit, regime, check, pack) {
+  if (!nationalityAllowed(check, nationality)) return null
+  if (!emitConditionMet(check, { regime: regime, passport: passport })) return null
+  var deadline = resolveDeadline(check.deadline_mode || "first_regime_entry", tripPlain, visit, check)
+  if (!deadline || !parseUTC(deadline)) {
+    throw new Error("unparsable deadline: " + JSON.stringify(deadline))
+  }
+  var travelerId = asId(traveler.id)
+  return packLib.makeNotice({
+    concern_key: entryConcernKey(tripId, regime.id, check.id, travelerId),
+    deadline: deadline,
+    remediation_days: typeof check.remediation_days === "number" ? Math.trunc(check.remediation_days) : 0,
+    buffer_days: typeof check.buffer_days === "number" ? Math.trunc(check.buffer_days) : 0,
+    title: check.title || "Verify entry requirements",
+    module: "entry",
+    source: "entry",
+    traveler_id: travelerId,
+    document_id: isPassportKind(check.kind) && passport ? asId(passport.id) : null,
+    scope_id: resolveScopeId(tripPlain, traveler, passport),
+    authority: check.authority || "check",
+    pack_version: pack.pack_version,
+    detail: fillDetail(check.detail_template, pack, check),
+    offset_days: 0,
+  })
+}
+
+function metaPrompts(tripPlain, tripId, pack) {
   var prompts = []
-
-  for (var t = 0; t < party.length; t++) {
-    var traveler = party[t]
-    var travelerId = asId(traveler.id)
-    if (!travelerId) continue
-    var nationality = normalizeNationality(traveler.nationality)
-    var passport = findPassport(documents, travelerId)
-
-    if (!nationality) {
-      // Fail-closed: nationality_needed only; skip regime checks until set.
-      prompts.push(packLib.makeNotice({
-        concern_key: entryMetaConcernKey(tripId, "nationality_needed", travelerId),
-        deadline: tripPlain.start
-          ? String(tripPlain.start).slice(0, 10)
-          : visits[0]
-            ? visits[0].firstEntryDate
-            : null,
-        remediation_days: 3,
-        buffer_days: 7,
-        title: "Record traveler nationality for entry checks",
-        module: "entry",
-        source: "entry",
-        traveler_id: travelerId,
-        document_id: null,
-        scope_id: resolveScopeId(tripPlain, traveler, passport),
-        authority: "check",
-        pack_version: pack.pack_version,
-        detail:
-          "Nationality is required to select entry checklist items. Checklist only; not legal advice.",
-        offset_days: 0,
-      }))
-      continue
-    }
-
-    for (var v = 0; v < visits.length; v++) {
-      var visit = visits[v]
-      var regime = regimeById[visit.regimeId]
-      if (!regime) continue
-      var checks = Array.isArray(regime.checks) ? regime.checks : []
-
-      for (var c = 0; c < checks.length; c++) {
-        var check = checks[c]
-        if (!nationalityAllowed(check, nationality)) continue
-
-        // TDD step 2b.5 (gap S34): this branched on the literal check kind
-        // `passport_issue_date_needed`. The CONDITION is named by the pack row
-        // (`emit_when`) and the predicate is code, the same split the deadline
-        // modes take; sync-entry-pack holds the two tables to each other.
-        if (!emitConditionMet(check, { regime: regime, passport: passport })) {
-          continue
-        }
-
-        // always_until_confirmed: ignore passportMeetsRule.ok (v1)
-        // Other passport validity kinds also always emit as checklist in v1.
-
-        var deadline = resolveDeadline(
-          check.deadline_mode || "first_regime_entry",
-          tripPlain,
-          visit,
-          check
-        )
-        if (!deadline || !parseUTC(deadline)) {
-          throw new Error("unparsable deadline: " + JSON.stringify(deadline))
-        }
-
-        var prompt = packLib.makeNotice({
-          concern_key: entryConcernKey(
-            tripId,
-            regime.id,
-            check.id,
-            travelerId
-          ),
-          deadline: deadline,
-          remediation_days:
-            typeof check.remediation_days === "number"
-              ? Math.trunc(check.remediation_days)
-              : 0,
-          buffer_days:
-            typeof check.buffer_days === "number"
-              ? Math.trunc(check.buffer_days)
-              : 0,
-          title: check.title || "Verify entry requirements",
-          module: "entry",
-          source: "entry",
-          traveler_id: travelerId,
-          document_id:
-            isPassportKind(check.kind) && passport ? asId(passport.id) : null,
-          scope_id: resolveScopeId(tripPlain, traveler, passport),
-          authority: check.authority || "check",
-          pack_version: pack.pack_version,
-          detail: fillDetail(check.detail_template, pack, check),
-          offset_days: 0,
-        })
-        prompts.push(prompt)
-      }
-    }
-  }
-
-  // Meta trip checks (e.g. pre_departure_verify) use trip scope. Ops: keep
-  // non-Kelby push_tokens disabled on :8091 before real FCM to avoid fan-out spam.
-  var metaChecks = Array.isArray(pack.trip_meta_checks)
-    ? pack.trip_meta_checks
-    : []
+  var metaChecks = Array.isArray(pack.trip_meta_checks) ? pack.trip_meta_checks : []
   for (var mc = 0; mc < metaChecks.length; mc++) {
     var meta = metaChecks[mc]
     var metaDeadline = resolveDeadline(
@@ -704,17 +649,12 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
     if (!metaDeadline || !parseUTC(metaDeadline)) {
       throw new Error("unparsable deadline: " + JSON.stringify(metaDeadline))
     }
-    var subject =
-      meta.traveler_slot === "system" ? "system" : meta.traveler_slot || "system"
+    var subject = meta.traveler_slot === "system" ? "system" : meta.traveler_slot || "system"
     prompts.push(packLib.makeNotice({
       concern_key: entryMetaConcernKey(tripId, meta.id, subject),
       deadline: metaDeadline,
-      remediation_days:
-        typeof meta.remediation_days === "number"
-          ? Math.trunc(meta.remediation_days)
-          : 0,
-      buffer_days:
-        typeof meta.buffer_days === "number" ? Math.trunc(meta.buffer_days) : 0,
+      remediation_days: typeof meta.remediation_days === "number" ? Math.trunc(meta.remediation_days) : 0,
+      buffer_days: typeof meta.buffer_days === "number" ? Math.trunc(meta.buffer_days) : 0,
       title: meta.title || "Re-check entry requirements",
       module: "entry",
       source: "entry",
@@ -732,7 +672,53 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
       offset_days: 0,
     }))
   }
+  return prompts
+}
 
+function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
+  pack = loadPack(pack)
+  tripPlain = tripPlain || {}
+  var tripId = asId(tripPlain.id)
+  if (!tripId) throw new Error("buildEntryPrompts: trip id required")
+  var party = Array.isArray(partyTravelers) ? partyTravelers : []
+  if (!party.length) return []
+
+  var visits = resolveRegimeVisits(days, pack)
+  var regimes = regimeIndex(pack)
+  var prompts = []
+  for (var t = 0; t < party.length; t++) {
+    var traveler = party[t]
+    var travelerId = asId(traveler.id)
+    if (!travelerId) continue
+    var nationality = normalizeNationality(traveler.nationality)
+    var passport = findPassport(documents, travelerId)
+    if (!nationality) {
+      prompts.push(nationalityNeeded(tripPlain, tripId, traveler, passport, visits, pack))
+      continue
+    }
+    for (var v = 0; v < visits.length; v++) {
+      var visit = visits[v]
+      var regime = regimes[visit.regimeId]
+      if (!regime) continue
+      var checks = Array.isArray(regime.checks) ? regime.checks : []
+      for (var c = 0; c < checks.length; c++) {
+        var prompt = promptForCheck(
+          tripPlain,
+          tripId,
+          traveler,
+          nationality,
+          passport,
+          visit,
+          regime,
+          checks[c],
+          pack
+        )
+        if (prompt) prompts.push(prompt)
+      }
+    }
+  }
+  var meta = metaPrompts(tripPlain, tripId, pack)
+  for (var m = 0; m < meta.length; m++) prompts.push(meta[m])
   return prompts
 }
 

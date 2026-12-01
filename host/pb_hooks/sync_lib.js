@@ -97,67 +97,72 @@ function decideField(args) {
  * @param {object} server { rev, deleted, values }
  * @returns {{ outcome: string, apply: object, conflicts: string[], versions: object[], proposed: string[] }}
  */
-function decideRow(envelope, server) {
+function rowContext(envelope, server) {
   var env = envelope && typeof envelope === "object" ? envelope : {}
   var srv = server && typeof server === "object" ? server : {}
-  var serverValues = srv.values && typeof srv.values === "object" ? srv.values : {}
   var baseRev = Number(env.base_rev)
   var serverRev = Number(srv.rev)
   if (!isFinite(baseRev)) baseRev = -1
   if (!isFinite(serverRev)) serverRev = 0
+  return {
+    env: env,
+    srv: srv,
+    serverValues: srv.values && typeof srv.values === "object" ? srv.values : {},
+    baseRev: baseRev,
+    serverRev: serverRev,
+    by: String(env.user_id || ""),
+    at: String(env.updated_at || ""),
+  }
+}
 
-  var by = String(env.user_id || "")
-  var at = String(env.updated_at || "")
-
-  if (env.deleted) {
-    if (baseRev === serverRev) {
-      // The row is about to go, so it has no contested fields to settle. The
-      // conflict ROWS it leaves behind are closed by the wired half, which is
-      // the only place that knows they exist.
+function decideDeletion(ctx) {
+  if (ctx.env.deleted) {
+    if (ctx.baseRev === ctx.serverRev) {
       return { outcome: DELETE, apply: {}, conflicts: [], versions: [], proposed: [] }
     }
     return {
       outcome: CONFLICT,
       apply: {},
       conflicts: [DELETED_FIELD],
-      versions: [{ field: DELETED_FIELD, by: by, at: at, value: true }],
+      versions: [{ field: DELETED_FIELD, by: ctx.by, at: ctx.at, value: true }],
       proposed: [],
     }
   }
-
-  if (srv.deleted) {
+  if (ctx.srv.deleted) {
     return {
       outcome: CONFLICT,
       apply: {},
       conflicts: [DELETED_FIELD],
-      versions: [{ field: DELETED_FIELD, by: by, at: at, value: false }],
+      versions: [{ field: DELETED_FIELD, by: ctx.by, at: ctx.at, value: false }],
       proposed: [],
     }
   }
+  return null
+}
 
-  var changed = env.changed && typeof env.changed === "object" ? env.changed : {}
+function decideChangedFields(ctx) {
+  var changed = ctx.env.changed && typeof ctx.env.changed === "object" ? ctx.env.changed : {}
   var apply = {}
   var conflicts = []
   var versions = []
-  var proposed = baseRev === serverRev ? [DELETED_FIELD] : []
+  var proposed = ctx.baseRev === ctx.serverRev ? [DELETED_FIELD] : []
   var names = Object.keys(changed).sort()
   for (var i = 0; i < names.length; i++) {
     var field = names[i]
     var entry = changed[field] || {}
     var outcome = decideField({
-      baseRev: baseRev,
-      serverRev: serverRev,
+      baseRev: ctx.baseRev,
+      serverRev: ctx.serverRev,
       baseValue: entry.base,
-      serverValue: serverValues[field],
+      serverValue: ctx.serverValues[field],
       incomingValue: entry.value,
     })
     if (outcome === CONFLICT) {
       conflicts.push(field)
-      versions.push({ field: field, by: by, at: at, value: entry.value })
+      versions.push({ field: field, by: ctx.by, at: ctx.at, value: entry.value })
       continue
     }
     if (outcome === CONVERGENT || outcome === SEQUENTIAL) proposed.push(field)
-    // Convergent means both sides already agree, so there is nothing to write.
     if (outcome === CONVERGENT) continue
     apply[field] = entry.value
   }
@@ -168,6 +173,13 @@ function decideRow(envelope, server) {
     versions: versions,
     proposed: proposed.sort(),
   }
+}
+
+function decideRow(envelope, server) {
+  var ctx = rowContext(envelope, server)
+  var deleted = decideDeletion(ctx)
+  if (deleted) return deleted
+  return decideChangedFields(ctx)
 }
 
 /**

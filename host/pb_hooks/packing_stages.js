@@ -250,9 +250,7 @@ function anyFormalityOpen(occasions) {
   return false
 }
 
-function prepareTravelerState(input, travelerId, pack, climate, nights) {
-  var prefsIn = input.prefs || {}
-  var laundry = prefsIn.laundry === true
+function candidateItems(input, travelerId) {
   var allItems = Array.isArray(input.items) ? input.items : []
   var wrapped = []
   for (var i = 0; i < allItems.length; i++) {
@@ -262,6 +260,30 @@ function prepareTravelerState(input, travelerId, pack, climate, nights) {
     if (!lib.isCandidate(w)) continue
     wrapped.push(w)
   }
+  return wrapped
+}
+
+function spareTargets(laundry, nights, emptyOccasions) {
+  var divisor = laundry ? lib.SPARE_TOPS_DIVISOR_LAUNDRY : lib.SPARE_TOPS_DIVISOR_NO_LAUNDRY
+  var targets = {
+    spareTopsTarget: Math.min(lib.SPARE_TOPS_CAP, nights > 0 ? Math.ceil(nights / divisor) : 0),
+    spareBottomsTarget: laundry ? lib.SPARE_BOTTOMS_LAUNDRY : lib.SPARE_BOTTOMS_BASE,
+    spareUnderwearTarget: Math.min(nights, lib.SPARE_UNDERWEAR_CAP),
+    spareSleepTarget: laundry ? lib.SPARE_SLEEP_LAUNDRY : lib.SPARE_SLEEP_BASE,
+  }
+  if (emptyOccasions || nights < 1) {
+    targets.spareTopsTarget = 0
+    targets.spareBottomsTarget = 0
+    targets.spareUnderwearTarget = 0
+    targets.spareSleepTarget = 0
+  }
+  return targets
+}
+
+function prepareTravelerState(input, travelerId, pack, climate, nights) {
+  var prefsIn = input.prefs || {}
+  var laundry = prefsIn.laundry === true
+  var wrapped = candidateItems(input, travelerId)
   var dayById = lib.indexDays(input.days)
   var occasions = lib.buildOccasionViews(input.occasions, dayById, pack)
   var warnings = []
@@ -269,23 +291,11 @@ function prepareTravelerState(input, travelerId, pack, climate, nights) {
   var emptyOccasions = occasions.length === 0
   if (emptyLibrary) warnings.push("empty_library")
   if (emptyOccasions) warnings.push("empty_occasions")
-
-  var divisor = laundry
-    ? lib.SPARE_TOPS_DIVISOR_LAUNDRY
-    : lib.SPARE_TOPS_DIVISOR_NO_LAUNDRY
-  var spareTopsTarget = Math.min(
-    lib.SPARE_TOPS_CAP,
-    nights > 0 ? Math.ceil(nights / divisor) : 0
-  )
-  var spareBottomsTarget = laundry ? lib.SPARE_BOTTOMS_LAUNDRY : lib.SPARE_BOTTOMS_BASE
-  var spareUnderwearTarget = Math.min(nights, lib.SPARE_UNDERWEAR_CAP)
-  var spareSleepTarget = laundry ? lib.SPARE_SLEEP_LAUNDRY : lib.SPARE_SLEEP_BASE
-  if (emptyOccasions || nights < 1) {
-    spareTopsTarget = 0
-    spareBottomsTarget = 0
-    spareUnderwearTarget = 0
-    spareSleepTarget = 0
-  }
+  var spares = spareTargets(laundry, nights, emptyOccasions)
+  var spareTopsTarget = spares.spareTopsTarget
+  var spareBottomsTarget = spares.spareBottomsTarget
+  var spareUnderwearTarget = spares.spareUnderwearTarget
+  var spareSleepTarget = spares.spareSleepTarget
 
   var allKeys = []
   for (var k = 0; k < occasions.length; k++) lib.uniquePush(allKeys, occasions[k].key)
@@ -428,78 +438,79 @@ function stageE(state) {
   }
 }
 
+function countCategory(state, cats) {
+  var n = 0
+  for (var ci = 0; ci < state.lines.length; ci++) {
+    if (cats.indexOf(state.lines[ci].category) >= 0) n++
+  }
+  return n
+}
+
+function fillSpare(state, spec) {
+  var have = countCategory(state, spec.cats)
+  var pool = unusedOf(state)
+    .filter(function (it) {
+      return spec.cats.indexOf(it.category) >= 0
+    })
+    .sort(function (a, b) {
+      var c = lib.cmpText(a.name, b.name)
+      if (c) return c
+      return lib.cmpText(a.id, b.id)
+    })
+  var pi = 0
+  while (have < spec.target && pi < pool.length) {
+    var extra = spec.staple
+      ? {
+          staple: true,
+          reason:
+            spec.label +
+            " spare " +
+            (have + 1) +
+            "/" +
+            spec.target +
+            " for " +
+            state.nights +
+            "-night trip.",
+        }
+      : undefined
+    if (addInclude(state, pool[pi], extra)) have++
+    pi++
+  }
+  if (have < spec.target) state.warnings.push(spec.warningKey)
+}
+
 function stageF(state) {
-  function countCat(cats) {
-    var n = 0
-    for (var ci = 0; ci < state.lines.length; ci++) {
-      if (cats.indexOf(state.lines[ci].category) >= 0) n++
-    }
-    return n
-  }
-  function addCountPass(spec) {
-    var cats = spec.cats
-    var target = spec.target
-    var have = countCat(cats)
-    var pool = unusedOf(state)
-      .filter(function (it) {
-        return cats.indexOf(it.category) >= 0
-      })
-      .sort(function (a, b) {
-        var c = lib.cmpText(a.name, b.name)
-        if (c) return c
-        return lib.cmpText(a.id, b.id)
-      })
-    var pi = 0
-    while (have < target && pi < pool.length) {
-      var extra = spec.staple
-        ? {
-            staple: true,
-            reason:
-              spec.label +
-              " spare " +
-              (have + 1) +
-              "/" +
-              target +
-              " for " +
-              state.nights +
-              "-night trip.",
-          }
-        : undefined
-      if (addInclude(state, pool[pi], extra)) {
-        have++
-      }
-      pi++
-    }
-    if (have < target) state.warnings.push(spec.warningKey)
-  }
-  addCountPass({
-    cats: ["shirt", "top"],
-    target: state.spareTopsTarget,
-    staple: false,
-    label: "Tops",
-    warningKey: "spare_tops_short",
-  })
-  addCountPass({
-    cats: ["bottom"],
-    target: state.spareBottomsTarget,
-    staple: false,
-    label: "Bottoms",
-    warningKey: "spare_bottoms_short",
-  })
-  addCountPass({
-    cats: ["underwear"],
-    target: state.spareUnderwearTarget,
-    staple: true,
-    label: "Underwear",
-    warningKey: "spare_underwear_short",
-  })
-  addCountPass({
-    cats: ["sleep"],
-    target: state.spareSleepTarget,
-    staple: true,
-    label: "Sleep",
-    warningKey: "spare_sleep_short",
-  })
+  var passes = [
+    {
+      cats: ["shirt", "top"],
+      target: state.spareTopsTarget,
+      staple: false,
+      label: "Tops",
+      warningKey: "spare_tops_short",
+    },
+    {
+      cats: ["bottom"],
+      target: state.spareBottomsTarget,
+      staple: false,
+      label: "Bottoms",
+      warningKey: "spare_bottoms_short",
+    },
+    {
+      cats: ["underwear"],
+      target: state.spareUnderwearTarget,
+      staple: true,
+      label: "Underwear",
+      warningKey: "spare_underwear_short",
+    },
+    {
+      cats: ["sleep"],
+      target: state.spareSleepTarget,
+      staple: true,
+      label: "Sleep",
+      warningKey: "spare_sleep_short",
+    },
+  ]
+  for (var i = 0; i < passes.length; i++) fillSpare(state, passes[i])
 }
 
 function collectSwimKeys(occasions) {

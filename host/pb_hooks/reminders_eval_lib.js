@@ -77,28 +77,11 @@ function applyNoticeToRecord(rec, notice) {
   // status derived by tasks hook on create/update
 }
 
-function assembleNotices(input) {
-  if (!input || typeof input !== "object") {
-    throw new Error("assembleNotices: input object required")
-  }
-  if (!input.today) {
-    throw new Error("assembleNotices: today required")
-  }
-
-  var pack = input.entryPack || entry.loadPack()
-  var cashPack = input.cashPack || cashLib.loadCashPack()
-  var cash = input.cash || cashLib
-
-  var plainDocs = Array.isArray(input.documents) ? input.documents : []
-  var plainTrav = Array.isArray(input.travelers) ? input.travelers : []
-  var plainScopes = Array.isArray(input.scopes) ? input.scopes : []
-  var plainCashPlans = Array.isArray(input.cashPlans) ? input.cashPlans : []
-  var daysIn = Array.isArray(input.days) ? input.days : []
-  var tripsIn = Array.isArray(input.trips) ? input.trips : []
-
+function daysByTripOf(daysIn) {
   var daysByTrip = {}
-  for (var d = 0; d < daysIn.length; d++) {
-    var dayRec = daysIn[d]
+  var list = Array.isArray(daysIn) ? daysIn : []
+  for (var d = 0; d < list.length; d++) {
+    var dayRec = list[d]
     var dayTripId = asId(dayRec.trip_id || dayRec.trip)
     if (!dayTripId) continue
     if (!daysByTrip[dayTripId]) daysByTrip[dayTripId] = []
@@ -108,73 +91,62 @@ function assembleNotices(input) {
       kind: dayRec.kind,
     })
   }
+  return daysByTrip
+}
 
-  var plainTrips = []
-  var primaryByTrip = {}
-  for (var k = 0; k < tripsIn.length; k++) {
-    var tr = tripsIn[k]
-    var plain = {
-      id: tr.id,
-      scope: asId(tr.scope || tr.scope_id),
-      scope_id: asId(tr.scope_id || tr.scope),
-      start: sliceDay(tr.start),
-      end: sliceDay(tr.end),
-      reservation: tr.reservation || "",
-    }
-    primaryByTrip[plain.id] = plain.scope_id
-
-    var party = entry.selectTripParty(plain, plainTrav, plainScopes, {})
-    var partyIds = {}
-    for (var p = 0; p < party.length; p++) {
-      var pid = asId(party[p].id)
-      if (pid) partyIds[pid] = true
-    }
-    var partyDocs = []
-    for (var pd = 0; pd < plainDocs.length; pd++) {
-      var docTrav = asId(plainDocs[pd].traveler_id || plainDocs[pd].traveler)
-      if (docTrav && partyIds[docTrav]) partyDocs.push(plainDocs[pd])
-    }
-    var daysForTrip = daysByTrip[plain.id] || []
-
-    var tripPlans = []
-    var planScopeIds = []
-    for (var tpi = 0; tpi < plainCashPlans.length; tpi++) {
-      if (plainCashPlans[tpi].trip_id !== plain.id) continue
-      tripPlans.push(plainCashPlans[tpi])
-      if (plainCashPlans[tpi].scope_id) planScopeIds.push(plainCashPlans[tpi].scope_id)
-    }
-    var bankScope = cash.resolveBankOrderScope({}, planScopeIds, plain)
-    var cashOpts = null
-    if (bankScope && typeof bankScope === "object") {
-      cashOpts = { cash_order_prompt: bankScope }
-    } else if (bankScope) {
-      cashOpts = {
-        bank_order_scope_id: bankScope,
-        cash_plans: tripPlans,
-        pack_version: cashPack.pack_version,
-        home_currency: cashPack.home_currency || "USD",
-      }
-    }
-
-    plain.prompts = bundle.buildTripPromptBundle(
-      plain,
-      daysForTrip,
-      party,
-      partyDocs,
-      pack,
-      cashOpts
-    )
-    plain.trip_primary_scope_id = plain.scope_id
-    plainTrips.push(plain)
+function cashOptsForTrip(cash, cashPack, plain, plainCashPlans) {
+  var tripPlans = []
+  var planScopeIds = []
+  var list = Array.isArray(plainCashPlans) ? plainCashPlans : []
+  for (var tpi = 0; tpi < list.length; tpi++) {
+    if (list[tpi].trip_id !== plain.id) continue
+    tripPlans.push(list[tpi])
+    if (list[tpi].scope_id) planScopeIds.push(list[tpi].scope_id)
   }
+  var bankScope = cash.resolveBankOrderScope({}, planScopeIds, plain)
+  if (bankScope && typeof bankScope === "object") return { cash_order_prompt: bankScope }
+  if (!bankScope) return null
+  return {
+    bank_order_scope_id: bankScope,
+    cash_plans: tripPlans,
+    pack_version: cashPack.pack_version,
+    home_currency: cashPack.home_currency || "USD",
+  }
+}
 
-  var notices = rem.evaluate({
-    today: input.today,
-    travelers: plainTrav,
-    documents: plainDocs,
-    trips: plainTrips,
-  })
+function plainTripOf(tr, daysByTrip, plainTrav, plainScopes, plainDocs, plainCashPlans, pack, cash, cashPack) {
+  var plain = {
+    id: tr.id,
+    scope: asId(tr.scope || tr.scope_id),
+    scope_id: asId(tr.scope_id || tr.scope),
+    start: sliceDay(tr.start),
+    end: sliceDay(tr.end),
+    reservation: tr.reservation || "",
+  }
+  var party = entry.selectTripParty(plain, plainTrav, plainScopes, {})
+  var partyIds = {}
+  for (var p = 0; p < party.length; p++) {
+    var pid = asId(party[p].id)
+    if (pid) partyIds[pid] = true
+  }
+  var partyDocs = []
+  for (var pd = 0; pd < plainDocs.length; pd++) {
+    var docTrav = asId(plainDocs[pd].traveler_id || plainDocs[pd].traveler)
+    if (docTrav && partyIds[docTrav]) partyDocs.push(plainDocs[pd])
+  }
+  plain.prompts = bundle.buildTripPromptBundle(
+    plain,
+    daysByTrip[plain.id] || [],
+    party,
+    partyDocs,
+    pack,
+    cashOptsForTrip(cash, cashPack, plain, plainCashPlans)
+  )
+  plain.trip_primary_scope_id = plain.scope_id
+  return plain
+}
 
+function stampPrimaryScopes(notices, primaryByTrip) {
   for (var n = 0; n < notices.length; n++) {
     var notice = notices[n]
     if (notice.trip_id && primaryByTrip[notice.trip_id]) {
@@ -182,6 +154,47 @@ function assembleNotices(input) {
     }
   }
   return notices
+}
+
+function assembleNotices(input) {
+  if (!input || typeof input !== "object") {
+    throw new Error("assembleNotices: input object required")
+  }
+  if (!input.today) throw new Error("assembleNotices: today required")
+
+  var pack = input.entryPack || entry.loadPack()
+  var cashPack = input.cashPack || cashLib.loadCashPack()
+  var cash = input.cash || cashLib
+  var plainDocs = Array.isArray(input.documents) ? input.documents : []
+  var plainTrav = Array.isArray(input.travelers) ? input.travelers : []
+  var plainScopes = Array.isArray(input.scopes) ? input.scopes : []
+  var plainCashPlans = Array.isArray(input.cashPlans) ? input.cashPlans : []
+  var daysByTrip = daysByTripOf(input.days)
+  var tripsIn = Array.isArray(input.trips) ? input.trips : []
+  var plainTrips = []
+  var primaryByTrip = {}
+  for (var k = 0; k < tripsIn.length; k++) {
+    var plain = plainTripOf(
+      tripsIn[k],
+      daysByTrip,
+      plainTrav,
+      plainScopes,
+      plainDocs,
+      plainCashPlans,
+      pack,
+      cash,
+      cashPack
+    )
+    primaryByTrip[plain.id] = plain.scope_id
+    plainTrips.push(plain)
+  }
+  var notices = rem.evaluate({
+    today: input.today,
+    travelers: plainTrav,
+    documents: plainDocs,
+    trips: plainTrips,
+  })
+  return stampPrimaryScopes(notices, primaryByTrip)
 }
 
 module.exports = {
