@@ -313,7 +313,7 @@ describe("brief03 pr4 seed bundle", () => {
     // Past absolute deadlines: catch-up upserts intentional.
     assert.match(seedSrc, /catch-up/i)
     // FCM spam ops note near emit/seed path.
-    assert.match(seedSrc, /push_tokens must stay disabled on :8091/)
+    assert.match(seedSrc, /push_tokens must stay disabled on production/)
   })
 })
 
