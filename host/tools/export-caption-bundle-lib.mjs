@@ -14,10 +14,10 @@ import { repoRoot } from "./lib/repo-root.mjs"
 import {
   nextBundleVersion,
   pickPublishSet as assetPickPublishSet,
+  readJsonObject,
+  runExport as runBundleExport,
   writeJsonAtomic,
 } from "./asset-export-lib.mjs"
-import { andScope } from "./lib/export-of.mjs"
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = repoRoot()
 
@@ -139,14 +139,7 @@ export function planCaptionExport({
 }
 
 export function readExistingManifest(destPath) {
-  try {
-    const raw = fs.readFileSync(destPath, "utf8")
-    const parsed = JSON.parse(raw)
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
-    return { entries: {} }
-  } catch (err) {
-    return { entries: {} }
-  }
+  return readJsonObject(destPath, { entries: {} })
 }
 
 /**
@@ -194,45 +187,22 @@ export function rowsFromEscapeItinerary(opts) {
 }
 
 export async function runExport({ pb, destPath, dryRun, todayUtc, scope }) {
-  const dest =
-    destPath ||
-    path.join(root, "client", "assets", "captions", "captions_manifest.json")
-  // Scoped since TDD step 2.6 (gap C17a). The tool logs in as _superusers, so
-  // an unfiltered read is a read across every scope on the instance.
-  const published = await pb.collection("captions").getFullList({
-    filter: andScope('status = "published"', scope),
-  })
-  const approved = await pb.collection("captions").getFullList({
-    filter: andScope('status = "approved"', scope),
-  })
-  const existing = readExistingManifest(dest)
-  const plan = planCaptionExport({
-    scope,
-    published,
-    approved,
-    existingManifest: existing,
-    todayUtc,
-  })
-  if (!plan.ok) return plan
-  if (!dryRun) {
-    writeManifest(dest, plan)
-    for (const row of plan.publish) {
-      if (row.status === "approved") {
-        await pb.collection("captions").update(row.id, { status: "published" })
-      }
-    }
-    for (const row of plan.supersede) {
-      if (row.status === "approved" || row.status === "published") {
-        await pb.collection("captions").update(row.id, { status: "superseded" })
-      }
-    }
-  }
-  return {
-    ok: true,
-    published: plan.publish.length,
-    superseded: plan.supersede.length,
-    entries: plan.entries,
-    bundle_version: plan.bundle_version,
-    dryRun: !!dryRun,
-  }
+  const dest = destPath || captionManifestPath(root)
+  return runBundleExport(
+    {
+      collection: "captions",
+      readManifest: readExistingManifest,
+      plan: (input) => planCaptionExport(input),
+      writer: (destPath, plan) => writeManifest(destPath, plan),
+      summarize: (plan, c) => ({
+        ok: true,
+        published: plan.publish.length,
+        superseded: plan.supersede.length,
+        entries: plan.entries,
+        bundle_version: plan.bundle_version,
+        dryRun: !!c.dryRun,
+      }),
+    },
+    { pb, destPath: dest, dryRun, todayUtc, scope }
+  )
 }

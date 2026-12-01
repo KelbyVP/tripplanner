@@ -178,6 +178,7 @@ describe("every required tool takes --scope and narrows its reads", () => {
       "export-artwork-bundle-lib.mjs",
       "export-caption-bundle-lib.mjs",
       "export-walk-bundle-lib.mjs",
+      "asset-export-lib.mjs",
     ]
     const offenders = []
     for (const lib of libs) {
