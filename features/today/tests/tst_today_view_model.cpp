@@ -21,6 +21,8 @@
 #include <QUrlQuery>
 #include <QRegularExpression>
 
+#include "fake/FakeTripRepository.h"
+
 #include "ArtworkCache.h"
 #include "ArtworkEnsure.h"
 #include "AssetChannel.h"
@@ -61,6 +63,7 @@ private slots:
     void init();
 
     void todayReadsFixture();
+    void syncFaultFollowsTheRepository();
     void todayReadsEveryProperty();
     void selectDateMovesTheRepository();
     void selectDateMissLeavesTheDay();
@@ -270,6 +273,25 @@ void TstTodayViewModel::todayReadsFixture()
     QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
     QVERIFY(vm.occasions());
     QCOMPARE(vm.occasions()->rowCount(), 4);
+}
+
+void TstTodayViewModel::syncFaultFollowsTheRepository()
+{
+    TodayViewModel bare(nullptr);
+    bare.setTripRepository(nullptr);
+    QCOMPARE(bare.syncFault(), TodayViewModel::NoSyncFault);
+
+    FakeTripRepository repo;
+    repo.setState(SyncState::Failed);
+    bare.setTripRepository(&repo);
+    QCOMPARE(bare.syncFault(), TodayViewModel::FailedSyncFault);
+
+    repo.setState(SyncState::Offline);
+    QCOMPARE(bare.syncFault(), TodayViewModel::OfflineSyncFault);
+
+    repo.setState(SyncState::Ready);
+    repo.setOccasionState(QStringLiteral("ready"));
+    QCOMPARE(bare.syncFault(), TodayViewModel::NoSyncFault);
 }
 
 void TstTodayViewModel::todayReadsEveryProperty()

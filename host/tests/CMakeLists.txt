@@ -74,6 +74,9 @@ tp_add_cpp_test(tst_artwork_channel tst_artwork_channel.cpp
 tp_add_cpp_test(tst_travel_item_store tst_travel_item_store.cpp
     LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml
     INCLUDES ${TP_HOST_FAKES})
+tp_add_cpp_test(tst_travel_items_remote tst_travel_items_remote.cpp
+    LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml
+    INCLUDES ${TP_HOST_FAKES})
 
 tp_add_cpp_test(tst_update_service tst_update_service.cpp
     LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml

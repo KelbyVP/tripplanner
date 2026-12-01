@@ -53,6 +53,7 @@ void TstChannelState::checkinVerbsMatchThePackOrder()
     for (const QString &name : names)
         QCOMPARE(checkinVerbToString(checkinVerbFromString(name)), name);
     QCOMPARE(checkinVerbFromString(QStringLiteral("elsewhere")), CheckinVerb::Unknown);
+    QCOMPARE(checkinVerbToString(CheckinVerb::Unknown), QString());
 }
 
 QTEST_MAIN(TstChannelState)

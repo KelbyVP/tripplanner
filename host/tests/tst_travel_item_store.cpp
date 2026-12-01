@@ -204,6 +204,7 @@ private slots:
     void testFailedLookupDoesNotFabricateRoute();
     void testDisplayNameDoesNotMatchTravelerId();
     void saveItemStampsTheInjectedClock();
+    void refreshKeepsANewerLocalRowAndNamesAnHttpError();
 };
 
 void TstTravelItemStore::saveItemStampsTheInjectedClock()
@@ -1624,6 +1625,56 @@ void TstTravelItemStore::testDisplayNameDoesNotMatchTravelerId()
     QCOMPARE(rows.first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("kelby-flight"));
     QCOMPARE(rows.first().toMap().value(QStringLiteral("travelerName")).toString(), QStringLiteral("Kelby"));
     QVERIFY(rows.first().toMap().value(QStringLiteral("isMine")).toBool());
+}
+
+void TstTravelItemStore::refreshKeepsANewerLocalRowAndNamesAnHttpError()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"), 500,
+                QByteArray());
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    TravelItem local;
+    local.id = QStringLiteral("local-1");
+    local.date = QStringLiteral("2026-09-23");
+    local.title = QStringLiteral("Local");
+    store.saveItem(local);
+
+    QSignalSpy failSpy(&store, &TravelItemStore::syncFailed);
+    store.refreshRemote();
+    QTRY_VERIFY(failSpy.count() >= 1);
+    QVERIFY(store.lastError().contains(QStringLiteral("HTTP 500")));
+
+    QJsonObject older;
+    older.insert(QStringLiteral("id"), QStringLiteral("local-1"));
+    older.insert(QStringLiteral("title"), QStringLiteral("Stale"));
+    older.insert(QStringLiteral("date"), QStringLiteral("2026-09-23"));
+    older.insert(QStringLiteral("updated"), QStringLiteral("2000-01-01T00:00:00.000Z"));
+    QJsonObject nameless;
+    nameless.insert(QStringLiteral("title"), QStringLiteral("no id"));
+    QJsonObject fresh;
+    fresh.insert(QStringLiteral("id"), QStringLiteral("remote-2"));
+    fresh.insert(QStringLiteral("title"), QStringLiteral("Added"));
+    fresh.insert(QStringLiteral("date"), QStringLiteral("2026-09-23"));
+    fresh.insert(QStringLiteral("updated"), QStringLiteral("2099-01-01T00:00:00.000Z"));
+    QJsonArray items;
+    items.append(older);
+    items.append(nameless);
+    items.append(fresh);
+    QJsonObject body;
+    body.insert(QStringLiteral("items"), items);
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QJsonDocument(body).toJson(QJsonDocument::Compact));
+    store.refreshRemote();
+    QTRY_COMPARE(store.findItem(QStringLiteral("remote-2")).title, QStringLiteral("Added"));
+    QCOMPARE(store.findItem(QStringLiteral("local-1")).title, QStringLiteral("Local"));
+    QCOMPARE(store.findItem(QStringLiteral("")).id, QString());
+    qunsetenv("TP_TRAVEL_SYNC_URL");
 }
 
 QTEST_MAIN(TstTravelItemStore)

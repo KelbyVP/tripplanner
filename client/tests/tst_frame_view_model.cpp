@@ -28,6 +28,7 @@ private slots:
     void settingTheScopeEmitsScopeLabelChanged();
     void theBellFollowsTheUnreadCount();
     void anIdenticalSnapshotEmitsNothing();
+    void theSyncFaultFollowsTheChannel();
 };
 
 namespace {
@@ -221,6 +222,26 @@ void TstFrameViewModel::anIdenticalSnapshotEmitsNothing()
     QSignalSpy spy(&frame, &FrameViewModel::frameChanged);
     emit repo.notifier().changed();
     QCOMPARE(spy.count(), 0);
+}
+
+void TstFrameViewModel::theSyncFaultFollowsTheChannel()
+{
+    FrameViewModel bare(nullptr);
+    QCOMPARE(bare.syncFault(), FrameViewModel::NoSyncFault);
+
+    FakeTripRepository repo;
+    repo.setVisible(escapeDaySix());
+    repo.setState(SyncState::Failed);
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    QCOMPARE(frame.syncFault(), FrameViewModel::FailedSyncFault);
+
+    repo.setState(SyncState::Offline);
+    QCOMPARE(frame.syncFault(), FrameViewModel::OfflineSyncFault);
+
+    repo.setState(SyncState::Ready);
+    repo.setOccasionState(QStringLiteral("ready"));
+    QCOMPARE(frame.syncFault(), FrameViewModel::NoSyncFault);
 }
 
 QTEST_MAIN(TstFrameViewModel)

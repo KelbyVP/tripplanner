@@ -22,6 +22,8 @@ tp_add_cpp_test(tst_trip_repository tst_trip_repository.cpp
     INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_device_store tst_device_store.cpp
     LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_file_key_value_store tst_file_key_value_store.cpp
+    LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_currency_converter tst_currency_converter.cpp
