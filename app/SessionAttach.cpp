@@ -10,7 +10,7 @@
 #include "PortsViewModel.h"
 #include "TodayViewModel.h"
 #include "capture/CaptureController.h"
-#include "capture/DriveBackupController.h"
+#include "backup/DriveBackupController.h"
 #include "memories/MemoriesViewModel.h"
 #include "store/FileKeyValueStore.h"
 #include "prepare/PrepareViewModel.h"

@@ -1,7 +1,7 @@
-#include "capture/DriveBackupController.h"
+#include "backup/DriveBackupController.h"
+#include "backup/DriveTargetStore.h"
+#include "backup/DriveUploadEngine.h"
 #include "capture/DriveTransport.h"
-
-#include "JsonFileStore.h"
 
 #include <QDir>
 #include <QFile>
@@ -60,7 +60,7 @@ QJsonObject DriveBackupTarget::toJson() const
 DriveBackupController::DriveBackupController(CaptureIndex *index,
                                            const QString &root,
                                            kvp::auth::ISecretStore &secrets)
-    : m_index(index), m_root(root), m_secrets(secrets)
+    : m_index(index), m_secrets(secrets), m_store(root)
 {
     load();
 }
@@ -182,40 +182,12 @@ bool DriveBackupController::declined(const QString &scopeId) const
 
 void DriveBackupController::save() const
 {
-    QJsonObject doc;
-    for (auto it = m_targets.constBegin(); it != m_targets.constEnd(); ++it)
-        doc.insert(it.key(), it.value().toJson());
-    for (const QString &scopeId : m_declined)
-        doc.insert(scopeId, QJsonObject{{QStringLiteral("declined"), true}});
-    JsonFileStore::write(QDir(m_root).filePath(QStringLiteral("targets.json")), doc);
+    m_store.save(m_targets, m_declined);
 }
 
 void DriveBackupController::load()
 {
-    m_targets.clear();
-    m_declined.clear();
-    QJsonObject doc;
-    if (!JsonFileStore::read(QDir(m_root).filePath(QStringLiteral("targets.json")), &doc))
-        return;
-    for (auto it = doc.begin(); it != doc.end(); ++it) {
-        const QString scopeId = it.key();
-        if (scopeId.isEmpty())
-            continue;
-        const QJsonObject row = it.value().toObject();
-        if (row.value(QStringLiteral("declined")).toBool(false)) {
-            m_declined.insert(scopeId);
-            continue;
-        }
-        DriveBackupTarget target;
-        target.scopeId = scopeId;
-        target.provider = row.value(QStringLiteral("provider")).toString();
-        target.accountId = row.value(QStringLiteral("account_id")).toString();
-        target.folderId = row.value(QStringLiteral("folder_id")).toString();
-        target.tokenRef = row.value(QStringLiteral("token_ref")).toString();
-        target.encrypt = row.value(QStringLiteral("encrypt")).toBool();
-        target.keyRef = row.value(QStringLiteral("key_ref")).toString();
-        m_targets.insert(scopeId, target);
-    }
+    m_store.load(&m_targets, &m_declined);
 }
 
 QVector<CaptureRecord> DriveBackupController::scopeRows(const QString &scopeId) const
@@ -286,9 +258,10 @@ void DriveBackupController::startPass(const QString &scopeId)
     // scope id, so the lookup has to use the resolved id.
     const QVector<CaptureRecord> rows = scopeRows(resolved);
     for (const CaptureRecord &row : rows) {
-        if (row.backup == QLatin1String("uploaded"))
+        const DriveUploadEngine::Step step = DriveUploadEngine::plan(row, free);
+        if (step == DriveUploadEngine::Step::SkipUploaded)
             continue;
-        if (free >= 0 && row.bytes > free) {
+        if (step == DriveUploadEngine::Step::TooLarge) {
             m_index->setBackupState(row.id, QStringLiteral("pending_too_large"));
             continue;
         }
@@ -320,13 +293,14 @@ QVector<CaptureRecord> DriveBackupController::drain(const QString &scopeId)
 
     QVector<QPair<QString, QString>> decided;
     for (CaptureRecord &row : rows) {
-        if (row.backup == QLatin1String("uploaded"))
+        const DriveUploadEngine::Step step = DriveUploadEngine::plan(row, free);
+        if (step == DriveUploadEngine::Step::SkipUploaded)
             continue; // already offsite; a pass does not send it twice
 
         // Kelby's shortfall ruling (product-spec 14.6): a file that does not
         // fit the reported free space is pending_too_large and the phone keeps
         // it. Unknown space (negative) decides nothing.
-        if (free >= 0 && row.bytes > free) {
+        if (step == DriveUploadEngine::Step::TooLarge) {
             row.backup = QStringLiteral("pending_too_large");
             decided.append({row.id, row.backup});
             continue;
