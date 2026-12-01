@@ -8,7 +8,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../support/repo-root.js"
-import { seedReferenceTrip } from "../fixtures/reference-trip.js"
+import { seedReferenceTrip } from "../../tools/reference-trip.js"
 import {
   URL as HARNESS_URL,
   ADMIN_EMAIL as HARNESS_EMAIL,

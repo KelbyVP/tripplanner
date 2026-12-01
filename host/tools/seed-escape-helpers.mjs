@@ -8,7 +8,7 @@ import {
   ESCAPE_PARTY_NATIONALITY,
   ESCAPE_RESERVATION,
   USERS,
-} from "../tests/fixtures/reference-trip-data.js"
+} from "../../kit/data/trips/reference-trip-data.js"
 
 /**
  * Resolve Escape party emails from fixture users + prod aliases + env override.

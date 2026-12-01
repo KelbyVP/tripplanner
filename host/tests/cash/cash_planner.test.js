@@ -8,7 +8,7 @@ import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 import { spawnSync } from "node:child_process"
-import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
+import { DAY_DEFS } from "../../../kit/data/trips/reference-trip-data.js"
 import { repoRoot } from "../support/repo-root.js"
 import {
   comparePacks,

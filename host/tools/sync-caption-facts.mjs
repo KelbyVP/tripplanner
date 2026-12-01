@@ -10,7 +10,7 @@ import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
-import { DAY_DEFS } from "../tests/fixtures/reference-trip-data.js"
+import { DAY_DEFS } from "../../kit/data/trips/reference-trip-data.js"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))

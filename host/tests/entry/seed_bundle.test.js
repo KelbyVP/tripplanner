@@ -12,7 +12,7 @@ import {
   ESCAPE_PARTY_KEYS,
   ESCAPE_PARTY_NATIONALITY,
   ESCAPE_RESERVATION,
-} from "../fixtures/reference-trip-data.js"
+} from "../../../kit/data/trips/reference-trip-data.js"
 import { repoRoot } from "../support/repo-root.js"
 import {
   resolveEscapePartyEmails,

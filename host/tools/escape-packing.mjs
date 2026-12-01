@@ -5,7 +5,7 @@
 import { createRequire } from "node:module"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
-import { ITEM_DEFS, ISOLATION_ITEM_DEFS } from "../tests/fixtures/reference-trip-data.js"
+import { ITEM_DEFS, ISOLATION_ITEM_DEFS } from "../../kit/data/trips/reference-trip-data.js"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const require = createRequire(import.meta.url)

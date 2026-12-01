@@ -8,7 +8,7 @@
  */
 import { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
-import { PASSWORD, ITEM_DEFS } from "../fixtures/reference-trip-data.js"
+import { PASSWORD, ITEM_DEFS } from "../../../kit/data/trips/reference-trip-data.js"
 import {
   hasPb,
   authAdmin,

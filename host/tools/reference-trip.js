@@ -4,14 +4,14 @@
  * Brief 05: full 17-day calendar + occasion graph via timeline_lib.
  */
 
-import PocketBase from "pocketbase"
-import { PASSWORD, TINY_PNG, USERS, ESCAPE_PARTY_NATIONALITY, ITEM_DEFS, ISOLATION_ITEM_DEFS } from "./reference-trip-data.js"
-import { itemBodies } from "../../tools/escape-packing.mjs"
+import { connectAdmin } from "./lib/pb-connect.mjs"
+import { PASSWORD, TINY_PNG, USERS, ESCAPE_PARTY_NATIONALITY, ITEM_DEFS, ISOLATION_ITEM_DEFS } from "../../kit/data/trips/reference-trip-data.js"
+import { itemBodies } from "./escape-packing.mjs"
 import {
   buildEscapeOccasionDrafts,
   escapeDayBodies,
   ESCAPE_ACTIVITY_SPECS,
-} from "../../tools/escape-timeline-drafts.mjs"
+} from "./escape-timeline-drafts.mjs"
 
 function formFile(name, buf, type = "image/png") {
   return new File([buf], name, { type })
@@ -53,9 +53,11 @@ async function bulk(pb, collection, rows) {
  * @param {{ email: string, password: string }} admin
  */
 export async function seedReferenceTrip(baseUrl, admin) {
-  const pb = new PocketBase(baseUrl)
-  pb.autoCancellation(false)
-  await pb.collection("_superusers").authWithPassword(admin.email, admin.password)
+  const pb = await connectAdmin({
+    TP_URL: baseUrl,
+    TP_ADMIN_EMAIL: admin.email,
+    TP_ADMIN_PASSWORD: admin.password,
+  })
 
   const byKey = {}
   for (const u of USERS) {

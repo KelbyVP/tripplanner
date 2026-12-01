@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path"
 import PocketBase from "pocketbase"
 import { repoRoot } from "../support/repo-root.js"
-import { PASSWORD, USERS } from "../fixtures/reference-trip-data.js"
+import { PASSWORD, USERS } from "../../../kit/data/trips/reference-trip-data.js"
 
 const root = repoRoot()
 const PORT = 18098

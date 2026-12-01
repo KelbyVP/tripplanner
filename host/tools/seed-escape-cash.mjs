@@ -6,7 +6,7 @@ import { createRequire } from "node:module"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 import { upsertTaskByPlan } from "./task-upsert-sdk.mjs"
-import { ESCAPE_RESERVATION } from "../tests/fixtures/reference-trip-data.js"
+import { ESCAPE_RESERVATION } from "../../kit/data/trips/reference-trip-data.js"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const require = createRequire(import.meta.url)

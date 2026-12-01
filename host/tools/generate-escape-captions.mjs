@@ -10,11 +10,13 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import {
   captionLib as lib,
+  catalog,
   voicePack as voice,
   climatePack as climate,
 } from "./caption-hooks.mjs"
-import { DAY_DEFS } from "../tests/fixtures/reference-trip-data.js"
-import { DAYS_SPEC } from "../tests/caption/caption_fixture.js"
+import { DAY_DEFS } from "../../kit/data/trips/reference-trip-data.js"
+
+const DAYS_SPEC = catalog.CAPTION_OF.days
 import { generate as ollamaGenerate } from "./caption-providers/ollama-local.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 import {

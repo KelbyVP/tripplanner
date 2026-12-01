@@ -1,6 +1,6 @@
 /**
  * Static data for the reference-trip seed (product-spec.md 9.7).
- * Seed engine: reference-trip.js
+ * Seed engine: host/tools/reference-trip.js
  * Brief 05: full Escape calendar 2026-09-26..2026-10-12 (17 days).
  */
 
