@@ -340,9 +340,8 @@ MediaInstant fromUtc(const QDateTime &utc, const QString &rung, const QString &s
 
 } // namespace
 
-MediaInstant resolveMediaInstant(const MediaInstantInput &in)
+MediaInstant resolveVideo(const MediaInstantInput &in)
 {
-    if (in.kind == QLatin1String("video")) {
         if (in.bytes.contains("com.apple.quicktime.creationdate")) {
             const QDateTime dt = findIsoIn(in.bytes, true);
             if (dt.isValid())
@@ -393,8 +392,10 @@ MediaInstant resolveMediaInstant(const MediaInstantInput &in)
             return fromUtc(unzonedUtc(in.mtime), QStringLiteral("V5"), QStringLiteral("mtime"),
                            InstantConfidence::Low);
         return {};
-    }
+}
 
+MediaInstant resolveStill(const MediaInstantInput &in)
+{
     const JpegExif exif = parseJpegExif(in.bytes);
     if (exif.hasA1)
         return fromUtc(exif.utc, QStringLiteral("A1"), QStringLiteral("exif"),
@@ -416,4 +417,11 @@ MediaInstant resolveMediaInstant(const MediaInstantInput &in)
         return fromUtc(unzonedUtc(in.mtime), QStringLiteral("A4"), QStringLiteral("mtime"),
                        InstantConfidence::Low);
     return {};
+}
+
+MediaInstant resolveMediaInstant(const MediaInstantInput &in)
+{
+    if (in.kind == QLatin1String("video"))
+        return resolveVideo(in);
+    return resolveStill(in);
 }

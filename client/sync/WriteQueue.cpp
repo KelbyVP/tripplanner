@@ -41,100 +41,102 @@ QString WriteQueue::lastRefusal() const
     return m_refusal;
 }
 
+QString WriteQueue::admitWrite(const FieldWrite &write) const
+{
+    if (m_deviceId.isEmpty()) {
+        return QStringLiteral(
+            "this queue has no device id, so an envelope could not say which device wrote it");
+    }
+    if (!m_registry.syncs(write.collection)) {
+        return QStringLiteral("nothing declares %1 as a synced collection, so a row "
+                              "there cannot leave this device")
+            .arg(write.collection.isEmpty() ? QStringLiteral("an unnamed collection") : write.collection);
+    }
+    if (write.uuid.isEmpty())
+        return QStringLiteral("a write with no row id names no row");
+    if (write.field.isEmpty())
+        return QStringLiteral("a write with no field name changes nothing");
+    if (!write.baseRev.has_value()) {
+        return QStringLiteral(
+            "a write with no base rev cannot be merged: the server reads base_rev == rev as a "
+            "sequential write, so a rev this device never saw would win one");
+    }
+    return {};
+}
+
+QString WriteQueue::heldReason(const QVector<HeldEnvelope> &stuck, const QString &uuid) const
+{
+    for (const HeldEnvelope &refused : stuck) {
+        if (refused.envelope.uuid != uuid)
+            continue;
+        return QStringLiteral("the server would not take this row's last write (%1), and "
+                              "a new envelope would be written over it, dropping that "
+                              "write and the reason with it")
+            .arg(refused.reason);
+    }
+    return {};
+}
+
+bool WriteQueue::joinWaiting(const QVector<PushEnvelope> &waiting, const FieldWrite &write,
+                             PushEnvelope *envelope, QString *refusal) const
+{
+    bool joining = false;
+    for (const PushEnvelope &queued : waiting) {
+        if (queued.uuid != write.uuid)
+            continue;
+        *envelope = queued;
+        joining = true;
+        break;
+    }
+    if (!joining) {
+        envelope->uuid = write.uuid;
+        envelope->deviceId = m_deviceId;
+        envelope->userId = m_userId;
+        envelope->baseRev = *write.baseRev;
+        return true;
+    }
+    if (envelope->baseRev != *write.baseRev) {
+        *refusal = QStringLiteral("this row is already waiting to go out against rev %1, and "
+                                  "a write read against rev %2 cannot join it: one envelope "
+                                  "carries one base rev for every field in it")
+                       .arg(envelope->baseRev)
+                       .arg(*write.baseRev);
+        return false;
+    }
+    return true;
+}
+
+void WriteQueue::setChangedField(PushEnvelope *envelope, const FieldWrite &write)
+{
+    const auto changed = envelope->changed.find(write.field);
+    if (changed == envelope->changed.end())
+        envelope->changed.insert(write.field, FieldChange{write.base, write.value});
+    else
+        changed->value = write.value;
+}
+
 QString WriteQueue::enqueue(const FieldWrite &write, const QString &updatedAt)
 {
     m_refusal.clear();
+    const QString admitted = admitWrite(write);
+    if (!admitted.isEmpty())
+        return refuse(admitted);
 
-    if (m_deviceId.isEmpty()) {
-        return refuse(QStringLiteral(
-            "this queue has no device id, so an envelope could not say which device wrote it"));
-    }
-    if (!m_registry.syncs(write.collection)) {
-        return refuse(QStringLiteral("nothing declares %1 as a synced collection, so a row "
-                                     "there cannot leave this device")
-                          .arg(write.collection.isEmpty()
-                                   ? QStringLiteral("an unnamed collection")
-                                   : write.collection));
-    }
-    if (write.uuid.isEmpty())
-        return refuse(QStringLiteral("a write with no row id names no row"));
-    if (write.field.isEmpty())
-        return refuse(QStringLiteral("a write with no field name changes nothing"));
-    if (!write.baseRev.has_value()) {
-        return refuse(QStringLiteral(
-            "a write with no base rev cannot be merged: the server reads base_rev == rev as a "
-            "sequential write, so a rev this device never saw would win one"));
-    }
-
-    // Both halves of the queue file, asked together. They read the same file one
-    // layer down, so they fail together, and one guard over the pair is one line
-    // to cover rather than a second no store shape can reach on its own.
     const kvp::Result<QVector<PushEnvelope>> waiting = m_queue.pending(write.collection);
     const kvp::Result<QVector<HeldEnvelope>> stuck = m_queue.held(write.collection);
     if (!waiting.ok() || !stuck.ok())
         return refuse((waiting.ok() ? stuck.error() : waiting.error()).message);
 
-    // A held envelope and a new one for this row are the SAME store row -
-    // `OfflineQueue` keys the queue on collection|uuid - so writing one would
-    // replace the other. Held is what the library does instead of dropping a
-    // write the server refused, precisely so the write and its reason survive
-    // to be shown; overwriting it drops both and reports Queued where the
-    // writer had been told Rejected. The row has to be settled first.
-    for (const HeldEnvelope &refused : stuck.value()) {
-        if (refused.envelope.uuid != write.uuid)
-            continue;
-        return refuse(QStringLiteral("the server would not take this row's last write (%1), and "
-                                     "a new envelope would be written over it, dropping that "
-                                     "write and the reason with it")
-                          .arg(refused.reason));
-    }
+    const QString held = heldReason(stuck.value(), write.uuid);
+    if (!held.isEmpty())
+        return refuse(held);
 
-    // The envelope already waiting for this row, if there is one. The library
-    // replaces rather than merges - two envelopes for one row would merge
-    // against each other's base - so joining them is this class's job.
     PushEnvelope envelope;
-    bool joining = false;
-    for (const PushEnvelope &queued : waiting.value()) {
-        if (queued.uuid != write.uuid)
-            continue;
-        envelope = queued;
-        joining = true;
-        break;
-    }
-    if (!joining) {
-        envelope.uuid = write.uuid;
-        envelope.deviceId = m_deviceId;
-        envelope.userId = m_userId;
-        // Only the first write of a row sets the rev. Every later field must
-        // agree with it rather than ride it - see the refusal below.
-        envelope.baseRev = *write.baseRev;
-    } else if (envelope.baseRev != *write.baseRev) {
-        // One envelope carries ONE base_rev for the whole row, and
-        // `sync_lib.decideField` applies every field of an envelope whose
-        // base_rev equals the server's without reading a base at all. A field
-        // that joined while carrying a different rev would therefore ride a
-        // revision its own writer never saw - the fail-open this class refuses
-        // three lines up, one path along. There is no sound rebase either:
-        // each waiting field states what it was changed FROM at the rev it was
-        // read at, and no single rev makes all of them true at once. So the
-        // row moved, and the write that read it later has to be told.
-        return refuse(QStringLiteral("this row is already waiting to go out against rev %1, and "
-                                     "a write read against rev %2 cannot join it: one envelope "
-                                     "carries one base rev for every field in it")
-                          .arg(envelope.baseRev)
-                          .arg(*write.baseRev));
-    }
+    QString refusal;
+    if (!joinWaiting(waiting.value(), write, &envelope, &refusal))
+        return refuse(refusal);
     envelope.updatedAt = updatedAt;
-
-    const auto changed = envelope.changed.find(write.field);
-    if (changed == envelope.changed.end()) {
-        envelope.changed.insert(write.field, FieldChange{write.base, write.value});
-    } else {
-        // The base stays what the SERVER last showed this writer. Two local
-        // edits in a row are one edit to merge, and taking the second one's
-        // base would hand the server a change from a value it never held.
-        changed->value = write.value;
-    }
+    setChangedField(&envelope, write);
 
     const kvp::Result<void> queued = m_queue.enqueue(write.collection, envelope);
     if (!queued.ok())
@@ -276,7 +278,9 @@ void WriteQueue::applyRemote(const QString &collection, const QString &uuid, int
                     it->base = QJsonValue(QJsonValue::Null);
                 }
             }
-            m_queue.enqueue(collection, envelope);
+            const kvp::Result<void> saved = m_queue.enqueue(collection, envelope);
+            if (!saved.ok())
+                return;
         }
     }
 

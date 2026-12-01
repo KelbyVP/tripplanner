@@ -45,6 +45,9 @@ private:
     QStringList validatedChips(int questionId, const QStringList &closedList) const;
     QString chosenLabel(int questionId) const;
     InterviewQuestion questionById(int id) const;
+    void applyInterestTags(TasteProfile &profile) const;
+    void applyFoodTags(TasteProfile &profile) const;
+    void applyLimits(TasteProfile &profile) const;
 
     InTownInterviewPack m_pack;
     QString m_travelerId;

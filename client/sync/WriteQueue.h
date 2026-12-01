@@ -185,6 +185,11 @@ public:
 
 private:
     QString refuse(const QString &reason);
+    QString admitWrite(const FieldWrite &write) const;
+    QString heldReason(const QVector<kvp::sync::HeldEnvelope> &stuck, const QString &uuid) const;
+    bool joinWaiting(const QVector<kvp::sync::PushEnvelope> &waiting, const FieldWrite &write,
+                     kvp::sync::PushEnvelope *envelope, QString *refusal) const;
+    static void setChangedField(kvp::sync::PushEnvelope *envelope, const FieldWrite &write);
 
     struct BaselineEntry {
         int rev{0};
