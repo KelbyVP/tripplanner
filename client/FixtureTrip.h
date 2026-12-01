@@ -6,6 +6,9 @@
 #include <QString>
 #include <QVector>
 
+#include "ArtworkManifest.h"
+#include "CaptionsManifest.h"
+#include "DayCursor.h"
 #include "IClock.h"
 #include "TripData.h"
 
@@ -43,8 +46,8 @@ public:
 
     const TripData &data() const { return m_data; }
     const QVector<TripData> &days() const { return m_days; }
-    const QHash<QString, ArtworkEntry> &manifest() const { return m_manifest; }
-    const QHash<QString, CaptionEntry> &captionsManifest() const { return m_captions; }
+    const QHash<QString, ArtworkEntry> &manifest() const { return m_artwork.entries(); }
+    const QHash<QString, CaptionEntry> &captionsManifest() const { return m_captions.entries(); }
     const QJsonArray &packingPlans() const { return m_packingPlans; }
 
     bool selectDate(QDate date);
@@ -74,14 +77,13 @@ signals:
 private:
     void apply(const QJsonObject &object);
     void project();
-    int indexOfLiveDate() const;
 
     IClock *m_clock{&systemClock()};
     TripData m_data;
     TripHeader m_header;
     QVector<TripData> m_days;
-    int m_selected{0};
-    QHash<QString, ArtworkEntry> m_manifest;
-    QHash<QString, CaptionEntry> m_captions;
+    DayCursor m_cursor;
+    ArtworkManifest m_artwork;
+    CaptionsManifest m_captions;
     QJsonArray m_packingPlans;
 };

@@ -22,6 +22,7 @@
       "conflict": ["media", "sync"],
       "faces": ["media", "platform"],
       "screening": ["media", "faces"],
+      "core": [],
       "capture": ["media", "store", "platform", "speech"],
       "capture-qt": ["capture", "screening", "media"],
       "vision-onnx": ["faces", "screening", "media"],

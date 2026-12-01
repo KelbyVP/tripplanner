@@ -42,6 +42,9 @@ qt_add_library(TripPlannerTripCore STATIC
     PortPack.cpp
     FixtureRepository.cpp
     FixtureTrip.cpp
+    FixtureTripLoader.cpp
+    ArtworkManifest.cpp
+    CaptionsManifest.cpp
     TripDataParser.cpp
     HeroResolve.cpp
     ArtworkCache.cpp

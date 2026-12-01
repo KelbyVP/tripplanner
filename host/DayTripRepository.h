@@ -113,6 +113,7 @@ public:
     std::optional<GroupFeed> groupFeed() const override;
     void shareCheckin(const QString &status, std::optional<int> slackMinutes) override;
     QString shareOutcome() const override;
+    TripRepositories ports() { return TripRepositories::from(this); }
 
     /// Brief 14. The check-in tick, in milliseconds. It defaults to the checkin
     /// descriptor's 15 s and lives here rather than in the ViewModel, so a

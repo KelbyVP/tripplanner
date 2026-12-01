@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ITripRepository.h"
+#include "core/NullTripFeeds.h"
 
 class FixtureTrip;
 
@@ -46,6 +47,7 @@ public:
     std::optional<GroupFeed> groupFeed() const override;
     void shareCheckin(const QString &status, std::optional<int> slackMinutes) override;
     QString shareOutcome() const override;
+    TripRepositories ports() { return TripRepositories::from(this); }
 
 private:
     void rebuild();
@@ -61,7 +63,8 @@ private:
     /// K25. The fixture cannot send a check-in anywhere, and a control that
     /// quietly did nothing is worse than one that says it did not, so the
     /// refusal is remembered rather than dropped.
-    QString m_shareOutcome;
+    NullFieldWriteQueue m_nullWrites;
+    NullGroupFeed m_nullGroup;
     QString m_packingTravelerId;
     QJsonObject m_packingItemStates;
 };

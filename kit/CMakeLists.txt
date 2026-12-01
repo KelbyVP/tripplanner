@@ -13,6 +13,7 @@ qt_add_library(TripPlannerKitDomain STATIC
     InTownFit.cpp
     GroupFeed.cpp
     PackReader.cpp
+    DayCursor.cpp
 )
 target_include_directories(TripPlannerKitDomain PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerKitDomain PUBLIC Qt6::Core)
