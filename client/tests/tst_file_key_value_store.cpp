@@ -13,6 +13,7 @@ class TstFileKeyValueStore : public QObject
 private slots:
     void aMissingKeyIsNotFound();
     void anEmptyKeyIsRefused();
+    void aWrittenValueIsReadBack();
     void aPathThatCannotBeWrittenIsReported();
 };
 
@@ -33,6 +34,21 @@ void TstFileKeyValueStore::anEmptyKeyIsRefused()
     FileKeyValueStore store(dir.filePath(QStringLiteral("secrets.json")));
     const kvp::Result<void> refused = store.setValue(QString(), QStringLiteral("x"));
     QVERIFY(!refused.ok());
+}
+
+void TstFileKeyValueStore::aWrittenValueIsReadBack()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("secrets.json"));
+    {
+        FileKeyValueStore store(path);
+        QVERIFY(store.setValue(QStringLiteral("token"), QStringLiteral("abc")).ok());
+    }
+    FileKeyValueStore loaded(path);
+    const kvp::Result<QString> token = loaded.value(QStringLiteral("token"));
+    QVERIFY(token.ok());
+    QCOMPARE(token.value(), QStringLiteral("abc"));
 }
 
 void TstFileKeyValueStore::aPathThatCannotBeWrittenIsReported()

@@ -24,6 +24,8 @@ tp_add_cpp_test(tst_device_store tst_device_store.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_file_key_value_store tst_file_key_value_store.cpp
     LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_base_defaults tst_base_defaults.cpp
+    LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_currency_converter tst_currency_converter.cpp
