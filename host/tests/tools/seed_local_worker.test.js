@@ -217,6 +217,30 @@ describe("seed-local-trip asset worker", () => {
     assert.match(result.stderr, /TP_ADMIN_EMAIL/)
   })
 
+  it("exits when the password is missing and the email is set", async () => {
+    const result = await runNode(
+      ["host/tools/seed-local-trip.mjs"],
+      childEnv({
+        TP_URL: "http://127.0.0.1:" + PORT,
+        TP_ADMIN_EMAIL: ADMIN_EMAIL,
+      })
+    )
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /TP_ADMIN_EMAIL/)
+  })
+
+  it("exits when no url is set", async () => {
+    const result = await runNode(
+      ["host/tools/seed-local-trip.mjs"],
+      childEnv({
+        TP_ADMIN_EMAIL: ADMIN_EMAIL,
+        TP_ADMIN_PASSWORD: ADMIN_PASSWORD,
+      })
+    )
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /no TP_URL/)
+  })
+
   it("exits when the url is not loopback", async () => {
     const result = await runNode(
       ["host/tools/seed-local-trip.mjs"],

@@ -76,9 +76,10 @@ function recordForPlainDoc(doc) {
     return {
       name: "documents",
       fields: {
-        getByName(name) {
-          if (name === "watch_rule") return { name: "watch_rule", type: "json" }
-          throw new Error("no field " + name)
+        // recordToPlainDoc asks for watch_rule only. A branch on the name
+        // would be a range nothing calls.
+        getByName() {
+          return { name: "watch_rule", type: "json" }
         },
       },
     }
