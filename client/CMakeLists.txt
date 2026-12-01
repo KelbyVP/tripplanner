@@ -112,6 +112,27 @@ qt_add_resources(TripPlannerClient "portclimate"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_PORT_CLIMATE})
 
+set(TP_CURRENCY_RATES "${CMAKE_SOURCE_DIR}/kit/data/currency_rates/packs/2026.09.1.json")
+set_source_files_properties(${TP_CURRENCY_RATES}
+    PROPERTIES QT_RESOURCE_ALIAS "kit/data/currency_rates/packs/2026.09.1.json")
+qt_add_resources(TripPlannerClient "currencyrates"
+    PREFIX "/qt/qml/TripPlanner"
+    FILES ${TP_CURRENCY_RATES})
+
+set(TP_CASH_DEFAULTS "${CMAKE_SOURCE_DIR}/kit/data/cash_defaults/packs/2026.08.1.json")
+set_source_files_properties(${TP_CASH_DEFAULTS}
+    PROPERTIES QT_RESOURCE_ALIAS "kit/data/cash_defaults/packs/2026.08.1.json")
+qt_add_resources(TripPlannerClient "cashdefaults"
+    PREFIX "/qt/qml/TripPlanner"
+    FILES ${TP_CASH_DEFAULTS})
+
+set(TP_VOCABULARY_PACK "${CMAKE_SOURCE_DIR}/kit/data/vocabulary/packs/2026.09.1.json")
+set_source_files_properties(${TP_VOCABULARY_PACK}
+    PROPERTIES QT_RESOURCE_ALIAS "kit/data/vocabulary/packs/2026.09.1.json")
+qt_add_resources(TripPlannerClient "vocabularypack"
+    PREFIX "/qt/qml/TripPlanner"
+    FILES ${TP_VOCABULARY_PACK})
+
 qt_add_library(TripPlannerPorts STATIC
     PortsViewModel.cpp
 )

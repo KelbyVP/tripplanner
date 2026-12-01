@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "pack_version": {
+      "type": "string",
+      "minLength": 1,
+      "missing": "pack_version is missing"
+    },
+    "observed_on": {
+      "type": "string",
+      "minLength": 10,
+      "missing": "observed_on is missing"
+    },
+    "symbols": {
+      "type": "object",
+      "minProperties": 1,
+      "missing": "symbols is missing",
+      "empty": "symbols is empty",
+      "map": {
+        "type": "string",
+        "minLength": 1,
+        "missing": "symbol {key} is missing"
+      }
+    },
+    "quotes": {
+      "type": "object",
+      "minProperties": 1,
+      "missing": "quotes is missing",
+      "empty": "quotes is empty",
+      "abort": true
+    },
+    "tipping": {
+      "type": "object",
+      "missing": "tipping is missing",
+      "abort": true
+    }
+  }
+}

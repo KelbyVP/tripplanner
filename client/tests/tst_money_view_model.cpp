@@ -1,5 +1,9 @@
 #include <QtTest>
 #include <QDate>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QVariantList>
 
 #include "money/money_view_model.h"
@@ -18,6 +22,7 @@ private slots:
     void testEmptyLineProperty();
     void testBreakdownKeysAndPortDays();
     void testSingletonCreateAndSetRepo();
+    void goldenVectorsMatchThePack();
 };
 
 namespace {
@@ -65,8 +70,8 @@ void TstMoneyViewModel::groupPortDestinationsByCurrency()
     MoneyViewModel model(&fake);
     
     QVERIFY(model.hasForeignCashNeeds());
-    QCOMPARE(model.totalGbp(), 100);
-    QCOMPARE(model.totalEur(), 150); // 2 days * 75
+    QCOMPARE(model.totalGbp(), 85);
+    QCOMPARE(model.totalEur(), 234);
     
     QVariantList plans = model.currencyPlans();
     QCOMPARE(plans.size(), 3); // CAD, EUR, GBP
@@ -100,8 +105,8 @@ void TstMoneyViewModel::handlesEscapeFixture()
     MoneyViewModel model(&fake);
     
     QVERIFY(model.hasForeignCashNeeds());
-    QCOMPARE(model.totalGbp(), 100); // 1 day
-    QCOMPARE(model.totalEur(), 525); // 7 days * 75
+    QCOMPARE(model.totalGbp(), 85);
+    QCOMPARE(model.totalEur(), 579);
     
     QVariantList plans = model.currencyPlans();
     // USA (USD) is filtered out; foreign cash plans are CAD, EUR, GBP (size 3)
@@ -127,7 +132,7 @@ void TstMoneyViewModel::testNullRepoAndUsPortDay()
     });
 
     MoneyViewModel model(&fake);
-    QCOMPARE(model.totalGbp(), 100);
+    QCOMPARE(model.totalGbp(), 85);
     QVERIFY(model.hasForeignCashNeeds());
 
     // Trigger onDaysChanged via repo update
@@ -159,7 +164,7 @@ void TstMoneyViewModel::testBreakdownKeysAndPortDays()
     QCOMPARE(plan["currencySymbol"].toString(), QStringLiteral("€"));
     QCOMPARE(plan["portDays"].toInt(), 2);
     int est = plan["estimatedAmount"].toInt();
-    QCOMPARE(est, 150); // 2 * 75
+    QCOMPARE(est, 194);
 
     QVariantMap bd = plan["breakdown"].toMap();
     QVERIFY(bd.contains("tours"));
@@ -190,7 +195,7 @@ void TstMoneyViewModel::testSingletonCreateAndSetRepo()
     vm->setTripRepository(&fake);
     QCOMPARE(vm->tripRepository(), &fake);
     QVERIFY(vm->hasForeignCashNeeds());
-    QCOMPARE(vm->totalGbp(), 100);
+    QCOMPARE(vm->totalGbp(), 85);
 
     // Calling refresh delegates to repo
     vm->refresh();
@@ -203,6 +208,38 @@ void TstMoneyViewModel::testSingletonCreateAndSetRepo()
     vm->setTripRepository(nullptr);
     QCOMPARE(vm->tripRepository(), nullptr);
     QCOMPARE(vm->totalGbp(), 0);
+}
+
+void TstMoneyViewModel::goldenVectorsMatchThePack()
+{
+    QFile file(QString::fromUtf8(TP_REPO_ROOT) + QStringLiteral("/kit/data/cash_defaults/vectors.json"));
+    QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(file.fileName()));
+    const QJsonArray cases = QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("cases")).toArray();
+    QVERIFY(!cases.isEmpty());
+    for (const QJsonValue &row : cases) {
+        const QJsonObject item = row.toObject();
+        QVector<DayRow> days;
+        for (const QJsonValue &dayRow : item.value(QStringLiteral("days")).toArray()) {
+            const QJsonObject day = dayRow.toObject();
+            days.append(day(QDate(2026, 9, 28),
+                            day.value(QStringLiteral("kind")).toString(),
+                            day.value(QStringLiteral("port_name")).toString(),
+                            day.value(QStringLiteral("country")).toString()));
+        }
+        FakeTripRepository fake;
+        fake.setDayRows(days);
+        MoneyViewModel model(&fake);
+        const QJsonObject totals = item.value(QStringLiteral("currency_totals")).toObject();
+        QCOMPARE(model.totalGbp(), totals.value(QStringLiteral("GBP")).toInt());
+        QCOMPARE(model.totalEur(), totals.value(QStringLiteral("EUR")).toInt());
+        int cad = 0;
+        for (const QVariant &plan : model.currencyPlans()) {
+            const QVariantMap map = plan.toMap();
+            if (map.value(QStringLiteral("currencyCode")).toString() == QLatin1String("CAD"))
+                cad = map.value(QStringLiteral("estimatedAmount")).toInt();
+        }
+        QCOMPARE(cad, totals.value(QStringLiteral("CAD")).toInt());
+    }
 }
 
 QTEST_MAIN(TstMoneyViewModel)

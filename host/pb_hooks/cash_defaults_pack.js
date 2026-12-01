@@ -9,6 +9,16 @@ module.exports = {
   "default_party_size": 2,
   "home_currency": "USD",
   "default_cash_operator": 40,
+  "country_aliases": {
+    "gibraltar": "UK territory",
+    "uk territory": "UK territory",
+    "canada": "Canada",
+    "portugal": "Portugal",
+    "spain": "Spain",
+    "usa": "USA",
+    "united states": "USA",
+    "united states of america": "USA"
+  },
   "countries": {
     "Canada": {
       "currency": "CAD",

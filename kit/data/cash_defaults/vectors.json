@@ -1,0 +1,81 @@
+{
+  "party_size": 2,
+  "cases": [
+    {
+      "id": "one-canada-port",
+      "days": [
+        {"kind": "port", "country": "Canada", "port_name": "Halifax"}
+      ],
+      "envelopes": [
+        {
+          "country": "Canada",
+          "currency": "CAD",
+          "amount": 120,
+          "lines": {"taxi": 40, "tips": 15, "markets": 25, "contingency": 40}
+        }
+      ],
+      "currency_totals": {"CAD": 120}
+    },
+    {
+      "id": "portugal-and-spain",
+      "days": [
+        {"kind": "port", "country": "Portugal", "port_name": "Ponta Delgada"},
+        {"kind": "port", "country": "Spain", "port_name": "Motril"}
+      ],
+      "envelopes": [
+        {
+          "country": "Portugal",
+          "currency": "EUR",
+          "amount": 117,
+          "lines": {"taxi": 35, "tips": 12, "markets": 30, "contingency": 40}
+        },
+        {
+          "country": "Spain",
+          "currency": "EUR",
+          "amount": 117,
+          "lines": {"taxi": 30, "tips": 12, "markets": 25, "contingency": 50}
+        }
+      ],
+      "currency_totals": {"EUR": 234}
+    },
+    {
+      "id": "gibraltar-alias",
+      "days": [
+        {"kind": "port", "country": "Gibraltar", "port_name": "Gibraltar"}
+      ],
+      "envelopes": [
+        {
+          "country": "UK territory",
+          "currency": "GBP",
+          "amount": 85,
+          "lines": {"taxi": 30, "tips": 10, "markets": 25, "contingency": 20}
+        }
+      ],
+      "currency_totals": {"GBP": 85}
+    },
+    {
+      "id": "canada-drive-day",
+      "days": [
+        {"kind": "drive", "country": "Canada", "port_name": "Halifax"}
+      ],
+      "envelopes": [
+        {
+          "country": "Canada",
+          "currency": "CAD",
+          "amount": 120,
+          "lines": {"taxi": 40, "tips": 15, "markets": 25, "contingency": 40}
+        }
+      ],
+      "currency_totals": {"CAD": 120}
+    },
+    {
+      "id": "sea-and-home-currency",
+      "days": [
+        {"kind": "sea", "country": "", "port_name": "Atlantic"},
+        {"kind": "port", "country": "USA", "port_name": "Boston"}
+      ],
+      "envelopes": [],
+      "currency_totals": {}
+    }
+  ]
+}

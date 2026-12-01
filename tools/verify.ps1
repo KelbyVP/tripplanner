@@ -156,6 +156,7 @@ try {
     @{ Script = "host/tools/sync-packing-attributes.mjs"; Fail = "packing attribute JSON/JS twin drift (sync-packing-attributes failed)"; LogName = "sync-packing-attributes" },
     @{ Script = "host/tools/sync-screen-panels.mjs"; Fail = "screen panel JSON/JS twin drift (sync-screen-panels failed)"; LogName = "sync-screen-panels" },
     @{ Script = "host/tools/sync-port-climate.mjs"; Fail = "port climate JSON/JS twin drift (sync-port-climate failed)"; LogName = "sync-port-climate" },
+    @{ Script = "host/tools/sync-currency-rates.mjs"; Fail = "currency rate JSON/JS twin drift (sync-currency-rates failed)"; LogName = "sync-currency-rates" },
     @{ Script = "host/tools/sync-synced-collections.mjs"; Fail = "synced collection JSON/JS twin drift (sync-synced-collections failed)"; LogName = "sync-synced-collections" },
     @{ Script = "host/tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" },
     @{ Script = "host/tools/sync-vendored.mjs"; Fail = "vendored kvp-shared copy drift (sync-vendored failed)"; LogName = "sync-vendored" }
@@ -317,6 +318,7 @@ try {
     "host/tests/entry/shared_pack_shape.test.js",
     "host/tests/entry/seed_bundle.test.js",
     "host/tests/cash/cash_planner.test.js",
+    "host/tests/cash/envelope_vectors.test.js",
     "host/tests/cash/planner_gaps.test.js",
     "host/tests/cash/integration.test.js",
     "host/tests/timeline/timeline.test.js",

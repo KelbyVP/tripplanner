@@ -49,21 +49,31 @@ function loadCashPack(override) {
 /**
  * Canonical pack / DAY_DEFS country key. NOT entry regime ids.
  */
-function normalizeCashCountry(countryStr, knownKeys) {
+function aliasTable(pack) {
+  var source = pack && pack.country_aliases
+  if (source && typeof source === "object" && !Array.isArray(source) && Object.keys(source).length)
+    return source
+  return COUNTRY_ALIASES
+}
+
+function normalizeCashCountry(countryStr, knownKeys, packForAliases) {
   var s = countryStr == null ? "" : String(countryStr).trim()
   if (!s) return ""
   var keys = Array.isArray(knownKeys) && knownKeys.length ? knownKeys : KNOWN_COUNTRY_KEYS
   // TDD step 2b.3 (gap S18): the map, its case-fold index and the two-pass
   // lookup were a copy of entry_rules_lib's. The map here is the identity over
   // the known keys, with the aliases layered under it, and pack_lib.lookupFolded
-  // is the one lookup: exact, then folded, then a miss.
+  // is the one lookup: exact, then folded, then a miss. The alias table lives
+  // on the cash pack; COUNTRY_ALIASES remains the fallback for a pack that
+  // has not grown the field yet.
   var map = {}
   var i
   for (i = 0; i < keys.length; i++) map[keys[i]] = keys[i]
-  var aliasKeys = Object.keys(COUNTRY_ALIASES)
+  var aliases = aliasTable(packForAliases || packModule)
+  var aliasKeys = Object.keys(aliases)
   for (i = 0; i < aliasKeys.length; i++) {
     if (!Object.prototype.hasOwnProperty.call(map, aliasKeys[i])) {
-      map[aliasKeys[i]] = COUNTRY_ALIASES[aliasKeys[i]]
+      map[aliasKeys[i]] = aliases[aliasKeys[i]]
     }
   }
   return packLib.lookupFolded(s, map, "")
@@ -94,10 +104,11 @@ function assertCountryMapsConsistent(pack) {
       )
     }
   }
-  var aliasKeys = Object.keys(COUNTRY_ALIASES)
+  var aliases = aliasTable(pack)
+  var aliasKeys = Object.keys(aliases)
   for (i = 0; i < aliasKeys.length; i++) {
     var alias = aliasKeys[i]
-    var mapped = COUNTRY_ALIASES[alias]
+    var mapped = aliases[alias]
     if (!Object.prototype.hasOwnProperty.call(pack.countries, mapped)) {
       issues.push(
         "COUNTRY_ALIASES " + JSON.stringify(alias) + " -> " + JSON.stringify(mapped) +
@@ -117,14 +128,14 @@ function assertCountryMapsConsistent(pack) {
  * days, which the two spelled names skipped in silence - a road trip got no
  * cash plan at all and nothing said so.
  */
-function cashDaysByCountry(days, knownKeys) {
+function cashDaysByCountry(days, knownKeys, packForAliases) {
   var out = {}
   var list = Array.isArray(days) ? days : []
   for (var i = 0; i < list.length; i++) {
     var d = list[i] || {}
     var kind = String(d.kind || "")
     if (!dayKindLib.spendsLocalCash(kind)) continue
-    var c = normalizeCashCountry(d.country, knownKeys)
+    var c = normalizeCashCountry(d.country, knownKeys, packForAliases)
     if (!c) continue
     out[c] = (out[c] || 0) + 1
   }
@@ -231,12 +242,12 @@ function buildCashPlans(input) {
       ? Math.trunc(opts.party_size)
       : pack.default_party_size || 2
   var known = Object.keys(pack.countries || {})
-  var portMap = cashDaysByCountry(days, known)
+  var portMap = cashDaysByCountry(days, known, pack)
   var existingList = Array.isArray(opts.existingPlans) ? opts.existingPlans : []
   var existingByCountry = {}
   for (var e = 0; e < existingList.length; e++) {
     var ep = existingList[e]
-    var ec = normalizeCashCountry(ep.country, known)
+    var ec = normalizeCashCountry(ep.country, known, pack)
     if (!ec) continue
     if (asId(ep.scope_id || ep.scope) && asId(ep.scope_id || ep.scope) !== scopeId) {
       continue
@@ -250,7 +261,7 @@ function buildCashPlans(input) {
     var day = days[d] || {}
     var kind = String(day.kind || "")
     if (!dayKindLib.spendsLocalCash(kind)) continue
-    var nc = normalizeCashCountry(day.country, known)
+    var nc = normalizeCashCountry(day.country, known, pack)
     if (!nc) continue
     if (!pack.countries[nc]) continue
     countrySet[nc] = true
@@ -262,7 +273,7 @@ function buildCashPlans(input) {
   for (var a = 0; a < activities.length; a++) {
     var act = activities[a]
     if (!act || !act.cash_required) continue
-    var ac = normalizeCashCountry(act.country, known)
+    var ac = normalizeCashCountry(act.country, known, pack)
     if (!ac) continue
     var unitAmount = act.cost
     if (unitAmount == null || !isFinite(Number(unitAmount))) {
@@ -543,7 +554,7 @@ function resolveBankOrderScope(opts, planScopeIds, tripPlain) {
 /** Resolve include_in_bank_order from pack for a country key. */
 function includeInBankOrder(pack, country) {
   pack = pack || loadCashPack()
-  var key = normalizeCashCountry(country, Object.keys(pack.countries || {}))
+  var key = normalizeCashCountry(country, Object.keys(pack.countries || {}), pack)
   if (!key || !pack.countries[key]) return true
   return pack.countries[key].include_in_bank_order !== false
 }
