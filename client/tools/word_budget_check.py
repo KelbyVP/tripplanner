@@ -69,6 +69,9 @@ CHROME = {
     # app-spec 5.2 sync strip. Absent at rest, so it adds no at-rest word; it is
     # listed here so a rename fails this gate instead of painting an unknown bind.
     "Today.syncChip",
+    # The tooltip chooses a sentence from the fault enum. The bind is the
+    # comparison, not a painted word, so it adds nothing to the chrome count.
+    "Today.syncFault",
     "Today.closeLabel",
     "Today.addEventLabel",
     "Today.saveEventLabel",
@@ -239,6 +242,7 @@ CHROME = {
     "Chrome.scopeLabel",
     "Chrome.badgeText",
     "Chrome.statusLine",
+    "Chrome.syncFault",
     # TP-13 trip gate. Empty plate and sheets bind these; no at-rest literals.
     "TripGate.brandLine",
     "TripGate.emptyLine",
