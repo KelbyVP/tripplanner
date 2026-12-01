@@ -10,6 +10,7 @@ var entry = require("./entry_rules_lib.js")
 var cashLib = require("./cash_planner_lib.js")
 var bundle = require("./prompt_bundle_lib.js")
 var packLib = require("./pack_lib.js")
+var policy = require("./task_policy_lib.js")
 
 var asId = rem.asId
 
@@ -197,9 +198,35 @@ function assembleNotices(input) {
   return stampPrimaryScopes(notices, primaryByTrip)
 }
 
+function planTaskUpsert(existing, notice) {
+  if (!notice || !notice.concern_key) {
+    return { action: "skip", notice: notice, reason: "no_concern" }
+  }
+  if (!asId(notice.scope_id)) {
+    return { action: "skip", notice: notice, reason: "no_scope" }
+  }
+  if (!existing) return { action: "create", notice: notice }
+  var state = String(existing.state || "")
+  if (state === "confirmed" || state === "dismissed") {
+    return { action: "skip", notice: notice, reason: "terminal_state" }
+  }
+  var existScope = asId(existing.scope_id || existing.scope)
+  var wantScope = asId(notice.scope_id)
+  var boundId = policy.scopeBoundIdOf(notice.concern_key)
+  if (boundId && existScope && wantScope && existScope !== wantScope) {
+    return {
+      action: "delete_then_create",
+      notice: notice,
+      reason: boundId + "_scope_mismatch",
+    }
+  }
+  return { action: "update", notice: notice }
+}
+
 module.exports = {
   assembleNotices: assembleNotices,
   applyNoticeToRecord: applyNoticeToRecord,
   recordToPlainDoc: recordToPlainDoc,
   firstRecordOrNull: firstRecordOrNull,
+  planTaskUpsert: planTaskUpsert,
 }

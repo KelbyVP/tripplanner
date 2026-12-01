@@ -29,7 +29,7 @@ const repoRoot = join(here, "..", "..", "..")
 /** Keys the hook files read off an incoming envelope. */
 const SERVER_FILES = [
   "host/pb_hooks/sync_lib.js",
-  "host/pb_hooks/routes_lib.js",
+  "host/pb_hooks/routes/sync_push_route_lib.js",
 ]
 
 /**
@@ -123,7 +123,7 @@ test("the conflict outcome the client marks on is the one the server returns", (
 })
 
 test("the response fields the client parses are the ones the route writes", () => {
-  const route = readText("host/pb_hooks/routes_lib.js")
+  const route = readText("host/pb_hooks/routes/sync_push_route_lib.js")
   for (const key of ["uuid", "outcome", "applied", "contested"]) {
     assert.match(route, new RegExp("\\b" + key + ":"), key + " is not in the route's result line")
   }

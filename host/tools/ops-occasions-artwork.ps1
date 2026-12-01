@@ -157,6 +157,12 @@ $files = @(
   # the first request to any of the four.
   "routes.pb.js",
   "routes_lib.js",
+  "routes/intown_route_lib.js",
+  "routes/route_common.js",
+  "routes/invite_route_lib.js",
+  "routes/sync_push_route_lib.js",
+  "routes/sync_pull_route_lib.js",
+  "routes/reference_route_lib.js",
   "invite_lib.js",
   "invite_words.js",
   "reference_lib.js",

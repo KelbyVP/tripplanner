@@ -23,38 +23,6 @@ var checks = require("../after_write_lib.js")
  * Implementations of the catalog AFTER_WRITE checks, by name.
  * A name in catalog.js that is missing here is a bug, not a no-op.
  */
-var AFTER_WRITE_IMPL = {
-  assertAlbumMediaScope: checks.assertAlbumMediaScope,
-  assertOccasionDayScope: checks.assertOccasionDayScope,
-  assertActivityOccasionScope: checks.assertActivityOccasionScope,
-  assertOutfitOccasionExists: checks.assertOutfitOccasionExists,
-  // Brief 12 K17: the ashore check registers HERE, never in scope_lib.js.
-  assertDayAshore: checks.assertDayAshore,
-  // Brief 20 K23: rebuildInTownWindows window grouping and option sync.
-  rebuildInTownWindows: checks.rebuildInTownWindows,
-  assertQuotaTarget: checks.assertQuotaTarget,
-  assertPackingPlanRefsExist: checks.assertPackingPlanRefsExist,
-  assertArtworkSubjectScope: checks.assertArtworkSubjectScope,
-  assertCaptionSubjectScope: checks.assertCaptionSubjectScope,
-  assertWalkSubjectScope: checks.assertWalkSubjectScope,
-  assertTaskSourceScope: checks.assertTaskSourceScope,
-  // Brief 14 K3: the security half of the check-in check. The body-key half is
-  // a REQUEST_BODY entry, routed by dispatch/request_body.js - a model hook has
-  // no request body to read.
-  assertCheckinRefs: checks.assertCheckinRefs,
-  // TDD step 2.9: consent and input provenance for a likeness. Registered here
-  // like every other check; the body is after_write_lib's thin delegate over
-  // likeness_lib.js, the same shape assertDayAshore has over ashore_lib.js.
-  assertLikenessConsent: checks.assertLikenessConsent,
-  // TDD step 1.9 (C42). The T6 rule reads `participants`, so a hook owns it.
-  assertConflictParticipants: checks.assertConflictParticipants,
-  // TDD step 1.18 (C28). `sources` is unscoped, which is why the kernel asks
-  // Plane 2 about every non-system collection and not only the scoped ones.
-  assertSourceLicense: checks.assertSourceLicense,
-  // TDD step 1.20 (S12). json refuses nothing, so the vocabulary needs a check.
-  assertPackingItemStates: checks.assertPackingItemStates,
-}
-
 /**
  * A collection's checks, as a list.
  *
@@ -67,6 +35,19 @@ var AFTER_WRITE_IMPL = {
 function checkNamesFor(entry) {
   if (!entry) return []
   return Array.isArray(entry) ? entry : [entry]
+}
+
+// Built once, from the catalog, at load. A name added to AFTER_WRITE after
+// this module has loaded is not a check until the process loads again, which
+// is what keeps a mutated catalog from silently growing the implementation map.
+var AFTER_WRITE_IMPL = {}
+var afterWriteEntries = Object.values(catalog.AFTER_WRITE || {})
+for (var ai = 0; ai < afterWriteEntries.length; ai++) {
+  var implNames = checkNamesFor(afterWriteEntries[ai])
+  for (var an = 0; an < implNames.length; an++) {
+    var implName = implNames[an]
+    if (typeof checks[implName] === "function") AFTER_WRITE_IMPL[implName] = checks[implName]
+  }
 }
 
 function resolveAfterWriteCheck(fnName) {
