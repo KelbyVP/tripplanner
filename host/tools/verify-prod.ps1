@@ -6,7 +6,7 @@
 .DESCRIPTION
   Superuser GET of live rules vs RULES, row counts vs a content manifest,
   and the 006 unique concern_key index. Fail closed. Does not write rows.
-  Does not talk to port 8090 and does not stop the listener on 8091.
+  Does not talk to the health-tracker port and does not stop the production listener.
 #>
 param(
   [string]$Url = "",
@@ -47,7 +47,11 @@ if (-not $AdminEmail -or -not $AdminPassword) {
 }
 
 if (-not $Url) { Write-Fail "TP_URL / -Url required" }
-if ($Url -match ':8090(\D|$)') { Write-Fail "refusing Health Tracker port 8090" }
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+$healthPort = [string](Get-TripPlannerTopology).health_tracker_port
+if ($Url -match (":" + $healthPort + "(\D|$)")) {
+  Write-Fail ("refusing Health Tracker port " + $healthPort)
+}
 if (-not $ManifestPath) { Write-Fail "TP_CONTENT_MANIFEST / -ManifestPath required" }
 if (-not (Test-Path -LiteralPath $ManifestPath)) {
   Write-Fail ("unreadable manifest: " + $ManifestPath)

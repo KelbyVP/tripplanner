@@ -2,7 +2,8 @@
  * Phase A content manifest generator and parser (A.2 / A.5).
  * Per collection: row count and sha256 of ids sorted.
  * Encoding: SHA-256 of UTF-8 sorted ids joined by LF (no trailing newline).
- * Read-only. Fail closed without a live source. Never talks to :8090.
+ * Read-only. Fail closed without a live source. Never talks to the
+ * health-tracker port.
  * Depth is a parameter, not a constant: a re-baseline mints a new depth
  * (2, 3, ...); DEFAULT_DEPTH is only the fallback when none is given.
  * MANIFEST_HEADING_RE is the one shared definition of "what a manifest
@@ -14,14 +15,15 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { adminEnv, connectAdmin } from "./artwork-cli-bootstrap.mjs"
 import { PINNED, growthClass } from "./lib/append-only.mjs"
+import { loadTopology } from "./lib/pb-connect.mjs"
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const SHA256_RE = /^[a-f0-9]{64}$/
-const HEALTH_TRACKER_PORT = /:8090(?:\/|$)/
 const EMPTY_SHA256 = createHash("sha256").update("", "utf8").digest("hex")
+const topology = loadTopology()
 
 export const IDS_ENCODING = "sha256-utf8-lf-sorted-ids"
-export const DEFAULT_HOST = "SERVER-2019"
+export const DEFAULT_HOST = topology.host_name
 // Provenance is not defaultable. A default that names one past operator
 // signs every future manifest with a name that did not run it, which is
 // exactly the defect this constant used to carry ("grok-execute-plan").
@@ -70,8 +72,9 @@ export function isContentCollection(col) {
 
 export function refuseHealthTracker(url) {
   if (!url) throw new Error("TP_URL required")
-  if (HEALTH_TRACKER_PORT.test(String(url))) {
-    throw new Error("refusing Health Tracker port :8090")
+  const port = topology.health_tracker_port
+  if (new RegExp(":" + port + "(?:/|$)").test(String(url))) {
+    throw new Error("refusing Health Tracker port :" + port)
   }
 }
 
@@ -282,7 +285,7 @@ export function formatManifestMarkdown(manifest) {
     "| Empty collection hash | `" +
     EMPTY_SHA256 +
     "` |\n" +
-    "| Health Tracker `:8090` | not contacted |\n" +
+    "| Health Tracker `:" + topology.health_tracker_port + "` | not contacted |\n" +
     "\n" +
     "## Collections\n" +
     "\n" +

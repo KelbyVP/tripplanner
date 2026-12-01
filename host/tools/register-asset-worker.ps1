@@ -13,7 +13,7 @@
 # see it because PowerShell has no export table. The mechanics live here once;
 # each worker's script passes only what genuinely differs.
 #
-# Registers a scheduled task on THIS machine. It never touches :8091.
+# Registers a scheduled task on THIS machine. It never opens the production listener.
 #
 # RUN IT AS THE TASK'S ACCOUNT
 # ----------------------------
@@ -103,6 +103,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+. (Join-Path $PSScriptRoot "worker-files.ps1")
+. (Join-Path $PSScriptRoot "worker-task.ps1")
+. (Join-Path $PSScriptRoot "worker-provision.ps1")
+$WorkerToolsDir = $PSScriptRoot
 if (-not $Root) { $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
 if (-not [System.IO.Path]::IsPathRooted($Root)) {
   Write-Host "FAIL -Root must be an absolute path"
@@ -132,115 +137,7 @@ function Get-TpEnv([string]$name) {
   return $val
 }
 
-function Esc-Single([string]$s) {
-  if ($null -eq $s) { return "" }
-  return ($s -replace "'", "''")
-}
-
-function Protect-FileInPlace([string]$src, [string]$dest) {
-  # DPAPI-encrypt $src into $dest (base64), read it back, then delete $src.
-  Add-Type -AssemblyName System.Security
-  $bytes = [System.IO.File]::ReadAllBytes($src)
-  $blob = [System.Security.Cryptography.ProtectedData]::Protect($bytes, $null,
-    [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
-  [System.IO.File]::WriteAllText($dest, [Convert]::ToBase64String($blob), (New-Object System.Text.UTF8Encoding $false))
-  $check = [System.Security.Cryptography.ProtectedData]::Unprotect(
-    [Convert]::FromBase64String([System.IO.File]::ReadAllText($dest).Trim()), $null,
-    [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
-  if ([Convert]::ToBase64String($check) -cne [Convert]::ToBase64String($bytes)) {
-    throw "encrypted copy of $src does not read back; plaintext left in place"
-  }
-  Remove-Item -LiteralPath $src -Force
-}
-
-function Protect-PlaintextRunners {
-  # Move plaintext runners out of the runner folder into a new backup stamp,
-  # encrypted, then encrypt any plaintext file already in the backup folder.
-  $n = 0
-  if (Test-Path -LiteralPath $localDir) {
-    $hits = @(Get-ChildItem -LiteralPath $localDir -File -Force | Where-Object {
-        $_.Length -lt 1MB -and (Select-String -LiteralPath $_.FullName -Pattern "TP_WORKER_PASSWORD\s*=\s*['""]" -Quiet)
-      })
-    if ($hits.Count -gt 0) {
-      $dest = Join-Path $backupDir (Get-Date -Format "yyyyMMdd-HHmmss")
-      New-Item -ItemType Directory -Path $dest -Force | Out-Null
-      foreach ($h in $hits) {
-        Protect-FileInPlace $h.FullName (Join-Path $dest ($h.Name + ".dpapi"))
-        Write-Host ("Moved plaintext runner {0} to {1} (DPAPI-encrypted)" -f $h.Name, $dest)
-        $n++
-      }
-    }
-  }
-  if (Test-Path -LiteralPath $backupDir) {
-    $old = @(Get-ChildItem -LiteralPath $backupDir -File -Recurse -Force | Where-Object { $_.Extension -ine ".dpapi" })
-    foreach ($o in $old) {
-      Protect-FileInPlace $o.FullName ($o.FullName + ".dpapi")
-      Write-Host ("Encrypted backup {0}" -f $o.FullName)
-      $n++
-    }
-  }
-  return $n
-}
-
-function To-Span([string]$iso, [string]$what) {
-  try { return [System.Xml.XmlConvert]::ToTimeSpan($iso) } catch {
-    Write-Host "FAIL $what must be an ISO 8601 duration such as PT0S, got $iso"
-    exit 1
-  }
-}
 $limit = To-Span $ExecutionTimeLimit "-ExecutionTimeLimit"
-
-function New-WorkerTrigger {
-  if ($AtLogon) { return New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME }
-  if ($RepetitionDuration) {
-    return New-ScheduledTaskTrigger -Once -At (Get-Date) `
-      -RepetitionInterval (New-TimeSpan -Minutes 1) `
-      -RepetitionDuration (To-Span $RepetitionDuration "-RepetitionDuration")
-  }
-  # No -RepetitionDuration: repeat indefinitely.
-  return New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)
-}
-
-function New-WorkerSettings {
-  if ($AtLogon) {
-    return New-ScheduledTaskSettingsSet `
-      -AllowStartIfOnBatteries `
-      -DontStopIfGoingOnBatteries `
-      -StartWhenAvailable `
-      -MultipleInstances IgnoreNew `
-      -RestartCount 999 `
-      -RestartInterval (New-TimeSpan -Minutes 1) `
-      -ExecutionTimeLimit $limit
-  }
-  return New-ScheduledTaskSettingsSet `
-    -AllowStartIfOnBatteries `
-    -DontStopIfGoingOnBatteries `
-    -StartWhenAvailable `
-    -MultipleInstances IgnoreNew `
-    -ExecutionTimeLimit $limit
-}
-
-function Get-Shape($trig, $set) {
-  $lim = [string]$set.ExecutionTimeLimit
-  if (-not $lim -or $lim -eq "P0D") { $lim = "PT0S" }
-  $kind = "once"
-  if ([string]$trig.CimClass.CimClassName -match "Logon") { $kind = "logon" }
-  [ordered]@{
-    triggerKind        = $kind
-    executionTimeLimit = $lim
-    repetitionInterval = [string]$trig.Repetition.Interval
-    repetitionDuration = [string]$trig.Repetition.Duration
-  }
-}
-
-# conhost --headless gives powershell no console window at all, so a task
-# that runs while the user is logged on never flashes or holds a window.
-function New-WorkerAction([string]$runnerPath) {
-  return New-ScheduledTaskAction `
-    -Execute (Join-Path $env:SystemRoot "System32\conhost.exe") `
-    -Argument "--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$runnerPath`"" `
-    -WorkingDirectory $root
-}
 
 if ($PrintOnly) {
   $shape = Get-Shape (New-WorkerTrigger) (New-WorkerSettings)
@@ -292,109 +189,9 @@ if (-not (Test-Path $localDir)) {
   New-Item -ItemType Directory -Path $localDir -Force | Out-Null
 }
 $runner = Join-Path $localDir $RunnerName
-Add-Type -AssemblyName System.Security
 $credFile = Join-Path $localDir ($TaskName + ".password.dpapi")
 $emailFile = Join-Path $localDir ($TaskName + ".email")
 
-function New-WorkerPassword {
-  $bytes = New-Object byte[] 32
-  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-  try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-  return ([Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "-").Replace("/", "_"))
-}
-
-function Read-DpapiText([string]$path) {
-  if (-not (Test-Path -LiteralPath $path)) { return $null }
-  try {
-    $raw = [System.IO.File]::ReadAllText($path).Trim()
-    $blob = [Convert]::FromBase64String($raw)
-    $plain = [System.Security.Cryptography.ProtectedData]::Unprotect(
-      $blob, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
-    return [System.Text.Encoding]::UTF8.GetString($plain)
-  } catch { return $null }
-}
-
-function Format-ProcArgs([string[]]$items) {
-  $out = @()
-  foreach ($a in $items) {
-    if ($a -match '\s') { $out += ('"' + ($a -replace '"', '\"') + '"') }
-    else { $out += $a }
-  }
-  return ($out -join " ")
-}
-
-function Get-ProvisionBootstrap {
-  # Runs on the PocketBase host. Line 1 is the provision script, base64.
-  # Line 2 is the JSON request. Both arrive on stdin; neither is on argv.
-  $text = @'
-$ErrorActionPreference = "Stop"
-$scriptLine = [Console]::In.ReadLine()
-$request = [Console]::In.ReadLine()
-$dir = Join-Path $env:TEMP ("tp-prov-" + [guid]::NewGuid().ToString("n"))
-New-Item -ItemType Directory -Path $dir | Out-Null
-$file = Join-Path $dir "provision-asset-worker.ps1"
-[System.IO.File]::WriteAllText($file, [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($scriptLine)), (New-Object System.Text.UTF8Encoding $false))
-$inner = New-Object System.Diagnostics.ProcessStartInfo
-$inner.FileName = "powershell.exe"
-$inner.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$file`""
-$inner.UseShellExecute = $false
-$inner.CreateNoWindow = $true
-$inner.RedirectStandardInput = $true
-$inner.RedirectStandardOutput = $true
-$inner.RedirectStandardError = $true
-$child = [System.Diagnostics.Process]::Start($inner)
-$child.StandardInput.WriteLine($request)
-$child.StandardInput.Close()
-$cout = $child.StandardOutput.ReadToEnd()
-$cerr = $child.StandardError.ReadToEnd()
-$child.WaitForExit()
-Remove-Item -LiteralPath $dir -Recurse -Force
-if ($cout) { [Console]::Out.Write($cout) }
-if ($cerr) { [Console]::Error.Write($cerr) }
-exit $child.ExitCode
-'@
-  return [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($text))
-}
-
-function Invoke-WorkerProvision([string]$account, [string]$secret, [string]$pbUrl) {
-  $provPath = Join-Path $PSScriptRoot "provision-asset-worker.ps1"
-  # Raw bytes, not ReadAllText: a default encoding would change the payload
-  # the other side hashes against the file.
-  $scriptB64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($provPath))
-  if (-not $pbUrl) { return @{ ok = $false; detail = "TP_URL required" } }
-  $request = (@{ email = $account; password = $secret; url = $pbUrl } | ConvertTo-Json -Compress)
-  $cmd = @($ProvisionCommand)
-  if ($cmd.Count -eq 0) {
-    $cmd = @("ssh", "-o", "BatchMode=yes", $ProvisionHost, "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", "{BOOTSTRAP}")
-    $cmd[$cmd.Count - 1] = Get-ProvisionBootstrap
-  }
-  $psi = New-Object System.Diagnostics.ProcessStartInfo
-  $psi.FileName = $cmd[0]
-  $tail = @()
-  for ($i = 1; $i -lt $cmd.Count; $i++) { $tail += $cmd[$i] }
-  $psi.Arguments = (Format-ProcArgs $tail)
-  $psi.CreateNoWindow = $true
-  $psi.UseShellExecute = $false
-  $psi.RedirectStandardInput = $true
-  $psi.RedirectStandardOutput = $true
-  $psi.RedirectStandardError = $true
-  $p = [System.Diagnostics.Process]::Start($psi)
-  # The default StreamWriter follows the console code page. Write the two
-  # lines as UTF-8 with no BOM so the other side reads the base64 unchanged.
-  $stdin = New-Object System.IO.StreamWriter($p.StandardInput.BaseStream, (New-Object System.Text.UTF8Encoding $false))
-  $stdin.WriteLine($scriptB64)
-  $stdin.WriteLine($request)
-  $stdin.Flush()
-  $stdin.Close()
-  $out = $p.StandardOutput.ReadToEnd()
-  $errText = $p.StandardError.ReadToEnd()
-  $p.WaitForExit()
-  $detail = (($out + " " + $errText) -replace '\s+', ' ').Trim()
-  $action = ""
-  if ($detail -match "PROVISIONED created ") { $action = "created" }
-  elseif ($detail -match "PROVISIONED reset ") { $action = "reset" }
-  return @{ ok = ($p.ExitCode -eq 0 -and $action); action = $action; detail = $detail }
-}
 
 $storedEmail = ""
 if (Test-Path -LiteralPath $emailFile) {
@@ -414,9 +211,7 @@ if ($reuse) {
   # The password never goes into the runner. DPAPI, CurrentUser scope, so only
   # this Windows user on this machine can read it back. .NET directly, so a
   # pwsh-polluted PSModulePath cannot break it.
-  $blob = [System.Security.Cryptography.ProtectedData]::Protect(
-    [System.Text.Encoding]::UTF8.GetBytes($password), $null,
-    [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+  $blob = Protect-TripPlannerBytes ([System.Text.Encoding]::UTF8.GetBytes($password))
   [System.IO.File]::WriteAllText($credFile, [Convert]::ToBase64String($blob), (New-Object System.Text.UTF8Encoding $false))
   [System.IO.File]::WriteAllText($emailFile, $email, (New-Object System.Text.UTF8Encoding $false))
   $password = $null
@@ -476,19 +271,8 @@ $principal = New-ScheduledTaskPrincipal `
   -LogonType Interactive `
   -RunLevel Limited
 
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
-  -Settings $settings -Principal $principal -Force | Out-Null
-
-function Get-RunShape($act, $prin) {
-  [ordered]@{
-    execute          = [string]$act.Execute
-    arguments        = [string]$act.Arguments
-    workingDirectory = [string]$act.WorkingDirectory
-    userId           = [string]$prin.UserId
-    logonType        = [string]$prin.LogonType
-    runLevel         = [string]$prin.RunLevel
-  }
-}
+Register-TripPlannerTask -TaskName $TaskName -Action $action -Trigger $trigger `
+  -Settings $settings -Principal $principal
 
 $want = Get-Shape $trigger $settings
 $task = Get-ScheduledTask -TaskName $TaskName

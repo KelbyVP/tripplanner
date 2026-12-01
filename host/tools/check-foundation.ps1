@@ -2,9 +2,12 @@
 # Human entrypoint for health checks. ASCII only.
 
 $ErrorActionPreference = "Stop"
-$root = "Z:\Dad\Coding\TripPlanner\pb"
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+$topo = Get-TripPlannerTopology
+$root = Get-TripPlannerPbDir $topo
 if (-not (Test-Path $root)) { $root = $PSScriptRoot }
-$base = "http://100.102.12.105:8091"
+$base = Get-TripPlannerProdBase $topo
+$peer = Get-TripPlannerPeerHealth $topo
 
 $secretsHelper = Join-Path $root "secrets.ps1"
 if (-not (Test-Path $secretsHelper)) {
@@ -22,7 +25,7 @@ $items = @($cols.items | Where-Object { -not $_.name.StartsWith("_") -and $_.typ
 Write-Host ("collections " + $items.Count)
 Write-Host (($items | ForEach-Object { $_.name } | Sort-Object) -join ", ")
 
-$ht = Invoke-RestMethod -Uri "http://127.0.0.1:8090/api/health"
+$ht = Invoke-RestMethod -Uri $peer
 Write-Host ("health_tracker " + ($ht | ConvertTo-Json -Compress))
 
 $tp = Invoke-RestMethod -Uri "$base/api/health"

@@ -826,12 +826,13 @@ describe("verify-prod.ps1 wrapper", () => {
 
   it("the wrapper refuses 8090, does not stop 8091, and does not write rows (boundary)", () => {
     const src = readFileSync(ps1Path, "utf8")
-    assert.match(src, /refusing Health Tracker port 8090/)
+    assert.match(src, /refusing Health Tracker port/)
+    assert.match(src, /health_tracker_port/)
     assert.doesNotMatch(src, /Stop-Process/)
     assert.doesNotMatch(src, /Stop-ScheduledTask/)
     assert.doesNotMatch(src, /Invoke-RestMethod/)
     const mjs = readFileSync(mjsPath, "utf8")
-    assert.match(mjs, /8090/)
+    assert.match(mjs, /health_tracker_port/)
     assert.doesNotMatch(mjs, /collection\([^)]*\)\s*\.\s*(create|update|delete)\(/)
   })
 

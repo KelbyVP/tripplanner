@@ -1,14 +1,16 @@
 # start-pocketbase.ps1 - task body for TripPlannerPocketBase (not a human entrypoint).
 # Use register-and-start.ps1 to register the task and start it.
 #
-# Port 8091, Tailscale bind only. Superuser must exist before first serve.
-# Health Tracker owns 8090 - do not touch it.
+# TripPlanner port, Tailscale bind only. Superuser must exist before first serve.
+# Health Tracker owns its own port - do not touch it.
 # ASCII only for Windows PowerShell 5.1.
 
 $ErrorActionPreference = "Stop"
-$port = 8091
-$bind = "100.102.12.105:${port}"
-$root = "Z:\Dad\Coding\TripPlanner\pb"
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+$topo = Get-TripPlannerTopology
+$port = [int]$topo.tripplanner_port
+$bind = "$($topo.tailscale_ip):${port}"
+$root = Get-TripPlannerPbDir $topo
 $exe  = Join-Path $root "pocketbase.exe"
 $log  = Join-Path $root "pb-launcher.log"
 
@@ -18,7 +20,7 @@ function Write-Log([string]$m) {
 
 # Gap C16's residual: `serve` applies pending migrations, so a start is the
 # migration event unless something stops it. The guard travels beside this file
-# in both layouts (pb\ on SERVER-2019, host\tools\ in the repo).
+# in both layouts (pb\ on the house server, host\tools\ in the repo).
 #
 # Dot-sourced HERE, below Write-Log and behind a retry, not at the top of the
 # file: a deploy that copied the start scripts and forgot pb-serve-guard.ps1

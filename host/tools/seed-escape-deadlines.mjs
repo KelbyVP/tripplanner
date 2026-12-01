@@ -5,7 +5,7 @@
  *
  * Ops note - party selection:
  *   - Cron = all trip-scope members (membership-only selectTripParty; no allowlist).
- *     Clint/Dawnell included if on Escape scope. Non-Kelby push_tokens must stay disabled on :8091.
+ *     Clint/Dawnell included if on Escape scope. Non-Kelby push_tokens must stay disabled on production.
  *   - Seed = Kelby+Jill only via ESCAPE_PARTY_KEYS allowlist (production Escape parity).
  *   - Allowlist emails = fixture USERS + ESCAPE_PARTY_EMAIL_ALIASES
  *     (kelbyvp@gmail.com, jillvp@hotmail.com) or ESCAPE_PARTY_EMAILS env override.

@@ -14,14 +14,33 @@ import {
 } from "./verify-prod.mjs"
 
 import { repoRoot } from "./lib/repo-root.mjs"
+import {
+  healthTrackerUrl,
+  isHealthTrackerUrl,
+  loadTopology,
+  productionPbData,
+  productionUrl,
+} from "./lib/pb-connect.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const defaultRoot = repoRoot()
+const topology = loadTopology()
 
-export const FORBIDDEN_PORTS = { healthTracker: 8090, production: 8091 }
-export const PRODUCTION_PB_DATA = "Z:\\Dad\\Coding\\TripPlanner\\pb\\pb_data"
-export const DEFAULT_PROD_URL = "http://100.102.12.105:8091"
-export const DEFAULT_HEALTH_TRACKER_URL = "http://127.0.0.1:8090"
+export const FORBIDDEN_PORTS = {
+  healthTracker: topology.health_tracker_port,
+  production: topology.tripplanner_port,
+}
+export const PRODUCTION_PB_DATA = productionPbData(topology)
+export const DEFAULT_PROD_URL = productionUrl(topology)
+export const DEFAULT_HEALTH_TRACKER_URL = healthTrackerUrl(topology)
+
+function refusingHealthTracker() {
+  return "refusing Health Tracker port " + FORBIDDEN_PORTS.healthTracker
+}
+
+function refusingProductionPort() {
+  return "refusing production port " + FORBIDDEN_PORTS.production + " as rehearsal port"
+}
 
 const ROLLBACK = "pb_data restore, never migrate down"
 
@@ -71,10 +90,10 @@ export function assertRehearsalPort(port) {
     throw new Error("rehearsal port required")
   }
   if (n === FORBIDDEN_PORTS.healthTracker) {
-    throw new Error("refusing Health Tracker port 8090")
+    throw new Error(refusingHealthTracker())
   }
   if (n === FORBIDDEN_PORTS.production) {
-    throw new Error("refusing production port 8091 as rehearsal port")
+    throw new Error(refusingProductionPort())
   }
   return n
 }
@@ -222,10 +241,10 @@ export function rehearsalEnv(env, flags) {
     const url = urlRaw || "http://127.0.0.1:" + port
     const urlPort = portFromUrl(url)
     if (urlPort === FORBIDDEN_PORTS.healthTracker) {
-      return { ok: false, error: "refusing Health Tracker port 8090" }
+      return { ok: false, error: refusingHealthTracker() }
     }
     if (urlPort === FORBIDDEN_PORTS.production) {
-      return { ok: false, error: "refusing production port 8091 as rehearsal port" }
+      return { ok: false, error: refusingProductionPort() }
     }
     if (urlPort != null && urlPort !== port) {
       return { ok: false, error: "rehearsal url port does not match --port" }
@@ -247,8 +266,8 @@ export function rehearsalEnv(env, flags) {
     }
 
     const prodUrl = String(f.prodUrl || bag.TP_PROD_URL || DEFAULT_PROD_URL).trim()
-    if (/:8090\b/.test(prodUrl)) {
-      return { ok: false, error: "refusing Health Tracker port 8090" }
+    if (isHealthTrackerUrl(prodUrl, topology)) {
+      return { ok: false, error: refusingHealthTracker() }
     }
     if (portFromUrl(prodUrl) === port) {
       return { ok: false, error: "production probe must not target the rehearsal port" }
@@ -258,7 +277,10 @@ export function rehearsalEnv(env, flags) {
       f.healthTrackerUrl || bag.TP_HEALTH_TRACKER_URL || DEFAULT_HEALTH_TRACKER_URL
     ).trim()
     if (portFromUrl(healthTrackerUrl) !== FORBIDDEN_PORTS.healthTracker) {
-      return { ok: false, error: "Health Tracker probe must target port 8090" }
+      return {
+        ok: false,
+        error: "Health Tracker probe must target port " + FORBIDDEN_PORTS.healthTracker,
+      }
     }
 
     const outPath = String(f.outPath || bag.TP_A5_OUT || "").trim()
@@ -292,7 +314,7 @@ export function parseFoundationOutput(output, exitCode) {
   const hasHealthTracker = /(?:^|\r?\n)health_tracker\s+/.test(src)
   const hasTripPlanner = /(?:^|\r?\n)tripplanner\s+/.test(src)
   const errors = []
-  if (exit !== 0) errors.push("check-foundation.ps1 not healthy on :8091")
+  if (exit !== 0) errors.push("check-foundation.ps1 not healthy on :" + FORBIDDEN_PORTS.production)
   if (exit === 0 && count < 25) {
     errors.push("check-foundation.ps1 collections " + count + " < 25")
   }
@@ -317,7 +339,7 @@ export function healthUrl(url) {
 
 export function healthTrackerAnswers(probe) {
   if (!probe || probe.status !== 200) {
-    return { ok: false, error: "Health Tracker :8090 did not answer" }
+    return { ok: false, error: "Health Tracker :" + FORBIDDEN_PORTS.healthTracker + " did not answer" }
   }
   return { ok: true, status: 200 }
 }
@@ -369,7 +391,7 @@ export function runFoundationScript(scriptPath, spawnFn) {
       ok: false,
       exitCode: 1,
       output: "",
-      errors: ["check-foundation.ps1 not healthy on :8091"],
+      errors: ["check-foundation.ps1 not healthy on :" + FORBIDDEN_PORTS.production],
     }
   }
   const output = String((r && r.stdout) || "") + String((r && r.stderr) || "")
@@ -387,11 +409,12 @@ export function evaluateA5(input) {
   if (!foundation || foundation.ok !== true) {
     const extra = foundation && Array.isArray(foundation.errors) ? foundation.errors : []
     if (extra.length) errors.push(...extra)
-    else errors.push("check-foundation.ps1 not healthy on :8091")
+    else errors.push("check-foundation.ps1 not healthy on :" + FORBIDDEN_PORTS.production)
   }
   if (!healthTracker || healthTracker.ok !== true) {
     errors.push(
-      (healthTracker && healthTracker.error) || "Health Tracker :8090 did not answer"
+      (healthTracker && healthTracker.error) ||
+        "Health Tracker :" + FORBIDDEN_PORTS.healthTracker + " did not answer"
     )
   }
   const n = Object.keys(manifest.collections || {}).length
@@ -400,7 +423,14 @@ export function evaluateA5(input) {
     ok,
     errors,
     line: ok
-      ? "PASS  a5 counts " + n + "/" + n + "  foundation :8091  health-tracker :8090"
+      ? "PASS  a5 counts " +
+        n +
+        "/" +
+        n +
+        "  foundation :" +
+        FORBIDDEN_PORTS.production +
+        "  health-tracker :" +
+        FORBIDDEN_PORTS.healthTracker
       : "FAIL  " + errors[0],
     rollback: ROLLBACK,
   }
@@ -489,7 +519,7 @@ export async function runRehearsal(opts = {}) {
       foundation = {
         ok: false,
         errors: [
-          "check-foundation.ps1 not healthy on :8091: " +
+          "check-foundation.ps1 not healthy on :" + FORBIDDEN_PORTS.production + ": " +
             (e && e.message ? e.message : String(e)),
         ],
       }

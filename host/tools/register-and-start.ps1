@@ -1,5 +1,5 @@
 # Register durable scheduled task and start TripPlanner PocketBase.
-# Human entrypoint for SERVER-2019. Survives SSH session end.
+# Human entrypoint for the house server. Survives SSH session end.
 # ASCII only for Windows PowerShell 5.1.
 #
 #   register-and-start.ps1           register task + start
@@ -10,7 +10,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = "Z:\Dad\Coding\TripPlanner\pb"
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+$topo = Get-TripPlannerTopology
+$root = Get-TripPlannerPbDir $topo
+$port = [int]$topo.tripplanner_port
+$healthPort = [int]$topo.health_tracker_port
+$base = Get-TripPlannerProdBase $topo
+$peer = Get-TripPlannerPeerHealth $topo
 $taskName = "TripPlannerPocketBase"
 $launcher = Join-Path $root "start-pocketbase.ps1"
 $secretsHelper = Join-Path $root "secrets.ps1"
@@ -49,7 +55,7 @@ if ($Restart) {
   }
   Write-Host "Restarting $taskName..."
   Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-  Get-NetTCPConnection -LocalPort 8091 -State Listen -ErrorAction SilentlyContinue |
+  Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
     ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 2
   Start-ScheduledTask -TaskName $taskName
@@ -60,7 +66,7 @@ if ($Restart) {
   & $exe superuser upsert $creds.Email $creds.Password --dir $data
   if ($LASTEXITCODE -ne 0) { throw "superuser upsert failed" }
 
-  Get-NetTCPConnection -LocalPort 8091 -State Listen -ErrorAction SilentlyContinue |
+  Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
     ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
 
   $action = New-ScheduledTaskAction `
@@ -79,33 +85,33 @@ if ($Restart) {
 
   $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
 
-  Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
-    -Settings $settings -Principal $principal -Force | Out-Null
+  Register-TripPlannerTask -TaskName $taskName -Action $action -Trigger $trigger `
+    -Settings $settings -Principal $principal
 
   Write-Host "Starting task $taskName..."
   Start-ScheduledTask -TaskName $taskName
   Start-Sleep -Seconds 5
 }
 
-$ok8091 = $false
+$okTrip = $false
 try {
-  $r = Invoke-WebRequest -Uri "http://100.102.12.105:8091/api/health" -UseBasicParsing -TimeoutSec 8
-  Write-Host ("TripPlanner 8091 => " + $r.Content)
-  $ok8091 = $true
+  $r = Invoke-WebRequest -Uri "$base/api/health" -UseBasicParsing -TimeoutSec 8
+  Write-Host ("TripPlanner $port => " + $r.Content)
+  $okTrip = $true
 } catch {
-  Write-Host ("TripPlanner 8091 FAIL: " + $_.Exception.Message)
+  Write-Host ("TripPlanner $port FAIL: " + $_.Exception.Message)
 }
 
 try {
-  $r2 = Invoke-WebRequest -Uri "http://127.0.0.1:8090/api/health" -UseBasicParsing -TimeoutSec 5
-  Write-Host ("HealthTracker 8090 => " + $r2.Content)
+  $r2 = Invoke-WebRequest -Uri $peer -UseBasicParsing -TimeoutSec 5
+  Write-Host ("HealthTracker $healthPort => " + $r2.Content)
 } catch {
-  Write-Host ("HealthTracker 8090 WARN: " + $_.Exception.Message)
+  Write-Host ("HealthTracker $healthPort WARN: " + $_.Exception.Message)
 }
 
-Get-NetTCPConnection -LocalPort 8090,8091 -State Listen -ErrorAction SilentlyContinue |
+Get-NetTCPConnection -LocalPort $healthPort,$port -State Listen -ErrorAction SilentlyContinue |
   Format-Table LocalAddress, LocalPort, OwningProcess -AutoSize
 
 Get-ScheduledTask -TaskName $taskName | Format-List TaskName, State
 
-if (-not $ok8091) { exit 1 }
+if (-not $okTrip) { exit 1 }

@@ -4,7 +4,7 @@
  * WHY THIS EXISTS (gap C16's residual)
  * ------------------------------------
  * PocketBase applies pending migrations on `serve`, so a restart IS the
- * migration event. That is the shape that held :8091 down for about two and a
+ * migration event. That is the shape that held production down for about two and a
  * half minutes on 2026-08-25: pipeline/contract.js asserts every descriptor
  * against the live schema at boot and fails closed, so the hook set copied
  * beside migration 015 refused to boot - and the boot it was refusing was the

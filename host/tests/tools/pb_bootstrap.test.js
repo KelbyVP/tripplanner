@@ -53,10 +53,9 @@ const CONNECT_ALLOW = ["host/tools/lib/pb-connect.mjs"]
  * `lib/pb-connect.mjs` declares the marker this sweep searches for, so it holds
  * the literal by definition; it never connects to it.
  */
-const HOST_LITERAL_ALLOW = [
-  "host/tools/restore-rehearsal.mjs",
-  "host/tools/lib/pb-connect.mjs",
-]
+// topology.json is the one home for the production host. It is not an mjs
+// file, so no tool source is allowed to bake the address in.
+const HOST_LITERAL_ALLOW = []
 
 function mjsFiles(dir) {
   const out = []

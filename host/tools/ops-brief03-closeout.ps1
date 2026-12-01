@@ -1,4 +1,4 @@
-# Brief 03 ops close-out checks on SERVER-2019.
+# Brief 03 ops close-out checks on the house server.
 # ASCII only. Full paths. Does not send FCM.
 param(
   [switch]$SkipSeed
@@ -9,6 +9,8 @@ $ErrorActionPreference = "Stop"
 # Paths, secrets, both health probes and the superuser auth live once, in
 # ops-common.ps1. Only this brief's checks are below.
 . (Join-Path $PSScriptRoot "ops-common.ps1")
+$topo = Get-TripPlannerTopology
+Show-TripPlannerHealth (Get-TripPlannerProdBase $topo) (Get-TripPlannerPeerHealth $topo)
 $ops = Connect-TripPlannerOps
 $root = $ops.Root
 $pbRoot = $ops.PbRoot
@@ -23,14 +25,9 @@ Get-ChildItem (Join-Path $pbRoot "pb_migrations") | ForEach-Object { $_.Name }
 Write-Host "=== hooks on disk ==="
 Get-ChildItem (Join-Path $pbRoot "pb_hooks") | ForEach-Object { $_.Name }
 
-function Field-Names($collection) {
-  $c = Invoke-RestMethod -Uri "$base/api/collections/$collection" -Headers $h
-  @($c.fields | ForEach-Object { $_.name })
-}
-
-$travFields = Field-Names "travelers"
-$taskFields = Field-Names "tasks"
-$docFields = Field-Names "documents"
+$travFields = Get-TripPlannerFieldNames $base $h "travelers"
+$taskFields = Get-TripPlannerFieldNames $base $h "tasks"
+$docFields = Get-TripPlannerFieldNames $base $h "documents"
 Write-Host ("travelers has nationality=" + ($travFields -contains "nationality"))
 Write-Host ("documents has issued_on=" + ($docFields -contains "issued_on"))
 Write-Host ("tasks has authority=" + ($taskFields -contains "authority"))
@@ -43,23 +40,13 @@ if ($srcField) {
   Write-Host ("tasks.source values=" + (($srcField.values) -join ","))
 }
 
-$tok = Invoke-RestMethod -Uri "$base/api/collections/push_tokens/records?perPage=200" -Headers $h
-Write-Host ("push_tokens total=" + $tok.totalItems)
-$users = Invoke-RestMethod -Uri "$base/api/collections/users/records?perPage=200" -Headers $h
-$userMap = @{}
-foreach ($u in $users.items) { $userMap[$u.id] = $u.email }
-
-$nonKelby = 0
-foreach ($t in $tok.items) {
-  $email = $userMap[$t.user]
-  if (-not $email) { $email = "?" }
-  $line = "token id=" + $t.id + " user=" + $t.user + " email=" + $email + " enabled=" + $t.enabled
+$audit = Get-TripPlannerPushTokenAudit $base $h "kelbyvp@gmail.com"
+Write-Host ("push_tokens total=" + $audit.Total)
+foreach ($t in $audit.Rows) {
+  $line = "token id=" + $t.Id + " user=" + $t.User + " email=" + $t.Email + " enabled=" + $t.Enabled
   Write-Host $line
-  if ($email -notmatch "kelbyvp@gmail.com" -and $t.enabled -ne $false -and $t.enabled -ne 0) {
-    $nonKelby++
-  }
 }
-Write-Host ("non_kelby_enabled_tokens=" + $nonKelby)
+Write-Host ("non_kelby_enabled_tokens=" + $audit.NonKelby)
 
 if (-not $SkipSeed) {
   Write-Host "=== seed Escape (live) ==="

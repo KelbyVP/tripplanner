@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   Gap C16's residual: PocketBase applies pending migrations on `serve`, so a
-  restart IS the migration event. That is the shape that held :8091 down for
+  restart IS the migration event. That is the shape that held production down for
   about two and a half minutes on 2026-08-25 - pipeline/contract.js fails
   closed at boot against a schema its own migration had not created yet, and
   the boot it refused was the only boot that would have run the migration.
@@ -37,8 +37,8 @@
 .SYNOPSIS
   Where serve-guard.mjs lives, for both layouts.
 .DESCRIPTION
-  On SERVER-2019 the launcher, secrets.ps1 and the guard all sit in
-  Z:\Dad\Coding\TripPlanner\pb; in this repo they sit in host\tools. $PSScriptRoot
+  On the house server the launcher, secrets.ps1 and the guard all sit in
+  the production pb directory; in this repo they sit in host\tools. $PSScriptRoot
   covers both, because this file travels beside the guard in either one.
 #>
 $script:ServeGuardHome = $PSScriptRoot

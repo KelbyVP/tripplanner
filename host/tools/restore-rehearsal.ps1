@@ -4,18 +4,19 @@
   Restore rehearsal on a pb_data copy. ASCII only (Windows PowerShell 5.1).
 
 .DESCRIPTION
-  Copy a dated pb_data tree to scratch and serve it on a third port
-  (not 8090, not 8091). A.5 is counts and id hashes vs the content
-  manifest, check-foundation.ps1 healthy on :8091, and :8090 still
-  answers. Rollback is a pb_data copy, never a PocketBase down.
-  Never write production. Never stop :8090 or :8091.
+  Copy a dated pb_data tree to scratch and serve it on a third port,
+  never the health-tracker port and never the production port. A.5 is
+  counts and id hashes vs the content manifest, check-foundation.ps1
+  healthy on production, and the health tracker still answers.
+  Rollback is a pb_data copy, never a PocketBase down.
+  Never write production. Never stop the health tracker or production.
 #>
 param(
   [string]$CopyPath = "",
   [int]$Port = 0,
   [string]$ManifestPath = "",
-  [string]$ProdUrl = "http://100.102.12.105:8091",
-  [string]$HealthTrackerUrl = "http://127.0.0.1:8090",
+  [string]$ProdUrl = "",
+  [string]$HealthTrackerUrl = "",
   [string]$AdminEmail = "",
   [string]$AdminPassword = "",
   [string]$OutPath = "",
@@ -23,6 +24,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+$topo = Get-TripPlannerTopology
+if (-not $ProdUrl) { $ProdUrl = Get-TripPlannerProdBase $topo }
+if (-not $HealthTrackerUrl) { $HealthTrackerUrl = "http://$($topo.loopback):$($topo.health_tracker_port)" }
 
 # The one spin-up in this repo. Serve-and-wait lives in Start-LocalPocketBase;
 # this script was its third copy until Brief 13. ASCII only, both files.
@@ -63,12 +68,16 @@ if ($Port -lt 1 -and $env:TP_REHEARSAL_PORT) {
   $Port = [int]$env:TP_REHEARSAL_PORT
 }
 
-if ($Port -eq 8090) { Write-Fail "refusing Health Tracker port 8090" }
-if ($Port -eq 8091) { Write-Fail "refusing production port 8091 as rehearsal port" }
+if ($Port -eq [int]$topo.health_tracker_port) {
+  Write-Fail ("refusing Health Tracker port " + $topo.health_tracker_port)
+}
+if ($Port -eq [int]$topo.tripplanner_port) {
+  Write-Fail ("refusing production port " + $topo.tripplanner_port + " as rehearsal port")
+}
 if ($Port -lt 1 -or $Port -gt 65535) { Write-Fail "rehearsal port required" }
 
 if (-not $CopyPath) { Write-Fail "copy path required" }
-$prodData = "Z:\Dad\Coding\TripPlanner\pb\pb_data"
+$prodData = Join-Path (Get-TripPlannerPbDir $topo) "pb_data"
 if ((Normalize-Dir $CopyPath) -eq (Normalize-Dir $prodData)) {
   Write-Fail "refusing to serve production pb_data"
 }
@@ -140,7 +149,7 @@ if (Test-Path -LiteralPath $script:Scratch) {
 New-Item -ItemType Directory -Path $script:Scratch -Force | Out-Null
 Get-ChildItem -LiteralPath $CopyPath -Force | Copy-Item -Destination $script:Scratch -Recurse -Force
 
-# Empty migrations dir so serve does not apply worktree JS that live :8091 has not.
+# Empty migrations dir so serve does not apply worktree JS that production has not.
 $emptyMig = Join-Path $script:Scratch "_rehearsal_migrations"
 New-Item -ItemType Directory -Path $emptyMig -Force | Out-Null
 $LogFile = Join-Path $script:Scratch "rehearsal-out.log"
@@ -149,7 +158,7 @@ $rehearsalUrl = "http://127.0.0.1:$Port"
 # -SkipSuperuser is load-bearing: this serves a restored copy of production and
 # asserts it is intact, so it must not write a row of its own. Every argument
 # goes by name - Windows PowerShell 5.1 would bind a bare switch positionally.
-# The 8090/8091 refusals above run before this line, which matters because the
+# The health-tracker and production port refusals above run before this line, which matters because the
 # shared spin-up frees its port by stopping whatever holds it.
 try {
   $inst = Start-LocalPocketBase `

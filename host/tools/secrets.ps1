@@ -2,7 +2,7 @@
 # ASCII only (Windows PowerShell 5.1). Dot-source from register-and-start / check.
 #
 # Order: env TP_ADMIN_EMAIL + TP_ADMIN_PASSWORD, else pb-superuser.secrets.json
-# next to the calling script (or under Z:\Dad\Coding\TripPlanner\pb\).
+# next to the calling script (or under the production pb directory).
 
 function Get-TripPlannerAdminCreds {
   param(
@@ -15,12 +15,16 @@ function Get-TripPlannerAdminCreds {
     return @{ Email = $email; Password = $password }
   }
 
+  if (-not (Get-Command Get-TripPlannerTopology -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot "ops-common.ps1")
+  }
+  $topo = Get-TripPlannerTopology
   $candidates = @()
   if ($Root) { $candidates += (Join-Path $Root "pb-superuser.secrets.json") }
   if ($PSScriptRoot) {
     $candidates += (Join-Path $PSScriptRoot "pb-superuser.secrets.json")
   }
-  $candidates += "Z:\Dad\Coding\TripPlanner\pb\pb-superuser.secrets.json"
+  $candidates += (Join-Path (Get-TripPlannerPbDir $topo) "pb-superuser.secrets.json")
 
   foreach ($path in $candidates) {
     if ($path -and (Test-Path $path)) {

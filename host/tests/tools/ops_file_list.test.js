@@ -221,7 +221,8 @@ describe("the production deploy list reaches the whole hook graph", () => {
   })
 
   it("touches no production path other than the hooks directory (error)", () => {
-    assert.match(src, /\$dst = "Z:\\Dad\\Coding\\TripPlanner\\pb\\pb_hooks"/)
+    assert.match(src, /Get-TripPlannerPbDir/)
+    assert.match(src, /"pb_hooks"/)
     assert.doesNotMatch(src, /pb_data/)
     assert.doesNotMatch(src, /8091/)
     assert.doesNotMatch(src, /8090/)

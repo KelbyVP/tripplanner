@@ -195,9 +195,9 @@ describe("local run mechanism: the PocketBase spin-up lives once", () => {
     }
     for (const rel of OPS_SCRIPTS) {
       const src = read(rel)
-      // Both talk to the production instance, on the Tailscale address. A
-      // local runner binds loopback and never names this host.
-      assert.match(src, /100\.102\.12\.105/, rel + " no longer names the production host")
+      // Both talk to the production instance through the house topology. A
+      // local runner binds loopback and never reads that file.
+      assert.match(src, /Get-TripPlannerTopology/, rel + " no longer reads the house topology")
       // Neither waits on a process handle for health: register-and-start.ps1
       // registers a task and start-pocketbase.ps1 blocks on WaitForExit. The
       // start-then-poll block this guard protects is absent from both.
@@ -205,7 +205,7 @@ describe("local run mechanism: the PocketBase spin-up lives once", () => {
     }
     // register-and-start.ps1 registers the Windows scheduled task.
     const reg = read("host/tools/register-and-start.ps1")
-    assert.match(reg, /Register-ScheduledTask/, "register-and-start.ps1 no longer registers the service")
+    assert.match(reg, /Register-TripPlannerTask/, "register-and-start.ps1 no longer registers the service")
     assert.doesNotMatch(reg, /--hooksDir/, "register-and-start.ps1 has grown its own serve block")
     // start-pocketbase.ps1 is the task BODY: it serves, but only production,
     // and it never writes a superuser (register-and-start.ps1 did that first).
@@ -236,8 +236,8 @@ describe("local run mechanism: the PocketBase spin-up lives once", () => {
     // function too, and a comment is not a spin-up.
     const call = src.search(/=\s*Start-LocalPocketBase/)
     assert.ok(call > 0, "restore-rehearsal.ps1 does not call Start-LocalPocketBase")
-    const refuse8090 = src.indexOf("refusing Health Tracker port 8090")
-    const refuse8091 = src.indexOf("refusing production port 8091")
+    const refuse8090 = src.indexOf("refusing Health Tracker port")
+    const refuse8091 = src.indexOf("refusing production port")
     assert.ok(refuse8090 >= 0 && refuse8090 < call, "the 8090 refusal no longer precedes the spin-up")
     assert.ok(refuse8091 >= 0 && refuse8091 < call, "the 8091 refusal no longer precedes the spin-up")
   })
