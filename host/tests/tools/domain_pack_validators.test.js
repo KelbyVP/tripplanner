@@ -31,6 +31,10 @@ import {
   validatePack as validateScreenPanels,
   defaultPaths as screenPanelPaths,
 } from "../../tools/sync-screen-panels.mjs"
+import {
+  validatePack as validatePortClimate,
+  defaultPaths as portClimatePaths,
+} from "../../tools/sync-port-climate.mjs"
 import { existsSync, readFileSync } from "node:fs"
 
 const require = createRequire(import.meta.url)
@@ -681,5 +685,38 @@ describe("sync-screen-panels validatePack", () => {
     assert.match(issues((p) => { p.panels[0].short_px = 2000 }).join("|"), /is not short-side first/)
     assert.match(issues((p) => { p.panels[1] = { ...p.panels[0] } }).join("|"), /is listed twice/)
     assert.match(issues((p) => { p.panels[0].note = "" }).join("|"), /has no note/)
+  })
+})
+
+describe("sync-port-climate validatePack", () => {
+  const climate = JSON.parse(readFileSync(portClimatePaths().jsonPath, "utf8"))
+  const issues = (mutate) => issuesFor(validatePortClimate, mutate, climate)
+  const halifax = () => climate.ports.find((port) => port.port_name === "Halifax")
+
+  it("accepts the shipped ports and the Halifax packing-climate band (expected)", () => {
+    const result = validatePortClimate(climate)
+    assert.deepEqual(result.issues, [])
+    assert.equal(result.ok, true)
+    assert.equal(halifax().temp_min_c, 8)
+    assert.equal(halifax().temp_max_c, 15)
+    assert.equal(climate.layering_rules.warm_high_at_most_c, 15)
+  })
+
+  it("refuses a Halifax band that drifts off the packing climate (error)", () => {
+    assert.match(
+      issues((p) => {
+        const row = p.ports.find((port) => port.port_name === "Halifax")
+        row.temp_min_c = 5
+        row.temp_max_c = 12
+      }).join("|"),
+      /does not match packing climate 2026-09-28 8\.\.15/
+    )
+    assert.match(issues((p) => { p.ports = p.ports.filter((port) => port.port_name !== "Halifax") }).join("|"), /Halifax is missing/)
+  })
+
+  it("refuses an inverted band and a missing default (boundary)", () => {
+    assert.match(issues((p) => { p.ports[0].temp_min_c = 40 }).join("|"), /temp_min_c above temp_max_c/)
+    assert.match(issues((p) => { delete p.default }).join("|"), /default band is missing/)
+    assert.deepEqual(validatePortClimate(null).issues, ["missing pack"])
   })
 })

@@ -33,10 +33,11 @@ void tst_port_climate_advisory::testUnitConversions() {
     PortClimateAdvisoryService service;
     PortClimate p = service.climateForPort("Halifax");
     
-    QCOMPARE(p.tempMinC, 5);
-    QCOMPARE(p.tempMinF, 41);
-    QCOMPARE(p.tempMaxC, 12);
-    QCOMPARE(p.tempMaxF, 54);
+    // Packing climate for the Halifax call, 2026-09-28, is 8 to 15 C.
+    QCOMPARE(p.tempMinC, 8);
+    QCOMPARE(p.tempMinF, 46);
+    QCOMPARE(p.tempMaxC, 15);
+    QCOMPARE(p.tempMaxF, 59);
 }
 
 void tst_port_climate_advisory::testFallbackUnknownPort() {

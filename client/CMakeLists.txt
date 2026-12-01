@@ -105,6 +105,13 @@ qt_add_resources(TripPlannerClient "screenpanels"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_SCREEN_PANELS})
 
+set(TP_PORT_CLIMATE "${CMAKE_SOURCE_DIR}/kit/data/port_climate/packs/2026.09.1.json")
+set_source_files_properties(${TP_PORT_CLIMATE}
+    PROPERTIES QT_RESOURCE_ALIAS "kit/data/port_climate/packs/2026.09.1.json")
+qt_add_resources(TripPlannerClient "portclimate"
+    PREFIX "/qt/qml/TripPlanner"
+    FILES ${TP_PORT_CLIMATE})
+
 qt_add_library(TripPlannerPorts STATIC
     PortsViewModel.cpp
 )
