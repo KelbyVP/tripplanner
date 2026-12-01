@@ -1,11 +1,9 @@
-qt_add_library(TripPlannerKit STATIC
+qt_add_library(TripPlannerKitDomain STATIC
     TimeDomain.cpp
     SlackLadder.cpp
     SyncChip.cpp
     ChannelState.cpp
     CheckinVerb.cpp
-    SkinCatalogue.cpp
-    SemanticPalette.cpp
     DayIdentityProject.cpp
     AshoreWindow.cpp
     DestinationCatalogue.cpp
@@ -16,6 +14,17 @@ qt_add_library(TripPlannerKit STATIC
     GroupFeed.cpp
     PackReader.cpp
 )
+target_include_directories(TripPlannerKitDomain PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(TripPlannerKitDomain PUBLIC Qt6::Core)
+tp_forbid_network(TripPlannerKitDomain)
+
+qt_add_library(TripPlannerKitUi STATIC
+    SkinCatalogue.cpp
+    SemanticPalette.cpp
+)
+target_link_libraries(TripPlannerKitUi PUBLIC Qt6::Gui TripPlannerKitDomain)
+tp_forbid_network(TripPlannerKitUi)
+
 # Vendored from kvp-shared (TDD 01 Phase 5 steps 5.0 and 5.1). TripPlanner
 # vendors instead of adding the sibling checkout to the build, because
 # .github/workflows/ci.yml is a bare `actions/checkout@v4` and the product gate
@@ -69,9 +78,18 @@ target_link_libraries(TripPlannerSync PUBLIC Qt6::Core TripPlannerCoreKernel Tri
 # without a socket, and why this target forbids the network like the rest.
 tp_forbid_network(TripPlannerSync)
 
-target_include_directories(TripPlannerKit PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(TripPlannerKit PUBLIC
-    Qt6::Core Qt6::Gui TripPlannerCoreKernel TripPlannerStore TripPlannerAuth TripPlannerSync)
+# Umbrella so existing link lines keep one name. Domain does not re-export the
+# vendored targets; those stay on this interface.
+qt_add_library(TripPlannerKit INTERFACE)
+target_link_libraries(TripPlannerKit INTERFACE
+    TripPlannerKitDomain
+    TripPlannerKitUi
+    Qt6::Core
+    Qt6::Gui
+    TripPlannerCoreKernel
+    TripPlannerStore
+    TripPlannerAuth
+    TripPlannerSync)
 tp_forbid_network(TripPlannerKit)
 
 if(TP_BUILD_TESTS)
