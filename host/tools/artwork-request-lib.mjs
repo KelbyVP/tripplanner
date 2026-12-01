@@ -7,7 +7,14 @@
  *
  * Pure cores are exported so tests call functions, not a shell.
  */
+import { createRequire } from "node:module"
+import { join } from "node:path"
 import { promptLib as lib, catalog } from "./artwork-hooks.mjs"
+import { repoRoot } from "./lib/repo-root.mjs"
+
+const require = createRequire(import.meta.url)
+const coalesce = require(join(repoRoot(), "host/pb_hooks/pipeline/coalesce.js"))
+const { ARTWORK_DESCRIPTOR } = require(join(repoRoot(), "host/pb_hooks/pipeline/descriptors.js"))
 
 const LIVE = ["requested", "generating", "review", "approved", "published"]
 const UNIQUE_LIVE = ["requested", "generating", "review", "approved"]
@@ -103,19 +110,24 @@ export function buildRequestRecord({
 }
 
 export function refuseDuplicate(existing, subjectKey, role) {
-  const hit = findLiveDuplicate(existing, subjectKey, role)
-  if (!hit) return { ok: true }
+  const verdict = coalesce.requestAsset(ARTWORK_DESCRIPTOR, {
+    rows: existing,
+    subjectKey,
+    role,
+  })
+  if (verdict.ok) return { ok: true }
   return {
     ok: false,
+    code: verdict.code,
     error: "live artwork already exists for " + subjectKey + " / " + role,
-    id: hit.id,
+    id: verdict.id,
     subject_key: subjectKey,
   }
 }
 
 export function isLiveDuplicateError(result) {
   if (!result || result.ok !== false) return false
-  return String(result.error || "").startsWith("live artwork already exists")
+  return result.code === "LIVE_DUPLICATE"
 }
 
 export async function requestArtwork(pb, flags, createdBy) {

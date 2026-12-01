@@ -90,7 +90,13 @@ export function decideCaptionRequest(rows, factsHash, trip, subjectKey, retry) {
     const last = coalesce.findByStatus(thin, ctx, DESCRIPTOR.lastGoodStatuses)
     return { action: "create", supersedes: last && last.id }
   }
-  return coalesce.decide(thin, DESCRIPTOR.coalescePolicy, ctx)
+  return coalesce.requestAsset(DESCRIPTOR, {
+    rows: thin,
+    subjectKey,
+    role: DESCRIPTOR.role,
+    partition: trip || "",
+    factsHash,
+  }).decision
 }
 
 export function validateOverride(text, placeTokens) {

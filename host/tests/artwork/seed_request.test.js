@@ -48,6 +48,7 @@ describe("seedTripArtwork", () => {
       called++
       return {
         ok: false,
+        code: "LIVE_DUPLICATE",
         error: "live artwork already exists for days:canada/halifax / postcard",
         id: "art1",
       }
@@ -88,6 +89,21 @@ describe("seedTripArtwork", () => {
     assert.equal(result.ok, false)
     assert.equal(result.error, "disk full")
     assert.notEqual(result.skipped, 1)
+  })
+
+  it("a duplicate sentence without the code is still a failure (error)", async () => {
+    const src = readFileSync(join(root, "host/tools/seed-escape-artwork-lib.mjs"), "utf8")
+    assert.doesNotMatch(src, /live artwork already exists/)
+    const result = await seedTripArtwork({}, {
+      tripId: "trip1",
+      createdBy: "user1",
+      requestFn: async () => ({
+        ok: false,
+        error: "live artwork already exists for days:canada/halifax / postcard",
+      }),
+    })
+    assert.equal(result.ok, false)
+    assert.match(result.error, /live artwork already exists/)
   })
 
   it("refuses missing createdBy without calling requestFn (error)", async () => {

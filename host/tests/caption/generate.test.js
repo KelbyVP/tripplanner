@@ -3,7 +3,8 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { generateEscapeCaptions } from "../../tools/generate-escape-captions.mjs"
+import { join } from "node:path"
+import { clientAssetWrite, generateEscapeCaptions } from "../../tools/generate-escape-captions.mjs"
 import { repoRoot } from "../support/repo-root.js"
 
 const JOURNAL_LINES = [
@@ -147,6 +148,10 @@ describe("generateEscapeCaptions", () => {
     })
     assert.equal(refused.ok, false)
     assert.match(refused.error, /client\/assets/)
+    const assets = join(repoRoot(), "client", "assets")
+    assert.equal(clientAssetWrite(assets).ok, false)
+    assert.equal(clientAssetWrite(join(assets, "captions", "x.json")).ok, false)
+    assert.equal(clientAssetWrite(join(repoRoot(), "host", "tools", "x.json")).ok, true)
   })
 
   it("writes a caption manifest to destPath (expected)", async () => {
@@ -205,8 +210,15 @@ describe("generateEscapeCaptions", () => {
         /exit 1/
       )
       const { mkdtempSync, existsSync } = await import("node:fs")
-      const { join } = await import("node:path")
       const { tmpdir } = await import("node:os")
+      const banned = join(repoRoot(), "client", "assets", "captions", "nope.json")
+      await assert.rejects(
+        () =>
+          main(["node", "generate-escape-captions.mjs", "--streak", "2", "--write"], async () => okPlan, {
+            destPath: banned,
+          }),
+        /exit 1/
+      )
       const dest = join(mkdtempSync(join(tmpdir(), "tp-cap-")), "captions_manifest.json")
       await main(
         ["node", "generate-escape-captions.mjs", "--streak", "2", "--write"],

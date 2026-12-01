@@ -90,9 +90,43 @@ function decide(rows, policy, ctx) {
   throw new Error("pipeline: unknown coalescePolicy " + policy)
 }
 
+/**
+ * One request decision for every asset type.
+ *
+ * `skip-if-live` answers a cache hit as `LIVE_DUPLICATE` so a caller can
+ * branch on the code. A caption noop is a facts match, not a duplicate, and
+ * stays `ok`.
+ */
+function requestAsset(descriptor, subject) {
+  var desc = descriptor || {}
+  var sub = subject || {}
+  var ctx = {
+    subjectKey: sub.subjectKey,
+    role: sub.role,
+    partitionField: desc.partitionField,
+    partition: sub.partition || "",
+    liveStatuses: desc.liveStatuses,
+    lastGoodStatuses: desc.lastGoodStatuses,
+    factsHash: String(sub.factsHash || ""),
+  }
+  var decision = decide(sub.rows, desc.coalescePolicy, ctx)
+  if (decision.action === "noop" && desc.coalescePolicy === "skip-if-live") {
+    var hit = findByStatus(sub.rows, ctx, desc.liveStatuses)
+    return {
+      ok: false,
+      code: "LIVE_DUPLICATE",
+      id: hit && hit.id,
+      subject_key: sub.subjectKey,
+      decision: decision,
+    }
+  }
+  return { ok: true, code: decision.action, decision: decision }
+}
+
 module.exports = {
   matches: matches,
   findByStatus: findByStatus,
   liveDuplicateExists: liveDuplicateExists,
   decide: decide,
+  requestAsset: requestAsset,
 }

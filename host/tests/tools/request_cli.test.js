@@ -9,6 +9,7 @@ import { join } from "node:path"
 import { repoRoot } from "../support/repo-root.js"
 import { runAssetRequest } from "../../tools/lib/request-cli.mjs"
 import { captionManifestPath, publishCaptionPlan } from "../../tools/export-caption-bundle-lib.mjs"
+import { withTerminal } from "../../tools/asset-lease-lib.mjs"
 
 const root = repoRoot()
 
@@ -79,6 +80,98 @@ describe("one request CLI", () => {
       "SKIP walk-request w0 live",
     ])
   })
+
+  it("uses the default actor, logs, and skip label (expected)", async () => {
+    await assert.rejects(() => runAssetRequest(null), TypeError)
+    const exits = []
+    const origExit = process.exit
+    const origErr = console.error
+    const origLog = console.log
+    const lines = []
+    process.exit = (code) => {
+      exits.push(code)
+    }
+    console.error = (line) => lines.push(line)
+    console.log = (line) => lines.push(line)
+    try {
+      await runAssetRequest({
+        label: "artwork-request",
+        parseFlags: () => ({}),
+        env: {},
+        request: async () => {
+          throw new Error("request ran")
+        },
+        connect: async () => {
+          throw new Error("connect ran")
+        },
+      })
+      await runAssetRequest({
+        label: "artwork-request",
+        parseFlags: () => ({}),
+        resolveCreatedBy: () => ({ ok: false, error: "stub actor" }),
+        request: async () => {
+          throw new Error("request ran")
+        },
+        connect: async () => {
+          throw new Error("connect ran")
+        },
+      })
+      await runAssetRequest({
+        label: "caption-request",
+        argv: [],
+        parseFlags: () => ({}),
+        resolveCreatedBy: () => ({ ok: true, createdBy: "u" }),
+        connect: async () => ({ name: "pb" }),
+        request: async () => ({
+          ok: false,
+          error: "duplicate",
+        }),
+      })
+      await runAssetRequest({
+        label: "caption-request",
+        argv: [],
+        parseFlags: () => ({}),
+        resolveCreatedBy: () => ({ ok: true, createdBy: "u" }),
+        connect: async () => ({ name: "pb" }),
+        request: async () => ({
+          ok: true,
+          row: { id: "c1", subject_key: "days:1" },
+          skipped: [{ subject_key: "days:2" }, {}],
+        }),
+      })
+      await runAssetRequest({
+        label: "walk-request",
+        argv: [],
+        parseFlags: () => ({}),
+        resolveCreatedBy: () => ({ ok: true, createdBy: "u" }),
+        connect: async () => ({}),
+        request: async () => ({ ok: true }),
+        log: () => {},
+        error: () => {},
+        exit: () => {},
+      })
+    } finally {
+      process.exit = origExit
+      console.error = origErr
+      console.log = origLog
+    }
+    assert.deepEqual(exits, [1, 1, 1])
+    assert.match(lines.join("\n"), /created_by required/)
+    assert.match(lines.join("\n"), /stub actor/)
+    assert.match(lines.join("\n"), /FAIL caption-request: duplicate/)
+    assert.match(lines.join("\n"), /OK caption-request c1 days:1/)
+    assert.match(lines.join("\n"), /SKIP caption-request days:2/)
+    assert.match(lines.join("\n"), /SKIP caption-request row/)
+  })
+
+  it("extends the shared terminal set (expected)", () => {
+    const bare = withTerminal()
+    assert.equal(bare.rejected, true)
+    assert.equal(bare.approved, undefined)
+    const approved = withTerminal({ approved: true })
+    assert.equal(approved.approved, true)
+    assert.equal(approved.published, true)
+  })
 })
 
 describe("caption bundle path", () => {
@@ -94,6 +187,7 @@ describe("caption bundle path", () => {
       captionManifestPath("/repo"),
       join("/repo", "client", "assets", "captions", "captions_manifest.json")
     )
+    assert.match(captionManifestPath(), /captions_manifest\.json$/)
   })
 
   it("a dry run does not write (boundary)", () => {
@@ -108,5 +202,19 @@ describe("caption bundle path", () => {
     })
     assert.equal(out.wrote, false)
     assert.equal(wrote, false)
+  })
+
+  it("a real publish calls the writer (expected)", () => {
+    let seen = null
+    const out = publishCaptionPlan({
+      destPath: "/tmp/captions.json",
+      plan: { bundle_version: "2", entries: { a: 1 } },
+      writeManifest: (dest, plan) => {
+        seen = { dest, plan }
+      },
+    })
+    assert.equal(out.wrote, true)
+    assert.equal(seen.dest, "/tmp/captions.json")
+    assert.equal(seen.plan.bundle_version, "2")
   })
 })
