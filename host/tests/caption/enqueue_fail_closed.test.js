@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url)
 const root = repoRoot()
 const hooksDir = join(root, "host/pb_hooks")
 
-const caption = require(join(hooksDir, "caption_lib.js"))
+const caption = require(join(hooksDir, "assets/caption_lib.js"))
 
 const wired = { create: [], update: [], remove: [] }
 

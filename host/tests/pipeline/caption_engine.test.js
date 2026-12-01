@@ -28,7 +28,7 @@ const engine = require(join(hooksDir, "pipeline/enqueue.js"))
 const context = require(join(hooksDir, "pipeline/context.js"))
 const descriptors = require(join(hooksDir, "pipeline/descriptors.js"))
 const catalog = require(join(hooksDir, "catalog.js"))
-const captionLib = require(join(hooksDir, "caption_lib.js"))
+const captionLib = require(join(hooksDir, "assets/caption_lib.js"))
 
 const D = descriptors.CAPTION_DESCRIPTOR
 const SPEC = catalog.CAPTION_OF.days

@@ -10,7 +10,7 @@ var attributes = require("./packing_attributes.js")
 var covers = require("./packing_covers.js")
 var validate = require("./packing_validate.js")
 var ncl = require("./packing_ncl_stub.js")
-var packLib = require("./pack_lib.js")
+var packLib = require("./shared/pack_lib.js")
 var asId = require("./shared/ids_lib.js").asCoercedId
 
 var ACTIVE_PACKING_ENGINE_VERSION = "2026.08.1"

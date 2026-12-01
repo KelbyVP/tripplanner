@@ -20,8 +20,8 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const rem = require(join(root, "host/pb_hooks/reminders_lib.js"))
-const evalLib = require(join(root, "host/pb_hooks/reminders_eval_lib.js"))
+const rem = require(join(root, "host/pb_hooks/reminders/reminders_lib.js"))
+const evalLib = require(join(root, "host/pb_hooks/reminders/reminders_eval_lib.js"))
 
 /** A record stand-in that records what was set, in order. */
 function fakeRecord() {
@@ -109,7 +109,7 @@ describe("one notice-to-task map (S26)", () => {
 
   it("names no field of its own on the hook side (expected)", () => {
     const source = readFileSync(
-      join(root, "host/pb_hooks/reminders_eval_lib.js"),
+      join(root, "host/pb_hooks/reminders/reminders_eval_lib.js"),
       "utf8"
     )
     const body = source.slice(

@@ -34,7 +34,7 @@ import {
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const rules = require(join(root, "host/pb_hooks/collection_rules.js"))
-const sync = require(join(root, "host/pb_hooks/sync_lib.js"))
+const sync = require(join(root, "host/pb_hooks/shared/sync_lib.js"))
 const { AUTH, SM, SE, RULES, TEMPLATE_OF } = rules
 
 describe("asset worker templates (static)", () => {

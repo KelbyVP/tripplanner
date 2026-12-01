@@ -43,7 +43,7 @@ class BadRequestError extends Error {
 globalThis.__hooks = hooksDir
 globalThis.BadRequestError = BadRequestError
 
-const lib = require(join(hooksDir, "likeness_lib.js"))
+const lib = require(join(hooksDir, "assets/likeness_lib.js"))
 const catalog = require(join(hooksDir, "catalog.js"))
 const dispatch = require(join(hooksDir, "dispatch/after_write.js"))
 

@@ -12,7 +12,7 @@ import { repoRoot } from "./lib/repo-root.mjs"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const util = require(join(root, "host/pb_hooks/reminders_util.js"))
-const cash = require(join(root, "host/pb_hooks/cash_planner_lib.js"))
+const cash = require(join(root, "host/pb_hooks/cash/cash_planner_lib.js"))
 
 /**
  * Resolve couple bank-order scope for Escape.

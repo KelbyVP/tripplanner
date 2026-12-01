@@ -1,5 +1,5 @@
 /// <reference path="../../pb_data/types.d.ts" />
-var scopeLib = require("../scope_lib.js")
+var scopeLib = require("../shared/scope_lib.js")
 
 function randomInt(n) {
   return Math.floor(Math.random() * n)

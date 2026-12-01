@@ -174,7 +174,7 @@ describe("the dispatch engine lives under host/pb_hooks/dispatch/ (S3)", () => {
 
   it("scope_lib.js no longer carries the dispatch engine (boundary)", () => {
     installGlobals()
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "shared/scope_lib.js"))
     for (const name of ENGINE) {
       assert.equal(
         scopeLib[name],
@@ -188,7 +188,7 @@ describe("the dispatch engine lives under host/pb_hooks/dispatch/ (S3)", () => {
 
   it("scope_lib.js keeps the access half (boundary)", () => {
     installGlobals()
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "shared/scope_lib.js"))
     for (const name of [
       "assertMembershipInvariant",
       "recomputeVisiblePeers",

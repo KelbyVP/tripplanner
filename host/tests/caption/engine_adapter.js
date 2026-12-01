@@ -30,7 +30,7 @@ const coalesce = require(join(hooksDir, "pipeline/coalesce.js"))
 const contextLib = require(join(hooksDir, "pipeline/context.js"))
 const descriptors = require(join(hooksDir, "pipeline/descriptors.js"))
 const defaultCatalog = require(join(hooksDir, "catalog.js"))
-const defaultPrompt = require(join(hooksDir, "caption_lib.js"))
+const defaultPrompt = require(join(hooksDir, "assets/caption_lib.js"))
 
 export const DESCRIPTOR = descriptors.CAPTION_DESCRIPTOR
 export const HOOKS_DIR = hooksDir

@@ -52,7 +52,7 @@ installGlobals()
 
 const catalog = require(join(hooksDir, "catalog.js"))
 const dispatch = require(join(hooksDir, "dispatch/after_write.js"))
-const checks = require(join(hooksDir, "after_write_lib.js"))
+const checks = require(join(hooksDir, "shared/after_write_lib.js"))
 
 function recordOf(fields) {
   return {

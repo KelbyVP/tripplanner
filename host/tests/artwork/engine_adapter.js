@@ -22,7 +22,7 @@ const resolveLib = require(join(hooksDir, "pipeline/resolve.js"))
 const coalesce = require(join(hooksDir, "pipeline/coalesce.js"))
 const descriptors = require(join(hooksDir, "pipeline/descriptors.js"))
 const defaultCatalog = require(join(hooksDir, "catalog.js"))
-const defaultPrompt = require(join(hooksDir, "artwork_prompt_lib.js"))
+const defaultPrompt = require(join(hooksDir, "assets/artwork_prompt_lib.js"))
 
 export const DESCRIPTOR = descriptors.ARTWORK_DESCRIPTOR
 export const HOOKS_DIR = hooksDir

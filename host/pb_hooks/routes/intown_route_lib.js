@@ -4,7 +4,7 @@
  * Window grouping stays in intown_lib.js.
  */
 
-var intown = require("../intown_lib.js")
+var intown = require("../intown/intown_lib.js")
 
 function postCommit(e) {
   var auth = e && e.auth

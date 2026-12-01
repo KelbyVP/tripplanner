@@ -9,8 +9,8 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-export const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
-export const stages = require(join(root, "host/pb_hooks/packing_stages.js"))
+export const packing = require(join(root, "host/pb_hooks/packing/packing_lib.js"))
+export const stages = require(join(root, "host/pb_hooks/packing/packing_stages.js"))
 export const helpers = require(join(root, "host/pb_hooks/packing_helpers.js"))
 
 export function planA(input) {

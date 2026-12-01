@@ -17,9 +17,9 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const routes = require(join(root, "host/pb_hooks/routes_lib.js"))
-const inviteLib = require(join(root, "host/pb_hooks/invite_lib.js"))
-const syncLib = require(join(root, "host/pb_hooks/sync_lib.js"))
+const routes = require(join(root, "host/pb_hooks/routes/routes_lib.js"))
+const inviteLib = require(join(root, "host/pb_hooks/routes/invite_lib.js"))
+const syncLib = require(join(root, "host/pb_hooks/shared/sync_lib.js"))
 const syncedPack = require(join(root, "host/pb_hooks/synced_collections_pack.js"))
 
 /** A record stand-in: a values bag with the PocketBase getters. */

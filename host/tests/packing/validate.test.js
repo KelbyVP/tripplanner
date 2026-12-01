@@ -11,7 +11,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
+const packing = require(join(root, "host/pb_hooks/packing/packing_lib.js"))
 
 describe("validatePlanDraft", () => {
   it("accepts a complete toy plan", () => {
@@ -222,7 +222,7 @@ describe("assertPackingPlanRefsExist", () => {
   function callAssert(fields, app) {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const checks = require(join(hooksDir, "after_write_lib.js"))
+    const checks = require(join(hooksDir, "shared/after_write_lib.js"))
     checks.assertPackingPlanRefsExist(app, recordOf(fields))
   }
 

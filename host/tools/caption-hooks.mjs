@@ -13,7 +13,7 @@ import { repoRoot } from "./lib/repo-root.mjs"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 
-export const captionLib = require(path.join(root, "host/pb_hooks/caption_lib.js"))
+export const captionLib = require(path.join(root, "host/pb_hooks/assets/caption_lib.js"))
 export const voicePack = require(path.join(root, "host/pb_hooks/caption_voice_pack.js"))
 export const catalog = require(path.join(root, "host/pb_hooks/catalog.js"))
 

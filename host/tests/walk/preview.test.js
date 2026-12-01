@@ -28,7 +28,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const walk = require(join(root, "host/pb_hooks/walk_lib.js"))
+const walk = require(join(root, "host/pb_hooks/assets/walk_lib.js"))
 
 /** tst_leave_by_engine.cpp:40-53, the halifax() fixture, field for field. */
 const HALIFAX = {
@@ -89,7 +89,7 @@ describe("leaveByPreview answers the same minutes the C++ engine does", () => {
   it("is one subtraction, with no clock formatting anywhere in the file (expected)", () => {
     // The Brief 12 K22 shape sweep, applied to the JS side by hand because no
     // gate crosses the language boundary.
-    const source = readFileSync(join(root, "host/pb_hooks/walk_lib.js"), "utf8")
+    const source = readFileSync(join(root, "host/pb_hooks/assets/walk_lib.js"), "utf8")
       // Both comment forms, so a doc comment that NAMES a banned shape - this
       // file's own "no AM/PM" note - does not read as the shape.
       .replace(/\/\*[\s\S]*?\*\//g, "")

@@ -18,7 +18,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const caption = require(join(root, "host/pb_hooks/caption_lib.js"))
+const caption = require(join(root, "host/pb_hooks/assets/caption_lib.js"))
 
 const KEY = "days:2026-09-28"
 const TRIP = "trip1"

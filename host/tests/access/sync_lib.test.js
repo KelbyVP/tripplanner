@@ -13,7 +13,7 @@ import { join } from "node:path"
 import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
-const sync = require(join(repoRoot(), "host/pb_hooks/sync_lib.js"))
+const sync = require(join(repoRoot(), "host/pb_hooks/shared/sync_lib.js"))
 
 describe("nextRev", () => {
   it("counts up from the stored value (expected)", () => {
@@ -55,7 +55,7 @@ describe("nextRev", () => {
  * and `routes_lib` is what calls it; these two cases are why it has to.
  */
 describe("decideField over a JSON column (I-2)", () => {
-  const packLib = require(join(repoRoot(), "host/pb_hooks/pack_lib.js"))
+  const packLib = require(join(repoRoot(), "host/pb_hooks/shared/pack_lib.js"))
   const bytes = [...'{"i1":"owned"}'].map((c) => c.charCodeAt(0))
 
   it("says INDEPENDENT once the stored bytes are read as a value (expected)", () => {

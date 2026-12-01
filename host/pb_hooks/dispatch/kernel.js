@@ -33,10 +33,10 @@
  * from the JSVM.
  */
 
-var scope = require("../scope_lib.js")
+var scope = require("../shared/scope_lib.js")
 var afterWrite = require("./after_write.js")
 var requestBody = require("./request_body.js")
-var sync = require("../sync_lib.js")
+var sync = require("../shared/sync_lib.js")
 var deleteOutcomes = require("../delete_outcomes.js")
 
 /** Boot-time catalog validation. A typo fails on startup, not on first write. */

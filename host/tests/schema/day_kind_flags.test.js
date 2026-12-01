@@ -29,10 +29,10 @@ import { repoRoot } from "../support/repo-root.js"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const pack = require(join(root, "host/pb_hooks/vocabulary_pack.js"))
-const dayKinds = require(join(root, "host/pb_hooks/day_kind_lib.js"))
-const cash = require(join(root, "host/pb_hooks/cash_planner_lib.js"))
-const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
-const caption = require(join(root, "host/pb_hooks/caption_lib.js"))
+const dayKinds = require(join(root, "host/pb_hooks/shared/day_kind_lib.js"))
+const cash = require(join(root, "host/pb_hooks/cash/cash_planner_lib.js"))
+const timeline = require(join(root, "host/pb_hooks/shared/timeline_lib.js"))
+const caption = require(join(root, "host/pb_hooks/assets/caption_lib.js"))
 const walkRequest = await import(
   "file://" + join(root, "host/tools/walk-request-lib.mjs").split("\\").join("/")
 )
@@ -322,7 +322,7 @@ describe("no hook or tool file branches on a day-kind name (C43)", () => {
   })
 
   it("keeps the flag reader itself free of the words (boundary)", () => {
-    const text = readFileSync(join(root, "host/pb_hooks/day_kind_lib.js"), "utf8")
+    const text = readFileSync(join(root, "host/pb_hooks/shared/day_kind_lib.js"), "utf8")
     assert.deepEqual(comparesADayKind(text), [])
     assert.deepEqual([...dayKinds.dayKinds()].sort(), [...pack.day_kinds].sort())
   })

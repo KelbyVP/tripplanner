@@ -258,7 +258,7 @@ describe("no hook file holds a second copy of an enumeration (S25)", () => {
  * as "no deadline, no cash, not moving" is the same silent hole a `kind ===
  * "port"` branch was.
  */
-const dayKindLib = require(join(root, "host/pb_hooks/day_kind_lib.js"))
+const dayKindLib = require(join(root, "host/pb_hooks/shared/day_kind_lib.js"))
 
 const DAY_KIND_FLAGS = [
   "is_moving",
@@ -353,7 +353,7 @@ describe("day_kind_flags carry the behavior (G.1)", () => {
  * later migration is read as the column the product has.
  */
 const licenseLib = require(join(root, "host/pb_hooks/license_lib.js"))
-const inviteLib = require(join(root, "host/pb_hooks/invite_lib.js"))
+const inviteLib = require(join(root, "host/pb_hooks/routes/invite_lib.js"))
 
 describe("Phase 1 vocabularies outside the pack (step 1.7, 1.18)", () => {
   it("license_lib names exactly the sources.license values (expected)", () => {

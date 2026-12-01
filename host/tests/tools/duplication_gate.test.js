@@ -176,8 +176,8 @@ describe("the gate refuses duplicated bodies", () => {
       "host/tools/caption-worker-lib.mjs",
       "host/tools/artwork-review-lib.mjs",
       "host/tools/caption-review-lib.mjs",
-      "host/pb_hooks/artwork_prompt_lib.js",
-      "host/pb_hooks/caption_lib.js",
+      "host/pb_hooks/assets/artwork_prompt_lib.js",
+      "host/pb_hooks/assets/caption_lib.js",
     ]
     for (const f of twins) {
       assert.ok(treeFiles.includes(f), f + " is missing from the tree")

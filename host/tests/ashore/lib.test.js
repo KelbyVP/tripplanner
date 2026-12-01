@@ -18,8 +18,8 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const ashore = require(join(root, "host/pb_hooks/ashore_lib.js"))
-const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
+const ashore = require(join(root, "host/pb_hooks/shared/ashore_lib.js"))
+const timeline = require(join(root, "host/pb_hooks/shared/timeline_lib.js"))
 
 /**
  * An export that nothing reads is the C46 shape: authored, gated by its own
@@ -83,9 +83,9 @@ describe("ashore_lib module shape", () => {
   it("exports nothing that no production file reads (the C46 shape)", () => {
     const requirers = sourceFiles(join(root, "host/pb_hooks"))
       .concat(sourceFiles(join(root, "host/tools")))
-      .filter((f) => !f.endsWith("ashore_lib.js"))
+      .filter((f) => !f.endsWith("shared/ashore_lib.js"))
       .map((f) => ({ file: f, text: readFileSync(f, "utf8") }))
-      .filter((f) => f.text.includes("ashore_lib.js"))
+      .filter((f) => f.text.includes("shared/ashore_lib.js"))
     assert.ok(requirers.length > 0, "nothing requires ashore_lib.js at all")
 
     const unread = Object.keys(ashore).filter(

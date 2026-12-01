@@ -10,7 +10,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
+const timeline = require(join(root, "host/pb_hooks/shared/timeline_lib.js"))
 
 describe("timeline validators", () => {
   it("validateOccasion rejects a missing body and invalid fields (error)", () => {

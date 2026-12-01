@@ -15,8 +15,8 @@ const hooksDir = join(root, "host/pb_hooks")
 globalThis.__hooks = hooksDir
 
 const util = require(join(hooksDir, "reminders_util.js"))
-const rem = require(join(hooksDir, "reminders_lib.js"))
-const cutover = require(join(hooksDir, "task_cutover_lib.js"))
+const rem = require(join(hooksDir, "reminders/reminders_lib.js"))
+const cutover = require(join(hooksDir, "reminders/task_cutover_lib.js"))
 
 describe("reminders_util wrappers", () => {
   it("forwards date helpers through loadLib (expected)", () => {

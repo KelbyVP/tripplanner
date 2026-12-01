@@ -23,7 +23,7 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
+const packing = require(join(root, "host/pb_hooks/packing/packing_lib.js"))
 const helpers = require(join(root, "host/pb_hooks/packing_helpers.js"))
 
 describe("packing climate twin", () => {

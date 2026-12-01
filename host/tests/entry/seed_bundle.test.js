@@ -31,9 +31,9 @@ const {
   loadPack,
   selectTripParty,
   entryMetaConcernKey,
-} = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
+} = require(join(root, "host/pb_hooks/entry/entry_rules_lib.js"))
 const { buildTripPromptBundle } = require(
-  join(root, "host/pb_hooks/prompt_bundle_lib.js")
+  join(root, "host/pb_hooks/shared/prompt_bundle_lib.js")
 )
 
 const pack = loadPack()
@@ -321,7 +321,7 @@ describe("brief03 pr4 seed bundle", () => {
 describe("brief03 QA gate locks", () => {
   it("assertCountryMapsConsistent stays exported and used in entry_rules tests", async () => {
     const { readFileSync } = await import("node:fs")
-    const libSrc = readFileSync(join(root, "host/pb_hooks/entry_rules_lib.js"), "utf8")
+    const libSrc = readFileSync(join(root, "host/pb_hooks/entry/entry_rules_lib.js"), "utf8")
     const testSrc = readFileSync(join(root, "host/tests/entry/entry_rules.test.js"), "utf8")
     const verifySrc = readFileSync(join(root, "tools/verify.ps1"), "utf8")
     assert.match(libSrc, /assertCountryMapsConsistent/)

@@ -11,7 +11,7 @@ import { validateAgainstSchema, loadPackSchema } from "../../tools/sync-pack-twi
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const display = require(join(root, "host/pb_hooks/entry_display_lib.js"))
+const display = require(join(root, "host/pb_hooks/entry/entry_display_lib.js"))
 const pack = require(join(root, "host/pb_hooks/entry_rules_pack.js"))
 const jsonPack = JSON.parse(readFileSync(join(root, "kit/data/entry_rules/packs/2026.09.1.json"), "utf8"))
 const vectors = JSON.parse(readFileSync(join(root, "kit/data/entry_rules/vectors.json"), "utf8"))

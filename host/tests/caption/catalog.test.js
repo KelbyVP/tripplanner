@@ -121,7 +121,7 @@ describe("assertCaptionSubjectScope", () => {
   function callAssert(fields, subjectScope) {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const checks = require(join(hooksDir, "after_write_lib.js"))
+    const checks = require(join(hooksDir, "shared/after_write_lib.js"))
     checks.assertCaptionSubjectScope(
       appWithSubject(subjectScope == null ? fields.scope : subjectScope),
       recordOf(fields)
@@ -217,7 +217,7 @@ describe("assertCaptionSubjectScope", () => {
     )
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const afterWrite = require(join(hooksDir, "after_write_lib.js"))
+    const afterWrite = require(join(hooksDir, "shared/after_write_lib.js"))
     const missing = {
       findRecordById() {
         throw new Error("missing")

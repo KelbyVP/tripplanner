@@ -180,7 +180,7 @@ describe("checkins is wired as a catalog row, not a hook file", () => {
 
   it("names assertCheckinRefs in AFTER_WRITE, body elsewhere (expected)", () => {
     assert.equal(catalog.AFTER_WRITE.checkins, "assertCheckinRefs")
-    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const lib = require(join(hooksDir, "shared/after_write_lib.js"))
     assert.equal(typeof lib.assertCheckinRefs, "function")
     assert.equal(
       dispatch.resolveAfterWriteCheck("assertCheckinRefs"),
@@ -202,7 +202,7 @@ describe("checkins is wired as a catalog row, not a hook file", () => {
   it("routes the body guard from a table too, not from a branch (expected)", () => {
     const bodyDispatch = require(join(hooksDir, "dispatch/request_body.js"))
     assert.equal(catalog.REQUEST_BODY.checkins, "decideCheckinBody")
-    const lib = require(join(hooksDir, "checkin_lib.js"))
+    const lib = require(join(hooksDir, "shared/checkin_lib.js"))
     assert.equal(
       bodyDispatch.resolveRequestBodyCheck("decideCheckinBody"),
       lib.decideCheckinBody
@@ -240,7 +240,7 @@ describe("checkins is wired as a catalog row, not a hook file", () => {
 
   it("ships both new hook files to production (expected)", () => {
     const ops = readFileSync(join(root, "host/tools/ops-occasions-artwork.ps1"), "utf8")
-    for (const name of ["checkin_lib.js", "dispatch/request_body.js"]) {
+    for (const name of ["shared/checkin_lib.js", "dispatch/request_body.js"]) {
       assert.match(ops, new RegExp('"' + name.replace("/", "\\/") + '"'), name)
     }
   })
@@ -250,7 +250,7 @@ describe("checkin_lib holds no database call (invariant I4)", () => {
   // Comments first: the file's own header explains what the WIRED half does
   // with `app.save()`, and a guard that reads prose fails on the explanation
   // rather than on the code.
-  const src = stripJsComments(readFileSync(join(hooksDir, "checkin_lib.js"), "utf8"))
+  const src = stripJsComments(readFileSync(join(hooksDir, "shared/checkin_lib.js"), "utf8"))
 
   it("names no PocketBase read (expected)", () => {
     assert.doesNotMatch(src, /findRecord/)
@@ -265,6 +265,6 @@ describe("checkin_lib holds no database call (invariant I4)", () => {
     // The status list is the vocabulary pack. That require is data, not a
     // database, and it is the only require this file may hold.
     const requires = src.match(/require\([^)]*\)/g) || []
-    assert.deepEqual(requires, ['require("./vocabulary_pack.js")'])
+    assert.deepEqual(requires, ['require("../vocabulary_pack.js")'])
   })
 })

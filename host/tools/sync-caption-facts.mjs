@@ -29,7 +29,7 @@ const require = createRequire(import.meta.url)
 const ESCAPE_DATES = DAY_DEFS.map((d) => d.date)
 
 function loadCaptionLib() {
-  return require(path.join(root, "host", "pb_hooks", "caption_lib.js"))
+  return require(path.join(root, "host", "pb_hooks", "assets", "caption_lib.js"))
 }
 
 function loadVoicePack() {

@@ -260,11 +260,11 @@ describe("coverage include list matches the production tree", () => {
   it("names a missing production file instead of skipping it (error)", () => {
     const fakeBlock = '"host/pb_hooks/catalog.js"'
     const missing = missingFrom(
-      ["host/pb_hooks/catalog.js", "host/pb_hooks/scope_lib.js"],
+      ["host/pb_hooks/catalog.js", "host/pb_hooks/shared/scope_lib.js"],
       fakeBlock,
       new Set()
     )
-    assert.deepEqual(missing, ["host/pb_hooks/scope_lib.js"])
+    assert.deepEqual(missing, ["host/pb_hooks/shared/scope_lib.js"])
   })
 
   it("leaves the coverage floor defaults at 99 line / 94 branch (expected)", () => {

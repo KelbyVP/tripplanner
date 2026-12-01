@@ -10,8 +10,8 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const entry = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
-const bundle = require(join(root, "host/pb_hooks/prompt_bundle_lib.js"))
+const entry = require(join(root, "host/pb_hooks/entry/entry_rules_lib.js"))
+const bundle = require(join(root, "host/pb_hooks/shared/prompt_bundle_lib.js"))
 
 describe("entry_rules_lib pack, visits, and deadlines", () => {
   it("loadPack rejects a missing object, version, or regimes (error)", () => {

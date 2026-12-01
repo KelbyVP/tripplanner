@@ -40,7 +40,7 @@ const RULE_SHAPED = /^(assert|require)[A-Z]|MeetsRule$/
  * fails the rot check below.
  */
 const NO_PRODUCTION_CALLER = {
-  "entry_rules_lib.js passportMeetsRule":
+  "entry/entry_rules_lib.js passportMeetsRule":
     "design brief 03 locks it uncalled: for emit_mode " +
     "always_until_confirmed, buildEntryPrompts IGNORES passportMeetsRule.ok " +
     "in v1, and the function exists so pure tests can pin the passport-fitness " +

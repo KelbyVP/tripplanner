@@ -10,7 +10,7 @@ import { repoRoot } from "./lib/repo-root.mjs"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
+const packing = require(join(root, "host/pb_hooks/packing/packing_lib.js"))
 const util = require(join(root, "host/pb_hooks/reminders_util.js"))
 
 export { ITEM_DEFS, ISOLATION_ITEM_DEFS, packing }

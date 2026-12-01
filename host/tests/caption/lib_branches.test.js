@@ -11,7 +11,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const lib = require(join(root, "host/pb_hooks/caption_lib.js"))
+const lib = require(join(root, "host/pb_hooks/assets/caption_lib.js"))
 
 describe("fallback branches", () => {
   it("null and empty inputs take the default path (error)", () => {

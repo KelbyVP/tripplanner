@@ -49,7 +49,7 @@ const hooksDir = join(root, "host/pb_hooks")
 const engine = require(join(hooksDir, "pipeline/enqueue.js"))
 const descriptors = require(join(hooksDir, "pipeline/descriptors.js"))
 const catalog = require(join(hooksDir, "catalog.js"))
-const walkLib = require(join(hooksDir, "walk_lib.js"))
+const walkLib = require(join(hooksDir, "assets/walk_lib.js"))
 
 const D = descriptors.WALK_DESCRIPTOR
 const SPEC = catalog.WALK_OF.days

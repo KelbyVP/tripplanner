@@ -11,7 +11,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const lib = require(join(root, "host/pb_hooks/caption_lib.js"))
+const lib = require(join(root, "host/pb_hooks/assets/caption_lib.js"))
 
 describe("punctuate", () => {
   it("does not rewrite the model line (expected)", () => {
@@ -136,7 +136,7 @@ describe("captionDayIndex", () => {
   })
 
   it("does not import artwork_prompt_lib (expected)", () => {
-    const src = readFileSync(join(root, "host/pb_hooks/caption_lib.js"), "utf8")
+    const src = readFileSync(join(root, "host/pb_hooks/assets/caption_lib.js"), "utf8")
     assert.equal(/require\(\s*["'].*artwork_prompt/.test(src), false)
     assert.equal(/require\(\s*["'].*catalog/.test(src), false)
   })

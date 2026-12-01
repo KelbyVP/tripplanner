@@ -8,7 +8,7 @@
  * enough to drift, which is how a shape stays duplicated while a duplication
  * gate runs green.
  *
- * `host/pb_hooks/pack_lib.js` is the one home for each of those shapes. These
+ * `host/pb_hooks/shared/pack_lib.js` is the one home for each of those shapes. These
  * tests hold both callers to it, and hold the shared functions to their own
  * edges.
  */
@@ -21,10 +21,10 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const packLib = require(join(root, "host/pb_hooks/pack_lib.js"))
-const entry = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
-const cash = require(join(root, "host/pb_hooks/cash_planner_lib.js"))
-const rem = require(join(root, "host/pb_hooks/reminders_lib.js"))
+const packLib = require(join(root, "host/pb_hooks/shared/pack_lib.js"))
+const entry = require(join(root, "host/pb_hooks/entry/entry_rules_lib.js"))
+const cash = require(join(root, "host/pb_hooks/cash/cash_planner_lib.js"))
+const rem = require(join(root, "host/pb_hooks/reminders/reminders_lib.js"))
 
 function sourceOf(file) {
   return readFileSync(join(root, "host/pb_hooks", file), "utf8")
@@ -114,7 +114,7 @@ describe("one case-fold lookup (S18)", () => {
   })
 
   it("keeps neither library building its own folded index (expected)", () => {
-    for (const file of ["entry_rules_lib.js", "cash_planner_lib.js"]) {
+    for (const file of ["entry/entry_rules_lib.js", "cash/cash_planner_lib.js"]) {
       assert.equal(
         /toLowerCase\(\)\]\s*=/.test(sourceOf(file)),
         false,
@@ -142,9 +142,9 @@ describe("one truncation (S18)", () => {
 
   it("leaves no library slicing a magic 997 or 1000 (expected)", () => {
     for (const file of [
-      "entry_rules_lib.js",
-      "cash_planner_lib.js",
-      "packing_lib.js",
+      "entry/entry_rules_lib.js",
+      "cash/cash_planner_lib.js",
+      "packing/packing_lib.js",
     ]) {
       assert.equal(
         /slice\(0,\s*(997|1000)\)/.test(sourceOf(file)),
@@ -169,7 +169,7 @@ describe("one cmpDate (S18)", () => {
   })
 
   it("leaves no second declaration in the tree (expected)", () => {
-    for (const file of ["entry_rules_lib.js", "reminders_lib.js"]) {
+    for (const file of ["entry/entry_rules_lib.js", "reminders/reminders_lib.js"]) {
       assert.equal(
         /function\s+cmpDate\s*\(/.test(sourceOf(file)),
         false,
@@ -232,10 +232,10 @@ describe("one declared notice shape (S18)", () => {
 
   it("leaves no bare notice literal in the four libraries (expected)", () => {
     for (const file of [
-      "reminders_lib.js",
-      "cash_planner_lib.js",
-      "entry_rules_lib.js",
-      "packing_lib.js",
+      "reminders/reminders_lib.js",
+      "cash/cash_planner_lib.js",
+      "entry/entry_rules_lib.js",
+      "packing/packing_lib.js",
     ]) {
       const lines = sourceOf(file).split("\n")
       for (let i = 0; i < lines.length; i++) {

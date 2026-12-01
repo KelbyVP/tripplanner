@@ -306,7 +306,7 @@ describe("013_day_ashore_window declares the seven call-time columns", () => {
 describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", () => {
   const catalog = require(join(hooksDir, "catalog.js"))
   const dispatch = require(join(hooksDir, "dispatch/after_write.js"))
-  const checks = require(join(hooksDir, "after_write_lib.js"))
+  const checks = require(join(hooksDir, "shared/after_write_lib.js"))
 
   it("the catalog names the check on days (expected)", () => {
     assert.deepEqual(catalog.AFTER_WRITE.days, ["assertDayAshore", "rebuildInTownWindows"])
@@ -371,7 +371,7 @@ describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", (
   it("the Plane 1 kernel never learns the name (error)", () => {
     // K17: scope_lib.js is the access kernel and the churn hotspot gap S3
     // split. A check body or a registration there is the shape Brief 12 refuses.
-    const src = readFileSync(join(hooksDir, "scope_lib.js"), "utf8")
+    const src = readFileSync(join(hooksDir, "shared/scope_lib.js"), "utf8")
     assert.equal(src.includes("assertDayAshore"), false)
     assert.equal(src.includes("ashore_lib"), false)
   })
@@ -391,7 +391,7 @@ describe("assertDayAshore", () => {
 
   beforeEach(() => {
     installGlobals()
-    lib = require(join(hooksDir, "after_write_lib.js"))
+    lib = require(join(hooksDir, "shared/after_write_lib.js"))
   })
 
   /** An app whose every read raises: the check must need no row lookup. */

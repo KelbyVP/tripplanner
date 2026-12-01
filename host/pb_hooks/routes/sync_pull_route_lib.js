@@ -1,7 +1,7 @@
 /// <reference path="../../pb_data/types.d.ts" />
-var syncLib = require("../sync_lib.js")
-var scopeLib = require("../scope_lib.js")
-var packLib = require("../pack_lib.js")
+var syncLib = require("../shared/sync_lib.js")
+var scopeLib = require("../shared/scope_lib.js")
+var packLib = require("../shared/pack_lib.js")
 var common = require("./route_common.js")
 var push = require("./sync_push_route_lib.js")
 

@@ -12,7 +12,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const lib = require(join(root, "host/pb_hooks/caption_lib.js"))
+const lib = require(join(root, "host/pb_hooks/assets/caption_lib.js"))
 const voice = require(join(root, "host/pb_hooks/caption_voice_pack.js"))
 
 function check(text, ledger, selfKey) {

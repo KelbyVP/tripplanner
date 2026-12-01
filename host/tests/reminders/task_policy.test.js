@@ -21,8 +21,8 @@ import { validatePack } from "../../tools/sync-task-policy.mjs"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const pack = require(join(root, "host/pb_hooks/task_policy_pack.js"))
-const policy = require(join(root, "host/pb_hooks/task_policy_lib.js"))
-const cutover = require(join(root, "host/pb_hooks/task_cutover_lib.js"))
+const policy = require(join(root, "host/pb_hooks/reminders/task_policy_lib.js"))
+const cutover = require(join(root, "host/pb_hooks/reminders/task_cutover_lib.js"))
 const util = require(join(root, "host/pb_hooks/reminders_util.js"))
 
 describe("task policy pack (S34)", () => {
@@ -90,9 +90,9 @@ describe("the three old callers are on the pack (S34)", () => {
   it("leaves no concern-key literal in the three callers (expected)", () => {
     const offenders = []
     for (const file of [
-      "task_cutover_lib.js",
+      "reminders/task_cutover_lib.js",
       "reminders_util.js",
-      "reminders_lib.js",
+      "reminders/reminders_lib.js",
     ]) {
       const text = readFileSync(join(root, "host/pb_hooks", file), "utf8")
         .split(/\r?\n/)

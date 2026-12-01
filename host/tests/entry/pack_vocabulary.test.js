@@ -21,7 +21,7 @@ import { validatePack } from "../../tools/sync-entry-pack.mjs"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const entry = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
+const entry = require(join(root, "host/pb_hooks/entry/entry_rules_lib.js"))
 const pack = require(join(root, "host/pb_hooks/entry_rules_pack.js"))
 
 describe("the country map is derived, not restated (S34)", () => {
@@ -104,7 +104,7 @@ describe("deadline modes and passport kinds are pack keys (S34)", () => {
   })
 
   it("spells neither set out in the library (expected)", () => {
-    const text = readFileSync(join(root, "host/pb_hooks/entry_rules_lib.js"), "utf8")
+    const text = readFileSync(join(root, "host/pb_hooks/entry/entry_rules_lib.js"), "utf8")
       .split(/\r?\n/)
       .map((line) => line.replace(/\/\/.*$/, ""))
       .filter((line) => !/^\s*[*]/.test(line))

@@ -21,10 +21,10 @@ const {
   buildPassportTripPrompts,
   watchConcernKey,
   noticeToTaskFields,
-} = require(join(root, "host/pb_hooks/reminders_lib.js"))
+} = require(join(root, "host/pb_hooks/reminders/reminders_lib.js"))
 const util = require(join(root, "host/pb_hooks/reminders_util.js"))
-const evalLib = require(join(root, "host/pb_hooks/reminders_eval_lib.js"))
-const entry = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
+const evalLib = require(join(root, "host/pb_hooks/reminders/reminders_eval_lib.js"))
+const entry = require(join(root, "host/pb_hooks/entry/entry_rules_lib.js"))
 
 describe("reminders evaluate", () => {
   it("rejects bad today", () => {
@@ -516,7 +516,7 @@ describe("reminders evaluate", () => {
     assert.equal(partyDocs.length, 1)
     assert.equal(partyDocs[0].id, "passIn")
     const { buildTripPromptBundle } = require(
-      join(root, "host/pb_hooks/prompt_bundle_lib.js")
+      join(root, "host/pb_hooks/shared/prompt_bundle_lib.js")
     )
     const bundle = buildTripPromptBundle(trip, [], party, partyDocs, pack)
     const passportKeys = bundle
@@ -636,7 +636,7 @@ describe("runEvaluation today", () => {
 
 describe("reminders eval split", () => {
   it("drives the pure half with no app, clock, or console", () => {
-    const src = readFileSync(join(root, "host/pb_hooks/reminders_eval_lib.js"), "utf8")
+    const src = readFileSync(join(root, "host/pb_hooks/reminders/reminders_eval_lib.js"), "utf8")
     assert.doesNotMatch(src, /\bfindAllRecords\b/)
     assert.doesNotMatch(src, /\bfindRecordById\b/)
     assert.doesNotMatch(src, /\bfindFirstRecordByFilter\b/)
@@ -748,7 +748,7 @@ describe("reminders eval split", () => {
     const outsider = evalLib.assembleNotices({
       today: "2026-09-25",
       entryPack: entry.loadPack(),
-      cashPack: require(join(root, "host/pb_hooks/cash_planner_lib.js")).loadCashPack(),
+      cashPack: require(join(root, "host/pb_hooks/cash/cash_planner_lib.js")).loadCashPack(),
       documents: [
         {
           id: "passIn",

@@ -318,7 +318,7 @@ describe("Seam A: a checkins write through app.save() is checked (C1, C24)", () 
     // first, so this branch is only reachable by calling the check body on its
     // own - which dispatch/after_write.js is entitled to do. It still must
     // raise rather than read the row as scope-less and pass.
-    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const lib = require(join(hooksDir, "shared/after_write_lib.js"))
     const fields = Object.assign({}, GOOD, { scope: "nope" })
     const record = { id: "c1", get: (n) => fields[n] }
     assert.throws(
@@ -340,7 +340,7 @@ describe("Seam A: a checkins write through app.save() is checked (C1, C24)", () 
   })
 
   it("refuses an app.save() whose travelers lookup is unavailable (boundary)", () => {
-    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const lib = require(join(hooksDir, "shared/after_write_lib.js"))
     assert.throws(
       () => lib.hasTravelerRow({}, "kelby"),
       /travelers lookup unavailable/

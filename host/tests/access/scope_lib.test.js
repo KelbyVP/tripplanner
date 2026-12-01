@@ -30,7 +30,7 @@ globalThis.__hooks = hooksDir
 globalThis.BadRequestError = BadRequestError
 globalThis.NotFoundError = NotFoundError
 
-const lib = require(join(hooksDir, "scope_lib.js"))
+const lib = require(join(hooksDir, "shared/scope_lib.js"))
 
 function rec(fields) {
   return {

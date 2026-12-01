@@ -89,7 +89,7 @@ const BINDINGS = {
   // stableStringify moved to hash_lib.js: artwork_prompt_lib.js and
   // caption_lib.js held a byte-identical copy of it, and a prompt_hash that
   // drifts between the twins is the autodate class again. One site now.
-  "host/pb_hooks/hash_lib.js#0": {
+  "host/pb_hooks/shared/hash_lib.js#0": {
     collection: null,
     fields: [],
     why: "stableStringify sorts an object's own key names, not rows",
@@ -99,7 +99,7 @@ const BINDINGS = {
     fields: [],
     why: "licenseKeys sorts the licence names of a table, not rows",
   },
-  "host/pb_hooks/reference_lib.js#0": {
+  "host/pb_hooks/routes/reference_lib.js#0": {
     collection: "facts",
     fields: ["key", "observed_on", "source"],
     why: "projectFacts orders the facts the reference route returns for one subject",
@@ -110,62 +110,62 @@ const BINDINGS = {
       "first is not a decision anything downstream can act on. No id survives " +
       "projectFact - the client is given a value, never a row to write back",
   },
-  "host/pb_hooks/sync_lib.js#0": {
+  "host/pb_hooks/shared/sync_lib.js#0": {
     collection: null,
     fields: [],
     why: "decideRow walks the CHANGED FIELD NAMES of one envelope, not rows",
   },
-  "host/pb_hooks/sync_lib.js#1": {
+  "host/pb_hooks/shared/sync_lib.js#1": {
     collection: null,
     fields: [],
     why: "decideRow sorts the field names it proposed on, not rows",
   },
-  "host/pb_hooks/sync_lib.js#2": {
+  "host/pb_hooks/shared/sync_lib.js#2": {
     collection: null,
     fields: [],
     why: "contestedAfter sorts contested field names, not rows",
   },
-  "host/pb_hooks/caption_lib.js#0": {
+  "host/pb_hooks/assets/caption_lib.js#0": {
     collection: "days",
     fields: ["date", "id"],
     why: "seaRun orders the trip's sibling days",
   },
-  "host/pb_hooks/caption_lib.js#1": {
+  "host/pb_hooks/assets/caption_lib.js#1": {
     collection: "occasions",
     fields: ["id", "start"],
     why: "sortOccasions orders a day's occasions for the caption facts snapshot",
   },
-  "host/pb_hooks/intown_lib.js#0": {
+  "host/pb_hooks/intown/intown_lib.js#0": {
     collection: "days",
     fields: ["date", "id"],
     why: "groupWindows orders a trip's days before it folds consecutive days at one place into a window",
   },
-  "host/pb_hooks/cash_planner_lib.js#0": {
+  "host/pb_hooks/cash/cash_planner_lib.js#0": {
     collection: null,
     fields: [],
     why: "sorts banknote denominations, which are numbers",
   },
-  "host/pb_hooks/cash_planner_lib.js#1": {
+  "host/pb_hooks/cash/cash_planner_lib.js#1": {
     collection: null,
     fields: [],
     why: "sorts country codes, which are strings",
   },
-  "host/pb_hooks/cash_planner_lib.js#2": {
+  "host/pb_hooks/cash/cash_planner_lib.js#2": {
     collection: null,
     fields: [],
     why: "sorts currency codes, which are strings",
   },
-  "host/pb_hooks/cash_planner_lib.js#3": {
+  "host/pb_hooks/cash/cash_planner_lib.js#3": {
     collection: null,
     fields: [],
     why: "sorts scope ids, which are strings",
   },
-  "host/pb_hooks/entry_rules_lib.js#0": {
+  "host/pb_hooks/entry/entry_rules_lib.js#0": {
     collection: "days",
     fields: ["date", "id"],
     why: "resolveRegimeVisits orders the trip's days before walking the calendar",
   },
-  "host/pb_hooks/entry_rules_lib.js#1": {
+  "host/pb_hooks/entry/entry_rules_lib.js#1": {
     collection: null,
     fields: ["firstEntryDate", "regimeId"],
     why: "sorts derived regime-visit summaries; firstEntryDate and regimeId are computed, not stored",
@@ -180,23 +180,23 @@ const BINDINGS = {
     fields: ["date", "key", "label", "start"],
     why: "sorts occasion VIEWS that fold in the parent day's date and a derived natural key, so it is not a faithful projection of any one collection",
   },
-  "host/pb_hooks/packing_stages.js#0": {
+  "host/pb_hooks/packing/packing_stages.js#0": {
     collection: "items",
     fields: ["category", "id", "name"],
     comparator: "cmpItem",
     why: "pickBest receives lib.cmpItem at every call site; it orders wrapped item rows",
   },
-  "host/pb_hooks/packing_stages.js#1": {
+  "host/pb_hooks/packing/packing_stages.js#1": {
     collection: "items",
     fields: ["id", "name"],
     why: "orders wrapItem projections of item rows when choosing a formality candidate",
   },
-  "host/pb_hooks/reminders_lib.js#0": {
+  "host/pb_hooks/reminders/reminders_lib.js#0": {
     collection: null,
     fields: [],
     why: "sorts lead-day offsets, which are numbers",
   },
-  "host/pb_hooks/reminders_lib.js#1": {
+  "host/pb_hooks/reminders/reminders_lib.js#1": {
     collection: "tasks",
     fields: ["concern_key", "fire_date"],
     why: "orders the notices the reminder engine upserts as task rows",
@@ -206,17 +206,17 @@ const BINDINGS = {
       "equal. These rows are also built by the engine and have no id yet -- " +
       "they are upserted after this sort, not read back.",
   },
-  "host/pb_hooks/scope_lib.js#0": {
+  "host/pb_hooks/shared/scope_lib.js#0": {
     collection: null,
     fields: [],
     why: "sorts visible_peers user ids, which are strings",
   },
-  "host/pb_hooks/timeline_lib.js#0": {
+  "host/pb_hooks/shared/timeline_lib.js#0": {
     collection: "occasions",
     fields: ["id", "label", "start"],
     why: "sortOccasions orders a day's occasions for the timeline",
   },
-  "host/pb_hooks/timeline_lib.js#1": {
+  "host/pb_hooks/shared/timeline_lib.js#1": {
     collection: "days",
     fields: ["date", "id"],
     why: "buildTripTimeline orders the trip's days",

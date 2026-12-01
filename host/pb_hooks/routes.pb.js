@@ -15,23 +15,23 @@
  */
 
 routerAdd("POST", "/api/tp/invite", (e) => {
-  return require(`${__hooks}/routes_lib.js`).postInvite(e)
+  return require(`${__hooks}/routes/routes_lib.js`).postInvite(e)
 })
 
 routerAdd("POST", "/api/tp/register", (e) => {
-  return require(`${__hooks}/routes_lib.js`).postRegister(e)
+  return require(`${__hooks}/routes/routes_lib.js`).postRegister(e)
 })
 
 routerAdd("POST", "/api/tp/sync/push", (e) => {
-  return require(`${__hooks}/routes_lib.js`).postSyncPush(e)
+  return require(`${__hooks}/routes/routes_lib.js`).postSyncPush(e)
 })
 
 routerAdd("GET", "/api/tp/sync/pull", (e) => {
-  return require(`${__hooks}/routes_lib.js`).getSyncPull(e)
+  return require(`${__hooks}/routes/routes_lib.js`).getSyncPull(e)
 })
 
 routerAdd("GET", "/api/tp/reference", (e) => {
-  return require(`${__hooks}/routes_lib.js`).getReference(e)
+  return require(`${__hooks}/routes/routes_lib.js`).getReference(e)
 })
 
 routerAdd("POST", "/api/tp/intown/commit", (e) => {

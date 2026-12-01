@@ -17,7 +17,7 @@
  */
 
 var catalog = require("../catalog.js")
-var checks = require("../after_write_lib.js")
+var checks = require("../shared/after_write_lib.js")
 
 /**
  * Implementations of the catalog AFTER_WRITE checks, by name.

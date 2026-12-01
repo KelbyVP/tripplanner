@@ -17,8 +17,8 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
-const cash = require(join(root, "host/pb_hooks/cash_planner_lib.js"))
+const timeline = require(join(root, "host/pb_hooks/shared/timeline_lib.js"))
+const cash = require(join(root, "host/pb_hooks/cash/cash_planner_lib.js"))
 
 const START = "2026-09-26"
 const END = "2026-10-12"

@@ -19,7 +19,7 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const { evaluate } = require(join(root, "host/pb_hooks/reminders_lib.js"))
+const { evaluate } = require(join(root, "host/pb_hooks/reminders/reminders_lib.js"))
 const util = require(join(root, "host/pb_hooks/reminders_util.js"))
 
 describe("reminders integration", { skip: !hasPb }, () => {
