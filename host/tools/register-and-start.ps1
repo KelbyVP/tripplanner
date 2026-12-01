@@ -18,8 +18,8 @@ $healthPort = [int]$topo.health_tracker_port
 $base = Get-TripPlannerProdBase $topo
 $peer = Get-TripPlannerPeerHealth $topo
 $taskName = "TripPlannerPocketBase"
-$launcher = Join-Path $root "start-pocketbase.ps1"
-$secretsHelper = Join-Path $root "secrets.ps1"
+$launcher = Join-TripPlannerPath $root "start-pocketbase.ps1"
+$secretsHelper = Join-TripPlannerPath $root "secrets.ps1"
 if (-not (Test-Path $secretsHelper)) {
   $secretsHelper = Join-Path $PSScriptRoot "secrets.ps1"
 }
@@ -27,8 +27,8 @@ if (-not (Test-Path $secretsHelper)) {
 
 if (-not (Test-Path $launcher)) { throw "missing $launcher" }
 
-$exe = Join-Path $root "pocketbase.exe"
-$data = Join-Path $root "pb_data"
+$exe = Join-TripPlannerPath $root "pocketbase.exe"
+$data = Join-TripPlannerPath $root "pb_data"
 if (-not (Test-Path $data)) { New-Item -ItemType Directory -Path $data -Force | Out-Null }
 
 # Gap C16's residual: `serve` applies pending migrations, so this script has
@@ -39,12 +39,12 @@ if (-not (Test-Path $data)) { New-Item -ItemType Directory -Path $data -Force | 
 # The documented order (docs/SESSION-HANDOFF-2026-08-25.md section 2) already
 # runs migrate-up.mjs before this script, on a stopped service. A virgin box
 # with no data.db refuses here for the same reason: migrate first, then start.
-$serveGuard = Join-Path $root "pb-serve-guard.ps1"
+$serveGuard = Join-TripPlannerPath $root "pb-serve-guard.ps1"
 if (-not (Test-Path $serveGuard)) {
   $serveGuard = Join-Path $PSScriptRoot "pb-serve-guard.ps1"
 }
 . $serveGuard
-Assert-NoPendingMigrations -DataDir $data -MigrationsDir (Join-Path $root "pb_migrations")
+Assert-NoPendingMigrations -DataDir $data -MigrationsDir (Join-TripPlannerPath $root "pb_migrations")
 
 if ($Restart) {
   # -Restart only restarts. If the task was never registered, Start-ScheduledTask

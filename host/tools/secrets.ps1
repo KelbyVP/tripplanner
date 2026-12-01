@@ -24,7 +24,7 @@ function Get-TripPlannerAdminCreds {
   if ($PSScriptRoot) {
     $candidates += (Join-Path $PSScriptRoot "pb-superuser.secrets.json")
   }
-  $candidates += (Join-Path (Get-TripPlannerPbDir $topo) "pb-superuser.secrets.json")
+  $candidates += (Join-TripPlannerPath (Get-TripPlannerPbDir $topo) "pb-superuser.secrets.json")
 
   foreach ($path in $candidates) {
     if ($path -and (Test-Path $path)) {

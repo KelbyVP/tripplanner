@@ -29,7 +29,7 @@ function Resolve-SecretsFile([string]$given) {
   }
   $candidates = @(
     (Join-Path $PSScriptRoot "pb-superuser.secrets.json"),
-    (Join-Path (Get-TripPlannerPbDir $topo) "pb-superuser.secrets.json"),
+    (Join-TripPlannerPath (Get-TripPlannerPbDir $topo) "pb-superuser.secrets.json"),
     (Join-Path (Join-Path $topo.repo_root "host") "pb-superuser.secrets.json")
   )
   foreach ($c in $candidates) {

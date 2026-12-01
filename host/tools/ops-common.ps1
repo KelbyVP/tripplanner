@@ -32,10 +32,24 @@ function Get-TripPlannerPeerHealth([object]$Topology) {
   return "http://$($t.loopback):$($t.health_tracker_port)/api/health"
 }
 
+function Join-TripPlannerPath([string]$Base, [string]$Child) {
+  # Join-Path resolves the drive and throws when that drive is not mounted.
+  # The production path is a string a rehearsal compares on a machine that
+  # does not have the house share.
+  $b = [string]$Base
+  $c = [string]$Child
+  if (-not $b) { return $c }
+  $b = $b.TrimEnd('\', '/')
+  if (-not $c) { return $b }
+  $sep = '\'
+  if (($b.IndexOf('/') -ge 0) -and ($b.IndexOf('\') -lt 0)) { $sep = '/' }
+  return ($b + $sep + $c.TrimStart('\', '/'))
+}
+
 function Get-TripPlannerPbDir([object]$Topology) {
   $t = $Topology
   if (-not $t) { $t = Get-TripPlannerTopology }
-  return (Join-Path $t.repo_root $t.pb_dir)
+  return (Join-TripPlannerPath ([string]$t.repo_root) ([string]$t.pb_dir))
 }
 
 function Show-TripPlannerHealth([string]$Base, [string]$PeerHealthUrl) {

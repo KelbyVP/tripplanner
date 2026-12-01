@@ -9,7 +9,7 @@ if (-not (Test-Path $root)) { $root = $PSScriptRoot }
 $base = Get-TripPlannerProdBase $topo
 $peer = Get-TripPlannerPeerHealth $topo
 
-$secretsHelper = Join-Path $root "secrets.ps1"
+$secretsHelper = Join-TripPlannerPath $root "secrets.ps1"
 if (-not (Test-Path $secretsHelper)) {
   $secretsHelper = Join-Path $PSScriptRoot "secrets.ps1"
 }

@@ -349,9 +349,9 @@ describe("worker password storage", () => {
       assert.equal(r.status, 0, r.out)
       assert.match(r.out, /read back OK/)
       assert.ok(!r.out.includes(lastPassword()), "password printed")
-      const src = readFileSync(shared, "utf8")
+      const shape = readFileSync(join(root, "host/tools/worker-task.ps1"), "utf8")
       for (const k of ["execute", "arguments", "workingDirectory", "userId", "logonType", "runLevel"]) {
-        assert.match(src, new RegExp("\\b" + k + "\\s*=\\s*\\[string\\]\\$"), k + " not read back")
+        assert.match(shape, new RegExp("\\b" + k + "\\s*=\\s*\\[string\\]\\$"), k + " not read back")
       }
     } finally {
       runPs("Unregister-ScheduledTask -TaskName '" + name + "' -Confirm:$false -ErrorAction SilentlyContinue")

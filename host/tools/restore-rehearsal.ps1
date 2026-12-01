@@ -77,7 +77,7 @@ if ($Port -eq [int]$topo.tripplanner_port) {
 if ($Port -lt 1 -or $Port -gt 65535) { Write-Fail "rehearsal port required" }
 
 if (-not $CopyPath) { Write-Fail "copy path required" }
-$prodData = Join-Path (Get-TripPlannerPbDir $topo) "pb_data"
+$prodData = Join-TripPlannerPath (Get-TripPlannerPbDir $topo) "pb_data"
 if ((Normalize-Dir $CopyPath) -eq (Normalize-Dir $prodData)) {
   Write-Fail "refusing to serve production pb_data"
 }

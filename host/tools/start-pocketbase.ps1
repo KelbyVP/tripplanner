@@ -11,8 +11,8 @@ $topo = Get-TripPlannerTopology
 $port = [int]$topo.tripplanner_port
 $bind = "$($topo.tailscale_ip):${port}"
 $root = Get-TripPlannerPbDir $topo
-$exe  = Join-Path $root "pocketbase.exe"
-$log  = Join-Path $root "pb-launcher.log"
+$exe  = Join-TripPlannerPath $root "pocketbase.exe"
+$log  = Join-TripPlannerPath $root "pb-launcher.log"
 
 function Write-Log([string]$m) {
   ("{0} {1}" -f (Get-Date -Format o), $m) | Out-File -FilePath $log -Append -Encoding utf8

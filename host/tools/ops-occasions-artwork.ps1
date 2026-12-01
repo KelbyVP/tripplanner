@@ -14,7 +14,7 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "ops-common.ps1")
 $topo = Get-TripPlannerTopology
 $src = "D:\Projects\TripPlanner\host\pb_hooks"
-$dst = Join-Path (Get-TripPlannerPbDir $topo) "pb_hooks"
+$dst = Join-TripPlannerPath (Get-TripPlannerPbDir $topo) "pb_hooks"
 if (-not (Test-Path $dst)) {
   Write-Host "FAIL missing $dst"
   exit 1
