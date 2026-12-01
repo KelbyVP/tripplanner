@@ -43,6 +43,7 @@
 #include "UpdateViewModel.h"
 
 #include <QDateTime>
+#include <QFile>
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QThreadPool>
