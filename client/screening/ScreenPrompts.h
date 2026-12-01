@@ -1,6 +1,6 @@
 #pragma once
 
-#include "screening/ScreenVerdict.h"
+#include "media/ScreenVerdict.h"
 
 #include <QByteArray>
 #include <QString>

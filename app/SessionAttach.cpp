@@ -206,7 +206,7 @@ void pointMemoriesAt(ArtworkSession *session)
             pointDriveAt(g_memories, ready->index());
             g_memories->setIndex(ready->index());
             g_memories->setLocation(ready->locationSource());
-            g_memories->setFaceIndex(ready->faceIndex());
+            g_memories->setFaceIndex(static_cast<FaceIndex *>(ready->faceIndex()));
             g_memories->setCapture(ready);
             // A capture commit must land in the memories list with no tab switch and
             // no restart. The memories document is not in the first frame; this

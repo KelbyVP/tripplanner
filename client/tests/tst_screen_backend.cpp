@@ -25,7 +25,7 @@
 #include "screening/IScreenBackend.h"
 #include "screening/IScreenFaceOracle.h"
 #include "screening/OnnxScreenBackend.h"
-#include "screening/ScreenVerdict.h"
+#include "media/ScreenVerdict.h"
 #include "screening/ScreeningService.h"
 
 namespace {

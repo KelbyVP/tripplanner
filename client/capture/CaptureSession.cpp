@@ -5,7 +5,6 @@
 #include "capture/CaptureKindTable.h"
 #include "capture/ClockAnchor.h"
 #include "RecordId.h"
-#include "faces/FaceIndex.h"
 #include "speech/ISpeechController.h"
 
 #include <QDateTime>
@@ -120,7 +119,7 @@ double CaptureSession::level() const
 }
 
 CaptureIndex *CaptureSession::index() const { return m_index; }
-FaceIndex *CaptureSession::faceIndex() const { return m_faceIndex; }
+IFaceIndexer *CaptureSession::faceIndex() const { return m_faceIndex; }
 StorageSource *CaptureSession::storage() const { return m_storage; }
 ClockSource *CaptureSession::clock() const { return m_clock; }
 IPlatformServices *CaptureSession::platform() const { return m_platform; }
@@ -204,7 +203,7 @@ void CaptureSession::adoptIndex(CaptureIndex *index)
     m_index = index;
 }
 
-void CaptureSession::setFaceIndex(FaceIndex *index)
+void CaptureSession::setFaceIndex(IFaceIndexer *index)
 {
     m_faceIndex = index;
 }
@@ -224,9 +223,9 @@ void CaptureSession::setSpeech(ISpeechController *speech)
 
 void CaptureSession::indexIdle()
 {
-    if (!m_faceIndex)
+    if (!m_faceIndex || !m_index)
         return;
-    m_faceIndex->indexVisible(m_index, m_mediaRoot);
+    m_faceIndex->indexVisible(*m_index, m_mediaRoot);
 }
 
 void CaptureSession::setAppStatePath(const QString &path)
@@ -492,6 +491,7 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     refreshRecent();
     if (kind == kVoice) // seam-inventory L4: voice post-commit transcript (Brief 15 K11)
         requestTranscript(row.id, row.path);
+    emit takeCommitted(row.id);
     return true;
 }
 

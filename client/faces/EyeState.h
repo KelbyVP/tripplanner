@@ -1,5 +1,7 @@
 #pragma once
 
+#include "media/IEyeClassifier.h"
+
 #include <QByteArray>
 #include <QString>
 
@@ -18,13 +20,13 @@ int eyeStageMinLongEdge();
 /// The image stage 1 must hand the detector.
 QByteArray eyeStageImage(const QByteArray &full);
 
-class EyeState
+class EyeState : public IEyeClassifier
 {
 public:
     void setDetector(FaceDetector *detector);
     void setClassifier(EyeClassifier *classifier);
     bool hasFace(const QByteArray &image) const;
-    bool hasClosedEye(const QByteArray &image) const;
+    bool hasClosedEye(const QByteArray &image) const override;
 
 private:
     FaceDetector *m_detector{nullptr};

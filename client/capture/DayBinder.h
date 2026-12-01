@@ -1,36 +1,13 @@
 #pragma once
 
 #include "ITripRepository.h"
-#include "capture/CaptureIndex.h"
+#include "media/TripWindow.h"
 
-#include <QDate>
 #include <QDateTime>
 #include <QString>
 #include <QStringList>
-#include <QVector>
 
 #include <optional>
-
-struct BinderDay {
-    QDate date;
-    QString id;
-    std::optional<int> shipOffsetMin;
-};
-
-struct BinderOccasion {
-    QString id;
-    QDate day;
-    QString start;
-    QString end;
-    std::optional<CaptureCoords> place;
-};
-
-struct TripWindow {
-    QDate start;
-    QDate end;
-    QVector<BinderDay> days;
-    QVector<BinderOccasion> occasions;
-};
 
 struct BindResult {
     bool inWindow{false};

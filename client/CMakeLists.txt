@@ -61,14 +61,14 @@ qt_add_library(TripPlannerClient STATIC
     capture/ScanState.cpp
     capture/DuplicateGrouper.cpp
     capture/FrameScore.cpp
-    capture/EyeState.cpp
+    faces/EyeState.cpp
     capture/MediaInstant.cpp
     capture/DayBinder.cpp
     capture/QtLocationSource.cpp
     capture/blockhash.c
     faces/FaceIndex.cpp
     faces/YunetDecode.cpp
-    screening/ScreenVerdict.cpp
+    media/ScreenVerdict.cpp
     screening/ScreenImagePrep.cpp
     screening/ScreenPrompts.cpp
     screening/NullScreenBackend.cpp

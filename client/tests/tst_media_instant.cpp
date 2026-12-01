@@ -7,7 +7,7 @@
 #include <QTimeZone>
 
 #include "capture/DayBinder.h"
-#include "capture/MediaInstant.h"
+#include "media/MediaInstant.h"
 #include "support/ByteWriters.h"
 #include "support/RepoBytes.h"
 
@@ -286,7 +286,7 @@ void TstMediaInstant::a4LocalTimeMtimeKeepsWallNumbers()
 void TstMediaInstant::grepFailsZoneReads()
 {
     const QByteArray blob = readRepo(QStringLiteral("client/capture/MediaInstant.cpp"))
-        + readRepo(QStringLiteral("client/capture/MediaInstant.h"))
+        + readRepo(QStringLiteral("client/media/MediaInstant.h"))
         + readRepo(QStringLiteral("client/capture/DayBinder.cpp"))
         + readRepo(QStringLiteral("client/capture/DayBinder.h"))
         + readRepo(QStringLiteral("client/capture/FolderLibraryScanner.cpp"));

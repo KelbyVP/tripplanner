@@ -1,7 +1,6 @@
 #include "faces/FaceIndex.h"
 
 #include "JsonFileStore.h"
-#include "capture/CaptureIndex.h"
 #include "faces/FaceEmbedder.h"
 #include "RecordId.h"
 
@@ -235,12 +234,10 @@ bool FaceIndex::knowsCapture(const QString &captureId) const
     return false;
 }
 
-int FaceIndex::indexVisible(CaptureIndex *index, const QString &mediaRoot)
+int FaceIndex::indexVisible(ICaptureCatalog &catalog, const QString &mediaRoot)
 {
-    if (!index)
-        return 0;
     int added = 0;
-    const QVector<CaptureRecord> rows = index->listVisible();
+    const QVector<CaptureRecord> rows = catalog.listVisible();
     for (const CaptureRecord &row : rows) {
         QString rel = row.path;
         if (row.kind == QLatin1String("video"))

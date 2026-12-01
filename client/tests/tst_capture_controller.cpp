@@ -251,7 +251,11 @@ void TstCaptureController::takeDoesNotInvokeTransportAndSourcesOmitArtworkSessio
         + sourceBlob(QStringLiteral("capture/MediaSource.h"))
         + sourceBlob(QStringLiteral("capture/ClockSource.h"))
         + sourceBlob(QStringLiteral("capture/LocationSource.h"))
-        + sourceBlob(QStringLiteral("capture/StorageSource.h"));
+        + sourceBlob(QStringLiteral("capture/StorageSource.h"))
+        + sourceBlob(QStringLiteral("media/IMediaSource.h"))
+        + sourceBlob(QStringLiteral("media/IClockSource.h"))
+        + sourceBlob(QStringLiteral("media/ILocationSource.h"))
+        + sourceBlob(QStringLiteral("media/IStorageSource.h"));
     QVERIFY(!controller.contains(QLatin1String("ArtworkSession")));
     QVERIFY(!controller.contains(QLatin1String("QNetwork")));
     QVERIFY(!controller.contains(QLatin1String("TP_URL")));

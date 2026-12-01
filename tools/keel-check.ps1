@@ -734,6 +734,86 @@ foreach ($file in $homeFiles) {
     }
 }
 
+function Get-KeelSubHome([string]$Rel) {
+    $norm = ($Rel -replace "\\", "/")
+    if ($norm -match "^client/([^/]+)/") { return $Matches[1] }
+    return $null
+}
+
+function Test-KeelSubHomeInclude([string]$FromRel, [string]$ToRel) {
+    if (-not $script:KeelSubHomes) { return }
+    $fromNorm = ($FromRel -replace "\\", "/")
+    $toNorm = ($ToRel -replace "\\", "/")
+    if ($fromNorm -match "^client/(tests|qml)/") { return }
+    if ($script:KeelAllowFiles -contains $fromNorm) { return }
+    $fromSub = Get-KeelSubHome $fromNorm
+    $toSub = Get-KeelSubHome $toNorm
+    if (-not $fromSub -or -not $toSub -or $fromSub -eq $toSub) { return }
+    if ($script:KeelSubHomes.PSObject.Properties.Name -notcontains $fromSub) {
+        Fail "$fromNorm includes $toNorm" "$fromSub is not a listed client sub-home"
+        return
+    }
+    $raw = $script:KeelSubHomes.$fromSub
+    $allowed = @()
+    if ($null -ne $raw) { $allowed = @($raw) }
+    if ($allowed -notcontains $toSub) {
+        Fail "$fromNorm includes $toNorm" "$fromSub may not include $toSub"
+    }
+}
+
+function Test-KeelCppOutsideJsRoot([string]$Rel) {
+    if (-not $script:KeelHostJsRoots) { return }
+    $norm = ($Rel -replace "\\", "/")
+    foreach ($root in @($script:KeelHostJsRoots)) {
+        $prefix = (($root -replace "\\", "/").TrimEnd("/")) + "/"
+        if ($norm.StartsWith($prefix) -and $norm -match "\.(cpp|h|hpp)$") {
+            Fail "$norm is C++ under $root" "pb_hooks and pb_migrations stay JavaScript"
+        }
+    }
+}
+
+function Test-KeelJsHookRequire([string]$Rel, [string]$Body) {
+    if (-not $script:KeelHostJsRoots) { return }
+    $norm = ($Rel -replace "\\", "/")
+    $under = $false
+    foreach ($root in @($script:KeelHostJsRoots)) {
+        $prefix = (($root -replace "\\", "/").TrimEnd("/")) + "/"
+        if ($norm.StartsWith($prefix)) { $under = $true }
+    }
+    if (-not $under) { return }
+    if ($Body -match "require\s*\(\s*['\`"][^'\`"]+\.(cpp|h|hpp)['\`"]") {
+        Fail "$norm requires a C++ path" "a JS hook root does not load C++"
+    }
+}
+
+function Test-KeelIncludeUnderJsRoot([string]$FromRel, [string]$ToRel) {
+    if (-not $script:KeelHostJsRoots) { return }
+    $toNorm = ($ToRel -replace "\\", "/")
+    foreach ($root in @($script:KeelHostJsRoots)) {
+        $prefix = (($root -replace "\\", "/").TrimEnd("/")) + "/"
+        if ($toNorm.StartsWith($prefix)) {
+            Fail "$FromRel includes $toNorm" "host C++ does not include a JS hook root"
+        }
+    }
+}
+
+$script:KeelSubHomes = $null
+$script:KeelAllowFiles = @()
+$script:KeelHostJsRoots = @()
+if ($gate.PSObject.Properties.Name -contains "sub_homes" -and $gate.sub_homes) {
+    $subHomes = $gate.sub_homes
+    if ($subHomes.PSObject.Properties.Name -contains "client" -and $subHomes.client) {
+        $script:KeelSubHomes = $subHomes.client
+    }
+    if ($subHomes.PSObject.Properties.Name -contains "allow_files" -and $subHomes.allow_files) {
+        # Windows PowerShell unwraps a one-element JSON array into a string.
+        $script:KeelAllowFiles = @(@($subHomes.allow_files) | ForEach-Object { ($_ -replace "\\", "/") })
+    }
+    if ($subHomes.PSObject.Properties.Name -contains "host_js_roots" -and $subHomes.host_js_roots) {
+        $script:KeelHostJsRoots = @(@($subHomes.host_js_roots))
+    }
+}
+
 foreach ($file in ($homeFiles | Sort-Object Rel)) {
     try {
         $text = Get-Content -LiteralPath $file.Path -Raw
@@ -747,6 +827,7 @@ foreach ($file in ($homeFiles | Sort-Object Rel)) {
     $isCpp = (@(".cpp", ".cc", ".cxx", ".c++", ".h", ".hpp") -contains $ext)
 
     if ($isCpp) {
+        Test-KeelCppOutsideJsRoot $file.Rel
         $live = Strip-CppComments $text
         foreach ($m in [regex]::Matches($live, '(?m)^\s*#include\s+"([^"]+)"')) {
             $inc = $m.Groups[1].Value.Trim()
@@ -779,8 +860,15 @@ foreach ($file in ($homeFiles | Sort-Object Rel)) {
             }
             if ($resolved) {
                 Emit-KeelDagEdge $file.Rel $file.Home $resolved "imports"
+                Test-KeelSubHomeInclude $file.Rel $resolved
+                Test-KeelIncludeUnderJsRoot $file.Rel $resolved
             }
         }
+    }
+
+    $isJs = (@(".js", ".mjs") -contains $ext)
+    if ($isJs) {
+        Test-KeelJsHookRequire $file.Rel $text
     }
 
     if ($isQml) {

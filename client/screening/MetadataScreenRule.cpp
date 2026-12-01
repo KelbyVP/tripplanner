@@ -1,7 +1,7 @@
 #include "screening/MetadataScreenRule.h"
 
 #include "PackReader.h"
-#include "capture/MediaInstant.h"
+#include "media/MediaInstant.h"
 
 #include <QBuffer>
 #include <QImageReader>

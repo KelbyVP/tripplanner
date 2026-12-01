@@ -3,8 +3,6 @@
 #include "JsonFileStore.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureHash.h"
-#include "capture/EyeState.h"
-
 #include <QDir>
 #include <QHash>
 #include <QImage>
@@ -177,7 +175,7 @@ void LibraryScan::setTrip(const TripWindow &trip)
     m_trip = trip;
 }
 
-void LibraryScan::setEye(EyeState *eye)
+void LibraryScan::setEye(IEyeClassifier *eye)
 {
     m_eye = eye;
 }

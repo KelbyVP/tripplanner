@@ -7,6 +7,7 @@
 #include "capture/StorageSource.h"
 #include "capture/MediaImport.h"
 #include "capture/ScanSession.h"
+#include "media/IFaceIndexer.h"
 
 #include <QAbstractItemModel>
 #include <QObject>
@@ -17,7 +18,6 @@
 
 #include <optional>
 
-class FaceIndex;
 class ISpeechController;
 
 class CaptureController : public QObject
@@ -96,10 +96,10 @@ public:
     void setIndex(CaptureIndex *); // not owned
     CaptureIndex *index() const;
     LocationSource *locationSource() const { return m_productionLocation; }
-    FaceIndex *faceIndex() const;
+    IFaceIndexer *faceIndex() const;
     ImportResult approve(const QString &key);
     void ensureProduction();
-    void setFaceIndex(FaceIndex *); // not owned
+    void setFaceIndex(IFaceIndexer *); // not owned
     void setSpeech(ISpeechController *); // not owned
     void indexIdle();
 
@@ -109,7 +109,7 @@ public:
     void setPicker(PhotoPicker *picker); // not owned
     void setScanner(LibraryScanner *scanner); // not owned
     void setScanState(ScanState *state); // not owned
-    void setEye(EyeState *eye); // not owned
+    void setEye(IEyeClassifier *eye); // not owned
     void setTripWindow(const TripWindow &trip);
     void scanOnOpen();
     // The first frame paints before a library walk. Tests hold the gate

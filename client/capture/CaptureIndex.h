@@ -1,8 +1,9 @@
 #pragma once
 
 #include "IClock.h"
+#include "media/CaptureRecord.h"
+#include "media/ICaptureCatalog.h"
 #include "platform/IPlatformServices.h"
-#include "screening/ScreenVerdict.h"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -15,70 +16,6 @@
 
 constexpr int kCaptionMaxChars = 500;
 constexpr int kTrashRetentionDays = 7;
-
-/// Brief 15 index.json entries[] row. Every schema key is a named field so a
-/// round trip cannot drop an empty. No server_id: K33 keeps one remote key.
-
-struct CaptureCoords {
-    double lat{0};
-    double lon{0};
-};
-
-struct CaptureRecord {
-    QString id;
-    QString kind;
-    QString source;
-    QString importFilename;
-    QString importCapturedAt;
-    QString importDevice;
-    QString path;
-    QString poster;
-    int durationMs{0};
-    QString sha256;
-    qint64 bytes{0};
-    QString mime;
-    QString wallAt;
-    QString shipAt;
-    QString portAt;
-    QString dayDate;
-    QString dayId;
-    QString occasionId;
-    std::optional<CaptureCoords> coords;
-    double fixAccuracyM{0};
-    QString placeName;
-    /// Pixels already match how the phone was held. Missing on older rows,
-    /// which is what the landscape repair looks for.
-    bool pixelsUpright{false};
-    /// This build encoded the hold, or the repair has already decided.
-    /// Tall buffers are not turned: a portrait hold is already upright.
-    bool holdBaked{false};
-    /// The capture-time display orientation (the display hold) for NEW takes
-    /// only. A take captured this build records how the phone was held;
-    /// historical tall files carry no such signal (absent -> 0) and are not
-    /// turned. This is the persisted discriminator between a portrait-shaped
-    /// sideways landscape and an upright portrait for future consumers.
-    int holdDegrees{0};
-    std::optional<int> shipOffsetMin;
-    double clockConfidence{0};
-    QString offsetSource;
-    QString deviceLocalId;
-    QString scopeKind;
-    QString scopeId;
-    QString caption;
-    QString transcript;
-    bool screened{false};
-    QString screenState;
-    /// Brief 19 K10. The screening verdict, on this device only: it is never
-    /// written to the wire and it is dropped on ingest. Absent means nobody has
-    /// screened this item, which is not the same as clean.
-    std::optional<ScreenVerdict> screen;
-    QString importRoute;
-    QString reviewState;
-    QString trashAfter;
-    QString backup;
-    QString createdBy;
-    QString remoteId;
-};
 
 /// One clocks[] row. Observation (K7) or anchor (K39). Same array, no
 /// second store. Anchor fields stay empty on an observation.
@@ -103,7 +40,7 @@ struct ClockObservation {
     std::optional<int> shipOffsetMin;
 };
 
-class CaptureIndex
+class CaptureIndex : public ICaptureCatalog
 {
 public:
     virtual ~CaptureIndex() = default;
@@ -116,7 +53,7 @@ public:
                             const QString &srcPath,
                             const ClockObservation &clock) = 0;
     virtual QVector<ClockObservation> listClocks() const = 0;
-    virtual QVector<CaptureRecord> listVisible() const = 0;
+    QVector<CaptureRecord> listVisible() const override = 0;
     virtual QVector<CaptureRecord> listTrash() const = 0;
     virtual CaptureRecord get(const QString &id) const = 0;
     virtual bool setCaption(const QString &id, const QString &text) = 0;
@@ -136,7 +73,7 @@ public:
     /// disk ledger overrides it to write the file once. A gallery opening on a
     /// day screens every item on it, and one full rewrite of index.json per item
     /// is quadratic in the size of the library for a result that is one pass.
-    virtual int setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts);
+    int setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts) override;
     /// The backup plan's only writer. Decides one row's `backup`. The base
     /// default refuses, and the derived ledger overrides to persist. The base
     /// default does not promise rollback: a caller that needs rollback on a
@@ -151,7 +88,7 @@ public:
     virtual int purgeExpired() = 0;
     virtual bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) = 0;
     virtual bool canPromote(const QString &id) const = 0;
-    virtual QString mediaRoot() const { return {}; }
+    QString mediaRoot() const override { return {}; }
     virtual bool isProtected(const QString &) const { return false; }
     virtual QVector<QJsonObject> tombstones() const { return {}; }
     virtual QVector<QJsonObject> conflicts() const { return {}; }

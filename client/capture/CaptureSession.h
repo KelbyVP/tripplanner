@@ -6,6 +6,7 @@
 #include "capture/LocationSource.h"
 #include "capture/MediaSource.h"
 #include "capture/StorageSource.h"
+#include "media/IFaceIndexer.h"
 #include "platform/IPlatformServices.h"
 
 #include <QAbstractListModel>
@@ -14,7 +15,6 @@
 #include <QTimer>
 #include <QVector>
 
-class FaceIndex;
 class ISpeechController;
 
 /// Reverse-chronological visible capture rows for CaptureScreen.
@@ -96,7 +96,7 @@ public:
     /// does this so Drive can read the captures directory while the ledger
     /// loads on another thread.
     void adoptIndex(CaptureIndex *index);
-    void setFaceIndex(FaceIndex *index);
+    void setFaceIndex(IFaceIndexer *index);
     void setSpeech(ISpeechController *speech);
     void indexIdle();
     void setAppStatePath(const QString &path);
@@ -106,7 +106,7 @@ public:
     void notePositionFix();
 
     CaptureIndex *index() const;
-    FaceIndex *faceIndex() const;
+    IFaceIndexer *faceIndex() const;
     StorageSource *storage() const;
     ClockSource *clock() const;
     IPlatformServices *platform() const;
@@ -125,6 +125,7 @@ signals:
     void qualityChanged();
     void facingChanged();
     void stillSaved(const QString &url);
+    void takeCommitted(const QString &recordId);
     void clipRemainSChanged();
     void levelChanged();
     void voiceElapsedSChanged();
@@ -144,7 +145,7 @@ private:
 
     CaptureRecentModel *m_recent{nullptr};
     CaptureIndex *m_index{nullptr};
-    FaceIndex *m_faceIndex{nullptr};
+    IFaceIndexer *m_faceIndex{nullptr};
     ISpeechController *m_speech{nullptr};
     QString m_pendingTranscriptId;
     MediaSource *m_media{nullptr};

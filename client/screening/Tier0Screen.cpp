@@ -1,6 +1,6 @@
 #include "screening/Tier0Screen.h"
 
-#include "capture/EyeState.h"
+#include "faces/EyeState.h"
 
 void Tier0Screen::setEyeState(const EyeState *eyes)
 {
