@@ -1,10 +1,8 @@
 # The one product CI gate. Features join through CMakeLists.txt, not this file.
 name: CI
 
+# Manual dispatch only: verification runs locally on Dad2023 to avoid burning GitHub-hosted Windows minutes.
 on:
-  push:
-    branches: [master]
-  pull_request:
   workflow_dispatch:
 
 concurrency:
