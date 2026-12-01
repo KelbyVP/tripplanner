@@ -29,6 +29,17 @@ import {
 
 const root = repoRoot()
 
+/** A write into the shipped bundle is the exporter's job. */
+export function clientAssetWrite(dest, rootDir = root) {
+  if (!dest) return { ok: false, error: "refusing a write under client/assets" }
+  const abs = path.resolve(dest)
+  const banned = path.resolve(rootDir, "client", "assets")
+  if (abs === banned || abs.startsWith(banned + path.sep)) {
+    return { ok: false, error: "refusing a write under client/assets" }
+  }
+  return { ok: true }
+}
+
 const TRIP_START = "2026-09-26"
 const ATTEMPT_CAP = 24
 const TIMEOUT_MS = 60000
@@ -155,6 +166,10 @@ function reviewRows(rows) {
 
 export async function generateEscapeCaptions(opts) {
   const options = opts || {}
+  if (options.write) {
+    const allowed = clientAssetWrite(options.destPath, root)
+    if (!allowed.ok) return { ok: false, error: allowed.error, rows: [], failed: [] }
+  }
   const generateDayFn =
     options.generateDay ||
     ((day, fixture, ledger) =>
@@ -238,8 +253,12 @@ export async function main(argv = process.argv, generateFn = generateEscapeCapti
       last = result
     }
     if (write) {
-      const dest = io.destPath || captionManifestPath(root)
-      publishCaptionPlan({ destPath: dest, plan: last.plan })
+      const allowed = clientAssetWrite(io.destPath, root)
+      if (!allowed.ok) {
+        console.error("FAIL generate-escape-captions: " + allowed.error)
+        process.exit(1)
+      }
+      publishCaptionPlan({ destPath: io.destPath, plan: last.plan })
     }
     console.log(
       "ok " + last.rows.length + (write ? "  wrote " + last.plan.bundle_version : "  dry-run")

@@ -135,6 +135,20 @@ describe("generateEscapeCaptions", () => {
     assert.ok((out.reasons || []).length >= 1)
   })
 
+  it("refuses a write into client/assets (error)", async () => {
+    const refused = await generateEscapeCaptions({
+      write: true,
+      generateDay: async (day) => ({
+        ok: true,
+        date: day.date,
+        text: "We walked until dusk.",
+        attempt: 1,
+      }),
+    })
+    assert.equal(refused.ok, false)
+    assert.match(refused.error, /client\/assets/)
+  })
+
   it("writes a caption manifest to destPath (expected)", async () => {
     const { mkdtempSync } = await import("node:fs")
     const { join } = await import("node:path")
