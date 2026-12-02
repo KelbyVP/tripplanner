@@ -206,7 +206,7 @@ Rectangle {
             readonly property string sym: root.currentPlan ? root.currentPlan.currencySymbol : ""
 
             Text {
-                text: "Tours: " + breakdownDetails.sym + (root.breakdown ? root.breakdown.tours : 0)
+                text: "Markets: " + breakdownDetails.sym + (root.breakdown ? root.breakdown.tours : 0)
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(12)
                 color: Skin.ink

@@ -22,6 +22,7 @@ const twin = makeTwin({
     "default_party_size",
     "home_currency",
     "default_cash_operator",
+    "country_aliases",
     "countries",
   ],
   header: {

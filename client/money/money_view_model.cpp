@@ -1,9 +1,98 @@
 #include "money_view_model.h"
 
+#include "PackReader.h"
 #include "TripRepositorySignals.h"
 
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QMap>
 #include <QVariantMap>
+
+namespace {
+
+const QJsonObject &cashPack()
+{
+    static const QJsonObject pack = [] {
+        Q_INIT_RESOURCE(cashdefaults);
+        const PackRead read = PackReader::shipped(QStringLiteral(
+            ":/qt/qml/TripPlanner/kit/data/cash_defaults/packs/2026.08.1.json"));
+        if (!read.ok())
+            return QJsonObject();
+        return read.document.object();
+    }();
+    return pack;
+}
+
+const QJsonObject &vocabularyPack()
+{
+    static const QJsonObject pack = [] {
+        Q_INIT_RESOURCE(vocabularypack);
+        const PackRead read = PackReader::shipped(QStringLiteral(
+            ":/qt/qml/TripPlanner/kit/data/vocabulary/packs/2026.09.1.json"));
+        if (!read.ok())
+            return QJsonObject();
+        return read.document.object();
+    }();
+    return pack;
+}
+
+const QJsonObject &ratePack()
+{
+    static const QJsonObject pack = [] {
+        Q_INIT_RESOURCE(currencyrates);
+        const PackRead read = PackReader::shipped(QStringLiteral(
+            ":/qt/qml/TripPlanner/kit/data/currency_rates/packs/2026.09.1.json"));
+        if (!read.ok())
+            return QJsonObject();
+        return read.document.object();
+    }();
+    return pack;
+}
+
+bool spendsLocalCash(const QString &kind)
+{
+    return vocabularyPack()
+        .value(QStringLiteral("day_kind_flags"))
+        .toObject()
+        .value(kind)
+        .toObject()
+        .value(QStringLiteral("spends_local_cash"))
+        .toBool();
+}
+
+QString normalizeCountry(const QString &raw)
+{
+    const QString trimmed = raw.trimmed();
+    if (trimmed.isEmpty())
+        return {};
+    const QJsonObject countries = cashPack().value(QStringLiteral("countries")).toObject();
+    for (auto it = countries.constBegin(); it != countries.constEnd(); ++it) {
+        if (it.key().compare(trimmed, Qt::CaseInsensitive) == 0)
+            return it.key();
+    }
+    const QJsonObject aliases = cashPack().value(QStringLiteral("country_aliases")).toObject();
+    for (auto it = aliases.constBegin(); it != aliases.constEnd(); ++it) {
+        if (it.key().compare(trimmed, Qt::CaseInsensitive) == 0)
+            return it.value().toString();
+    }
+    return {};
+}
+
+double lineAmount(const QJsonObject &line, int partySize, int portDays)
+{
+    const double unitAmount = line.value(QStringLiteral("unit_amount")).toDouble();
+    const QString unit = line.value(QStringLiteral("unit")).toString(QStringLiteral("flat"));
+    if (unit == QLatin1String("per_person"))
+        return unitAmount * partySize;
+    if (unit == QLatin1String("per_port_day"))
+        return unitAmount * portDays;
+    if (unit == QLatin1String("per_person_per_port_day"))
+        return unitAmount * partySize * portDays;
+    return unitAmount;
+}
+
+} // namespace
 
 namespace {
 MoneyViewModel::CreateAttach g_moneyAttach = nullptr;
@@ -91,82 +180,94 @@ void MoneyViewModel::recompute()
         return;
     }
 
+    struct CountryTally {
+        int portDays = 0;
+        QStringList portNames;
+    };
     struct CurrencyData {
         QString symbol;
-        int estimatedAmount = 0;
+        double amount = 0;
         QStringList portNames;
         int portDays = 0;
-        int dailyRate = 0;
+        double markets = 0;
+        double taxis = 0;
+        double tips = 0;
     };
 
-    QMap<QString, CurrencyData> groups;
+    const QJsonObject countries = cashPack().value(QStringLiteral("countries")).toObject();
+    const QString home = cashPack().value(QStringLiteral("home_currency")).toString(QStringLiteral("USD"));
+    const int partySize = cashPack().value(QStringLiteral("default_party_size")).toInt(2);
+    const int party = partySize > 0 ? partySize : 1;
+    const QJsonObject symbols = ratePack().value(QStringLiteral("symbols")).toObject();
 
+    QMap<QString, CountryTally> byCountry;
     for (const auto &day : m_repo->days()) {
-        QString c = day.country.trimmed();
-        bool isPortDay = (day.kind == "port" || day.kind == "disembark");
-        
-        QString curr;
-        QString sym;
-        int rate = 0;
-        if (c == "UK territory" || c == "Gibraltar") {
-            curr = "GBP"; sym = "£"; rate = 100;
-        } else if (c == "Spain" || c == "Portugal") {
-            curr = "EUR"; sym = "€"; rate = 75;
-        } else if (c == "Canada") {
-            curr = "CAD"; sym = "$"; rate = 120;
-        } else {
-            curr = "USD"; sym = "$"; rate = 0;
-        }
+        if (!spendsLocalCash(day.kind))
+            continue;
+        const QString country = normalizeCountry(day.country);
+        if (country.isEmpty() || !countries.contains(country))
+            continue;
+        auto &tally = byCountry[country];
+        tally.portDays++;
+        if (!day.portName.isEmpty() && !tally.portNames.contains(day.portName))
+            tally.portNames.append(day.portName);
+    }
 
-        if (curr != "USD") {
-            m_hasForeignCashNeeds = true;
+    QMap<QString, CurrencyData> groups;
+    for (auto it = byCountry.cbegin(); it != byCountry.cend(); ++it) {
+        const QJsonObject cfg = countries.value(it.key()).toObject();
+        if (cfg.value(QStringLiteral("include_in_bank_order")).toBool(true) == false)
+            continue;
+        const QString currency = cfg.value(QStringLiteral("currency")).toString();
+        if (currency.isEmpty() || currency == home)
+            continue;
+        m_hasForeignCashNeeds = true;
+        auto &group = groups[currency];
+        group.symbol = symbols.value(currency).toString();
+        group.portDays += it.value().portDays;
+        for (const QString &name : it.value().portNames) {
+            if (!group.portNames.contains(name))
+                group.portNames.append(name);
         }
-
-        auto &g = groups[curr];
-        g.symbol = sym;
-        g.dailyRate = rate;
-        
-        if (!day.portName.isEmpty() && !g.portNames.contains(day.portName) && day.kind != "sea") {
-            g.portNames.append(day.portName);
-        }
-
-        if (isPortDay) {
-            g.portDays++;
+        const QJsonArray lines = cfg.value(QStringLiteral("lines")).toArray();
+        for (const QJsonValue &row : lines) {
+            const QJsonObject line = row.toObject();
+            const double amount = lineAmount(line, party, it.value().portDays);
+            group.amount += amount;
+            const QString category = line.value(QStringLiteral("category")).toString();
+            if (category == QLatin1String("markets"))
+                group.markets += amount;
+            else if (category == QLatin1String("taxi"))
+                group.taxis += amount;
+            else if (category == QLatin1String("tips"))
+                group.tips += amount;
         }
     }
 
-    if (groups.contains("CAD")) groups["CAD"].estimatedAmount = groups["CAD"].portDays * groups["CAD"].dailyRate;
-    if (groups.contains("EUR")) groups["EUR"].estimatedAmount = groups["EUR"].portDays * groups["EUR"].dailyRate;
-    if (groups.contains("GBP")) groups["GBP"].estimatedAmount = groups["GBP"].portDays * groups["GBP"].dailyRate;
-    if (groups.contains("USD")) groups["USD"].estimatedAmount = 0;
-
-    m_totalGbp = groups.contains("GBP") ? groups["GBP"].estimatedAmount : 0;
-    m_totalEur = groups.contains("EUR") ? groups["EUR"].estimatedAmount : 0;
+    m_totalGbp = groups.contains(QStringLiteral("GBP")) ? qRound(groups[QStringLiteral("GBP")].amount) : 0;
+    m_totalEur = groups.contains(QStringLiteral("EUR")) ? qRound(groups[QStringLiteral("EUR")].amount) : 0;
 
     for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
-        // Filter out USD from foreign cash plans
-        if (it.key() == "USD")
-            continue;
-
         const auto &data = it.value();
-        int tours = static_cast<int>(data.portDays * (data.dailyRate * 0.5));
-        int taxis = static_cast<int>(data.portDays * (data.dailyRate * 0.25));
-        int tips = static_cast<int>(data.portDays * (data.dailyRate * 0.125));
-        int reserve = data.estimatedAmount - (tours + taxis + tips);
+        const int estimated = qRound(data.amount);
+        const int tours = qRound(data.markets);
+        const int taxis = qRound(data.taxis);
+        const int tips = qRound(data.tips);
+        const int reserve = estimated - (tours + taxis + tips);
 
         QVariantMap breakdown;
-        breakdown["tours"] = tours;
-        breakdown["taxis"] = taxis;
-        breakdown["tips"] = tips;
-        breakdown["reserve"] = reserve;
+        breakdown[QStringLiteral("tours")] = tours;
+        breakdown[QStringLiteral("taxis")] = taxis;
+        breakdown[QStringLiteral("tips")] = tips;
+        breakdown[QStringLiteral("reserve")] = reserve;
 
         QVariantMap plan;
-        plan["currencyCode"] = it.key();
-        plan["currencySymbol"] = data.symbol;
-        plan["portNames"] = data.portNames;
-        plan["estimatedAmount"] = data.estimatedAmount;
-        plan["portDays"] = data.portDays;
-        plan["breakdown"] = breakdown;
+        plan[QStringLiteral("currencyCode")] = it.key();
+        plan[QStringLiteral("currencySymbol")] = data.symbol;
+        plan[QStringLiteral("portNames")] = data.portNames;
+        plan[QStringLiteral("estimatedAmount")] = estimated;
+        plan[QStringLiteral("portDays")] = data.portDays;
+        plan[QStringLiteral("breakdown")] = breakdown;
         m_plans.append(plan);
     }
 
