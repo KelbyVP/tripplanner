@@ -57,6 +57,7 @@ class PortsViewModel : public QObject
     Q_PROPERTY(QAbstractItemModel *ports READ ports NOTIFY portsChanged)
     Q_PROPERTY(bool isEmpty READ isEmpty NOTIFY portsChanged)
     Q_PROPERTY(QString emptyLine READ emptyLine CONSTANT)
+    Q_PROPERTY(QString emergencyLabel READ emergencyLabel CONSTANT)
     Q_PROPERTY(QString listState READ listState NOTIFY listStateChanged)
 
 public:
@@ -74,6 +75,7 @@ public:
     QAbstractItemModel *ports() const;
     bool isEmpty() const;
     QString emptyLine() const;
+    QString emergencyLabel() const;
     QString listState() const { return m_listState; }
 
     Q_INVOKABLE void refresh();

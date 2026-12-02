@@ -62,7 +62,7 @@ Item {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 x: row.isLive ? 12 : 0
-                width: parent.width - x
+                width: parent.width - x - emergencyAction.width - 8
                 spacing: 2
 
                 Text {
@@ -91,9 +91,45 @@ Item {
             }
 
             MouseArea {
-                anchors.fill: parent
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: emergencyAction.left
                 onClicked: Ports.activateRow(row.index)
             }
+
+            Item {
+                id: emergencyAction
+                objectName: "portEmergencyAction"
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: 56
+                height: 48
+                z: 2
+
+                Text {
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignRight
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                    text: Ports.emergencyLabel
+                    color: Skin.penRed
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        PortEmergency.selectPort(row.name)
+                        portEmergencySheet.open()
+                    }
+                }
+            }
         }
+    }
+
+    PortEmergencySheet {
+        id: portEmergencySheet
     }
 }
