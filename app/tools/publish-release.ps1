@@ -21,6 +21,8 @@ param(
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 . (Join-Path $PSScriptRoot "publish-stage.ps1")
+. (Join-Path $PSScriptRoot "android-sign.ps1")
+. (Join-Path $PSScriptRoot "version-code.ps1")
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $cmakeLists = Join-Path $repoRoot "CMakeLists.txt"
@@ -28,8 +30,8 @@ if (-not (Test-Path -LiteralPath $cmakeLists)) {
     throw "Missing CMakeLists.txt at $cmakeLists"
 }
 
+$cmakeText = Get-Content -LiteralPath $cmakeLists -Raw
 if (-not $Version) {
-    $cmakeText = Get-Content -LiteralPath $cmakeLists -Raw
     if ($cmakeText -match 'project\(TripPlanner\s+VERSION\s+([0-9.]+)') {
         $Version = $Matches[1]
     } else {
@@ -37,11 +39,7 @@ if (-not $Version) {
     }
 }
 
-$parts = $Version.Split('.')
-$maj = [int]$parts[0]
-$min = [int]$parts[1]
-$pat = if ($parts.Count -gt 2) { [int]$parts[2] } else { 0 }
-$versionCode = $maj * 10000 + $min * 100 + $pat
+$versionCode = Get-VersionCode -Version $Version -CmakeText $cmakeText
 
 Write-Host ("Publishing TripPlanner version {0} (versionCode {1})" -f $Version, $versionCode)
 

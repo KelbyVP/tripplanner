@@ -143,7 +143,19 @@ void TstUpdateService::versionCodeFromMatchesPublishFormula()
     QFile publish(QStringLiteral(TP_REPO_ROOT "/app/tools/publish-release.ps1"));
     QVERIFY(publish.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString text = QString::fromUtf8(publish.readAll());
-    QVERIFY(text.contains(QStringLiteral("$maj * 10000 + $min * 100 + $pat")));
+    QVERIFY(text.contains(QStringLiteral("Get-VersionCode")));
+
+    QFile formula(QStringLiteral(TP_REPO_ROOT "/app/tools/version-code.ps1"));
+    QVERIFY(formula.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString formulaText = QString::fromUtf8(formula.readAll());
+    QVERIFY(formulaText.contains(QStringLiteral("TP_VERSION_CODE")));
+    QVERIFY(formulaText.contains(QStringLiteral("PROJECT_VERSION_MAJOR")));
+
+    QFile cmake(QStringLiteral(TP_REPO_ROOT "/CMakeLists.txt"));
+    QVERIFY(cmake.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString cmakeText = QString::fromUtf8(cmake.readAll());
+    QVERIFY(cmakeText.contains(QStringLiteral(
+        "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")));
 }
 
 void TstUpdateService::equalVersionIsNotAvailableWhenCodeIsStale()

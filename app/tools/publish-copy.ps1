@@ -8,6 +8,7 @@ $dist = Join-Path $repoRoot "_work\dist"
 $result = Join-Path $repoRoot "_work\publish-copy-result.txt"
 $share = "\\server-2019\Z\Dad\Coding\HealthTracker\pb_public\updates-tripplanner"
 . (Join-Path $PSScriptRoot "publish-stage.ps1")
+. (Join-Path $PSScriptRoot "android-sign.ps1")
 try {
     $manifestPath = Join-Path $dist "latest.json"
     $raw = [System.IO.File]::ReadAllBytes($manifestPath)

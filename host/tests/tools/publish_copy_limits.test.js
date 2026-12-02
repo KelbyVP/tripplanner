@@ -99,7 +99,7 @@ describe("publish copy: no hard time limits", () => {
     assert.match(r.out, /moving=copied/)
     assert.match(r.out, /silent=stalled/)
     assert.match(r.out, /failed=denied/)
-    const src = readFileSync(stage, "utf8")
+    const src = readFileSync(join(root, "app/tools/release-share.ps1"), "utf8")
     assert.doesNotMatch(src, /TimeoutSec/)
   })
 
