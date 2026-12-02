@@ -6,6 +6,8 @@ tp_add_cpp_test(tst_fixture_trip tst_fixture_trip.cpp
     RESOURCES
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+target_sources(tst_fixture_trip PRIVATE ${CMAKE_SOURCE_DIR}/features/today/HeroResolve.cpp)
+target_include_directories(tst_fixture_trip PRIVATE ${CMAKE_SOURCE_DIR}/features/today)
 tp_add_cpp_test(tst_port_agent_directory tst_port_agent_directory.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_port_phrasebook tst_port_phrasebook.cpp
@@ -16,6 +18,8 @@ tp_add_cpp_test(tst_fixture_shapes tst_fixture_shapes.cpp
     RESOURCES
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+target_sources(tst_fixture_shapes PRIVATE ${CMAKE_SOURCE_DIR}/features/today/HeroResolve.cpp)
+target_include_directories(tst_fixture_shapes PRIVATE ${CMAKE_SOURCE_DIR}/features/today)
 tp_add_cpp_test(tst_trip_repository tst_trip_repository.cpp
     RESOURCES
     LIBRARIES TripPlannerClient

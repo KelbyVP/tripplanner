@@ -1,5 +1,7 @@
 #include "LeaveByViewModel.h"
 
+#include "LeaveByService.h"
+
 #include "AppConfig.h"
 #include "ui/QmlSingleton.h"
 #include "ui/SessionInstall.h"
@@ -25,46 +27,6 @@
 
 namespace {
 
-/// The authored clock, joined. Two keys because a curator may set either half
-/// alone, and a lone separator would paint as a stray space.
-QString joinAuthoredClock(const QString &clock, const QString &ship)
-{
-    if (clock.isEmpty())
-        return ship;
-    if (ship.isEmpty())
-        return clock;
-    return clock + QLatin1Char(' ') + ship;
-}
-
-/// K29. Look-lock binds the authored strings so the screenshots under
-/// client/docs/look-lock do not move. Only the painted strings are replaced -
-/// hasLeaveBy stays the engine's answer to K6's rule, which is why look-lock
-/// needs no exception of its own (C6).
-void applyLookLock(LeaveBySnapshot &out, const TripData &trip)
-{
-    out.leaveByText = trip.leaveBy;
-    out.allAboardText = trip.allAboard;
-    out.travelMeta = trip.travelMeta;
-    out.locationTitle = trip.locationTitle;
-    out.locationMeta = trip.locationMeta;
-    out.slackLine = trip.slackLine;
-    out.positionLabel = trip.positionLabel;
-    out.clockLine = joinAuthoredClock(trip.clockLabel, trip.shipTimeLabel);
-    out.slackMin = trip.slackMinutes;
-    out.ladder = ladderOf(trip.slackMinutes);
-    // The control reads the authored slack for the same reason the border does:
-    // a mockup whose primary action flipped to the taxi on the day of sailing
-    // would not be a still frame. One decision, the engine's (R5).
-    out.primaryAction = primaryActionFor(out.ladder);
-    out.journeyProgress = qBound(0.0, trip.journeyProgress, 1.0);
-    // A subtraction column opened over the mockup would contradict the numeral
-    // above it - the authored "3:05" is Jill's, and the working ends at "3:57" -
-    // and a live phone clock would make every screenshot differ from the last.
-    // Both are absent under look-lock, which is why no screenshot moves here.
-    out.rows.clear();
-    out.deviceClockLine.clear();
-}
-
 /// Every field a bind paints except the two clocks, which carry their own
 /// signal so a tick does not repaint the page.
 bool paintedFieldsDiffer(const LeaveBySnapshot &a, const LeaveBySnapshot &b)
@@ -86,49 +48,6 @@ bool paintedFieldsDiffer(const LeaveBySnapshot &a, const LeaveBySnapshot &b)
 }
 
 } // namespace
-
-GroupRowModel::GroupRowModel(QObject *parent)
-    : QAbstractListModel(parent)
-{
-}
-
-void GroupRowModel::setRows(const QVector<GroupRowView> &rows)
-{
-    beginResetModel();
-    m_rows = rows;
-    endResetModel();
-}
-
-int GroupRowModel::rowCount(const QModelIndex &parent) const
-{
-    return parent.isValid() ? 0 : m_rows.size();
-}
-
-QVariant GroupRowModel::data(const QModelIndex &index, int role) const
-{
-    if (!Formats::rowIsAddressable(index, this, m_rows.size()))
-        return QVariant();
-    const GroupRowView &row = m_rows.at(index.row());
-    switch (role) {
-    case LineRole:
-        return row.line;
-    case BehindRole:
-        return row.behind;
-    case DotColorRole:
-        return row.dotColor;
-    default:
-        return QVariant();
-    }
-}
-
-QHash<int, QByteArray> GroupRowModel::roleNames() const
-{
-    return {
-        {LineRole, "line"},
-        {BehindRole, "behind"},
-        {DotColorRole, "dotColor"},
-    };
-}
 
 SubtractionRowModel::SubtractionRowModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -179,7 +98,7 @@ QHash<int, QByteArray> SubtractionRowModel::roleNames() const
 
 LeaveByViewModel::LeaveByViewModel(QObject *parent)
     : QObject(parent)
-    , m_groupRows(this)
+    , m_group(this)
     , m_subRows(this)
     , m_tick(this)
     // No root until one is injected, so a Leave-by built directly - which is
@@ -267,75 +186,10 @@ QDateTime LeaveByViewModel::nowLocal() const
     return m_clocksInjected ? m_testLocal : systemClock().wallNow();
 }
 
-bool LeaveByViewModel::cacheEligible() const
-{
-    return m_repo && m_repo->source() != Source::Fixture && !m_demoActive
-        && !SkinController::lookLock();
-}
-
-bool LeaveByViewModel::noticesEligible() const
-{
-    return !m_demoActive && !SkinController::lookLock();
-}
-
 LeaveBySnapshot LeaveByViewModel::compute()
 {
-    LeaveByInputs in;
-    in.bufferMin = m_bufferMin;
-    in.mode = m_mode;
-    const LeaveByWalkPack &pack = LeaveByWalkPack::shipped();
-    in.contingencyWalkMin = pack.contingencyWalkMin();
-    in.contingencyTaxiMin = pack.contingencyTaxiMin();
-
-    // Brief 10 K5. The repository already chose live, last-good or fixture; a
-    // null day gives an all-default input, which the engine answers with no
-    // leave-by rather than with a guess.
-    if (const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr) {
-        in.dayKind = day->kind;
-        in.date = day->date;
-        in.segmentTimeOffsetMin = day->segmentTimeOffsetMin;
-        in.allAboardMin = day->allAboardMin;
-        in.arrivalMin = day->arrivalMin;
-        in.tender = day->tender;
-        in.tenderBackMin = day->tenderBackMin;
-        in.gangwayQueueMin = day->gangwayQueueMin;
-        const WalkPackEntry entry = pack.lookup(day->portName);
-        in.packHit = entry.hit;
-        in.walkMin = entry.walkMin;
-        in.taxiMin = entry.taxiMin;
-        in.portAgent = entry.portAgent;
-    }
-
-    LeaveBySnapshot out = computeLeaveBy(in, nowUtc(), nowLocal());
-    if (SkinController::lookLock() && m_repo)
-        applyLookLock(out, m_repo->snapshot().visible);
-    // K18. The operating system is brought in line with the answer that was
-    // just computed, and it answers back with the state the page paints. Under
-    // a demo lever or a look-locked frame it is not asked at all, and the
-    // snapshot keeps its honest default.
-    if (noticesEligible())
-        out.alarmState = m_notifier.sync(out, in, nowUtc());
-    if (!cacheEligible())
-        return out;
-
-    const DayRow *day = m_repo->visibleDay();
-    const QDate date = day ? day->date : QDate();
-    if (out.hasLeaveBy) {
-        // F3.2. The hash is the write-skip key: the tick recomputes every
-        // second and the answer moves only when an input does.
-        if (out.inputsHash != m_lastWrittenHash && m_cache.write(date, out, in))
-            m_lastWrittenHash = out.inputsHash;
-        return out;
-    }
-
-    // K14. A day the repository can no longer answer for repaints from the last
-    // good answer for that same date. Per-date keys are what make this safe: a
-    // sea day has no file to fall through to, so its miss stays a miss.
-    LeaveBySnapshot stored;
-    LeaveByInputs storedInputs;
-    if (m_cache.read(date, &stored, &storedInputs))
-        return stored;
-    return out;
+    return LeaveByService::compute(m_repo, m_cache, m_notifier, m_bufferMin, m_mode,
+                                   m_demoActive, nowUtc(), nowLocal(), m_lastWrittenHash);
 }
 
 void LeaveByViewModel::recompute()
@@ -369,67 +223,19 @@ bool LeaveByViewModel::configuredForAServer() const
 
 void LeaveByViewModel::refreshGroupRows()
 {
-    // Brief 14 K11, top to bottom. Every rung is a reason to paint less, and
-    // the fixture rows sit on the one rung where an authored name is honest.
-    QVector<GroupRowView> rows;
-    const SkinTokens &tokens = skinSurface()->tokens();
-    const auto push = [&rows, &tokens](const QString &line, const QString &dot) {
-        const bool behind = dot == QLatin1String("warn") || dot == QLatin1String("alert");
-        rows.push_back({line, behind,
-                        SemanticPalette::colorFor(
-                            tokens, behind ? QStringLiteral("groupBehind")
-                                           : QStringLiteral("groupWithParty"))});
-    };
-
-    // K19. No leave-by, no group. A card that ranked people against a deadline
-    // the ship does not have that day would be ranking them against nothing.
-    if (m_repo && hasLeaveBy()) {
-        if (m_hasFeed) {
-            // K11, rungs 3 and 5. `listed` unknown is not `listed` false: a
-            // channel that has not answered has said nothing, and nothing is
-            // what the card says back.
-            if (m_feed.listedKnown && m_feed.listed) {
-                for (const GroupLineRow &row :
-                     GroupLine::compose(m_feed.items, m_selfUserId, nowUtc()))
-                    push(row.line, row.dot);
-            }
-        } else if (!configuredForAServer()) {
-            // K11, rung 2. An unconfigured build is a design fixture, and the
-            // authored rows are what the look-lock plates are made of. Pointed
-            // at a server it is not a mockup, so they do not stand in for
-            // people who have not shared.
-            for (const GroupRow &row : m_repo->snapshot().visible.groupRows)
-                push(row.line, row.dot);
-        }
-    }
-    m_groupRows.setRows(rows);
+    m_group.refresh(hasLeaveBy(), configuredForAServer(), nowUtc(), m_repo);
 }
 
 void LeaveByViewModel::setGroupFeed(const GroupFeed &feed)
 {
-    m_hasFeed = true;
-    m_feed = feed;
-    // K13. Only whoever listed the feed knows which of these authors is the
-    // person holding the phone, so the id rides in with the rows. An empty one
-    // leaves whatever was set directly in place rather than un-naming the
-    // reader on the first repaint.
-    if (!feed.selfUserId.isEmpty())
-        m_selfUserId = feed.selfUserId;
+    m_group.setFeed(feed);
     refreshGroupRows();
     emit fixtureChanged();
 }
 
 void LeaveByViewModel::pullGroupFeed()
 {
-    if (!m_repo)
-        return;
-    const std::optional<GroupFeed> feed = m_repo->groupFeed();
-    if (!feed)
-        return; // K11 rung 2: no channel is not the same as nobody has shared
-    m_hasFeed = true;
-    m_feed = *feed;
-    if (!feed->selfUserId.isEmpty())
-        m_selfUserId = feed->selfUserId;
+    m_group.pull(m_repo);
 }
 
 void LeaveByViewModel::applyShareOutcome(const QString &outcome)
@@ -458,7 +264,7 @@ void LeaveByViewModel::applyShareOutcome(const QString &outcome)
 
 void LeaveByViewModel::setSelfUserId(const QString &userId)
 {
-    m_selfUserId = userId;
+    m_group.setSelfUserId(userId);
     refreshGroupRows();
     emit fixtureChanged();
 }
@@ -612,7 +418,7 @@ QString LeaveByViewModel::groupTitle() const
 
 bool LeaveByViewModel::hasGroup() const
 {
-    return m_groupRows.rowCount() > 0;
+    return m_group.hasRows();
 }
 
 QString LeaveByViewModel::shareHeadingBackLabel() const
@@ -691,7 +497,7 @@ double LeaveByViewModel::journeyProgress() const
 
 QAbstractItemModel *LeaveByViewModel::groupRows() const
 {
-    return const_cast<GroupRowModel *>(&m_groupRows);
+    return m_group.model();
 }
 
 QString LeaveByViewModel::fixtureBanner() const

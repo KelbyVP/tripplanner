@@ -3850,9 +3850,15 @@ void TstTodayViewModel::theViewModelOwnsNoDiaryChannelTimerOrRequest()
                  qPrintable(QStringLiteral("TodayViewModel must not carry %1").arg(token)));
     }
 
-    // The one timer this class may own is the artwork/caption poll of Brief 06b.
-    QVERIFY2(header.count(QStringLiteral("QTimer m_")) == 1,
+    // The artwork poll timer lives on the coordinator. Today keeps none, so a
+    // diary refresh timer cannot sit beside it (K24).
+    QVERIFY2(header.count(QStringLiteral("QTimer m_")) == 0,
              "the diary refresh timer belongs to the repository (K24)");
+    const QString coordinator =
+        viewModelSource(QStringLiteral("host/DayArtworkCoordinator.h"));
+    QVERIFY2(!coordinator.isEmpty(), "coordinator header");
+    QVERIFY2(coordinator.count(QStringLiteral("QTimer m_")) == 1,
+             "the artwork poll timer lives on the coordinator");
 }
 
 // ---------------------------------------------------------------------------

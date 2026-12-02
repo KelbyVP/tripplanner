@@ -1,5 +1,8 @@
 qt_add_library(TripPlannerToday STATIC
     TodayViewModel.cpp
+    DiaryVM.cpp
+    ActiveDay.cpp
+    HeroResolve.cpp
     OccasionFilterService.cpp
 )
 target_include_directories(TripPlannerToday PUBLIC
