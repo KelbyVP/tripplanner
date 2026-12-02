@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include "ActiveDay.h"
@@ -88,6 +89,11 @@ public:
     /// pair it with isLandDay before opening anything.
     Q_PROPERTY(QString portName READ portName NOTIFY journalChanged)
     Q_PROPERTY(QString clockChangeAdvisory READ clockChangeAdvisory NOTIFY journalChanged)
+    Q_PROPERTY(QString activeCategory READ activeCategory WRITE setActiveCategory
+                   NOTIFY categoriesChanged)
+    Q_PROPERTY(QStringList categoryChoices READ categoryChoices NOTIFY categoriesChanged)
+    /// Look-lock is a launch mode. The diary chips read it so a plate stays put.
+    Q_PROPERTY(bool lookLock READ lookLock NOTIFY categoriesChanged)
     Q_PROPERTY(QAbstractItemModel *occasions READ occasions NOTIFY occasionsChanged)
     Q_PROPERTY(int selectedOccasion READ selectedOccasion WRITE setSelectedOccasion
                    NOTIFY selectedOccasionChanged)
@@ -152,6 +158,10 @@ public:
     bool isLandDay() const;
     QString portName() const;
     QString clockChangeAdvisory() const;
+    QString activeCategory() const;
+    void setActiveCategory(const QString &category);
+    QStringList categoryChoices() const { return m_categoryChoices; }
+    bool lookLock() const;
 
     QAbstractItemModel *occasions() const;
     int selectedOccasion() const { return m_selectedOccasion; }
@@ -186,6 +196,7 @@ signals:
     void dateLabelChanged();
     void fixtureChanged();
     void journalChanged();
+    void categoriesChanged();
     void occasionsChanged();
     void selectedOccasionChanged();
     void detailChanged();
@@ -217,4 +228,7 @@ private:
     /// The date the diary last painted. K22 reads it to tell a same-day refresh
     /// (keep the open row) from a day flip (close the sheet).
     QDate m_paintedDate;
+    /// Empty until paintDiary names a category. All shows every row.
+    QString m_activeCategory;
+    QStringList m_categoryChoices;
 };

@@ -74,6 +74,10 @@ CHROME = {
     # listed here so a rename fails this gate instead of painting an unknown bind.
     "Today.syncChip",
     "Today.clockChangeAdvisory",
+    # Diary filter chips. Binds, so they spend no chrome budget. The row is
+    # hidden under look-lock and when the day has one category.
+    "Today.activeCategory",
+    "Today.categoryChoices",
     # The tooltip chooses a sentence from the fault enum. The bind is the
     # comparison, not a painted word, so it adds nothing to the chrome count.
     "Today.syncFault",

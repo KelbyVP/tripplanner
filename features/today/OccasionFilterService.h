@@ -1,9 +1,12 @@
 #pragma once
 
 #include "TripData.h"
+
 #include <QList>
-#include <optional>
 #include <QString>
+#include <QStringList>
+
+#include <optional>
 
 using OccasionRow = Occasion;
 
@@ -20,6 +23,11 @@ class OccasionFilterService
 {
 public:
     static OccasionCategory categorize(const OccasionRow &occasion);
-    static QList<OccasionRow> filterOccasions(const QList<OccasionRow> &occasions, OccasionCategory category);
-    static std::optional<OccasionRow> nextOccasion(const QList<OccasionRow> &occasions, const QString &currentHhmm);
+    static QString categoryName(OccasionCategory category);
+    static OccasionCategory categoryByName(const QString &name);
+    static QStringList categoryChoices(const QList<OccasionRow> &occasions);
+    static QList<OccasionRow> filterOccasions(const QList<OccasionRow> &occasions,
+                                              OccasionCategory category);
+    static std::optional<OccasionRow> nextOccasion(const QList<OccasionRow> &occasions,
+                                                   const QString &currentHhmm);
 };
