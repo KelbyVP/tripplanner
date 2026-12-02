@@ -44,10 +44,10 @@ globalThis.__hooks = hooksDir
 globalThis.BadRequestError = BadRequestError
 globalThis.ForbiddenError = ForbiddenError
 
-const shared = require(join(hooksDir, "asset_lifecycle_lib.js"))
-const artwork = require(join(hooksDir, "artwork_lifecycle_lib.js"))
-const caption = require(join(hooksDir, "caption_lifecycle_lib.js"))
-const scope = require(join(hooksDir, "scope_lib.js"))
+const shared = require(join(hooksDir, "assets/asset_lifecycle_lib.js"))
+const artwork = require(join(hooksDir, "assets/artwork_lifecycle_lib.js"))
+const caption = require(join(hooksDir, "assets/caption_lifecycle_lib.js"))
+const scope = require(join(hooksDir, "shared/scope_lib.js"))
 
 /** A record fake: `get`/`set` over a plain bag, plus a settable `original()`. */
 function rec(fields, original) {
@@ -188,7 +188,7 @@ describe("asset_lifecycle_lib.assertProvenanceFrozen", () => {
 
 // --------------------------------------------------------------- artwork ----
 
-const promptLib = require(join(hooksDir, "artwork_prompt_lib.js"))
+const promptLib = require(join(hooksDir, "assets/artwork_prompt_lib.js"))
 
 function artworkApp(rows) {
   return {
@@ -707,7 +707,7 @@ describe("caption_lifecycle_lib.assertUpdate", () => {
 
   it("refuses an approve with no text once provenance is complete (error)", () => {
     const provenance = {}
-    const captionLib = require(join(hooksDir, "caption_lib.js"))
+    const captionLib = require(join(hooksDir, "assets/caption_lib.js"))
     for (const f of captionLib.PROVENANCE_FIELDS) provenance[f] = "x"
     const previous = rec(Object.assign({ status: "review" }, provenance))
     assert.throws(

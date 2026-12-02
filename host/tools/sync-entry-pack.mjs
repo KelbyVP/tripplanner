@@ -104,7 +104,7 @@ export function validatePack(pack) {
 
 function entryLib() {
   const require = createRequire(import.meta.url)
-  return require(path.join(root, "host", "pb_hooks", "entry_rules_lib.js"))
+  return require(path.join(root, "host", "pb_hooks", "entry", "entry_rules_lib.js"))
 }
 
 /**
@@ -151,7 +151,7 @@ const twin = makeTwin({
   paths() {
     const require = createRequire(import.meta.url)
     const { ACTIVE_PACK_VERSION } = require(
-      path.join(root, "host", "pb_hooks", "entry_rules_lib.js")
+      path.join(root, "host", "pb_hooks", "entry", "entry_rules_lib.js")
     )
     return {
       jsonPath:

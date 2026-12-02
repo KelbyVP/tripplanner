@@ -10,7 +10,7 @@ import { repoRoot } from "../support/repo-root.js"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const hooksDir = join(root, "host/pb_hooks")
-const lib = require(join(hooksDir, "caption_lib.js"))
+const lib = require(join(hooksDir, "assets/caption_lib.js"))
 
 describe("caption_lib fallbacks and transitions", () => {
   it("sha256WithBackend uses a security backend and throws when none exist (error)", () => {

@@ -9,7 +9,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const reference = require(join(root, "host/pb_hooks/reference_lib.js"))
+const reference = require(join(root, "host/pb_hooks/routes/reference_lib.js"))
 
 describe("decideReferenceRequest", () => {
   it("accepts a subject the route can scope-check (expected)", () => {

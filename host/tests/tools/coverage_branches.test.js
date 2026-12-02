@@ -90,12 +90,12 @@ function processResult(...scripts) {
  * same function split into blocks).
  */
 const coarse = processResult(
-  script("host/pb_hooks/reminders_lib.js", [
+  script("host/pb_hooks/reminders/reminders_lib.js", [
     { name: "buildPassportTripPrompts", ranges: [[100, 400, 0]] },
   ]),
 )
 const detailed = processResult(
-  script("host/pb_hooks/reminders_lib.js", [
+  script("host/pb_hooks/reminders/reminders_lib.js", [
     {
       name: "buildPassportTripPrompts",
       ranges: [
@@ -106,7 +106,7 @@ const detailed = processResult(
     },
   ]),
 )
-const includes = ["host/pb_hooks/reminders_lib.js"]
+const includes = ["host/pb_hooks/reminders/reminders_lib.js"]
 
 function tempDir() {
   return mkdtempSync(join(tmpdir(), "tp-cov-"))
@@ -147,7 +147,7 @@ describe("coverage-branches: the merge is order-independent", () => {
 
   it("covers a range that any one process took", () => {
     const took = processResult(
-      script("host/pb_hooks/reminders_lib.js", [
+      script("host/pb_hooks/reminders/reminders_lib.js", [
         {
           name: "buildPassportTripPrompts",
           ranges: [
@@ -165,7 +165,7 @@ describe("coverage-branches: the merge is order-independent", () => {
 
   it("keeps two functions of the same name at different offsets apart", () => {
     const twin = processResult(
-      script("host/pb_hooks/reminders_lib.js", [
+      script("host/pb_hooks/reminders/reminders_lib.js", [
         { name: "watchOffsets", ranges: [[10, 40, 1]] },
         { name: "watchOffsets", ranges: [[50, 80, 0]] },
       ]),
@@ -182,12 +182,12 @@ describe("coverage-branches: a coarse process is silence, not a miss", () => {
   // more. Reading its missing ranges as zero scored the tree 91.46 where node
   // scored 95.02 - the first cut of this file did exactly that.
   const ranParent = processResult(
-    script("host/pb_hooks/reminders_lib.js", [
+    script("host/pb_hooks/reminders/reminders_lib.js", [
       { name: "f", ranges: [[100, 400, 5]] },
     ]),
   )
   const splitInner = processResult(
-    script("host/pb_hooks/reminders_lib.js", [
+    script("host/pb_hooks/reminders/reminders_lib.js", [
       { name: "f", ranges: [[100, 400, 0], [180, 220, 0]] },
     ]),
   )
@@ -200,12 +200,12 @@ describe("coverage-branches: a coarse process is silence, not a miss", () => {
 
   it("still misses a range no process ever reached", () => {
     const alsoZero = processResult(
-      script("host/pb_hooks/reminders_lib.js", [
+      script("host/pb_hooks/reminders/reminders_lib.js", [
         { name: "f", ranges: [[100, 400, 9]] },
       ]),
     )
     const neverRan = processResult(
-      script("host/pb_hooks/reminders_lib.js", [
+      script("host/pb_hooks/reminders/reminders_lib.js", [
         { name: "f", ranges: [[100, 400, 0], [180, 220, 0]] },
       ]),
     )
@@ -219,7 +219,7 @@ describe("coverage-branches: a coarse process is silence, not a miss", () => {
 
   it("takes the finest shape as the denominator, in either order", () => {
     const fine = processResult(
-      script("host/pb_hooks/reminders_lib.js", [
+      script("host/pb_hooks/reminders/reminders_lib.js", [
         { name: "f", ranges: [[100, 400, 1], [180, 220, 0], [300, 320, 0], [360, 380, 0]] },
       ]),
     )
@@ -231,12 +231,12 @@ describe("coverage-branches: a coarse process is silence, not a miss", () => {
 
   it("breaks a tie between equal-sized shapes on their own boundaries", () => {
     const left = processResult(
-      script("host/pb_hooks/reminders_lib.js", [
+      script("host/pb_hooks/reminders/reminders_lib.js", [
         { name: "f", ranges: [[100, 400, 1], [110, 120, 0]] },
       ]),
     )
     const right = processResult(
-      script("host/pb_hooks/reminders_lib.js", [
+      script("host/pb_hooks/reminders/reminders_lib.js", [
         { name: "f", ranges: [[100, 400, 1], [200, 210, 0]] },
       ]),
     )
@@ -266,7 +266,7 @@ describe("coverage-branches: node's own branch metric", () => {
     const ranges = []
     for (let i = 0; i < 139; i++) ranges.push([i * 10, i * 10 + 5, i < 100 ? 1 : 0])
     const one = processResult(
-      script("host/pb_hooks/reminders_lib.js", [{ name: "f", ranges }]),
+      script("host/pb_hooks/reminders/reminders_lib.js", [{ name: "f", ranges }]),
     )
     const totals = branchTotals([one], includes)
     assert.equal(totals.total, 139)
@@ -282,8 +282,8 @@ describe("coverage-branches: node's own branch metric", () => {
     )
     const totals = branchTotals([detailed, other], [...includes, "host/tools/asset-lease-lib.mjs"])
     const rows = new Map(totals.files.map((f) => [f.path, f]))
-    assert.deepEqual(rows.get("host/pb_hooks/reminders_lib.js"), {
-      path: "host/pb_hooks/reminders_lib.js",
+    assert.deepEqual(rows.get("host/pb_hooks/reminders/reminders_lib.js"), {
+      path: "host/pb_hooks/reminders/reminders_lib.js",
       total: 3,
       covered: 2,
       branch: (2 / 3) * 100,
@@ -299,7 +299,7 @@ describe("coverage-branches: node's own branch metric", () => {
     const ranges = []
     for (let i = 0; i < 25000; i++) ranges.push([i * 10, i * 10 + 5, i < 23749 ? 1 : 0])
     const one = processResult(
-      script("host/pb_hooks/reminders_lib.js", [{ name: "f", ranges }]),
+      script("host/pb_hooks/reminders/reminders_lib.js", [{ name: "f", ranges }]),
     )
     const totals = branchTotals([one], includes)
     assert.equal(totals.display, "95.00")
@@ -329,9 +329,9 @@ describe("coverage-branches: only the gate's own include list counts", () => {
     const dir = tempDir()
     try {
       const p = join(dir, "includes.txt")
-      writeFileSync(p, "host/pb_hooks/reminders_lib.js\r\n\r\nhost/tools/asset-lease-lib.mjs\n")
+      writeFileSync(p, "host/pb_hooks/reminders/reminders_lib.js\r\n\r\nhost/tools/asset-lease-lib.mjs\n")
       assert.deepEqual(readIncludes(p), [
-        "host/pb_hooks/reminders_lib.js",
+        "host/pb_hooks/reminders/reminders_lib.js",
         "host/tools/asset-lease-lib.mjs",
       ])
     } finally {
@@ -415,19 +415,19 @@ describe("coverage-branches: reading the directory fails closed", () => {
 describe("coverage-branches: the merge itself", () => {
   it("returns one entry per script, keyed by repo-relative path", () => {
     const merged = mergeProcessResults([coarse, detailed], new Set(includes))
-    assert.deepEqual([...merged.keys()], ["host/pb_hooks/reminders_lib.js"])
-    assert.equal(merged.get("host/pb_hooks/reminders_lib.js").size, 1)
+    assert.deepEqual([...merged.keys()], ["host/pb_hooks/reminders/reminders_lib.js"])
+    assert.equal(merged.get("host/pb_hooks/reminders/reminders_lib.js").size, 1)
   })
 
   it("sums the counts a range was given by each process", () => {
     const merged = mergeProcessResults([coarse, detailed, detailed], new Set(includes))
-    const fn = [...merged.get("host/pb_hooks/reminders_lib.js").values()][0]
+    const fn = [...merged.get("host/pb_hooks/reminders/reminders_lib.js").values()][0]
     assert.equal(fn.get("100:400"), 6)
     assert.equal(fn.get("180:220"), 0)
   })
 
   it("skips a script entry with no functions", () => {
-    const empty = processResult(script("host/pb_hooks/reminders_lib.js", []))
+    const empty = processResult(script("host/pb_hooks/reminders/reminders_lib.js", []))
     const merged = mergeProcessResults([empty], new Set(includes))
     assert.equal(merged.size, 0)
   })

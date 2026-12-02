@@ -27,7 +27,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const promptLib = require(
-  join(repoRoot(), "host/pb_hooks/artwork_prompt_lib.js")
+  join(repoRoot(), "host/pb_hooks/assets/artwork_prompt_lib.js")
 )
 
 describe("lease", () => {

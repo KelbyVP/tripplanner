@@ -17,10 +17,10 @@ Get-ChildItem (Join-Path $pbRoot "pb_migrations") | ForEach-Object { $_.Name }
 
 Write-Host "=== hooks include cash ==="
 $need = @(
-  "cash_planner_lib.js",
+  "cash/cash_planner_lib.js",
   "cash_defaults_pack.js",
-  "prompt_bundle_lib.js",
-  "task_cutover_lib.js"
+  "shared/prompt_bundle_lib.js",
+  "reminders/task_cutover_lib.js"
 )
 foreach ($n in $need) {
   $p = Join-Path $pbRoot "pb_hooks\$n"

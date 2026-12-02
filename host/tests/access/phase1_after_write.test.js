@@ -27,7 +27,7 @@ if (typeof globalThis.BadRequestError !== "function") {
   }
 }
 
-const checks = require(join(hooksDir, "after_write_lib.js"))
+const checks = require(join(hooksDir, "shared/after_write_lib.js"))
 const catalog = require(join(hooksDir, "catalog.js"))
 const dispatch = require(join(hooksDir, "dispatch/after_write.js"))
 
@@ -159,13 +159,13 @@ describe("assertPackingItemStates (step 1.20, gap S12)", () => {
       .split(String.fromCharCode(10))
       .filter((line) => !line.trim().startsWith("//"))
       .join(" ")
-    assert.match(body, /require\(`\$\{__hooks\}\/pack_lib\.js`\)/)
+    assert.match(body, /require\(`\$\{__hooks\}\/shared\/pack_lib\.js`\)/)
     assert.equal(/require\([^)]*packing_helpers/.test(body), false)
   })
 })
 
 describe("Phase 1 exit: no *Request hook enforces scope", () => {
-  const scopeLib = require(join(hooksDir, "scope_lib.js"))
+  const scopeLib = require(join(hooksDir, "shared/scope_lib.js"))
 
   it("the request half no longer authors the 'scope is required' 400 (expected)", () => {
     // The model hook (applyCreateScope) throws it, and that one fires for an

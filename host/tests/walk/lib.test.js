@@ -19,10 +19,10 @@ const require = createRequire(import.meta.url)
 const root = repoRoot()
 const hooksDir = join(root, "host/pb_hooks")
 
-const walk = require(join(hooksDir, "walk_lib.js"))
+const walk = require(join(hooksDir, "assets/walk_lib.js"))
 const pack = require(join(hooksDir, "walk_method_pack.js"))
 const catalog = require(join(hooksDir, "catalog.js"))
-const artwork = require(join(hooksDir, "artwork_prompt_lib.js"))
+const artwork = require(join(hooksDir, "assets/artwork_prompt_lib.js"))
 
 const SPEC = catalog.WALK_OF.days
 const METHOD = pack.methods[SPEC.method]
@@ -288,8 +288,8 @@ describe("provenanceComplete", () => {
 
 describe("walk_lib holds no third copy of a shared primitive", () => {
   it("hashes through hash_lib and keys through ident_lib (expected)", () => {
-    const source = readFileSync(join(hooksDir, "walk_lib.js"), "utf8")
-    assert.match(source, /require\("\.\/ident_lib\.js"\)/)
+    const source = readFileSync(join(hooksDir, "assets/walk_lib.js"), "utf8")
+    assert.match(source, /require\("\.\.\/shared\/ident_lib\.js"\)/)
     assert.doesNotMatch(source, /function stableStringify/)
     assert.doesNotMatch(source, /function sha256/)
     assert.doesNotMatch(source, /createHash/)
@@ -301,7 +301,7 @@ describe("walk_lib holds no third copy of a shared primitive", () => {
   })
 
   it("artwork_prompt_lib answers from the same shared module (expected)", () => {
-    const ident = require(join(hooksDir, "ident_lib.js"))
+    const ident = require(join(hooksDir, "shared/ident_lib.js"))
     assert.equal(artwork.subjectKey, ident.subjectKey)
     assert.equal(artwork.slugPart, ident.slugPart)
     assert.equal(artwork.seedFor, ident.seedFor)

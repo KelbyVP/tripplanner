@@ -35,7 +35,7 @@ import { repoRoot } from "../support/repo-root.js"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const catalog = require(join(root, "host/pb_hooks/catalog.js"))
-const promptLib = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
+const promptLib = require(join(root, "host/pb_hooks/assets/artwork_prompt_lib.js"))
 const load = require(join(root, "host/pb_hooks/pipeline/load.js"))
 const enqueue = require(join(root, "host/pb_hooks/pipeline/enqueue.js"))
 

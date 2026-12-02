@@ -9,7 +9,7 @@ import { repoRoot } from "./lib/repo-root.mjs"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const evalLib = require(join(root, "host/pb_hooks/reminders_eval_lib.js"))
+const evalLib = require(join(root, "host/pb_hooks/reminders/reminders_eval_lib.js"))
 const util = require(join(root, "host/pb_hooks/reminders_util.js"))
 
 function field(rec, name) {

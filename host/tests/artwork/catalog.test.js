@@ -13,7 +13,7 @@ import { repoRoot } from "../support/repo-root.js"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const catalog = require(join(root, "host/pb_hooks/catalog.js"))
-const lib = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
+const lib = require(join(root, "host/pb_hooks/assets/artwork_prompt_lib.js"))
 const pack = require(join(root, "host/pb_hooks/artwork_style_pack.js"))
 const { RULES } = require(join(root, "host/pb_hooks/collection_rules.js"))
 
@@ -283,7 +283,7 @@ describe("assertArtworkSubjectScope role", () => {
   function callAssert(fields, subjectScope) {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const checks = require(join(hooksDir, "after_write_lib.js"))
+    const checks = require(join(hooksDir, "shared/after_write_lib.js"))
     checks.assertArtworkSubjectScope(
       appWithSubject(subjectScope == null ? fields.scope : subjectScope),
       recordOf(fields)
@@ -354,7 +354,7 @@ describe("assertArtworkSubjectScope role", () => {
   it("rejects a missing subject row (error)", () => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const checks = require(join(hooksDir, "after_write_lib.js"))
+    const checks = require(join(hooksDir, "shared/after_write_lib.js"))
     const app = {
       findRecordById() {
         throw new Error("missing")

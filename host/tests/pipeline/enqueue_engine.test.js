@@ -21,7 +21,7 @@ const hooksDir = join(root, "host/pb_hooks")
 const engine = require(join(hooksDir, "pipeline/enqueue.js"))
 const descriptors = require(join(hooksDir, "pipeline/descriptors.js"))
 const catalog = require(join(hooksDir, "catalog.js"))
-const promptLib = require(join(hooksDir, "artwork_prompt_lib.js"))
+const promptLib = require(join(hooksDir, "assets/artwork_prompt_lib.js"))
 
 const D = descriptors.ARTWORK_DESCRIPTOR
 const DEPS = { promptLib: promptLib, catalog: catalog }

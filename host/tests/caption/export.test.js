@@ -36,7 +36,7 @@ import {
 const EXPORT_SCOPE = "scopeA"
 
 const require = createRequire(import.meta.url)
-const captionLib = require(join(repoRoot(), "host/pb_hooks/caption_lib.js"))
+const captionLib = require(join(repoRoot(), "host/pb_hooks/assets/caption_lib.js"))
 
 function provenance(extras = {}) {
   return {

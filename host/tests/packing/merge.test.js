@@ -11,7 +11,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
+const packing = require(join(root, "host/pb_hooks/packing/packing_lib.js"))
 
 const built = packing.recommendPacking(toyInput()).plans[0]
 

@@ -107,7 +107,7 @@ describe("WALK_OF is a catalog row, not a hook file", () => {
 
   it("the after-write check is named in the catalog, with its body elsewhere (expected)", () => {
     assert.equal(catalog.AFTER_WRITE.walks, "assertWalkSubjectScope")
-    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const lib = require(join(hooksDir, "shared/after_write_lib.js"))
     assert.equal(typeof lib.assertWalkSubjectScope, "function")
   })
 

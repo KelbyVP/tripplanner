@@ -13,7 +13,7 @@ import { repoRoot } from "../support/repo-root.js"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const hooksDir = join(root, "host/pb_hooks")
-const promptLib = require(join(hooksDir, "artwork_prompt_lib.js"))
+const promptLib = require(join(hooksDir, "assets/artwork_prompt_lib.js"))
 const catalog = require(join(hooksDir, "catalog.js"))
 
 // The two per-subject enqueue libraries are gone (invariant I3). These are the

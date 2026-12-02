@@ -356,7 +356,7 @@ export const LOADERS = [
     prefixes: ["artwork-", "export-artwork-"],
     exact: [],
     exports: {
-      promptLib: "artwork_prompt_lib.js",
+      promptLib: "assets/artwork_prompt_lib.js",
       catalog: "catalog.js",
       pack: "artwork_style_pack.js",
     },
@@ -367,7 +367,7 @@ export const LOADERS = [
     prefixes: ["caption-", "export-caption-"],
     exact: ["generate-escape-captions.mjs"],
     exports: {
-      captionLib: "caption_lib.js",
+      captionLib: "assets/caption_lib.js",
       voicePack: "caption_voice_pack.js",
       catalog: "catalog.js",
     },
@@ -378,18 +378,18 @@ export const LOADERS = [
     prefixes: ["walk-", "export-walk-"],
     exact: [],
     exports: {
-      walkLib: "walk_lib.js",
+      walkLib: "assets/walk_lib.js",
       methodPack: "walk_method_pack.js",
       catalog: "catalog.js",
       // The exporter stamps a per-port sha256 over the canonical payload.
       // hash_lib.js already holds the one stableStringify/sha256Hex pair in
       // this repo; a second hash inside a walk tool would be the twin defect
       // at one remove.
-      hashLib: "hash_lib.js",
+      hashLib: "shared/hash_lib.js",
       // The review CLI turns a day's all_aboard into minutes. ashore_lib
       // already does that conversion, and a second HH:MM parser inside a walk
       // tool would be a new clock body (Brief 12 K22).
-      ashoreLib: "ashore_lib.js",
+      ashoreLib: "shared/ashore_lib.js",
     },
   },
 ]
@@ -732,7 +732,7 @@ describe("the n-way parity scan itself", () => {
       loader: "host/tools/caption-hooks.mjs",
       prefixes: ["caption-", "export-caption-"],
       exact: ["generate-escape-captions.mjs"],
-      exports: { captionLib: "caption_lib.js" },
+      exports: { captionLib: "assets/caption_lib.js" },
     }
     const names = [
       "caption-worker.mjs",
@@ -751,14 +751,14 @@ describe("the n-way parity scan itself", () => {
   })
 
   it("a tool holding its own require of a hook module is named (error)", () => {
-    const row = { exports: { captionLib: "caption_lib.js", catalog: "catalog.js" } }
+    const row = { exports: { captionLib: "assets/caption_lib.js", catalog: "catalog.js" } }
     const read = (name) =>
       name === "caption-worker.mjs"
-        ? 'const lib = require(join(root, "host/pb_hooks/caption_lib.js"))\n'
+        ? 'const lib = require(join(root, "host/pb_hooks/assets/caption_lib.js"))\n'
         : 'import { captionLib } from "./caption-hooks.mjs"\n'
     assert.deepEqual(
       loaderOffenders(row, ["caption-worker.mjs", "caption-review.mjs"], read),
-      ["caption-worker.mjs -> caption_lib.js"]
+      ["caption-worker.mjs -> assets/caption_lib.js"]
     )
   })
 })

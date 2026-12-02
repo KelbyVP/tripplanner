@@ -26,7 +26,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
+const packing = require(join(root, "host/pb_hooks/packing/packing_lib.js"))
 
 const trip = { id: "escape1", start: "2026-09-26" }
 const packOpts = { pack_scope_id: "scope-B" }

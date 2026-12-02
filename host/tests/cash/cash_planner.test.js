@@ -19,13 +19,13 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const cash = require(join(root, "host/pb_hooks/cash_planner_lib.js"))
-const entry = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
-const reminders = require(join(root, "host/pb_hooks/reminders_lib.js"))
+const cash = require(join(root, "host/pb_hooks/cash/cash_planner_lib.js"))
+const entry = require(join(root, "host/pb_hooks/entry/entry_rules_lib.js"))
+const reminders = require(join(root, "host/pb_hooks/reminders/reminders_lib.js"))
 const { buildTripPromptBundle } = require(
-  join(root, "host/pb_hooks/prompt_bundle_lib.js")
+  join(root, "host/pb_hooks/shared/prompt_bundle_lib.js")
 )
-const cutover = require(join(root, "host/pb_hooks/task_cutover_lib.js"))
+const cutover = require(join(root, "host/pb_hooks/reminders/task_cutover_lib.js"))
 
 const pack = cash.loadCashPack()
 

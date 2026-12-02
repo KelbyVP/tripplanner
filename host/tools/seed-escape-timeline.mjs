@@ -33,7 +33,7 @@ import { repoRoot } from "./lib/repo-root.mjs"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const util = require(join(root, "host/pb_hooks/reminders_util.js"))
-const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
+const timeline = require(join(root, "host/pb_hooks/shared/timeline_lib.js"))
 
 const EMAIL = process.env.TP_ADMIN_EMAIL
 const PASS = process.env.TP_ADMIN_PASSWORD

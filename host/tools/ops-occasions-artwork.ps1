@@ -31,8 +31,8 @@ if (-not (Test-Path $dst)) {
 $files = @(
   "catalog.js",
   "collection_rules.js",
-  "scope_lib.js",
-  "after_write_lib.js",
+  "shared/scope_lib.js",
+  "shared/after_write_lib.js",
   "denorm.pb.js",
   "dispatch/after_write.js",
   # TDD step 2.3: denorm.pb.js is registration only now and every kernel body
@@ -44,47 +44,49 @@ $files = @(
   # after_write_lib.js requires checkin_lib.js for assertCheckinRefs. Half of
   # this pair on the destination throws at require time on the first write.
   "dispatch/request_body.js",
-  "checkin_lib.js",
+  "shared/checkin_lib.js",
   # Brief 12: after_write_lib.js requires ashore_lib.js for assertDayAshore,
   # and ashore_lib.js re-exports timeline_lib.js's parser, which drags in the
   # cash planner and its two companions. Ship all five or the first days write
   # on the destination throws at require time - the seed re-run included.
-  "ashore_lib.js",
+  "shared/ashore_lib.js",
   # Brief 20: after_write_lib.js requires intown_lib.js for
   # rebuildInTownWindows, and intown_lib.js requires intown_pack.js.
   # Missing either, the first days write on the destination throws at
   # require time.
-  "intown_lib.js",
+  "intown/intown_lib.js",
   "intown_pack.js",
   # TDD step 2.9: after_write_lib.js requires likeness_lib.js for
   # assertLikenessConsent, which artworks now registers alongside its scope
   # check. Missing here, the first artwork write on the destination throws at
   # require time.
-  "likeness_lib.js",
+  "assets/likeness_lib.js",
   # TDD step 2b.7: after_write_lib.js requires quota_lib.js for
   # assertQuotaTarget, and quota_lib.js reads its variable list from the
   # packing attribute pack (TDD step 2b.6, which packing_attributes.js also
   # reads). Missing either, the first quota_targets write on the destination
   # throws at require time.
   "packing_attributes_pack.js",
-  "quota_lib.js",
+  "packing/quota_lib.js",
+  "packing/packing_lib.js",
+  "packing/packing_stages.js",
   # TDD steps 2b.1 and 2b.2: timeline_lib.js and reminders_lib.js read their
   # enumerations and their occasion templates from these two generated pack
   # twins instead of holding their own copies. Ship the libs without the
   # packs and the first days or documents write on the destination throws
   # at require time.
   "vocabulary_pack.js",
-  "day_kind_lib.js",
+  "shared/day_kind_lib.js",
   "timeline_pack.js",
-  "timeline_lib.js",
+  "shared/timeline_lib.js",
   # TDD step 2b.3: cash_planner_lib.js, entry_rules_lib.js,
   # reminders_lib.js and packing_lib.js all require pack_lib.js for the pack
   # validator, the case-fold lookup, the detail truncation, cmpDate and
   # makeNotice. Ship any of them without it and the hook set fails to load.
-  "pack_lib.js",
-  "cash_planner_lib.js",
+  "shared/pack_lib.js",
+  "cash/cash_planner_lib.js",
   "cash_defaults_pack.js",
-  "reminders_lib.js",
+  "reminders/reminders_lib.js",
   # The reminder evaluator is a wired half too, and it was named by no ops
   # script until now. The author-admission fix rewrote the evaluator to
   # decide admission BEFORE app.delete(); the new kernel beside the old
@@ -96,7 +98,7 @@ $files = @(
   # the entry-script JSVM), so it is a lib now and the old name is retired.
   "reminders.pb.js",
   "reminders_eval_io.js",
-  "reminders_eval_lib.js",
+  "reminders/reminders_eval_lib.js",
   "reminders_util.js",
   "deliver_plan.js",
   "reminders_deliver.pb.js",
@@ -105,11 +107,12 @@ $files = @(
   # each holding its own string literal. Ship them without it and the
   # first task write on the destination throws at require time.
   "task_policy_pack.js",
-  "task_policy_lib.js",
-  "task_cutover_lib.js",
-  "entry_rules_lib.js",
+  "reminders/task_policy_lib.js",
+  "reminders/task_cutover_lib.js",
+  "entry/entry_rules_lib.js",
+  "entry/entry_display_lib.js",
   "entry_rules_pack.js",
-  "prompt_bundle_lib.js",
+  "shared/prompt_bundle_lib.js",
   # The membership/visibility hook on scopes itself. Same class: a wired half
   # that loads scope_lib.js and never travelled with it.
   "scopes.pb.js",
@@ -117,26 +120,26 @@ $files = @(
   "artwork.pb.js",
   # TDD step 2.3: the two lifecycle bodies moved out of their .pb.js files, so
   # each wired half now depends on a lib that must travel with it.
-  "artwork_lifecycle_lib.js",
+  "assets/artwork_lifecycle_lib.js",
   # The status ladder, provenance gate and post-approval freeze both asset
   # types run over their own field list. Both lifecycle libs require it.
-  "asset_lifecycle_lib.js",
-  "artwork_prompt_lib.js",
+  "assets/asset_lifecycle_lib.js",
+  "assets/artwork_prompt_lib.js",
   "artwork_style_pack.js",
   "caption.pb.js",
-  "caption_lifecycle_lib.js",
-  "caption_lib.js",
+  "assets/caption_lifecycle_lib.js",
+  "assets/caption_lib.js",
   "caption_voice_pack.js",
   # Walk minutes: the third asset type. There is no walk.pb.js on purpose - a
   # walk row is written by derive.pb.js and by superuser tools, never by a
   # per-asset request-path hook. WALK_DESCRIPTOR names both files below, and
   # ops_file_list.test.js fails until both are here.
-  "walk_lib.js",
+  "assets/walk_lib.js",
   "walk_method_pack.js",
-  "hash_lib.js",
+  "shared/hash_lib.js",
   # The subject key, seed and attempt primitives artwork_prompt_lib.js and
   # walk_lib.js both answer from. Missing here, both raise at require time.
-  "ident_lib.js",
+  "shared/ident_lib.js",
   "packing_climate_pack.js",
   # TDD Phase 1. denorm.pb.js -> dispatch/kernel.js requires delete_outcomes.js
   # at boot (assertTable) and sync_lib.js on every scoped write (applyRev), and
@@ -145,7 +148,7 @@ $files = @(
   # merge into at all (D-4). Missing here, every scoped write raises at require
   # time, so the pack ships with the lib and not on its own schedule.
   "delete_outcomes.js",
-  "sync_lib.js",
+  "shared/sync_lib.js",
   "synced_collections_pack.js",
   # TDD step 1.18 (gap C28): after_write_lib.js requires license_lib.js for
   # assertSourceLicense.
@@ -156,16 +159,16 @@ $files = @(
   # reference_lib.js. A destination that got the .pb.js without them 500s on
   # the first request to any of the four.
   "routes.pb.js",
-  "routes_lib.js",
+  "routes/routes_lib.js",
   "routes/intown_route_lib.js",
   "routes/route_common.js",
   "routes/invite_route_lib.js",
   "routes/sync_push_route_lib.js",
   "routes/sync_pull_route_lib.js",
   "routes/reference_route_lib.js",
-  "invite_lib.js",
+  "routes/invite_lib.js",
   "invite_words.js",
-  "reference_lib.js",
+  "routes/reference_lib.js",
   "pipeline/coalesce.js",
   "pipeline/context.js",
   "pipeline/contract.js",
@@ -198,7 +201,7 @@ $retired = @(
   "occasions_artwork_lib.js",
   "occasions_caption.pb.js"
 )
-foreach ($sub in @("pipeline", "dispatch", "shared")) {
+foreach ($sub in @("pipeline", "dispatch", "shared", "routes", "packing", "reminders", "assets", "entry", "cash", "intown")) {
   $subDst = Join-Path $dst $sub
   if (-not (Test-Path $subDst)) {
     New-Item -ItemType Directory -Path $subDst | Out-Null

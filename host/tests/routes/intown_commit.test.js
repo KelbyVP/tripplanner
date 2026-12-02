@@ -9,9 +9,9 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const intownLib = require(join(root, "host/pb_hooks/intown_lib.js"))
+const intownLib = require(join(root, "host/pb_hooks/intown/intown_lib.js"))
 const intownPack = require(join(root, "host/pb_hooks/intown_pack.js"))
-const scopeLib = require(join(root, "host/pb_hooks/scope_lib.js"))
+const scopeLib = require(join(root, "host/pb_hooks/shared/scope_lib.js"))
 
 function makeRecord(collection, values) {
   const data = { ...values }

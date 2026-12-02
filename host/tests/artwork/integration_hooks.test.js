@@ -46,7 +46,7 @@ import { repoRoot } from "../support/repo-root.js"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const catalog = require(join(root, "host/pb_hooks/catalog.js"))
-const lib = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
+const lib = require(join(root, "host/pb_hooks/assets/artwork_prompt_lib.js"))
 
 describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
   let admin

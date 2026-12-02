@@ -18,7 +18,7 @@ import { validatePack } from "../../tools/sync-timeline.mjs"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
+const timeline = require(join(root, "host/pb_hooks/shared/timeline_lib.js"))
 const vocab = require(join(root, "host/pb_hooks/vocabulary_pack.js"))
 const pack = require(join(root, "host/pb_hooks/timeline_pack.js"))
 

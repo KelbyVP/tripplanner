@@ -21,9 +21,9 @@ import { deriveCollectionFields } from "../schema/derive_fields.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const quota = require(join(root, "host/pb_hooks/quota_lib.js"))
+const quota = require(join(root, "host/pb_hooks/packing/quota_lib.js"))
 const attributes = require(join(root, "host/pb_hooks/packing_attributes_pack.js"))
-const checks = require(join(root, "host/pb_hooks/after_write_lib.js"))
+const checks = require(join(root, "host/pb_hooks/shared/after_write_lib.js"))
 const catalog = require(join(root, "host/pb_hooks/catalog.js"))
 
 const PROFILE = {
@@ -263,7 +263,7 @@ describe("assertQuotaTarget is the single author of the 400 (C36)", () => {
 
 describe("packing_plans.item_states (S12, step 1.20)", () => {
   const helpers = require(join(repoRoot(), "host/pb_hooks/packing_helpers.js"))
-  const packLib = require(join(repoRoot(), "host/pb_hooks/pack_lib.js"))
+  const packLib = require(join(repoRoot(), "host/pb_hooks/shared/pack_lib.js"))
 
   it("accepts a map of item id to a declared state (expected)", () => {
     assert.deepEqual(

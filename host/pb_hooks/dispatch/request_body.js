@@ -20,9 +20,9 @@
  */
 
 var catalog = require("../catalog.js")
-var ashoreLib = require("../ashore_lib.js")
-var checkinLib = require("../checkin_lib.js")
-var scopeLib = require("../scope_lib.js")
+var ashoreLib = require("../shared/ashore_lib.js")
+var checkinLib = require("../shared/checkin_lib.js")
+var scopeLib = require("../shared/scope_lib.js")
 
 /**
  * Implementations of the catalog REQUEST_BODY checks, by name.

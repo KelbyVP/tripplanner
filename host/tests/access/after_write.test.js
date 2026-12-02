@@ -84,7 +84,7 @@ describe("assertPackingPlanRefsExist", () => {
   beforeEach(() => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    lib = require(join(hooksDir, "after_write_lib.js"))
+    lib = require(join(hooksDir, "shared/after_write_lib.js"))
   })
 
   function callAssert(fields, app) {
@@ -203,7 +203,7 @@ describe("assertArtworkSubjectScope", () => {
   beforeEach(() => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    lib = require(join(hooksDir, "after_write_lib.js"))
+    lib = require(join(hooksDir, "shared/after_write_lib.js"))
   })
 
   it("accepts a days postcard on the subject scope (expected)", () => {
@@ -377,7 +377,7 @@ describe("validateCatalog boot check", () => {
   beforeEach(() => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    lib = require(join(hooksDir, "after_write_lib.js"))
+    lib = require(join(hooksDir, "shared/after_write_lib.js"))
   })
 
   function col(name, fieldNames, extras) {
@@ -543,8 +543,8 @@ describe("validateCatalog boot check", () => {
   })
 
   it("ensureCatalog is idempotent (expected)", () => {
-    delete require.cache[require.resolve(join(hooksDir, "after_write_lib.js"))]
-    const fresh = require(join(hooksDir, "after_write_lib.js"))
+    delete require.cache[require.resolve(join(hooksDir, "shared/after_write_lib.js"))]
+    const fresh = require(join(hooksDir, "shared/after_write_lib.js"))
     const app = migratedApp()
     assert.doesNotThrow(() => {
       fresh.ensureCatalog(app)
@@ -606,7 +606,7 @@ describe("validateDescriptors is the descriptor boot guard", () => {
   beforeEach(() => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    lib = require(join(hooksDir, "after_write_lib.js"))
+    lib = require(join(hooksDir, "shared/after_write_lib.js"))
     catalog = require(join(hooksDir, "catalog.js"))
   })
 
@@ -699,7 +699,7 @@ describe("assertPackingPlanRefsExist extras", () => {
   it("accepts a bare string members list (edge)", () => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const lib = require(join(hooksDir, "shared/after_write_lib.js"))
     const app = {
       findRecordById(collection, id) {
         if (collection === "trips" && id === "t1") return { get: () => "t1" }
@@ -722,7 +722,7 @@ describe("assertPackingPlanRefsExist extras", () => {
   it("accepts relation-shaped ids and members (edge)", () => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const lib = require(join(hooksDir, "shared/after_write_lib.js"))
     const app = {
       findRecordById(collection, id) {
         const rows = {
@@ -746,7 +746,7 @@ describe("assertPackingPlanRefsExist extras", () => {
   it("treats a non-id object trip as empty (edge)", () => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const lib = require(join(hooksDir, "shared/after_write_lib.js"))
     assert.throws(
       () =>
         lib.assertPackingPlanRefsExist(
@@ -760,7 +760,7 @@ describe("assertPackingPlanRefsExist extras", () => {
   it("treats a null members list as not a member (error)", () => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const lib = require(join(hooksDir, "shared/after_write_lib.js"))
     const app = {
       findRecordById(collection, id) {
         if (collection === "trips") return { get: () => "t1" }
@@ -781,7 +781,7 @@ describe("assertPackingPlanRefsExist extras", () => {
   it("treats a bare string or non-id members list as not a member (error)", () => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const lib = require(join(hooksDir, "shared/after_write_lib.js"))
     const app = {
       findRecordById(collection, id) {
         if (collection === "trips") return { get: () => "t1" }
@@ -802,7 +802,7 @@ describe("assertPackingPlanRefsExist extras", () => {
   it("rejects a plan scope whose members cannot be read (error)", () => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const lib = require(join(hooksDir, "shared/after_write_lib.js"))
     const app = {
       findRecordById(collection, id) {
         if (collection === "trips" && id === "t1") return { get: () => "t1" }
@@ -833,7 +833,7 @@ describe("Brief 01-05 AFTER_WRITE check bodies", () => {
   beforeEach(() => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    lib = require(join(hooksDir, "after_write_lib.js"))
+    lib = require(join(hooksDir, "shared/after_write_lib.js"))
   })
 
   it("assertAlbumMediaScope rejects a cross-scope memory (error)", () => {

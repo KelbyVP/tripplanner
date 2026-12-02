@@ -62,7 +62,7 @@ describe("assertWalkSubjectScope", () => {
   beforeEach(() => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    lib = require(join(hooksDir, "after_write_lib.js"))
+    lib = require(join(hooksDir, "shared/after_write_lib.js"))
   })
 
   it("accepts a days walk row on the subject's own scope (expected)", () => {
@@ -134,7 +134,7 @@ describe("assertWalkSubjectScope", () => {
   })
 
   it("is the shared body, not a third hand copy (expected, I3)", () => {
-    const source = readFileSync(join(hooksDir, "after_write_lib.js"), "utf8")
+    const source = readFileSync(join(hooksDir, "shared/after_write_lib.js"), "utf8")
     const bodies = [...source.matchAll(/function assert(Artwork|Caption|Walk)SubjectScope\(/g)]
     assert.equal(bodies.length, 3, "the three subject-scope checks are not all declared")
     // Each is a one-line call into the shared body. A hand-written third copy

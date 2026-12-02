@@ -40,7 +40,7 @@ import { repoRoot } from "../support/repo-root.js"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const catalog = require(join(root, "host/pb_hooks/catalog.js"))
-const walkLib = require(join(root, "host/pb_hooks/walk_lib.js"))
+const walkLib = require(join(root, "host/pb_hooks/assets/walk_lib.js"))
 const methodPack = require(join(root, "host/pb_hooks/walk_method_pack.js"))
 
 const SPEC = catalog.WALK_OF.days

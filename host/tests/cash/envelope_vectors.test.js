@@ -12,7 +12,7 @@ import { validatePack as validateRates } from "../../tools/sync-currency-rates.m
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const cash = require(join(root, "host/pb_hooks/cash_planner_lib.js"))
+const cash = require(join(root, "host/pb_hooks/cash/cash_planner_lib.js"))
 const vectors = JSON.parse(readFileSync(join(root, "kit/data/cash_defaults/vectors.json"), "utf8"))
 const rates = require(join(root, "host/pb_hooks/currency_rates_pack.js"))
 

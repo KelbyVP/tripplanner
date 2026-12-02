@@ -38,8 +38,8 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const packLib = require(join(root, "host/pb_hooks/pack_lib.js"))
-const evalLib = require(join(root, "host/pb_hooks/reminders_eval_lib.js"))
+const packLib = require(join(root, "host/pb_hooks/shared/pack_lib.js"))
+const evalLib = require(join(root, "host/pb_hooks/reminders/reminders_eval_lib.js"))
 
 /** The bytes a live PocketBase hands the JSVM for this value. */
 function storedBytes(value) {

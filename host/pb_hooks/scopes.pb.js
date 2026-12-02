@@ -16,29 +16,29 @@
  */
 
 onRecordCreateRequest((e) => {
-  require(`${__hooks}/scope_lib.js`).applyScopeCreateRequest(e)
+  require(`${__hooks}/shared/scope_lib.js`).applyScopeCreateRequest(e)
   e.next()
 }, "scopes")
 
 onRecordUpdateRequest((e) => {
-  require(`${__hooks}/scope_lib.js`).applyScopeUpdateRequest(e)
+  require(`${__hooks}/shared/scope_lib.js`).applyScopeUpdateRequest(e)
   e.next()
 }, "scopes")
 
 onRecordAfterCreateSuccess((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
+  var lib = require(`${__hooks}/shared/scope_lib.js`)
   lib.recomputeVisiblePeers(e.app, lib.asIdList(e.record.get("members")))
   e.next()
 }, "scopes")
 
 onRecordAfterUpdateSuccess((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
+  var lib = require(`${__hooks}/shared/scope_lib.js`)
   lib.recomputeVisiblePeers(e.app, lib.membersToRecompute(e.record))
   e.next()
 }, "scopes")
 
 onRecordAfterDeleteSuccess((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
+  var lib = require(`${__hooks}/shared/scope_lib.js`)
   lib.recomputeVisiblePeers(e.app, lib.asIdList(e.record.get("members")))
   e.next()
 }, "scopes")

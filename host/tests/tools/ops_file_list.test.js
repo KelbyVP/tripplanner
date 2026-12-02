@@ -83,8 +83,8 @@ function walkRoots() {
   return [
     ...wiredHalves().filter((n) => !(n in EXEMPT_WIRED)),
     // Not `.pb.js`, but loaded by the kernel on every scoped write.
-    "after_write_lib.js",
-    "scope_lib.js",
+    "shared/after_write_lib.js",
+    "shared/scope_lib.js",
     "catalog.js",
     "collection_rules.js",
   ]
@@ -161,7 +161,7 @@ describe("the production deploy list reaches the whole hook graph", () => {
 
   it("names every file an AFTER_WRITE check body could live in (expected)", () => {
     assert.ok(Object.keys(catalog.AFTER_WRITE).length > 0)
-    for (const home of ["scope_lib.js", "after_write_lib.js"]) {
+    for (const home of ["shared/scope_lib.js", "shared/after_write_lib.js"]) {
       assert.ok(shipped.includes(home), home + " is missing from the deploy list")
     }
   })
@@ -182,7 +182,7 @@ describe("the production deploy list reaches the whole hook graph", () => {
 
   it("ships every module under a pb_hooks subdirectory (expected)", () => {
     // A hand-kept list cannot see a new subdirectory. Read them from the tree.
-    for (const sub of ["pipeline", "dispatch"]) {
+    for (const sub of ["pipeline", "dispatch", "shared", "routes", "packing", "reminders", "assets", "entry", "cash", "intown"]) {
       const names = readdirSync(join(hooksDir, sub)).filter((n) => n.endsWith(".js"))
       assert.ok(names.length > 0, sub + " holds no module")
       for (const n of names) {
@@ -267,11 +267,11 @@ describe("the deploy walk reads the require shapes an author may write", () => {
 
   it("collects a quoted .js name from any call site, not a known callee (edge)", () => {
     const body = stripJsComments(
-      'const load = (n) => require(__hooks + "/" + n)\nload("scope_lib.js")\n'
+      'const load = (n) => require(__hooks + "/" + n)\nload("shared/scope_lib.js")\n'
     )
     const refs = moduleRefs(body)
     assert.ok(
-      [...refs.required, ...refs.mentioned].includes("scope_lib.js"),
+      [...refs.required, ...refs.mentioned].includes("shared/scope_lib.js"),
       "shim call site not seen"
     )
   })
@@ -297,7 +297,7 @@ describe("the deploy list parser reads PowerShell as PowerShell", () => {
       false,
       "a commented-out entry still reads as shipped"
     )
-    assert.ok(names.includes("scope_lib.js"), "the strip ate live entries too")
+    assert.ok(names.includes("shared/scope_lib.js"), "the strip ate live entries too")
   })
 
   it("does not read a filename out of a prose comment (edge)", () => {

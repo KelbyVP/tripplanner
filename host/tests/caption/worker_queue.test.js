@@ -424,7 +424,7 @@ describe("generateLoop helpers", () => {
   it("null snapshot, empty params, missing row, and injected libs (edge)", async () => {
     const { createRequire } = await import("node:module")
     const req = createRequire(import.meta.url)
-    const cap = req(join(repoRoot(), "host/pb_hooks/caption_lib.js"))
+    const cap = req(join(repoRoot(), "host/pb_hooks/assets/caption_lib.js"))
     const voicePack = req(join(repoRoot(), "host/pb_hooks/caption_voice_pack.js"))
     const s = store([
       requestedCaption("r1", { params_json: "{}", attempt: "" }),

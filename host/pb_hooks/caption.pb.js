@@ -13,14 +13,14 @@
 
 onRecordCreateRequest((e) => {
   if (e.collection && e.collection.name === "captions") {
-    require(`${__hooks}/caption_lifecycle_lib.js`).stampCreate(e)
+    require(`${__hooks}/assets/caption_lifecycle_lib.js`).stampCreate(e)
   }
   e.next()
 })
 
 onRecordUpdateRequest((e) => {
   if (e.collection && e.collection.name === "captions") {
-    require(`${__hooks}/caption_lifecycle_lib.js`).assertUpdate(e)
+    require(`${__hooks}/assets/caption_lifecycle_lib.js`).assertUpdate(e)
   }
   e.next()
 })

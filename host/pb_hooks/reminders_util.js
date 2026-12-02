@@ -16,7 +16,7 @@ function loadHook(file) {
 }
 
 function loadLib() {
-  return loadHook("reminders_lib.js")
+  return loadHook("reminders/reminders_lib.js")
 }
 
 var asId = function (v) {
@@ -100,7 +100,7 @@ function shouldResend(task, today, resendAfterDays) {
  * on a prefix in code, with the set of namespaces named nowhere.
  */
 function shouldStampDocumentOnConfirm(concernKey) {
-  return loadHook("task_policy_lib.js").stampsDocumentOnConfirm(concernKey)
+  return loadHook("reminders/task_policy_lib.js").stampsDocumentOnConfirm(concernKey)
 }
 
 var asIdList = function (val) {

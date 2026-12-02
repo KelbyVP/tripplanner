@@ -1,8 +1,8 @@
 /**
  * The push envelope has two authors, and this is the gate that keeps them one.
  *
- * TDD 01 section 6.9 lists the envelope keys; `host/pb_hooks/sync_lib.js` and
- * `host/pb_hooks/routes_lib.js` READ them off the wire, and the client builds
+ * TDD 01 section 6.9 lists the envelope keys; `host/pb_hooks/shared/sync_lib.js` and
+ * `host/pb_hooks/routes/routes_lib.js` READ them off the wire, and the client builds
  * them in `kvp::sync::EnvelopeKeys()` (vendored at
  * `kit/vendor/sync/src/queue.cpp`). A rename on either side is the worst kind of
  * defect this project has: it merges nothing and it looks like it worked, the
@@ -28,7 +28,7 @@ const repoRoot = join(here, "..", "..", "..")
 
 /** Keys the hook files read off an incoming envelope. */
 const SERVER_FILES = [
-  "host/pb_hooks/sync_lib.js",
+  "host/pb_hooks/shared/sync_lib.js",
   "host/pb_hooks/routes/sync_push_route_lib.js",
 ]
 
@@ -87,7 +87,7 @@ test("the envelope is the seven keys section 6.9 lists", () => {
 test("every changed field carries both halves a three-way merge needs", () => {
   // `decideField` reads `entry.base` and `entry.value`; a client that sent only
   // the new value could not be merged at all, only applied over the top.
-  const server = readText("host/pb_hooks/sync_lib.js")
+  const server = readText("host/pb_hooks/shared/sync_lib.js")
   assert.match(server, /entry\.base/)
   assert.match(server, /entry\.value/)
   const client = readText("kit/vendor/sync/src/queue.cpp")
@@ -98,7 +98,7 @@ test("every changed field carries both halves a three-way merge needs", () => {
 test("the outcomes the client treats as merged are outcomes the server emits", () => {
   // The queue drops an envelope on a merged outcome and HOLDS anything else, so
   // a word only one side knows silently turns a good push into a held row.
-  const server = readText("host/pb_hooks/sync_lib.js")
+  const server = readText("host/pb_hooks/shared/sync_lib.js")
   const emitted = new Set(
     [...server.matchAll(/^var (SEQUENTIAL|INDEPENDENT|CONVERGENT|DELETE) = "([a-z]+)"/gm)].map(
       (m) => m[2]
@@ -116,7 +116,7 @@ test("the outcomes the client treats as merged are outcomes the server emits", (
 })
 
 test("the conflict outcome the client marks on is the one the server returns", () => {
-  const server = readText("host/pb_hooks/sync_lib.js")
+  const server = readText("host/pb_hooks/shared/sync_lib.js")
   assert.match(server, /^var CONFLICT = "conflict"/m)
   const client = readText("kit/vendor/sync/src/queue.cpp")
   assert.match(client, /QLatin1String\("conflict"\)/)

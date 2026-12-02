@@ -36,7 +36,7 @@ var ARTWORK_DESCRIPTOR = {
   packField: "style",
   packBucket: "styles",
   packArg: "entry",
-  promptModule: "artwork_prompt_lib.js",
+  promptModule: "assets/artwork_prompt_lib.js",
   fill: "fillArtworkCreate",
   fillExtra: null,
   factsFn: "copySubjectFacts",
@@ -112,7 +112,7 @@ var CAPTION_DESCRIPTOR = {
   // fillCaptionCreate takes the whole voice pack, not the named entry; the
   // entry still has to resolve, which is what packBucket is validated against.
   packArg: "module",
-  promptModule: "caption_lib.js",
+  promptModule: "assets/caption_lib.js",
   fill: "fillCaptionCreate",
   // The uniqueness ledger. Empty on the enqueue path: a requested row carries
   // no text yet, so there is nothing to be unique against until the worker runs.
@@ -230,7 +230,7 @@ var WALK_DESCRIPTOR = {
   // the named style: the whole pack is not the argument, but the entry still
   // has to resolve, which is what packBucket is validated against.
   packArg: "entry",
-  promptModule: "walk_lib.js",
+  promptModule: "assets/walk_lib.js",
   fill: "fillWalkCreate",
   fillExtra: null,
   // walk_lib imports no catalog, so the engine copies spec.facts off the

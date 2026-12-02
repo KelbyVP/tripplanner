@@ -26,7 +26,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const lib = require(join(root, "host/pb_hooks/checkin_lib.js"))
+const lib = require(join(root, "host/pb_hooks/shared/checkin_lib.js"))
 
 /** A fact bag that passes every rule; each case below breaks exactly one. */
 function goodFacts(over) {

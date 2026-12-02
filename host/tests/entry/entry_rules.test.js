@@ -33,9 +33,9 @@ const {
   passportMeetsRule,
   ACTIVE_PACK_VERSION,
   assertCountryMapsConsistent,
-} = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
+} = require(join(root, "host/pb_hooks/entry/entry_rules_lib.js"))
 const { buildTripPromptBundle } = require(
-  join(root, "host/pb_hooks/prompt_bundle_lib.js")
+  join(root, "host/pb_hooks/shared/prompt_bundle_lib.js")
 )
 
 const pack = loadPack()

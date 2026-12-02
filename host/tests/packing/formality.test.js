@@ -11,10 +11,10 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
+const packing = require(join(root, "host/pb_hooks/packing/packing_lib.js"))
 const helpers = require(join(root, "host/pb_hooks/packing_helpers.js"))
 const covers = require(join(root, "host/pb_hooks/packing_covers.js"))
-const stages = require(join(root, "host/pb_hooks/packing_stages.js"))
+const stages = require(join(root, "host/pb_hooks/packing/packing_stages.js"))
 
 describe("formalityOfDressCode (K8)", () => {
   it("maps the four production dress codes", () => {

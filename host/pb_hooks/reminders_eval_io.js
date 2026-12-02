@@ -20,11 +20,11 @@ function loadUtil() {
 }
 
 function loadEval() {
-  return require("./reminders_eval_lib.js")
+  return require("./reminders/reminders_eval_lib.js")
 }
 
 function loadCutover() {
-  return require("./task_cutover_lib.js")
+  return require("./reminders/task_cutover_lib.js")
 }
 
 function loadAll(app, name) {
@@ -156,7 +156,7 @@ function upsertTask(app, notice, u) {
   // owners[0] fallback in resolveCreatedBy can land here; that skip is the
   // correct fail-closed outcome.
   if (!existingRec || plan.action === "delete_then_create") {
-    var slib = require("./scope_lib.js")
+    var slib = require("./shared/scope_lib.js")
     if (!createdBy || !slib.userInMembers(app, workNotice.scope_id, createdBy)) {
       console.log(
         "reminders: skip " +
@@ -253,7 +253,7 @@ function upsertTask(app, notice, u) {
 function runEvaluation(app, today) {
   var u = loadUtil()
   var evalLib = loadEval()
-  var cash = require("./cash_planner_lib.js")
+  var cash = require("./cash/cash_planner_lib.js")
   var cashPack = cash.loadCashPack()
 
   var docs = loadAll(app, "documents")

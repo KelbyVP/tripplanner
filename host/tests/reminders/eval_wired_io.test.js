@@ -411,8 +411,8 @@ describe("reminders_eval_io.js I/O", () => {
   })
 
   it("upsertTask returns existing on an unknown skip reason (edge)", () => {
-    const cutPath = require.resolve(join(hooksDir, "task_cutover_lib.js"))
-    const cutPathFwd = require.resolve(String(hooksDir).replace(/\\/g, "/") + "/task_cutover_lib.js")
+    const cutPath = require.resolve(join(hooksDir, "reminders/task_cutover_lib.js"))
+    const cutPathFwd = require.resolve(String(hooksDir).replace(/\\/g, "/") + "/reminders/task_cutover_lib.js")
     const prev = require.cache[cutPath]
     const prevFwd = require.cache[cutPathFwd]
     const existing = new Rec({ id: "keep", scope: "scope1", state: "due" })

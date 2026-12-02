@@ -10,8 +10,8 @@ import { repoRoot } from "./lib/repo-root.mjs"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const cutover = require(join(root, "host/pb_hooks/task_cutover_lib.js"))
-const { noticeToTaskFields } = require(join(root, "host/pb_hooks/reminders_lib.js"))
+const cutover = require(join(root, "host/pb_hooks/reminders/task_cutover_lib.js"))
+const { noticeToTaskFields } = require(join(root, "host/pb_hooks/reminders/reminders_lib.js"))
 const util = require(join(root, "host/pb_hooks/reminders_util.js"))
 
 /**

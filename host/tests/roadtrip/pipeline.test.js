@@ -41,11 +41,11 @@ import {
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const vocabulary = require(join(root, "host/pb_hooks/vocabulary_pack.js"))
-const dayKinds = require(join(root, "host/pb_hooks/day_kind_lib.js"))
-const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
-const cash = require(join(root, "host/pb_hooks/cash_planner_lib.js"))
-const caption = require(join(root, "host/pb_hooks/caption_lib.js"))
-const artworkPrompt = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
+const dayKinds = require(join(root, "host/pb_hooks/shared/day_kind_lib.js"))
+const timeline = require(join(root, "host/pb_hooks/shared/timeline_lib.js"))
+const cash = require(join(root, "host/pb_hooks/cash/cash_planner_lib.js"))
+const caption = require(join(root, "host/pb_hooks/assets/caption_lib.js"))
+const artworkPrompt = require(join(root, "host/pb_hooks/assets/artwork_prompt_lib.js"))
 
 const { specs } = deriveCollectionFields()
 

@@ -556,7 +556,7 @@ describe("sync-task-policy validatePack", () => {
 })
 
 describe("task policy lookups, at the edges", () => {
-  const policy = require(join(root, "host/pb_hooks/task_policy_lib.js"))
+  const policy = require(join(root, "host/pb_hooks/reminders/task_policy_lib.js"))
 
   it("names the scope-bound namespace it matched (expected)", () => {
     assert.equal(policy.scopeBoundIdOf("trip:t1:cash_order"), "cash_order")

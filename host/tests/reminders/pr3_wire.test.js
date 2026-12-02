@@ -13,7 +13,7 @@ import { repoRoot } from "../support/repo-root.js"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const util = require(join(root, "host/pb_hooks/reminders_util.js"))
-const evalLib = require(join(root, "host/pb_hooks/reminders_eval_lib.js"))
+const evalLib = require(join(root, "host/pb_hooks/reminders/reminders_eval_lib.js"))
 const evalWired = require(join(root, "host/pb_hooks/reminders_eval_io.js"))
 
 describe("brief03 pr3 wire", () => {

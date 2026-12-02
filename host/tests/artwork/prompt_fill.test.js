@@ -12,7 +12,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const lib = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
+const lib = require(join(root, "host/pb_hooks/assets/artwork_prompt_lib.js"))
 const pack = require(join(root, "host/pb_hooks/artwork_style_pack.js"))
 
 function styleOf(name) {

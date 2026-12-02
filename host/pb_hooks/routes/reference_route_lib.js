@@ -1,7 +1,7 @@
 /// <reference path="../../pb_data/types.d.ts" />
-var referenceLib = require("../reference_lib.js")
-var scopeLib = require("../scope_lib.js")
-var packLib = require("../pack_lib.js")
+var referenceLib = require("./reference_lib.js")
+var scopeLib = require("../shared/scope_lib.js")
+var packLib = require("../shared/pack_lib.js")
 var common = require("./route_common.js")
 
 var callerId = common.callerId

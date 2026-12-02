@@ -28,11 +28,11 @@ const dates = require(join(hooks, "shared/date_lib.js"))
 const facts = require(join(hooks, "shared/subject_facts_lib.js"))
 const lifecycle = require(join(hooks, "shared/lifecycle_lib.js"))
 const text = require(join(hooks, "shared/text_lib.js"))
-const artwork = require(join(hooks, "artwork_prompt_lib.js"))
-const caption = require(join(hooks, "caption_lib.js"))
+const artwork = require(join(hooks, "assets/artwork_prompt_lib.js"))
+const caption = require(join(hooks, "assets/caption_lib.js"))
 const descriptors = require(join(hooks, "pipeline/descriptors.js"))
-const sharedLife = require(join(hooks, "asset_lifecycle_lib.js"))
-const intown = require(join(hooks, "intown_lib.js"))
+const sharedLife = require(join(hooks, "assets/asset_lifecycle_lib.js"))
+const intown = require(join(hooks, "intown/intown_lib.js"))
 
 function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")
@@ -193,8 +193,8 @@ describe("pack versions come from the pack JSON", () => {
     const pairs = [
       [artwork.ACTIVE_ARTWORK_PACK_VERSION, "kit/data/artwork_styles/packs/2026.08.1.json"],
       [caption.ACTIVE_CAPTION_PACK_VERSION, "kit/data/caption_voice/packs/2026.08.1.json"],
-      [require(join(hooks, "cash_planner_lib.js")).ACTIVE_CASH_PACK_VERSION, "kit/data/cash_defaults/packs/2026.08.1.json"],
-      [require(join(hooks, "entry_rules_lib.js")).ACTIVE_PACK_VERSION, "kit/data/entry_rules/packs/2026.09.1.json"],
+      [require(join(hooks, "cash/cash_planner_lib.js")).ACTIVE_CASH_PACK_VERSION, "kit/data/cash_defaults/packs/2026.08.1.json"],
+      [require(join(hooks, "entry/entry_rules_lib.js")).ACTIVE_PACK_VERSION, "kit/data/entry_rules/packs/2026.09.1.json"],
     ]
     for (const [live, rel] of pairs) {
       const json = JSON.parse(readFileSync(join(root, rel), "utf8"))

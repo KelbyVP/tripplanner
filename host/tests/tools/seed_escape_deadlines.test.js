@@ -15,8 +15,8 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const entry = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
-const evalLib = require(join(root, "host/pb_hooks/reminders_eval_lib.js"))
+const entry = require(join(root, "host/pb_hooks/entry/entry_rules_lib.js"))
+const evalLib = require(join(root, "host/pb_hooks/reminders/reminders_eval_lib.js"))
 
 const STORED = "GB"
 

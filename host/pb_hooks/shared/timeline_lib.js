@@ -1,0 +1,385 @@
+/// <reference path="../../pb_data/types.d.ts" />
+/**
+ * Pure trip timeline helpers (Brief 05).
+ * No database, no network, no clock.
+ * Cash geography: require cash_planner_lib only (Brief 04 K17/K18).
+ */
+
+var cash = require("../cash/cash_planner_lib.js")
+var vocab = require("../vocabulary_pack.js")
+var timelinePack = require("../timeline_pack.js")
+var dayKindLib = require("./day_kind_lib.js")
+var EVENING = timelinePack.evening_dress
+
+// TDD step 2b.1 (gap S25). These four lists were spelled here AND on the
+// matching select column in host/pb_migrations, with nothing comparing them, so
+// a new day kind or occasion kind was two edits that could land one at a time.
+// The vocabulary pack is the one source and
+// host/tests/schema/vocabulary_twin.test.js holds the columns to it.
+var OCCASION_KINDS = vocab.occasion_kinds
+var DAY_KINDS = vocab.day_kinds
+var EXPOSURE = vocab.exposure
+var ACTIVITY_LEVEL = vocab.activity_level
+
+var TIME_RE = /^(\d{2}):(\d{2})$/
+
+/**
+ * Accept only zero-padded HH:MM (00-23:00-59). Unpadded → null.
+ * @returns {number|null} minutes 0..1439
+ */
+function parseShipTime(str) {
+  if (str == null || str === "") return null
+  var s = String(str).trim()
+  var m = TIME_RE.exec(s)
+  if (!m) return null
+  var h = parseInt(m[1], 10)
+  var min = parseInt(m[2], 10)
+  if (h > 23 || min > 59) return null
+  return h * 60 + min
+}
+
+function pad2(n) {
+  return n < 10 ? "0" + n : String(n)
+}
+
+var asId = cash.asId
+
+function addDaysISO(iso, delta) {
+  var p = String(iso).slice(0, 10).split("-")
+  if (p.length !== 3) return ""
+  var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]))
+  d.setUTCDate(d.getUTCDate() + delta)
+  return (
+    d.getUTCFullYear() +
+    "-" +
+    pad2(d.getUTCMonth() + 1) +
+    "-" +
+    pad2(d.getUTCDate())
+  )
+}
+
+function daysBetweenInclusive(start, end) {
+  var out = []
+  var cur = String(start).slice(0, 10)
+  var last = String(end).slice(0, 10)
+  if (!cur || !last || cur > last) return out
+  var guard = 0
+  while (cur <= last && guard < 400) {
+    out.push(cur)
+    cur = addDaysISO(cur, 1)
+    guard++
+  }
+  return out
+}
+
+/**
+ * Templates by day.kind (Brief 05 K8). Times zero-padded.
+ *
+ * TDD step 2b.2 (gap S19): this was a 140-line if-chain holding twelve
+ * templates, and it fell off the end for `drive` and `rest` - both legal
+ * `days.kind` values - so a legal day kind produced no occasions and nothing
+ * said so. The templates are pack data now, sync-timeline.mjs refuses a pack
+ * that leaves any day kind undeclared, and a copy is handed back so a caller
+ * that edits a draft cannot edit the pack every later caller reads.
+ */
+function defaultOccasionsForDayKind(kind) {
+  var row = timelinePack.occasion_templates[String(kind || "")]
+  var templates = (row && row.templates) || []
+  var out = []
+  for (var i = 0; i < templates.length; i++) {
+    out.push(Object.assign({}, templates[i]))
+  }
+  return out
+}
+
+/**
+ * Optional evening dress for sea dinner/show on selected dates (caller supplies dates).
+ * Pure lib does not hardcode Escape calendar dates.
+ *
+ * @param {object} day
+ * @param {object[]} drafts
+ * @param {object} [opts]
+ * @param {Set|object|string[]} [opts.eveningDates] ISO dates that get evening dress
+ */
+function applyEveningSeaNights(day, drafts, opts) {
+  opts = opts || {}
+  var date = String(day.date || "").slice(0, 10)
+  var evening = opts.eveningDates
+  var hit = false
+  if (!evening) return drafts
+  if (typeof evening.has === "function") {
+    hit = evening.has(date)
+  } else if (Array.isArray(evening)) {
+    hit = evening.indexOf(date) >= 0
+  } else {
+    hit = !!evening[date]
+  }
+  if (!hit) return drafts
+  var out = []
+  for (var i = 0; i < drafts.length; i++) {
+    var d = Object.assign({}, drafts[i])
+    if (EVENING.kinds.indexOf(d.kind) >= 0) {
+      d.dress_code = EVENING.dress_code
+    }
+    out.push(d)
+  }
+  return out
+}
+
+function sortOccasions(occasions) {
+  var list = Array.isArray(occasions) ? occasions.slice() : []
+  list.sort(function (a, b) {
+    var ma = parseShipTime(a && a.start)
+    var mb = parseShipTime(b && b.start)
+    if (ma == null && mb == null) {
+      var la = String((a && a.label) || "")
+      var lb = String((b && b.label) || "")
+      if (la !== lb) return la < lb ? -1 : 1
+      return String((a && a.id) || "").localeCompare(String((b && b.id) || ""))
+    }
+    if (ma == null) return 1
+    if (mb == null) return -1
+    if (ma !== mb) return ma - mb
+    var la2 = String((a && a.label) || "")
+    var lb2 = String((b && b.label) || "")
+    if (la2 !== lb2) return la2 < lb2 ? -1 : 1
+    return String((a && a.id) || "").localeCompare(String((b && b.id) || ""))
+  })
+  return list
+}
+
+function occasionsForDay(dayId, occasions) {
+  var id = asId(dayId)
+  var list = Array.isArray(occasions) ? occasions : []
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var o = list[i]
+    if (asId(o.day_id || o.day) === id) out.push(o)
+  }
+  return sortOccasions(out)
+}
+
+function buildDayTimeline(day, occasions, activities) {
+  var dayId = asId(day && (day.id || day.date))
+  var occs = occasionsForDay(day && day.id ? day.id : dayId, occasions)
+  var acts = Array.isArray(activities) ? activities : []
+  var nested = []
+  for (var i = 0; i < occs.length; i++) {
+    var o = occs[i]
+    var oid = asId(o.id)
+    var aFor = []
+    for (var j = 0; j < acts.length; j++) {
+      if (asId(acts[j].occasion_id || acts[j].occasion) === oid) {
+        aFor.push(acts[j])
+      }
+    }
+    nested.push(Object.assign({}, o, { activities: aFor }))
+  }
+  return { day: day, occasions: nested }
+}
+
+function buildTripTimeline(days, occasions, activities) {
+  var list = Array.isArray(days) ? days.slice() : []
+  list.sort(function (a, b) {
+    var c = String(a.date || "").localeCompare(String(b.date || ""))
+    if (c) return c
+    // Final tiebreak (defect C46): ids are monotonic, so two day rows on the
+    // same date get a stable order instead of the caller's accidental one.
+    return String(a.id || "").localeCompare(String(b.id || ""))
+  })
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    out.push(buildDayTimeline(list[i], occasions, activities))
+  }
+  return out
+}
+
+function resolveActivityCountry(activity, occasionsById, daysById) {
+  if (!activity) return ""
+  var oid = asId(activity.occasion_id || activity.occasion)
+  var occ = occasionsById && occasionsById[oid]
+  if (!occ) return ""
+  var did = asId(occ.day_id || occ.day)
+  var day = daysById && daysById[did]
+  if (!day) return ""
+  return cash.normalizeCashCountry(day.country || "")
+}
+
+function activitiesForCash(activities, occasions, days) {
+  var occBy = {}
+  var dayBy = {}
+  var olist = Array.isArray(occasions) ? occasions : []
+  var dlist = Array.isArray(days) ? days : []
+  for (var i = 0; i < olist.length; i++) {
+    var o = olist[i]
+    if (o && o.id) occBy[asId(o.id)] = o
+  }
+  for (var j = 0; j < dlist.length; j++) {
+    var d = dlist[j]
+    if (d && d.id) dayBy[asId(d.id)] = d
+  }
+  var alist = Array.isArray(activities) ? activities : []
+  var out = []
+  for (var k = 0; k < alist.length; k++) {
+    var a = alist[k]
+    if (!a || !a.cash_required) continue
+    out.push({
+      id: asId(a.id),
+      name: a.name || a.label || "",
+      cost: a.cost,
+      cash_required: true,
+      country: resolveActivityCountry(a, occBy, dayBy),
+    })
+  }
+  return out
+}
+
+function validateOccasion(occ) {
+  var errors = []
+  if (!occ || typeof occ !== "object") {
+    return { ok: false, errors: ["occasion required"] }
+  }
+  var kind = String(occ.kind || "")
+  if (!kind || OCCASION_KINDS.indexOf(kind) < 0) {
+    errors.push("kind invalid")
+  }
+  var start = occ.start
+  var end = occ.end
+  var sm = null
+  var em = null
+  if (start != null && String(start).trim() !== "") {
+    sm = parseShipTime(start)
+    if (sm == null) errors.push("start must be zero-padded HH:MM")
+  }
+  if (end != null && String(end).trim() !== "") {
+    em = parseShipTime(end)
+    if (em == null) errors.push("end must be zero-padded HH:MM")
+  }
+  if (sm != null && em != null && sm >= em) {
+    errors.push("start must be before end")
+  }
+  if (occ.exposure != null && String(occ.exposure) !== "") {
+    if (EXPOSURE.indexOf(String(occ.exposure)) < 0) {
+      errors.push("exposure invalid")
+    }
+  }
+  if (occ.activity_level != null && String(occ.activity_level) !== "") {
+    if (ACTIVITY_LEVEL.indexOf(String(occ.activity_level)) < 0) {
+      errors.push("activity_level invalid")
+    }
+  }
+  return { ok: errors.length === 0, errors: errors }
+}
+
+function validateDay(day) {
+  var errors = []
+  if (!day || typeof day !== "object") {
+    return { ok: false, errors: ["day required"] }
+  }
+  if (!day.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(day.date).slice(0, 10))) {
+    errors.push("date required YYYY-MM-DD")
+  }
+  var kind = String(day.kind || "")
+  if (!kind || DAY_KINDS.indexOf(kind) < 0) {
+    errors.push("kind invalid")
+  }
+  // A day is either spent in the conveyance or spent at a place, and only the
+  // second kind is IN a country. `staysAtAPlace` replaces
+  // `kind === "port" || "embark" || "disembark"` (C43), which read false on a
+  // road trip's rest day and let it through with no country at all.
+  if (
+    dayKindLib.staysAtAPlace(kind) &&
+    (day.country == null || String(day.country).trim() === "")
+  ) {
+    errors.push("day should have country")
+  }
+  return { ok: errors.length === 0, errors: errors }
+}
+
+/**
+ * Expand [start..end] inclusive. Existing days (by date) preserved.
+ *
+ * A gap is filled with the day kind the TRIP kind declares for one - `sea` on a
+ * cruise, `drive` on a road trip - with empty country and currency. It invents
+ * no place name on any trip. The literal `kind: "sea"` this replaced (C43) put
+ * a sea day in the middle of a drive across Arizona.
+ *
+ * @param {string} start YYYY-MM-DD
+ * @param {string} end YYYY-MM-DD
+ * @param {object[]} existingDays days already known, by date
+ * @param {string} [tripType] trips.type; the pack default when absent
+ */
+function expandCalendar(start, end, existingDays, tripType) {
+  var known = {}
+  var list = Array.isArray(existingDays) ? existingDays : []
+  for (var i = 0; i < list.length; i++) {
+    var d = list[i]
+    var key = String(d.date || "").slice(0, 10)
+    if (key) known[key] = d
+  }
+  var dates = daysBetweenInclusive(start, end)
+  var gapKind = dayKindLib.gapKindFor(tripType)
+  var out = []
+  for (var j = 0; j < dates.length; j++) {
+    var dt = dates[j]
+    if (known[dt]) {
+      out.push(Object.assign({}, known[dt], { date: dt }))
+    } else {
+      out.push({
+        date: dt,
+        kind: gapKind,
+        place_name: "",
+        country: "",
+        currency: "",
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * Materialize occasion drafts for a day plain.
+ * @param {object} day
+ * @param {object} [opts] eveningDates for sea packing pressure (Escape seed supplies)
+ */
+function materializeOccasionsForDay(day, opts) {
+  var drafts = defaultOccasionsForDayKind(day.kind)
+  // Which day kinds take an evening night is pack data too, so a road trip
+  // adding one is a pack row rather than a second `=== "sea"` in this file.
+  if (EVENING.day_kinds.indexOf(String(day.kind)) >= 0) {
+    drafts = applyEveningSeaNights(day, drafts, opts)
+  }
+  return drafts
+}
+
+/** Natural key for template drafts on a day: kind + start (unique in templates). */
+function occasionDraftKey(dayId, draft) {
+  return (
+    asId(dayId) +
+    "|" +
+    String((draft && draft.kind) || "") +
+    "|" +
+    String((draft && draft.start) || "")
+  )
+}
+
+module.exports = {
+  OCCASION_KINDS: OCCASION_KINDS,
+  DAY_KINDS: DAY_KINDS,
+  parseShipTime: parseShipTime,
+  defaultOccasionsForDayKind: defaultOccasionsForDayKind,
+  materializeOccasionsForDay: materializeOccasionsForDay,
+  applyEveningSeaNights: applyEveningSeaNights,
+  occasionDraftKey: occasionDraftKey,
+  sortOccasions: sortOccasions,
+  occasionsForDay: occasionsForDay,
+  buildDayTimeline: buildDayTimeline,
+  buildTripTimeline: buildTripTimeline,
+  resolveActivityCountry: resolveActivityCountry,
+  activitiesForCash: activitiesForCash,
+  validateOccasion: validateOccasion,
+  validateDay: validateDay,
+  expandCalendar: expandCalendar,
+  daysBetweenInclusive: daysBetweenInclusive,
+  asId: asId,
+}

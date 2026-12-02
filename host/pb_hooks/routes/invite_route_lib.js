@@ -1,7 +1,7 @@
 /// <reference path="../../pb_data/types.d.ts" />
-var inviteLib = require("../invite_lib.js")
+var inviteLib = require("./invite_lib.js")
 var inviteWords = require("../invite_words.js")
-var scopeLib = require("../scope_lib.js")
+var scopeLib = require("../shared/scope_lib.js")
 var common = require("./route_common.js")
 
 var randomInt = common.randomInt

@@ -22,10 +22,10 @@ import { repoRoot } from "./lib/repo-root.mjs"
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 
-export const walkLib = require(path.join(root, "host/pb_hooks/walk_lib.js"))
+export const walkLib = require(path.join(root, "host/pb_hooks/assets/walk_lib.js"))
 export const methodPack = require(path.join(root, "host/pb_hooks/walk_method_pack.js"))
 export const catalog = require(path.join(root, "host/pb_hooks/catalog.js"))
-export const ashoreLib = require(path.join(root, "host/pb_hooks/ashore_lib.js"))
+export const ashoreLib = require(path.join(root, "host/pb_hooks/shared/ashore_lib.js"))
 
 /**
  * `hashLib` is here for the exporter and no other reason: every published port
@@ -33,7 +33,7 @@ export const ashoreLib = require(path.join(root, "host/pb_hooks/ashore_lib.js"))
  * the one stableStringify/sha256Hex pair in this repo. A second hash inside a
  * walk tool would be the artwork/caption twin defect at one remove.
  */
-export const hashLib = require(path.join(root, "host/pb_hooks/hash_lib.js"))
+export const hashLib = require(path.join(root, "host/pb_hooks/shared/hash_lib.js"))
 
 /**
  * `dayKindLib` is here because the request tool decides which days reach the
@@ -42,7 +42,7 @@ export const hashLib = require(path.join(root, "host/pb_hooks/hash_lib.js"))
  * is the fact walk minutes actually depend on, and `day_kind_lib.js` is its one
  * author on both the hook side and this one.
  */
-export const dayKindLib = require(path.join(root, "host/pb_hooks/day_kind_lib.js"))
+export const dayKindLib = require(path.join(root, "host/pb_hooks/shared/day_kind_lib.js"))
 
 /**
  * The curated method this subject type asks its provider, or a raise.

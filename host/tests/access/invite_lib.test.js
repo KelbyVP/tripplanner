@@ -9,7 +9,7 @@ import { repoRoot } from "../support/repo-root.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
-const invite = require(join(root, "host/pb_hooks/invite_lib.js"))
+const invite = require(join(root, "host/pb_hooks/routes/invite_lib.js"))
 const words = require(join(root, "host/pb_hooks/invite_words.js"))
 
 describe("the wordlist", () => {

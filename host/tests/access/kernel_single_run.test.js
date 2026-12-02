@@ -447,7 +447,7 @@ describe("the request half keeps the auth-dependent checks and only those", () =
     // applyCreateScope on the model hook is what fails the write.
     const orphan = requestEvent("expenses", { id: "e1" }, {})
     assert.doesNotThrow(() => runCreate(orphan))
-    const scope = require(join(hooksDir, "scope_lib.js"))
+    const scope = require(join(hooksDir, "shared/scope_lib.js"))
     assert.throws(
       () => scope.applyCreateScope(orphan.e.app, "expenses", orphan.e.record),
       /scope is required/
