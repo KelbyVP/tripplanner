@@ -2,6 +2,10 @@
 
 #include <QtTest>
 #include <QDate>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 
 #include "prepare/PrepareViewModel.h"
@@ -46,6 +50,7 @@ private slots:
     void chipsAreComposedByTheViewModel();
     void portCallsListedInItineraryOrderOnceEach();
     void portModelEmptyWithoutRepositoryOrTrip();
+    void goldenVectorsMatchThePack();
 };
 
 namespace {
@@ -361,6 +366,46 @@ void TstPrepareViewModel::portModelEmptyWithoutRepositoryOrTrip()
     FakeTripRepository empty;
     PrepareViewModel prepareEmpty(&empty);
     QCOMPARE(prepareEmpty.portModel()->rowCount(), 0);
+}
+
+void TstPrepareViewModel::goldenVectorsMatchThePack()
+{
+    QFile file(QString::fromUtf8(TP_REPO_ROOT) + QStringLiteral("/kit/data/entry_rules/vectors.json"));
+    QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(file.fileName()));
+    const QJsonArray cases = QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("cases")).toArray();
+    QVERIFY(!cases.isEmpty());
+    for (const QJsonValue &row : cases) {
+        const QJsonObject item = row.toObject();
+        const QDate tripEnd = QDate::fromString(item.value(QStringLiteral("trip_end")).toString(), Qt::ISODate);
+        QVector<DayRow> days;
+        int offset = 0;
+        for (const QJsonValue &country : item.value(QStringLiteral("countries")).toArray()) {
+            days.append(day(tripEnd.addDays(offset), QStringLiteral("port"), QStringLiteral("Call"), country.toString()));
+            offset++;
+        }
+        FakeTripRepository fake;
+        fake.setDayRows(days);
+        PrepareViewModel prepare(&fake);
+        prepare.setNationality(item.value(QStringLiteral("nationality")).toString());
+        prepare.setPassportExpiry(QDate::fromString(item.value(QStringLiteral("passport_expiry")).toString(), Qt::ISODate));
+        auto model = prepare.requirementModel();
+        const QJsonArray want = item.value(QStringLiteral("rows")).toArray();
+        QCOMPARE(model->rowCount(), want.size());
+        for (int i = 0; i < want.size(); ++i) {
+            const QJsonObject expected = want.at(i).toObject();
+            const QModelIndex index = model->index(i, 0);
+            QCOMPARE(model->data(index, RequirementListModel::CountryRole).toString(),
+                     expected.value(QStringLiteral("country")).toString());
+            QCOMPARE(model->data(index, RequirementListModel::RequirementTypeRole).toString(),
+                     expected.value(QStringLiteral("requirement_type")).toString());
+            QCOMPARE(model->data(index, RequirementListModel::StatusRole).toString(),
+                     expected.value(QStringLiteral("status")).toString());
+            QCOMPARE(model->data(index, RequirementListModel::ChipRole).toString(),
+                     expected.value(QStringLiteral("chip_label")).toString());
+            QCOMPARE(model->data(index, RequirementListModel::DetailsRole).toString(),
+                     expected.value(QStringLiteral("details")).toString());
+        }
+    }
 }
 
 QTEST_MAIN(TstPrepareViewModel)

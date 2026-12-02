@@ -136,6 +136,7 @@ const twin = makeTwin({
     "check_kinds",
     "passport_check_kinds",
     "non_regime_countries",
+    "prepare_display",
     "sources",
     "regimes",
     "trip_meta_checks",
