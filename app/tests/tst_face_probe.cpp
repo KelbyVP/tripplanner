@@ -17,7 +17,7 @@ private slots:
     void cmakeLinksProbeOnlyOnAndroidApp();
     void probeNotInTpSources();
     void probeMentionsRequiredTokens();
-    void ocecIsLoadOnly();
+    void probeUsesProductionDetectors();
     void probeHasNoNetworkLiterals();
     void probeHasNoVersionLiteral();
     void buildAndroidHasStage2Half();
@@ -180,7 +180,10 @@ void TstFaceProbe::probeMentionsRequiredTokens()
     const QByteArray lower = src.toLower();
     QVERIFY2(lower.contains("yunet"), "probe does not load YuNet");
     QVERIFY2(lower.contains("sface"), "probe does not load SFace");
-    QVERIFY2(lower.contains("ocec"), "probe does not load OCEC");
+    QVERIFY2(src.contains("YunetDetector"), "probe does not use YunetDetector");
+    QVERIFY2(src.contains("SfaceEmbedder"), "probe does not use SfaceEmbedder");
+    QVERIFY2(src.contains("faces/FaceModelSpec.h"), "probe does not use FaceModelSpec");
+    QVERIFY2(!lower.contains("ocec"), "probe still loads OCEC");
     QVERIFY2(lower.contains("probe_face.jpg"), "probe does not read probe_face.jpg");
     QVERIFY2(lower.contains("sface dim"), "probe does not print sface dim");
     QVERIFY2(lower.contains("yunet faces"), "probe does not print yunet faces");
@@ -193,22 +196,15 @@ void TstFaceProbe::probeMentionsRequiredTokens()
     QVERIFY2(failClosed, "probe does not fail closed");
 }
 
-void TstFaceProbe::ocecIsLoadOnly()
+void TstFaceProbe::probeUsesProductionDetectors()
 {
     const QByteArray src = readFile(probePath());
     QVERIFY2(!src.isEmpty(), "FaceProbe.cpp is missing");
-    QVERIFY2(src.toLower().contains("ocec"), "probe does not name OCEC");
-
-    int runs = 0;
-    int pos = 0;
-    while (true) {
-        const int hit = src.indexOf(".Run(", pos);
-        if (hit < 0)
-            break;
-        ++runs;
-        pos = hit + 5;
-    }
-    QCOMPARE(runs, 2);
+    QVERIFY2(!src.toLower().contains("ocec"), "probe still names OCEC");
+    QVERIFY2(!src.contains(".Run("), "probe still runs its own session");
+    QVERIFY2(!src.contains("decodeYunet"), "probe still owns a YuNet decode");
+    QVERIFY2(src.contains("YunetDetector"), "probe does not call YunetDetector");
+    QVERIFY2(src.contains("SfaceEmbedder"), "probe does not call SfaceEmbedder");
 }
 
 void TstFaceProbe::probeHasNoNetworkLiterals()

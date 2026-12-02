@@ -460,6 +460,7 @@ try {
     "host/tests/pipeline/enqueue_engine.test.js",
     "host/tests/pipeline/caption_engine.test.js",
     "host/tests/pipeline/intown_provider.test.js",
+    "host/tests/pipeline/intown_worker.test.js",
     "host/tests/routes/intown_commit.test.js",
     "host/tests/walk/contract.test.js",
     "host/tests/walk/catalog.test.js",

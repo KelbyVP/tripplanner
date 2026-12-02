@@ -86,6 +86,10 @@ export const EXPORT_OF = {
   "walk-request.mjs": { scope: "pipeline", why: "creates walks rows in place" },
   "walk-review.mjs": { scope: "pipeline", why: "moves walks status in place" },
   "walk-worker.mjs": { scope: "pipeline", why: "writes minutes into the walks row it leased" },
+  "intown-worker.mjs": {
+    scope: "pipeline",
+    why: "writes a reason into the intown_options row it was asked for",
+  },
   "deliver-notices.mjs": {
     scope: "pipeline",
     why: "fans out by scope membership and appends notice_log rows in place",
