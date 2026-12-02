@@ -84,6 +84,7 @@ tp_forbid_network(TripPlannerSync)
 qt_add_library(TripPlannerVisionCore STATIC
     faces/EyeState.cpp
     faces/FaceIndex.cpp
+    faces/FaceSignatureStore.cpp
     faces/YunetDecode.cpp
     faces/FaceSignature.cpp
 )
