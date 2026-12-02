@@ -1,6 +1,9 @@
 qt_add_library(TripPlannerLeaveBy STATIC
     LeaveByViewModel.cpp
     LeaveByEngine.cpp
+    LeaveByInputs.cpp
+    LeaveByService.cpp
+    LeaveByGroupVM.cpp
     LeaveByWalkPack.cpp
     GroupLine.cpp
     RouteMetricsService.cpp

@@ -46,7 +46,6 @@ qt_add_library(TripPlannerTripCore STATIC
     ArtworkManifest.cpp
     CaptionsManifest.cpp
     TripDataParser.cpp
-    HeroResolve.cpp
     ArtworkCache.cpp
     ArtworkPendingQueue.cpp
     AppPaths.cpp

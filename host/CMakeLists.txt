@@ -1,5 +1,7 @@
 set(TP_SOURCES
     AssetChannel.cpp
+    DayArtworkCoordinator.cpp
+    HeroSourceResolver.cpp
     AssetChannelCore.cpp
     ArtworkChannel.cpp
     CaptionChannel.cpp

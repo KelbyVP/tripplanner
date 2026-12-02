@@ -6,13 +6,15 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
-#include <QTimer>
 #include <QVector>
+
+#include "ActiveDay.h"
+#include "DayArtworkCoordinator.h"
+#include "DiaryVM.h"
 
 #include "TripData.h"
 
 class AssetChannel;
-class AssetChannelSignals;
 class IPipelineLog;
 class DayEventStore;
 class ITripRepository;
@@ -129,7 +131,7 @@ public:
 
     /// Non-owning. Traveler-authored day events (TP-15), Scope A only (TP-16).
     void setDayEventStore(DayEventStore *store);
-    DayEventStore *dayEventStore() const { return m_dayEvents; }
+    DayEventStore *dayEventStore() const { return m_diary.store(); }
 
     QString dateLabel() const;
     QString currentDateIso() const;
@@ -190,8 +192,6 @@ signals:
 
 private slots:
     void onPollTimeout();
-    void onArtworkChannelChanged();
-    void onCaptionChannelChanged();
 
 private:
     void notifyAll();
@@ -199,42 +199,19 @@ private:
     /// repository already resolved, decide which row stays open, and tell QML.
     /// It performs no I/O, starts no timer and asks the repository for nothing
     /// but its answer - the request, the 60 s re-list and the prefetch walk all
-    /// live behind ITripRepository (K23, K24).
+    /// live behind ITripRepository (K23, K24). Traveler rows come from DiaryVM.
     void paintDiary();
-    void maybeEnsurePostcard();
-    void maybeEnsureCaption();
-    void maybeEnsureSelectedOccasion();
-    /// Walks every other day once. The caller must hold a channel and a
-    /// repository; maybeEnsurePostcard() is the one caller and it gates on both.
-    void prefetchOtherDays();
-    /// Names the calendar the prefetch walked, so a new list re-walks and the
-    /// same list does not.
-    QString dayListSignature() const;
-    void syncPollTimer();
     /// The repository's answer for the visible day, or null when it has none.
     const DayRow *visibleDayRow() const;
     /// That day's port name. The hero memory and heroSource key on it (K27).
     QString visiblePortName() const;
-    void rememberVisibleHero();
-    void logTodayHero();
-    QString effectiveBaseUrl() const;
 
     ITripRepository *m_repo{nullptr};
-    DayEventStore *m_dayEvents{nullptr};
-    AssetChannel *m_channel{nullptr};
-    IPipelineLog *m_log{nullptr};
-    AssetChannelSignals *m_channelSignals{nullptr};
-    AssetChannel *m_captions{nullptr};
-    AssetChannelSignals *m_captionSignals{nullptr};
-    QTimer m_pollTimer;
+    DayArtworkCoordinator m_artwork;
+    DiaryVM m_diary;
+    ActiveDay m_active;
     OccasionModel m_occasions;
     int m_selectedOccasion{-1};
-    QString m_cacheFileUrl;
-    QString m_visibleHeroUrl;
-    QString m_visibleHeroPort;
-    QString m_baseUrl;
-    QString m_artworkState{QStringLiteral("idle")};
-    QString m_prefetchedSignature;
     /// The date the diary last painted. K22 reads it to tell a same-day refresh
     /// (keep the open row) from a day flip (close the sheet).
     QDate m_paintedDate;

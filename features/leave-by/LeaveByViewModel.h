@@ -1,7 +1,7 @@
 #pragma once
 
 #include "IClock.h"
-#include "GroupLine.h"
+#include "LeaveByGroupVM.h"
 #include "LeaveByCache.h"
 #include "LeaveByEngine.h"
 #include "LeaveByNotifier.h"
@@ -21,40 +21,9 @@
 
 class ITripRepository;
 
-/// One Leave-by group row after the ViewModel derives `behind`.
-struct GroupRowView {
-    QString line;
-    bool behind{false};
-    QColor dotColor;
-};
-
-/// Typed group list owned by Leave-by. `behind` is already derived.
-class GroupRowModel : public QAbstractListModel
-{
-    Q_OBJECT
-
-public:
-    enum Role {
-        LineRole = Qt::UserRole + 1,
-        BehindRole,
-        DotColorRole
-    };
-
-    explicit GroupRowModel(QObject *parent = nullptr);
-
-    void setRows(const QVector<GroupRowView> &rows);
-
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override;
-
-private:
-    QVector<GroupRowView> m_rows;
-};
-
 /// app-spec 6.2's subtraction column, as a list model.
 ///
-/// Same shape as GroupRowModel above, and deliberately not the same class: the
+/// Same shape as GroupRowModel, and deliberately not the same class: the
 /// two role tables are genuinely different data, and merging them would mean a
 /// row of QVariantMaps that no compiler checks. The one part that was not
 /// different - the index guard both `data()` bodies open with - is a single
@@ -84,7 +53,7 @@ private:
 
 /// What the Leave-by screen shows, including the ok / warn / alert ladder.
 ///
-/// Brief 13 K2. This is a painter, not a second engine: it fills LeaveByInputs
+/// Brief 13 K2. This is a painter, not a second engine: LeaveByService fills LeaveByInputs
 /// from ITripRepository and the shipped walk pack, calls computeLeaveBy once,
 /// and binds the snapshot. It holds no threshold of its own (the ladder is
 /// ladderOf, in the engine header), no channel, no cache, and no file - the pack
@@ -302,13 +271,6 @@ private:
     /// K4, K21, K29. Fixture rows are authored data, a demo shift is a lever,
     /// and a look-locked frame is a mockup. None of the three is an observation
     /// worth remembering, and none may come back later dressed as last-good.
-    bool cacheEligible() const;
-    /// K21, K29. A demo shift is a lever and a look-locked frame is a mockup;
-    /// neither may set an alarm on a traveller's phone. There is no source
-    /// clause here on purpose: the fixture path is already silent because its
-    /// slack is not live, and blocking it by source would make a real ship-day
-    /// run of --page leaveby untestable.
-    bool noticesEligible() const;
     /// The tick's path: recompute and emit only what actually moved.
     void recompute();
     void updateTick();
@@ -329,12 +291,7 @@ private:
     void applyShareOutcome(const QString &outcome);
 
     ITripRepository *m_repo{nullptr};
-    GroupRowModel m_groupRows;
-    /// K11's rung 1. A feed that was never handed over is not a feed that came
-    /// back empty, so "was setGroupFeed ever called" is its own fact.
-    bool m_hasFeed{false};
-    GroupFeed m_feed;
-    QString m_selfUserId;
+    LeaveByGroupVM m_group;
     QString m_shareRefusal;
     SubtractionRowModel m_subRows;
     QTimer m_tick;
