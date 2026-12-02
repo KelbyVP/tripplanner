@@ -8,7 +8,7 @@
 #include "capture/CaptureController.h"
 #include "capture/DayBinder.h"
 #include "ArtworkEnsure.h"
-#include "ArtworkPipelineLog.h"
+#include "IPipelineLog.h"
 #include "AshoreWindow.h"
 #include "DayEventStore.h"
 #include "FixtureRepository.h"
@@ -285,6 +285,11 @@ void TodayViewModel::setArtworkChannel(AssetChannel *channel)
                          this, &TodayViewModel::onArtworkChannelChanged);
     maybeEnsurePostcard();
     emit journalChanged();
+}
+
+void TodayViewModel::setPipelineLog(IPipelineLog *log)
+{
+    m_log = log;
 }
 
 void TodayViewModel::onArtworkChannelChanged()
@@ -727,7 +732,8 @@ void TodayViewModel::logTodayHero()
     if (path.isEmpty() && m_channel)
         path = m_channel->cachedFileUrl();
     const QString detail = artworkState() + QLatin1Char(' ') + path;
-    ArtworkPipelineLog::instance().write(QStringLiteral("today-hero"), detail);
+    if (m_log)
+        m_log->write(QStringLiteral("today-hero"), detail);
     qInfo().noquote() << QStringLiteral("today-hero") << artworkState() << path;
 }
 

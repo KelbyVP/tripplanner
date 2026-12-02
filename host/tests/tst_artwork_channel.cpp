@@ -843,12 +843,10 @@ void TstAssetChannel::initTestCase()
 
 void TstAssetChannel::init()
 {
-    ArtworkPipelineLog::instance().setPath(QString());
 }
 
 void TstAssetChannel::cleanup()
 {
-    ArtworkPipelineLog::instance().setPath(QString());
 }
 
 void TstAssetChannel::validPasswordStoresTokenAndSendsBearer()
@@ -2226,7 +2224,8 @@ void TstAssetChannel::pipelineLogRecordsLiveLoop()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString logPath = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
-    ArtworkPipelineLog::instance().setPath(logPath);
+    ArtworkPipelineLog log;
+    log.setPath(logPath);
 
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
@@ -2238,6 +2237,7 @@ void TstAssetChannel::pipelineLogRecordsLiveLoop()
                 QByteArrayLiteral("webp-bytes"));
 
     AssetChannel channel(fake, kArtworkDescriptor);
+    channel.setPipelineLog(&log);
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
     channel.ensurePostcard();
@@ -2261,7 +2261,8 @@ void TstAssetChannel::pipelineLogRecordsPostRequestedAndPoll()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString logPath = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
-    ArtworkPipelineLog::instance().setPath(logPath);
+    ArtworkPipelineLog log;
+    log.setPath(logPath);
 
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
@@ -2271,6 +2272,7 @@ void TstAssetChannel::pipelineLogRecordsPostRequestedAndPoll()
                 QByteArrayLiteral("{\"id\":\"art-new\",\"status\":\"requested\"}"));
 
     AssetChannel channel(fake, kArtworkDescriptor);
+    channel.setPipelineLog(&log);
     configureHalifax(channel);
     channel.setPollIntervalMs(1);
     channel.setPollTimeoutMs(10);
@@ -2292,7 +2294,8 @@ void TstAssetChannel::pipelineLogOmitsPassword()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString logPath = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
-    ArtworkPipelineLog::instance().setPath(logPath);
+    ArtworkPipelineLog log;
+    log.setPath(logPath);
 
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
@@ -2302,6 +2305,7 @@ void TstAssetChannel::pipelineLogOmitsPassword()
                 QByteArrayLiteral("{\"id\":\"art-new\",\"status\":\"requested\"}"));
 
     AssetChannel channel(fake, kArtworkDescriptor);
+    channel.setPipelineLog(&log);
     configureHalifax(channel);
     channel.setPassword(QStringLiteral("ArtClient-TripPlanner-01!"));
     channel.ensurePostcard();

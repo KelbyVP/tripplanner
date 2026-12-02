@@ -311,7 +311,6 @@ QString clientRoot()
 
 void TstOccasionRepository::init()
 {
-    ArtworkPipelineLog::instance().setPath(QString()); // no stray log writes
     if (!m_trip) {
         m_trip = new FixtureTrip(this);
         QVERIFY(m_trip->load(QStringLiteral(TP_FIXTURE_JSON)));
@@ -925,7 +924,8 @@ void TstOccasionRepository::theOccasionListLogLineNamesStateDateCountAndSource()
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString logPath = QDir(dir.path()).filePath(QStringLiteral("pipeline.log"));
-    ArtworkPipelineLog::instance().setPath(logPath);
+    ArtworkPipelineLog log;
+    log.setPath(logPath);
 
     FakeArtworkTransport fake;
     scriptCalendar(fake, halifaxAndSeaDay());
@@ -936,6 +936,8 @@ void TstOccasionRepository::theOccasionListLogLineNamesStateDateCountAndSource()
 
     AssetChannel identity(fake, kDayIdentityDescriptor);
     AssetChannel occasions(fake, kOccasionDescriptor);
+    identity.setPipelineLog(&log);
+    occasions.setPipelineLog(&log);
     configure(identity, daysRoot(dir));
     identity.setLiveDateOverride(kHalifax);
     configure(occasions, diaryRoot(dir));
@@ -946,7 +948,7 @@ void TstOccasionRepository::theOccasionListLogLineNamesStateDateCountAndSource()
     QTRY_COMPARE(storedCount(diaryRoot(dir), kSeaKey), 3);
     QVERIFY(repo.selectDate(kSeaDate));
 
-    ArtworkPipelineLog::instance().setPath(QString());
+    log.setPath(QString());
     QFile file(logPath);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QString text = QString::fromLatin1(file.readAll());

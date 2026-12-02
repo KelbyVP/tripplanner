@@ -7,12 +7,6 @@
 #include <QRegularExpression>
 #include "AppPaths.h"
 
-ArtworkPipelineLog &ArtworkPipelineLog::instance()
-{
-    static ArtworkPipelineLog log;
-    return log;
-}
-
 QString ArtworkPipelineLog::defaultPath()
 {
     // AppDataLocation is Roaming/TripPlanner/TripPlanner after main() sets org+app.

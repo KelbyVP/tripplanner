@@ -3,14 +3,14 @@
 #include "ReplyJson.h"
 
 #include "ArtworkCache.h"
-#include "ArtworkPipelineLog.h"
+#include "ArtworkCacheWriter.h"
 #include "AssetReplyRouter.h"
+#include "SubjectKeys.h"
 
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QStringList>
 #include <QDebug>
 #include <QUrl>
 #include <QUrlQuery>
@@ -80,117 +80,74 @@ void scanRows(const QJsonArray &items, QJsonObject *live, QJsonObject *inFlight,
     }
 }
 
-void logStep(const QString &step, const QString &detail = QString())
-{
-    ArtworkPipelineLog::instance().write(step, detail);
-}
-
-void logListResult(const ArtworkReply &reply)
+void logListResult(IPipelineLog *log, const ArtworkReply &reply)
 {
     const QJsonArray items = itemsOf(reply);
     QJsonObject live;
     QJsonObject inFlight;
     scanRows(items, &live, &inFlight, nullptr);
-    logStep(QStringLiteral("list GET"),
-            QStringLiteral("status=%1 items=%2 live=%3 inflight=%4")
-                .arg(reply.status)
-                .arg(items.size())
-                .arg(live.isEmpty() ? 0 : 1)
-                .arg(inFlight.isEmpty() ? 0 : 1));
+    if (!log)
+        return;
+    log->write(QStringLiteral("list GET"),
+               QStringLiteral("status=%1 items=%2 live=%3 inflight=%4")
+                   .arg(reply.status)
+                   .arg(items.size())
+                   .arg(live.isEmpty() ? 0 : 1)
+                   .arg(inFlight.isEmpty() ? 0 : 1));
 }
 
 } // namespace
 
 QString ArtworkEnsure::slugPart(const QString &value)
 {
-    const QString lowered = value.toLower().normalized(QString::NormalizationForm_D);
-    QString out;
-    bool dash = false;
-    for (const QChar ch : lowered) {
-        const QChar::Category cat = ch.category();
-        if (cat == QChar::Mark_NonSpacing || cat == QChar::Mark_SpacingCombining
-            || cat == QChar::Mark_Enclosing) {
-            continue;
-        }
-        const ushort u = ch.unicode();
-        const bool alnum = (u >= 'a' && u <= 'z') || (u >= '0' && u <= '9');
-        if (alnum) {
-            out += ch;
-            dash = false;
-        } else if (!out.isEmpty() && !dash) {
-            out += QLatin1Char('-');
-            dash = true;
-        }
-    }
-    if (out.endsWith(QLatin1Char('-')))
-        out.chop(1);
-    return out;
+    return SubjectKeys::slugPart(value);
 }
 
 QString ArtworkEnsure::quoteFilter(const QString &value)
 {
-    QString escaped = value;
-    escaped.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
-    escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
-    return QLatin1Char('"') + escaped + QLatin1Char('"');
+    return SubjectKeys::quoteFilter(value);
 }
 
 QString ArtworkEnsure::daySubjectKey(const QString &country, const QString &portName)
 {
-    return QStringLiteral("days:") + slugPart(country) + QLatin1Char('/')
-        + slugPart(portName);
+    return SubjectKeys::daySubjectKey(country, portName);
 }
 
 QString ArtworkEnsure::getUniqueID(const QString &occasionId)
 {
-    return slugPart(occasionId);
+    return SubjectKeys::getUniqueID(occasionId);
 }
 
 QString ArtworkEnsure::occasionSubjectKey(const QString &uniqueId)
 {
-    return QStringLiteral("occasions:") + getUniqueID(uniqueId);
+    return SubjectKeys::occasionSubjectKey(uniqueId);
 }
 
 QString ArtworkEnsure::occasionSubjectKey(const QDate &date, const QString &start,
                                           const QString &label)
 {
-    if (!date.isValid())
-        return {};
-    return QStringLiteral("occasions:")
-        + slugPart(date.toString(QStringLiteral("yyyy-MM-dd"))) + QLatin1Char('/')
-        + slugPart(start) + QLatin1Char('/') + slugPart(label);
+    return SubjectKeys::occasionSubjectKey(date, start, label);
 }
 
 QString ArtworkEnsure::startFromTime(const QString &time)
 {
-    const QString trimmed = time.trimmed();
-    if (trimmed.isEmpty())
-        return {};
-    QString clock;
-    QString mer;
-    const int sp = trimmed.indexOf(QLatin1Char(' '));
-    if (sp < 0) {
-        clock = trimmed;
-    } else {
-        clock = trimmed.left(sp);
-        mer = trimmed.mid(sp + 1).trimmed().toUpper();
-    }
-    const QStringList parts = clock.split(QLatin1Char(':'));
-    if (parts.size() < 2)
-        return {};
-    bool okH = false;
-    bool okM = false;
-    int h = parts.at(0).toInt(&okH);
-    int m = parts.at(1).toInt(&okM);
-    if (!okH || !okM)
-        return {};
-    if (mer == QLatin1String("PM") && h < 12)
-        h += 12;
-    if (mer == QLatin1String("AM") && h == 12)
-        h = 0;
-    return QStringLiteral("%1:%2")
-        .arg(h, 2, 10, QLatin1Char('0'))
-        .arg(m, 2, 10, QLatin1Char('0'));
+    return SubjectKeys::startFromTime(time);
+}
+
+void ArtworkEnsure::logStep(const QString &step, const QString &detail)
+{
+    if (m_host.log)
+        m_host.log->write(step, detail);
+}
+
+QString ArtworkEnsure::textOf(const std::function<QString()> &read) const
+{
+    return read ? read() : QString();
+}
+
+void ArtworkEnsure::setLog(IPipelineLog *log)
+{
+    m_host.log = log;
 }
 
 ArtworkEnsure::ArtworkEnsure(Host host)
@@ -208,16 +165,16 @@ void ArtworkEnsure::bindJob(const Job &job)
     m_job = job;
     if (m_job.role.isEmpty())
         m_job.role = kPostcard;
-    if (m_host.subjectKey)
-        *m_host.subjectKey = m_job.subjectKey;
-    if (m_host.subjectId)
-        *m_host.subjectId = m_job.subjectId;
-    if (m_host.subjectCollection)
-        *m_host.subjectCollection = m_job.collection;
-    if (m_host.role)
-        *m_host.role = m_job.role;
-    if (m_host.scope && !m_job.scope.isEmpty())
-        *m_host.scope = m_job.scope;
+    if (m_host.setSubjectKey)
+        m_host.setSubjectKey(m_job.subjectKey);
+    if (m_host.setSubjectId)
+        m_host.setSubjectId(m_job.subjectId);
+    if (m_host.setSubjectCollection)
+        m_host.setSubjectCollection(m_job.collection);
+    if (m_host.setRole)
+        m_host.setRole(m_job.role);
+    if (m_host.setScope && !m_job.scope.isEmpty())
+        m_host.setScope(m_job.scope);
 }
 
 void ArtworkEnsure::adoptSubjectKey(const QString &key)
@@ -225,30 +182,30 @@ void ArtworkEnsure::adoptSubjectKey(const QString &key)
     if (key.trimmed().isEmpty())
         return;
     m_job.subjectKey = key;
-    if (m_host.subjectKey)
-        *m_host.subjectKey = key;
+    if (m_host.setSubjectKey)
+        m_host.setSubjectKey(key);
 }
 
 void ArtworkEnsure::setPrimaryState(const QString &state)
 {
-    if (m_host.state)
-        *m_host.state = state;
+    if (m_host.setState)
+        m_host.setState(state);
     if (m_job.primary && m_host.notify)
         m_host.notify();
 }
 
 void ArtworkEnsure::setPrimaryError(const QString &error)
 {
-    if (m_host.lastError)
-        *m_host.lastError = error;
+    if (m_host.setLastError)
+        m_host.setLastError(error);
     if (m_job.primary && m_host.notify)
         m_host.notify();
 }
 
 void ArtworkEnsure::writeCacheUrl(const QString &key, const QString &fileUrl)
 {
-    if (m_host.cachedByKey)
-        m_host.cachedByKey->insert(key, fileUrl);
+    if (m_host.putCacheUrl)
+        m_host.putCacheUrl(key, fileUrl);
     if (m_host.notify)
         m_host.notify();
 }
@@ -265,8 +222,8 @@ QString ArtworkEnsure::ensure(const Job &job)
     if (m_job.primary)
         endPoll();
 
-    if (!m_host.baseUrl || m_host.baseUrl->isEmpty() || !m_host.router
-        || !m_host.token || m_host.token->isEmpty()) {
+    if (textOf(m_host.baseUrl).isEmpty() || !m_host.router
+        || textOf(m_host.token).isEmpty()) {
         persistPending();
         finishChain();
         return m_job.subjectKey;
@@ -287,7 +244,7 @@ void ArtworkEnsure::tick()
 
 void ArtworkEnsure::onListResult(const ArtworkReply &arts, bool fromPoll)
 {
-    logListResult(arts);
+    logListResult(m_host.log, arts);
     if (arts.status == 0) {
         persistPending();
         if (fromPoll)
@@ -333,8 +290,8 @@ void ArtworkEnsure::onListResult(const ArtworkReply &arts, bool fromPoll)
             finishChain();
             return;
         }
-        const int interval = m_host.pollIntervalMs ? *m_host.pollIntervalMs : 5000;
-        const int timeout = m_host.pollTimeoutMs ? *m_host.pollTimeoutMs : 900000;
+        const int interval = m_host.pollIntervalMs ? m_host.pollIntervalMs() : 5000;
+        const int timeout = m_host.pollTimeoutMs ? m_host.pollTimeoutMs() : 900000;
         m_pollElapsedMs += interval;
         if (m_pollElapsedMs >= timeout) {
             endPoll();
@@ -376,10 +333,10 @@ void ArtworkEnsure::listArtworks(std::function<void(ArtworkReply)> done)
             + QStringLiteral(" && role = ") + quoteFilter(role);
     }
     artQuery.addQueryItem(QStringLiteral("filter"), filter);
-    QUrl artUrl(*m_host.baseUrl);
+    QUrl artUrl(textOf(m_host.baseUrl));
     artUrl.setPath(QStringLiteral("/api/collections/artworks/records"));
     artUrl.setQuery(artQuery);
-    const QString token = m_host.token ? *m_host.token : QString();
+    const QString token = textOf(m_host.token);
     m_host.router->get(artUrl, token, std::move(done));
 }
 
@@ -390,16 +347,17 @@ void ArtworkEnsure::applyLiveRow(const QJsonObject &live)
         endPoll();
 
     const QString role = m_job.role.isEmpty() ? kPostcard : m_job.role;
-    if (m_host.cacheRoot && !m_host.cacheRoot->isEmpty()) {
-        ArtworkCache cache(*m_host.cacheRoot);
+    const QString cacheRoot = textOf(m_host.cacheRoot);
+    if (!cacheRoot.isEmpty()) {
+        ArtworkCache cache(cacheRoot);
         const QString sha = live.value(QStringLiteral("image_sha256")).toString();
         const QString fresh = cache.pathIfFresh(m_job.subjectKey, role, sha);
         if (!fresh.isEmpty()) {
             const QString fileUrl = ArtworkCache::fileUrl(fresh);
             writeCacheUrl(m_job.subjectKey, fileUrl);
             if (m_job.primary) {
-                if (m_host.cachedFileUrl)
-                    *m_host.cachedFileUrl = fileUrl;
+                if (m_host.setCachedFileUrl)
+                    m_host.setCachedFileUrl(fileUrl);
                 setPrimaryState(kReady);
                 logStep(QStringLiteral("cache write"), QDir::toNativeSeparators(fresh));
                 logStep(QStringLiteral("ready"), m_job.subjectKey + QLatin1Char(' ') + fileUrl);
@@ -413,12 +371,12 @@ void ArtworkEnsure::applyLiveRow(const QJsonObject &live)
 
     const QString file = imageName(live);
     const QString id = live.value(QStringLiteral("id")).toString();
-    QUrl fileUrlReq(*m_host.baseUrl);
+    QUrl fileUrlReq(textOf(m_host.baseUrl));
     fileUrlReq.setPath(QStringLiteral("/api/files/artworks/") + id + QLatin1Char('/')
                        + file);
-    QUrl tokenUrl(*m_host.baseUrl);
+    QUrl tokenUrl(textOf(m_host.baseUrl));
     tokenUrl.setPath(QStringLiteral("/api/files/token"));
-    const QString token = m_host.token ? *m_host.token : QString();
+    const QString token = textOf(m_host.token);
     m_host.router->post(
         tokenUrl, token, QByteArrayLiteral("{}"),
         [this, live, fileUrlReq, token](const ArtworkReply &tokenReply) mutable {
@@ -459,8 +417,9 @@ void ArtworkEnsure::applyLiveRow(const QJsonObject &live)
                 }
                 QString fileUrl;
                 const QString role = m_job.role.isEmpty() ? kPostcard : m_job.role;
-                if (m_host.cacheRoot && !m_host.cacheRoot->isEmpty()) {
-                    ArtworkCache cache(*m_host.cacheRoot);
+                const QString downloadRoot = textOf(m_host.cacheRoot);
+                if (!downloadRoot.isEmpty()) {
+                    ArtworkCache cache(downloadRoot);
                     const QString path = cache.write(
                         m_job.subjectKey, role, dl.body,
                         live.value(QStringLiteral("image_sha256")).toString(),
@@ -474,8 +433,8 @@ void ArtworkEnsure::applyLiveRow(const QJsonObject &live)
                 }
                 writeCacheUrl(m_job.subjectKey, fileUrl);
                 if (m_job.primary) {
-                    if (m_host.cachedFileUrl)
-                        *m_host.cachedFileUrl = fileUrl;
+                    if (m_host.setCachedFileUrl)
+                        m_host.setCachedFileUrl(fileUrl);
                     setPrimaryState(kReady);
                 }
                 logStep(QStringLiteral("ready"),
@@ -501,16 +460,16 @@ void ArtworkEnsure::createRequested()
         setPrimaryState(kRequesting);
     QJsonObject body;
     body.insert(QStringLiteral("scope"), m_job.scope);
-    body.insert(QStringLiteral("created_by"), m_host.userId ? *m_host.userId : QString());
+    body.insert(QStringLiteral("created_by"), textOf(m_host.userId));
     body.insert(QStringLiteral("subject_collection"),
                 m_job.collection.isEmpty() ? QStringLiteral("days") : m_job.collection);
     body.insert(QStringLiteral("subject_id"), m_job.subjectId);
     body.insert(QStringLiteral("role"), m_job.role.isEmpty() ? kPostcard : m_job.role);
     body.insert(QStringLiteral("status"), QStringLiteral("requested"));
 
-    QUrl createUrl(*m_host.baseUrl);
+    QUrl createUrl(textOf(m_host.baseUrl));
     createUrl.setPath(QStringLiteral("/api/collections/artworks/records"));
-    const QString token = m_host.token ? *m_host.token : QString();
+    const QString token = textOf(m_host.token);
     m_host.router->post(
         createUrl, token, QJsonDocument(body).toJson(QJsonDocument::Compact),
         [this](const ArtworkReply &created) {
@@ -586,19 +545,9 @@ void ArtworkEnsure::createRequested()
 
 void ArtworkEnsure::persistPending()
 {
-    if (!m_host.cacheRoot || m_host.cacheRoot->isEmpty())
-        return;
-    if (m_job.subjectKey.isEmpty() || m_job.subjectId.isEmpty())
-        return;
-    QJsonObject request;
-    request.insert(QStringLiteral("subject_collection"),
-                   m_job.collection.isEmpty() ? QStringLiteral("days") : m_job.collection);
-    request.insert(QStringLiteral("subject_id"), m_job.subjectId);
-    request.insert(QStringLiteral("role"), m_job.role.isEmpty() ? kPostcard : m_job.role);
-    request.insert(QStringLiteral("scope"), m_job.scope);
-    request.insert(QStringLiteral("subject_key"), m_job.subjectKey);
-    ArtworkCache cache(*m_host.cacheRoot);
-    cache.enqueuePending(request);
+    const QString role = m_job.role.isEmpty() ? kPostcard : m_job.role;
+    ArtworkCacheWriter::enqueuePending(textOf(m_host.cacheRoot), m_job.collection,
+                                       m_job.subjectId, role, m_job.scope, m_job.subjectKey);
 }
 
 bool ArtworkEnsure::uniqueConflict(const ArtworkReply &reply)

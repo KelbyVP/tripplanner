@@ -1,9 +1,13 @@
 set(TP_SOURCES
     AssetChannel.cpp
     AssetChannelPack.cpp
+    AssetAuthenticator.cpp
     AssetLoginPool.cpp
     AssetDescriptor.cpp
+    ArtworkCacheWriter.cpp
     ArtworkEnsure.cpp
+    ArtworkJobQueue.cpp
+    SubjectKeys.cpp
     DayIdentityDescriptor.cpp
     OccasionMapper.cpp
     OccasionDescriptor.cpp

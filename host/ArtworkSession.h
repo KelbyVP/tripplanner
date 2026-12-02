@@ -3,6 +3,7 @@
 #include <QObject>
 
 class AssetChannel;
+class IPipelineLog;
 class ITripRepository;
 class LeaveByViewModel;
 class PackViewModel;
@@ -30,6 +31,7 @@ public:
     ~ArtworkSession() override;
 
     void configureFromEnvironment();
+    IPipelineLog *pipelineLog();
     AssetChannel *channel();
     AssetChannel *captionChannel();
     /// The channel bound to one descriptor, or null when none is.

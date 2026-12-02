@@ -13,6 +13,7 @@
 
 class AssetChannel;
 class AssetChannelSignals;
+class IPipelineLog;
 class DayEventStore;
 class ITripRepository;
 struct DayRow;
@@ -117,6 +118,8 @@ public:
 
     /// Non-owning. Tests pass FakeArtworkTransport + AssetChannel.
     void setArtworkChannel(AssetChannel *channel);
+    /// Non-owning. today-hero lines go here. Empty means the line is not written.
+    void setPipelineLog(IPipelineLog *log);
     /// Non-owning. Tests pass FakeArtworkTransport + AssetChannel.
     void setCaptionChannel(AssetChannel *channel);
     /// Test seam or TP_URL override. Empty leaves the channel idle.
@@ -222,6 +225,7 @@ private:
     ITripRepository *m_repo{nullptr};
     DayEventStore *m_dayEvents{nullptr};
     AssetChannel *m_channel{nullptr};
+    IPipelineLog *m_log{nullptr};
     AssetChannelSignals *m_channelSignals{nullptr};
     AssetChannel *m_captions{nullptr};
     AssetChannelSignals *m_captionSignals{nullptr};

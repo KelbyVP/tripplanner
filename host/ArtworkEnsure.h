@@ -1,10 +1,9 @@
 #pragma once
 
 #include "IAssetTransport.h"
+#include "IPipelineLog.h"
 
 #include <QDate>
-#include <QHash>
-#include <QJsonObject>
 #include <QString>
 #include <functional>
 
@@ -16,26 +15,29 @@ class AssetReplyRouter;
 class ArtworkEnsure
 {
 public:
+    /// Callbacks, not pointers into the channel's members. The channel
+    /// registers them; this machine never writes through a raw back-pointer.
     struct Host {
         IAssetTransport *transport = nullptr;
         AssetReplyRouter *router = nullptr;
-        QString *baseUrl = nullptr;
-        QString *token = nullptr;
-        QString *userId = nullptr;
-        QString *cacheRoot = nullptr;
-        int *pollIntervalMs = nullptr;
-        int *pollTimeoutMs = nullptr;
-        QHash<QString, QString> *cachedByKey = nullptr;
-        QString *cachedFileUrl = nullptr;
-        QString *state = nullptr;
-        QString *lastError = nullptr;
-        QString *subjectKey = nullptr;
-        QString *subjectId = nullptr;
-        QString *subjectCollection = nullptr;
-        QString *role = nullptr;
-        QString *scope = nullptr;
+        std::function<QString()> baseUrl;
+        std::function<QString()> token;
+        std::function<QString()> userId;
+        std::function<QString()> cacheRoot;
+        std::function<int()> pollIntervalMs;
+        std::function<int()> pollTimeoutMs;
+        std::function<void(const QString &key, const QString &fileUrl)> putCacheUrl;
+        std::function<void(const QString &)> setCachedFileUrl;
+        std::function<void(const QString &)> setState;
+        std::function<void(const QString &)> setLastError;
+        std::function<void(const QString &)> setSubjectKey;
+        std::function<void(const QString &)> setSubjectId;
+        std::function<void(const QString &)> setSubjectCollection;
+        std::function<void(const QString &)> setRole;
+        std::function<void(const QString &)> setScope;
         std::function<void()> notify;
         std::function<void()> onFinished;
+        IPipelineLog *log = nullptr;
     };
 
     struct Job {
@@ -50,6 +52,7 @@ public:
 
     explicit ArtworkEnsure(Host host);
     void bindHost(Host host);
+    void setLog(IPipelineLog *log);
 
     /// Returns the subject key used for this job (after any server adopt),
     /// even if a primary day poll is restored afterwards.
@@ -83,6 +86,8 @@ private:
     bool m_polling{false};
     int m_pollElapsedMs{0};
 
+    void logStep(const QString &step, const QString &detail = QString());
+    QString textOf(const std::function<QString()> &read) const;
     void bindJob(const Job &job);
     void listArtworks(std::function<void(ArtworkReply)> done);
     void onListResult(const ArtworkReply &arts, bool fromPoll);
