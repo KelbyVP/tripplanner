@@ -1,10 +1,12 @@
-# Brief 07 packing ops on SERVER-2019. ASCII only.
+# Brief 07 packing ops on the house server. ASCII only.
 # Do not run against production from a feature worktree unless Kelby asks.
 $ErrorActionPreference = "Stop"
 
 # Paths, secrets, both health probes and the superuser auth live once, in
 # ops-common.ps1. Only this brief's checks are below.
 . (Join-Path $PSScriptRoot "ops-common.ps1")
+$topo = Get-TripPlannerTopology
+Show-TripPlannerHealth (Get-TripPlannerProdBase $topo) (Get-TripPlannerPeerHealth $topo)
 $ops = Connect-TripPlannerOps
 $root = $ops.Root
 $tools = $ops.Tools

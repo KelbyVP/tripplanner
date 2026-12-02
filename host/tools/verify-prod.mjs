@@ -14,6 +14,7 @@ import {
   growthClass,
   isGrowthClass,
 } from "./lib/append-only.mjs"
+import { isHealthTrackerUrl, loadTopology } from "./lib/pb-connect.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const require = createRequire(import.meta.url)
@@ -135,8 +136,9 @@ export function probeEnv(env, args) {
   const password = String(flags.password || bag.TP_ADMIN_PASSWORD || "").trim()
   const manifestPath = String(flags.manifestPath || bag.TP_CONTENT_MANIFEST || "").trim()
   if (!url) return { ok: false, error: "TP_URL / --url required" }
-  if (/:8090\b/.test(url)) {
-    return { ok: false, error: "refusing Health Tracker port 8090" }
+  const healthPort = loadTopology().health_tracker_port
+  if (isHealthTrackerUrl(url)) {
+    return { ok: false, error: "refusing Health Tracker port " + healthPort }
   }
   if (!email || !password) {
     return { ok: false, error: "TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD required" }

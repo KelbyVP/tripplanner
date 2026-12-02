@@ -1,16 +1,19 @@
 # Create or reset the asset worker PocketBase account. ASCII only.
 # Runs on the PocketBase host. One JSON line on stdin:
-#   {"email":"asset-worker@tripplanner.local","password":"...","url":"http://100.102.12.105:8091"}
+#   {"email":"asset-worker@tripplanner.local","password":"...","url":"<TP_URL>"}
 # url, when present, wins over -Url. Production listens on the Tailscale
-# address, not on 127.0.0.1, so the registrar sends TP_URL here.
+# address, not on loopback, so the registrar sends TP_URL here.
 # Superuser login comes from -SecretsFile (pb-superuser.secrets.json).
 # Prints one PROVISIONED line. Never prints the password. Never deletes.
 param(
-  [string]$Url = "http://127.0.0.1:8091",
+  [string]$Url = "",
   [string]$SecretsFile = ""
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+$topo = Get-TripPlannerTopology
+if (-not $Url) { $Url = "http://$($topo.loopback):$($topo.tripplanner_port)" }
 $ProgressPreference = "SilentlyContinue"
 $base = $Url.TrimEnd("/")
 
@@ -26,8 +29,8 @@ function Resolve-SecretsFile([string]$given) {
   }
   $candidates = @(
     (Join-Path $PSScriptRoot "pb-superuser.secrets.json"),
-    "Z:\Dad\Coding\TripPlanner\pb\pb-superuser.secrets.json",
-    "Z:\Dad\Coding\TripPlanner\host\pb-superuser.secrets.json"
+    (Join-TripPlannerPath (Get-TripPlannerPbDir $topo) "pb-superuser.secrets.json"),
+    (Join-Path (Join-Path $topo.repo_root "host") "pb-superuser.secrets.json")
   )
   foreach ($c in $candidates) {
     if ($c -and (Test-Path -LiteralPath $c)) { return $c }

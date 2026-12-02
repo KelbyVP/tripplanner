@@ -10,7 +10,7 @@
  * --write requires --operator. The fallback operator is "unattributed",
  * so no manifest ever claims an operator who did not run it.
  * Read-only. Requires TP_URL, TP_ADMIN_EMAIL, TP_ADMIN_PASSWORD.
- * Refuses :8090. Does not write to PocketBase.
+ * Refuses the health-tracker port. Does not write to PocketBase.
  */
 import { runCli } from "./artwork-cli-bootstrap.mjs"
 import { runManifest } from "./content-manifest-lib.mjs"

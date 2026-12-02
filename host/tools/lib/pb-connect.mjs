@@ -9,7 +9,7 @@
  *      in `host/tools/`.
  *
  * Job 1 is why the module exists. Six tools used to open with
- * `process.env.TP_URL || "http://100.102.12.105:8091"`, so running any of them
+ * `process.env.TP_URL || <production host>`, so running any of them
  * with the variable unset silently targeted production. All six write - five
  * seeds and a token registration - so the default turned "I forgot to set
  * TP_URL" into a production write with no prompt and no error. There is no
@@ -26,12 +26,53 @@
  * pay for the SDK.
  */
 
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const topologyFile = join(dirname(fileURLToPath(import.meta.url)), "..", "topology.json")
+
 /**
- * The production host, as a bare literal, exported so the guard test and this
- * module cannot disagree about what it is looking for. Nothing here ever
- * connects to it - it is named so a sweep can find it named anywhere else.
+ * House deployment facts. The one file is host/tools/topology.json.
+ * Nothing here connects to that host: adminEnv still fails closed when
+ * TP_URL is unset. The marker exists so a sweep can find the address
+ * named anywhere a tool source would bake it in.
  */
-export const PRODUCTION_URL_MARKER = "100.102.12.105"
+export function loadTopology() {
+  const raw = JSON.parse(readFileSync(topologyFile, "utf8"))
+  for (const key of [
+    "host_name",
+    "tailscale_ip",
+    "tripplanner_port",
+    "health_tracker_port",
+    "repo_root",
+    "pb_dir",
+    "loopback",
+  ]) {
+    if (raw[key] === undefined || raw[key] === "") {
+      throw new Error("topology.json missing " + key)
+    }
+  }
+  return raw
+}
+
+export function productionUrl(topology = loadTopology()) {
+  return "http://" + topology.tailscale_ip + ":" + topology.tripplanner_port
+}
+
+export function healthTrackerUrl(topology = loadTopology()) {
+  return "http://" + topology.loopback + ":" + topology.health_tracker_port
+}
+
+export function productionPbData(topology = loadTopology()) {
+  return topology.repo_root + "\\" + topology.pb_dir + "\\pb_data"
+}
+
+export function isHealthTrackerUrl(url, topology = loadTopology()) {
+  return new RegExp(":" + topology.health_tracker_port + "\\b").test(String(url || ""))
+}
+
+export const PRODUCTION_URL_MARKER = loadTopology().tailscale_ip
 
 function missingUrl() {
   return { ok: false, error: "TP_URL required" }

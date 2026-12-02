@@ -1438,8 +1438,9 @@ describe("restore-rehearsal.ps1 wrapper", () => {
 
   it("refuses 8090/8091, never migrate down, never stops production (boundary)", () => {
     const src = readFileSync(ps1Path, "utf8")
-    assert.match(src, /refusing Health Tracker port 8090/)
-    assert.match(src, /refusing production port 8091/)
+    assert.match(src, /refusing Health Tracker port/)
+    assert.match(src, /refusing production port/)
+    assert.match(src, /Get-TripPlannerTopology/)
     assert.match(src, /missing copy path/)
     assert.doesNotMatch(src, /migrate down/)
     assert.doesNotMatch(src, /migrate\s+down/)

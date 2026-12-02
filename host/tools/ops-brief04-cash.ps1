@@ -1,13 +1,16 @@
-# Brief 04 cash ops close-out on SERVER-2019.
+# Brief 04 cash ops close-out on the house server.
 # ASCII only. Full paths. Seeds Escape cash plans + K21 cutover.
 $ErrorActionPreference = "Stop"
-$root = "Z:\Dad\Coding\TripPlanner"
-$pbRoot = Join-Path $root "host"
-$tools = Join-Path $root "tools"
-$base = "http://100.102.12.105:8091"
-
-. (Join-Path $tools "secrets.ps1")
-$creds = Get-TripPlannerAdminCreds -Root $pbRoot
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+$topo = Get-TripPlannerTopology
+Show-TripPlannerHealth (Get-TripPlannerProdBase $topo) (Get-TripPlannerPeerHealth $topo)
+$ops = Connect-TripPlannerOps
+$root = $ops.Root
+$pbRoot = $ops.PbRoot
+$tools = $ops.Tools
+$base = $ops.Base
+$creds = $ops.Creds
+$h = $ops.Headers
 
 Write-Host "=== migrations on disk ==="
 Get-ChildItem (Join-Path $pbRoot "pb_migrations") | ForEach-Object { $_.Name }
@@ -25,48 +28,20 @@ foreach ($n in $need) {
   Write-Host "ok $n"
 }
 
-$tp = Invoke-RestMethod -Uri "$base/api/health"
-Write-Host ("tripplanner " + ($tp | ConvertTo-Json -Compress))
-try {
-  $ht = Invoke-RestMethod -Uri "http://127.0.0.1:8090/api/health"
-  Write-Host ("health_tracker " + ($ht | ConvertTo-Json -Compress))
-} catch {
-  Write-Host ("health_tracker WARN: " + $_.Exception.Message)
-}
-
-$body = @{ identity = $creds.Email; password = $creds.Password } | ConvertTo-Json
-$auth = Invoke-RestMethod -Uri "$base/api/collections/_superusers/auth-with-password" `
-  -Method POST -Body $body -ContentType "application/json"
-$h = @{ Authorization = $auth.token }
-
-function Field-Names($collection) {
-  $c = Invoke-RestMethod -Uri "$base/api/collections/$collection" -Headers $h
-  @($c.fields | ForEach-Object { $_.name })
-}
-
-$cpFields = Field-Names "cash_plans"
-$exFields = Field-Names "expenses"
+$cpFields = Get-TripPlannerFieldNames $base $h "cash_plans"
+$exFields = Get-TripPlannerFieldNames $base $h "expenses"
 Write-Host ("cash_plans has party_size=" + ($cpFields -contains "party_size"))
 Write-Host ("cash_plans has user_edited=" + ($cpFields -contains "user_edited"))
 Write-Host ("expenses has payment_method=" + ($exFields -contains "payment_method"))
 if (-not ($cpFields -contains "party_size")) { throw "migration 007 missing on cash_plans" }
 if (-not ($exFields -contains "payment_method")) { throw "migration 007 missing on expenses" }
 
-$tok = Invoke-RestMethod -Uri "$base/api/collections/push_tokens/records?perPage=200" -Headers $h
-$users = Invoke-RestMethod -Uri "$base/api/collections/users/records?perPage=200" -Headers $h
-$userMap = @{}
-foreach ($u in $users.items) { $userMap[$u.id] = $u.email }
-$nonKelby = 0
-Write-Host ("push_tokens total=" + $tok.totalItems)
-foreach ($t in $tok.items) {
-  $email = $userMap[$t.user]
-  if (-not $email) { $email = "?" }
-  Write-Host ("token email=" + $email + " enabled=" + $t.enabled)
-  if ($email -notmatch "kelby" -and $t.enabled -ne $false -and $t.enabled -ne 0) {
-    $nonKelby++
-  }
+$audit = Get-TripPlannerPushTokenAudit $base $h "kelby"
+Write-Host ("push_tokens total=" + $audit.Total)
+foreach ($t in $audit.Rows) {
+  Write-Host ("token email=" + $t.Email + " enabled=" + $t.Enabled)
 }
-Write-Host ("non_kelby_enabled_tokens=" + $nonKelby)
+Write-Host ("non_kelby_enabled_tokens=" + $audit.NonKelby)
 
 Write-Host "=== seed Escape (cash + entry + absolute) ==="
 $env:TP_URL = $base

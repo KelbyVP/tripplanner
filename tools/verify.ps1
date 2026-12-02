@@ -395,6 +395,7 @@ try {
     "host/tests/tools/legacy_tiebreak.test.js",
     "host/tests/tools/asset_shared.test.js",
     "host/tests/tools/pb_bootstrap.test.js",
+    "host/tests/tools/topology.test.js",
     "host/tests/tools/export_of.test.js",
     "host/tests/tools/twin_parity.test.js",
     "host/tests/tools/ops_file_list.test.js",

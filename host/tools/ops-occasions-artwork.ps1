@@ -1,18 +1,20 @@
-# Copy the wired derivation hook set from this repo onto SERVER-2019's pb_hooks.
+# Copy the wired derivation hook set from this repo onto the house pb_hooks.
 # ASCII only. Does not restart PocketBase; run register-and-start.ps1 -Restart
-# on SERVER-2019 after the copy.
+# on the house server after the copy.
 #
 # The filename is historical. This ships the WHOLE wired set, not one subject:
 # there is one engine now (invariant I3), under pb_hooks/pipeline/, and every
 # subject and asset type rides it. Half a hook set makes PocketBase refuse to
-# boot on SERVER-2019, so the list is held to the tree by
+# boot, so the list is held to the tree by
 # tests/tools/ops_file_list.test.js, which walks the transitive require closure
 # from EVERY pb_hooks/*.pb.js found on disk - not from a hand-picked subset of
 # them. A root set that omits a wired half made that walk read as covered while
 # covering nothing, which is how reminders_eval.pb.js stayed unlisted.
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+$topo = Get-TripPlannerTopology
 $src = "D:\Projects\TripPlanner\host\pb_hooks"
-$dst = "Z:\Dad\Coding\TripPlanner\pb\pb_hooks"
+$dst = Join-TripPlannerPath (Get-TripPlannerPbDir $topo) "pb_hooks"
 if (-not (Test-Path $dst)) {
   Write-Host "FAIL missing $dst"
   exit 1
@@ -210,4 +212,4 @@ foreach ($n in $retired) {
     Write-Host ("removed retired " + $n)
   }
 }
-Write-Host "OK hooks copied. Restart PocketBase on SERVER-2019."
+Write-Host "OK hooks copied. Restart PocketBase on $($topo.host_name)."

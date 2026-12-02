@@ -1,0 +1,9 @@
+{
+  "host_name": "SERVER-2019",
+  "tailscale_ip": "100.102.12.105",
+  "tripplanner_port": 8091,
+  "health_tracker_port": 8090,
+  "repo_root": "Z:\\Dad\\Coding\\TripPlanner",
+  "pb_dir": "pb",
+  "loopback": "127.0.0.1"
+}

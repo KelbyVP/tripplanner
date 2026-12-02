@@ -555,7 +555,7 @@ describe("serve-guard: both production start paths run it before they touch the 
     assert.match(src, /pb-serve-guard\.ps1/, "register-and-start.ps1 no longer dot-sources the guard")
     const guardAt = src.indexOf("Assert-NoPendingMigrations")
     assert.ok(guardAt > 0, "register-and-start.ps1 no longer asserts the schema")
-    for (const marker of ["Stop-ScheduledTask", "Get-NetTCPConnection -LocalPort 8091 -State Listen"]) {
+    for (const marker of ["Stop-ScheduledTask", "Get-NetTCPConnection -LocalPort $port -State Listen"]) {
       const at = src.indexOf(marker)
       assert.ok(at > 0, "register-and-start.ps1 no longer holds " + marker)
       assert.ok(

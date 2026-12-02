@@ -1,30 +1,16 @@
-# Brief 05 timeline ops on SERVER-2019. ASCII only.
+# Brief 05 timeline ops on the house server. ASCII only.
 $ErrorActionPreference = "Stop"
-$root = "Z:\Dad\Coding\TripPlanner"
-$pbRoot = Join-Path $root "host"
-$tools = Join-Path $root "tools"
-$base = "http://100.102.12.105:8091"
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+$topo = Get-TripPlannerTopology
+Show-TripPlannerHealth (Get-TripPlannerProdBase $topo) (Get-TripPlannerPeerHealth $topo)
+$ops = Connect-TripPlannerOps
+$root = $ops.Root
+$tools = $ops.Tools
+$base = $ops.Base
+$creds = $ops.Creds
+$h = $ops.Headers
 
-. (Join-Path $tools "secrets.ps1")
-$creds = Get-TripPlannerAdminCreds -Root $pbRoot
-
-Write-Host "=== health ==="
-$tp = Invoke-RestMethod -Uri "$base/api/health"
-Write-Host ("tripplanner " + ($tp | ConvertTo-Json -Compress))
-try {
-  $ht = Invoke-RestMethod -Uri "http://127.0.0.1:8090/api/health"
-  Write-Host ("health_tracker " + ($ht | ConvertTo-Json -Compress))
-} catch {
-  Write-Host ("health_tracker WARN: " + $_.Exception.Message)
-}
-
-$body = @{ identity = $creds.Email; password = $creds.Password } | ConvertTo-Json
-$auth = Invoke-RestMethod -Uri "$base/api/collections/_superusers/auth-with-password" `
-  -Method POST -Body $body -ContentType "application/json"
-$h = @{ Authorization = $auth.token }
-
-$occCol = Invoke-RestMethod -Uri "$base/api/collections/occasions" -Headers $h
-$occFields = @($occCol.fields | ForEach-Object { $_.name })
+$occFields = Get-TripPlannerFieldNames $base $h "occasions"
 Write-Host ("occasions has label=" + ($occFields -contains "label"))
 if (-not ($occFields -contains "label")) { throw "migration 008 missing occasions.label" }
 

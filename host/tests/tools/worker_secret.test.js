@@ -147,10 +147,17 @@ function withDirs(fn) {
 
 describe("worker account without a prompt", () => {
   it("never prompts and takes no password from stdin or the environment", () => {
-    const src = readFileSync(shared, "utf8")
-    assert.doesNotMatch(src, /Read-Host/)
-    assert.doesNotMatch(src, /PasswordStdin/)
-    assert.doesNotMatch(src, /Get-TpEnv "TP_WORKER_PASSWORD"/)
+    for (const rel of [
+      "host/tools/register-asset-worker.ps1",
+      "host/tools/worker-provision.ps1",
+      "host/tools/worker-files.ps1",
+      "host/tools/worker-task.ps1",
+    ]) {
+      const src = readFileSync(join(root, rel), "utf8")
+      assert.doesNotMatch(src, /Read-Host/, rel)
+      assert.doesNotMatch(src, /PasswordStdin/, rel)
+      assert.doesNotMatch(src, /Get-TpEnv "TP_WORKER_PASSWORD"/, rel)
+    }
   })
 
   it("makes a random password, provisions it over stdin, and stores it with DPAPI", () => withDirs((fake, dir) => {
@@ -218,15 +225,18 @@ describe("worker account without a prompt", () => {
   it("the default provisioner is a hidden ssh to server2019 with the request on stdin", () => {
     const src = readFileSync(shared, "utf8")
     assert.match(src, /\$ProvisionHost = "server2019"/)
-    assert.match(src, /@\("ssh", "-o", "BatchMode=yes", \$ProvisionHost, "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", "\{BOOTSTRAP\}"\)/)
-    assert.match(src, /\$psi\.CreateNoWindow = \$true/)
-    assert.match(src, /\$psi\.UseShellExecute = \$false/)
-    assert.match(src, /\$stdin\.WriteLine\(\$scriptB64\)/)
-    assert.match(src, /\$stdin\.WriteLine\(\$request\)/)
-    assert.match(src, /UTF8Encoding \$false/)
+    assert.match(src, /worker-provision\.ps1/)
+    const body = readFileSync(join(root, "host/tools/worker-provision.ps1"), "utf8")
+    assert.match(body, /@\("ssh", "-o", "BatchMode=yes", \$ProvisionHost, "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", "\{BOOTSTRAP\}"\)/)
+    assert.match(body, /\$psi\.CreateNoWindow = \$true/)
+    assert.match(body, /\$psi\.UseShellExecute = \$false/)
+    assert.match(body, /\$stdin\.WriteLine\(\$scriptB64\)/)
+    assert.match(body, /\$stdin\.WriteLine\(\$request\)/)
+    assert.match(body, /UTF8Encoding \$false/)
     const prov = readFileSync(provisioner, "utf8")
     assert.match(prov, /pb-superuser\.secrets\.json/)
-    assert.match(prov, /http:\/\/127\.0\.0\.1:8091/)
+    assert.match(prov, /\$topo\.loopback/)
+    assert.match(prov, /\$topo\.tripplanner_port/)
     assert.match(prov, /\[Console\]::In\.ReadLine\(\)/)
     assert.match(prov, /asset_workers/)
     assert.doesNotMatch(prov, /Write-(Host|Output)[^\n]*\$password/)
@@ -339,9 +349,9 @@ describe("worker password storage", () => {
       assert.equal(r.status, 0, r.out)
       assert.match(r.out, /read back OK/)
       assert.ok(!r.out.includes(lastPassword()), "password printed")
-      const src = readFileSync(shared, "utf8")
+      const shape = readFileSync(join(root, "host/tools/worker-task.ps1"), "utf8")
       for (const k of ["execute", "arguments", "workingDirectory", "userId", "logonType", "runLevel"]) {
-        assert.match(src, new RegExp("\\b" + k + "\\s*=\\s*\\[string\\]\\$"), k + " not read back")
+        assert.match(shape, new RegExp("\\b" + k + "\\s*=\\s*\\[string\\]\\$"), k + " not read back")
       }
     } finally {
       runPs("Unregister-ScheduledTask -TaskName '" + name + "' -Confirm:$false -ErrorAction SilentlyContinue")
