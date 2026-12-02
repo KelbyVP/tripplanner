@@ -4,9 +4,9 @@
 // and shared, exactly as SkinCatalogue does.
 //
 // The assignment-per-field shape is deliberate and is not verbosity for its own
-// sake: client/tools/word_budget_check.py reads the nav labels and the stub
-// lines straight out of this file, the way it used to read Destinations.qml, so
-// every visible word still passes the chrome budget.
+// sake: client/tools/word_budget_check.py reads the nav labels straight out of
+// this file, the way it used to read Destinations.qml, so every visible word
+// still passes the chrome budget.
 
 const QVector<DestinationRow> &DestinationCatalogue::destinations()
 {
@@ -57,7 +57,6 @@ const QVector<TabRow> &DestinationCatalogue::tabs()
         today.id = QStringLiteral("today");
         today.label = QStringLiteral("Today");
         today.page = QStringLiteral("today");
-        today.stubLine = QStringLiteral("");
         today.destination = QStringLiteral("today");
         rows.push_back(today);
 
@@ -67,7 +66,6 @@ const QVector<TabRow> &DestinationCatalogue::tabs()
         ports.id = QStringLiteral("ports");
         ports.label = QStringLiteral("Ports");
         ports.page = QStringLiteral("ports");
-        ports.stubLine = QStringLiteral("");
         ports.destination = QStringLiteral("plan");
         rows.push_back(ports);
 
@@ -76,7 +74,6 @@ const QVector<TabRow> &DestinationCatalogue::tabs()
         pack.id = QStringLiteral("pack");
         pack.label = QStringLiteral("Pack");
         pack.page = QStringLiteral("pack");
-        pack.stubLine = QStringLiteral("");
         pack.destination = QStringLiteral("prepare");
         rows.push_back(pack);
 
@@ -85,7 +82,6 @@ const QVector<TabRow> &DestinationCatalogue::tabs()
         money.id = QStringLiteral("money");
         money.label = QStringLiteral("Money");
         money.page = QStringLiteral("money");
-        money.stubLine = QStringLiteral("");
         money.destination = QStringLiteral("money");
         rows.push_back(money);
 
@@ -93,7 +89,6 @@ const QVector<TabRow> &DestinationCatalogue::tabs()
         memories.id = QStringLiteral("memories");
         memories.label = QStringLiteral("Memories");
         memories.page = QStringLiteral("memories");
-        memories.stubLine = QStringLiteral("");
         memories.destination = QStringLiteral("memories");
         rows.push_back(memories);
 

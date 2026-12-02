@@ -1,7 +1,8 @@
 #pragma once
 
 #include "capture/CaptureIndex.h"
-#include "capture/CaptureSources.h"
+#include "capture/ClockSource.h"
+#include "capture/StorageSource.h"
 #include "capture/DayBinder.h"
 #include "capture/DayShortlist.h"
 #include "capture/DuplicateGrouper.h"

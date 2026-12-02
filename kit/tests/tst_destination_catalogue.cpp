@@ -237,9 +237,6 @@ void TstDestinationCatalogue::everyTabDeclaresAPage()
     for (const TabRow &tab : DestinationCatalogue::tabs()) {
         QVERIFY2(!tab.page.isEmpty(), qPrintable(tab.id));
         QVERIFY2(!tab.label.isEmpty(), qPrintable(tab.id));
-        // A shipped tab paints its screen, so its stub line is empty. A stub
-        // row would carry one, and the word budget counts it.
-        QVERIFY2(tab.stubLine.isEmpty(), qPrintable(tab.id));
     }
 }
 

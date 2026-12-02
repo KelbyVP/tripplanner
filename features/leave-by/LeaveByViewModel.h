@@ -5,6 +5,7 @@
 #include "LeaveByCache.h"
 #include "LeaveByEngine.h"
 #include "LeaveByNotifier.h"
+#include "platform/INotifierPlatform.h"
 
 #include <cstddef>
 

@@ -313,19 +313,9 @@ Item {
                                         pageLoader.setSource("qrc:/qt/qml/TripPlanner/qml/MemoriesHost.qml")
                                         if (pageLoader.item)
                                             pageLoader.item.shell = frame
-                                    } else {
-                                        pageLoader.sourceComponent = stubPage
                                     }
                                     if (pageLoader.current && pageLoader.item && pageLoader.item.refresh)
                                         pageLoader.item.refresh()
-                                }
-
-                                Component {
-                                    id: stubPage
-                                    StubScreen {
-                                        title: pageLoader.modelData.label
-                                        line: pageLoader.modelData.stubLine
-                                    }
                                 }
                             }
                         }

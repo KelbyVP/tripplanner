@@ -37,6 +37,7 @@
 #include "DriveConsentSignIn.h"
 #include "DriveOAuth.h"
 #include "DriveUploadTransport.h"
+#include "capture/DriveTransport.h"
 #include "store/FileKeyValueStore.h"
 
 #include <kvp/auth/secretstore.h>

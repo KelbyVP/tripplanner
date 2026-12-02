@@ -2,7 +2,8 @@
 
 #include "capture/CaptureClock.h"
 #include "capture/CaptureIndex.h"
-#include "capture/CaptureSources.h"
+#include "capture/ClockSource.h"
+#include "capture/StorageSource.h"
 #include "platform/IPlatformServices.h"
 
 #include <QByteArray>
