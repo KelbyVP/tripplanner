@@ -1,6 +1,14 @@
 #pragma once
 
+#include "ArtworkChannel.h"
+#include "AssetChannelCore.h"
+#include "CaptionChannel.h"
+#include "DayIdentityChannel.h"
+#include "GroupChannel.h"
 #include "IClock.h"
+#include "MemoriesChannel.h"
+#include "OccasionChannel.h"
+#include "PackChannel.h"
 #include "ArtworkEnsure.h"
 #include "ArtworkJobQueue.h"
 #include "AssetDescriptor.h"
@@ -25,11 +33,6 @@
 #include <QVector>
 #include <functional>
 #include <memory>
-
-struct MemoryFetch {
-    CaptureRecord record;
-    QByteArray bytes;
-};
 
 class IPipelineLog;
 
@@ -229,9 +232,6 @@ public:
     QString subjectCollection() const;
 
 private:
-    /// The one clock this class reads. `setClock` redirects it.
-    QDateTime now() const;
-
     IAssetTransport &m_transport;
     AssetReplyRouter m_router;
     AssetDescriptor m_descriptor;
@@ -374,88 +374,23 @@ private:
     int m_pollElapsedMs{0};
 
     void notifyChanged();
-    void startIdentity();
-    /// Every slot the identity path will call, present. See the .cpp.
-    bool identityOpsComplete() const;
-    void loadIdentityLastGood();
-    void resolveIdentityTrip();
-    void listIdentityDays(int page);
-    void listIdentitySegments(int page);
-    void applyIdentity();
-    void finishIdentity(const QString &state, const QString &error);
-    QString occasionDateKey() const;
-    void loadOccasionLastGood();
-    /// True when this process listed that date less than one refresh interval
-    /// ago, so the store already holds the server's current answer for it.
-    bool occasionListIsFresh(const QString &dateKey) const;
-    /// K24's interval, read off the descriptor rather than typed twice.
-    int occasionRefreshMs() const;
-    void listOccasions(const QString &dateKey, const QString &dayId);
-    bool occasionRequestIsStale(const QString &dateKey, const QString &dayId);
-    /// One place writes the store and stamps the date as freshly listed, so the
-    /// visible list and the prefetch walk cannot record it differently.
-    void storeOccasionList(const QString &dateKey, const QString &dayId,
-                           const QJsonArray &items);
-    void logOccasions(const QString &state) const;
-    void finishOccasions(const QString &state, const QString &error);
-    /// K23. Read once per process, after auth: the store is keyed by the user
-    /// id, and nothing knows that id until the login has come back.
-    void loadGroupLastGood();
-    /// K16 step 2, run once. A verdict already reached is not re-probed, so a
-    /// denied login costs one request for the life of the process.
-    void probeTravelerThen(std::function<void(bool)> done);
-    /// K25. Snapshot ids first; the caption-style day list only if they are not
-    /// all in hand. `false` means there is nothing legal to file against.
-    void resolveGroupIdsThen(std::function<void(bool)> done);
-    /// K6. Sends the one pending create, if there is one, before the list runs,
-    /// so the feed the traveler sees already contains the tap they just made.
-    void sendPendingCheckinThen(std::function<void()> done);
-    void listGroup();
-    bool groupIdsResolved() const;
-    QString setShareOutcome(const QString &outcome);
-    void finishGroup();
-    void loadPackLastGood();
-    void listPackScopes();
-    void listPackPlans();
-    void applyPackLive(const QJsonArray &plans);
-    void persistPackLastGood();
-    void finishPack(const QString &state, const QString &error);
-    QJsonObject packCacheDoc() const;
-    void listMemories(int page);
-    void downloadMemoryFiles();
-    void finishMemories(const QString &state, const QString &error);
+    friend class DayIdentityChannel;
+    friend class OccasionChannel;
+    friend class GroupChannel;
+    friend class PackChannel;
+    friend class MemoriesChannel;
+    friend class AssetChannelCore;
+    friend class ArtworkChannel;
+    friend class CaptionChannel;
+    AssetChannelCore m_core{*this};
+    ArtworkChannel m_artwork{*this};
+    CaptionChannel m_captions{*this};
+    DayIdentityChannel m_dayIdentity{*this};
+    OccasionChannel m_occasions{*this};
+    GroupChannel m_groupChannel{*this};
+    PackChannel m_packChannel{*this};
+    MemoriesChannel m_memories{*this};
+
     void logStep(const QString &step, const QString &detail = QString()) const;
-    void resetPipeline();
-    void pump();
-    void finishChain();
-    void startJob(const AssetJob &job);
-    void startHero(const AssetJob &job);
-    void startPrefetchHero(const AssetJob &job);
-    void startOccasion(const AssetJob &job);
-    void startPrefetchOccasionList(const AssetJob &job);
-    void startRetryPending();
-    void startCaption(const AssetJob &job);
-    void bindHeroHost();
-    void bindPrefetchHost();
     void authenticateThen(bool affectHero, std::function<void(bool)> done);
-    /// This channel's entry in whichever pool it is on. Never held across
-    /// a turn of the event loop: the credentials can be re-set, and the
-    /// entry that answers then is a different identity's.
-    AssetLogin &loginState();
-    /// The address the login is actually made with, defaulted the one place
-    /// it was defaulted before - so the pool key and the POST body cannot
-    /// name two different identities.
-    QString loginEmail() const;
-    void lookupDayThen(std::function<void(bool)> done);
-    void lookupDayFromJob(const AssetJob &job,
-                          std::function<void(bool, QString, QString, QString, QString)> done);
-    void onEnsureFinished();
-    void listCaptions(std::function<void(ArtworkReply)> done);
-    void applyLiveCaption(const QJsonObject &live);
-    void beginCaptionPoll();
-    void endCaptionPoll();
-    void createCaptionRequested();
-    void loadCachedText();
-    void persistCachedText();
-    void tickCaption();
 };

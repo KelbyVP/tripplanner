@@ -1,4 +1,5 @@
 #include "AssetChannel.h"
+#include "MemoriesChannel.h"
 
 #include "ReplyJson.h"
 
@@ -21,51 +22,51 @@ const int kMemPerPage = 50;
 
 } // namespace
 
-QString AssetChannel::memoryState() const
+QString MemoriesChannel::memoryState() const
 {
-    return m_memState;
+    return m_owner->m_memState;
 }
 
-QString AssetChannel::memoryLastError() const
+QString MemoriesChannel::memoryLastError() const
 {
-    return m_memError;
+    return m_owner->m_memError;
 }
 
-QVector<MemoryFetch> AssetChannel::memoryRows() const
+QVector<MemoryFetch> MemoriesChannel::memoryRows() const
 {
-    return m_memRows;
+    return m_owner->m_memRows;
 }
 
-void AssetChannel::finishMemories(const QString &state, const QString &error)
+void MemoriesChannel::finishMemories(const QString &state, const QString &error)
 {
-    m_memInFlight = false;
-    m_memState = state;
-    m_memError = error;
-    notifyChanged();
+    m_owner->m_memInFlight = false;
+    m_owner->m_memState = state;
+    m_owner->m_memError = error;
+    m_owner->notifyChanged();
 }
 
-void AssetChannel::ensureMemories()
+void MemoriesChannel::ensureMemories()
 {
-    if (!m_descriptor.memories.listUrl)
+    if (!m_owner->m_descriptor.memories.listUrl)
         return;
-    if (m_baseUrl.isEmpty() || m_password.isEmpty() || !m_descriptor.memories.emailAllowed
-        || !m_descriptor.memories.emailAllowed(m_email)) {
-        m_memRows.clear();
-        m_memItems.clear();
+    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty() || !m_owner->m_descriptor.memories.emailAllowed
+        || !m_owner->m_descriptor.memories.emailAllowed(m_owner->m_email)) {
+        m_owner->m_memRows.clear();
+        m_owner->m_memItems.clear();
         finishMemories(kMemIdle, {});
         return;
     }
-    if (m_memInFlight)
+    if (m_owner->m_memInFlight)
         return;
-    m_memInFlight = true;
-    m_memDownloadAt = 0;
-    m_memState = kMemChecking;
-    m_memRows.clear();
-    m_memItems.clear();
-    notifyChanged();
-    authenticateThen(false, [this](bool ok) {
+    m_owner->m_memInFlight = true;
+    m_owner->m_memDownloadAt = 0;
+    m_owner->m_memState = kMemChecking;
+    m_owner->m_memRows.clear();
+    m_owner->m_memItems.clear();
+    m_owner->notifyChanged();
+    m_owner->authenticateThen(false, [this](bool ok) {
         if (!ok) {
-            const QString state = m_authOutcome == kMemOffline ? kMemOffline : kMemFailed;
+            const QString state = m_owner->m_authOutcome == kMemOffline ? kMemOffline : kMemFailed;
             finishMemories(state, QStringLiteral("login failed"));
             return;
         }
@@ -73,15 +74,15 @@ void AssetChannel::ensureMemories()
     });
 }
 
-void AssetChannel::refreshMemories()
+void MemoriesChannel::refreshMemories()
 {
     ensureMemories();
 }
 
-void AssetChannel::listMemories(int page)
+void MemoriesChannel::listMemories(int page)
 {
-    m_memPage = page;
-    m_router.get(m_descriptor.memories.listUrl(QUrl(m_baseUrl), page, kMemPerPage), m_token,
+    m_owner->m_memPage = page;
+    m_owner->m_router.get(m_owner->m_descriptor.memories.listUrl(QUrl(m_owner->m_baseUrl), page, kMemPerPage), m_owner->m_token,
                  [this, page](const ArtworkReply &reply) {
                      if (reply.status == 0) {
                          finishMemories(kMemOffline, reply.error);
@@ -95,7 +96,7 @@ void AssetChannel::listMemories(int page)
                      const QJsonArray items = body.value(QStringLiteral("items")).toArray();
                      for (const QJsonValue &value : items) {
                          if (value.isObject())
-                             m_memItems.append(value.toObject());
+                             m_owner->m_memItems.append(value.toObject());
                      }
                      const int reported = body.value(QStringLiteral("totalPages")).toInt(1);
                      const int totalPages = reported < 1 ? 1 : reported;
@@ -107,27 +108,27 @@ void AssetChannel::listMemories(int page)
                  });
 }
 
-void AssetChannel::downloadMemoryFiles()
+void MemoriesChannel::downloadMemoryFiles()
 {
-    if (m_memDownloadAt >= m_memItems.size()) {
-        finishMemories(m_memRows.isEmpty() ? kMemEmpty : kMemReady, {});
+    if (m_owner->m_memDownloadAt >= m_owner->m_memItems.size()) {
+        finishMemories(m_owner->m_memRows.isEmpty() ? kMemEmpty : kMemReady, {});
         return;
     }
-    const QJsonObject row = m_memItems.at(m_memDownloadAt);
-    ++m_memDownloadAt;
-    CaptureRecord rec = m_descriptor.memories.toRecord(row);
-    if (rec.createdBy != m_userId || rec.remoteId.isEmpty()) {
+    const QJsonObject row = m_owner->m_memItems.at(m_owner->m_memDownloadAt);
+    ++m_owner->m_memDownloadAt;
+    CaptureRecord rec = m_owner->m_descriptor.memories.toRecord(row);
+    if (rec.createdBy != m_owner->m_userId || rec.remoteId.isEmpty()) {
         downloadMemoryFiles();
         return;
     }
-    const QString file = m_descriptor.memories.mediaName(row);
+    const QString file = m_owner->m_descriptor.memories.mediaName(row);
     if (file.isEmpty()) {
         downloadMemoryFiles();
         return;
     }
-    QUrl tokenUrl = m_descriptor.memories.tokenUrl(QUrl(m_baseUrl));
-    QUrl fileUrl = m_descriptor.memories.fileUrl(QUrl(m_baseUrl), rec.remoteId, file);
-    m_router.post(tokenUrl, m_token, QByteArrayLiteral("{}"),
+    QUrl tokenUrl = m_owner->m_descriptor.memories.tokenUrl(QUrl(m_owner->m_baseUrl));
+    QUrl fileUrl = m_owner->m_descriptor.memories.fileUrl(QUrl(m_owner->m_baseUrl), rec.remoteId, file);
+    m_owner->m_router.post(tokenUrl, m_owner->m_token, QByteArrayLiteral("{}"),
                   [this, rec, fileUrl](const ArtworkReply &tokenReply) mutable {
                       QUrl req = fileUrl;
                       if (tokenReply.status == 200) {
@@ -139,14 +140,20 @@ void AssetChannel::downloadMemoryFiles()
                               req.setQuery(query);
                           }
                       }
-                      m_router.get(req, m_token, [this, rec](const ArtworkReply &dl) {
+                      m_owner->m_router.get(req, m_owner->m_token, [this, rec](const ArtworkReply &dl) {
                           if (dl.status == 200 && !dl.body.isEmpty()) {
                               MemoryFetch fetch;
                               fetch.record = rec;
                               fetch.bytes = dl.body;
-                              m_memRows.append(fetch);
+                              m_owner->m_memRows.append(fetch);
                           }
                           downloadMemoryFiles();
                       });
                   });
 }
+
+void AssetChannel::ensureMemories() { m_memories.ensureMemories(); }
+void AssetChannel::refreshMemories() { m_memories.refreshMemories(); }
+QString AssetChannel::memoryState() const { return m_memories.memoryState(); }
+QString AssetChannel::memoryLastError() const { return m_memories.memoryLastError(); }
+QVector<MemoryFetch> AssetChannel::memoryRows() const { return m_memories.memoryRows(); }
