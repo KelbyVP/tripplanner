@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(TripPlanner VERSION 0.6.40 LANGUAGES C CXX)
 
-# Same formula as app/tools/publish-release.ps1. UpdateService::versionCodeFrom
+# app/tools/version-code.ps1 reads this expression. UpdateService::versionCodeFrom
 # and QT_ANDROID_VERSION_CODE both read this number.
 math(EXPR TP_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 

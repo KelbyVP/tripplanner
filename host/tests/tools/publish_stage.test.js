@@ -16,7 +16,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { spawnSync } from "node:child_process"
 import { repoRoot } from "../support/repo-root.js"
 
@@ -24,6 +24,20 @@ const root = repoRoot()
 const stage = join(root, "app/tools/publish-stage.ps1")
 const buildAndroid = join(root, "app/tools/build-android.ps1")
 const publishRelease = join(root, "app/tools/publish-release.ps1")
+
+function expandPs1(path, depth = 0) {
+  if (depth > 8) return ""
+  const raw = readFileSync(path, "utf8")
+  const dir = dirname(path)
+  const lines = raw.split(/\r?\n/)
+  const out = []
+  for (const line of lines) {
+    const m = line.match(/^\.\s+\(Join-Path\s+\$PSScriptRoot\s+"([^"]+)"\)\s*$/)
+    out.push(line)
+    if (m) out.push(expandPs1(join(dir, m[1].replace(/\\/g, "/")), depth + 1).replace(/\s+$/, ""))
+  }
+  return out.join("\n")
+}
 
 function runPs(scriptText) {
   const dir = mkdtempSync(join(tmpdir(), "tp-pubstage-"))
@@ -186,7 +200,7 @@ describe("publish stage", () => {
   })
 
   it("build-android opens the gradle apk path and does not recurse or slurp the library", () => {
-    const text = readFileSync(buildAndroid, "utf8")
+    const text = expandPs1(buildAndroid)
     assert.match(text, /build\\outputs\\apk\\release\\android-build-release-unsigned\.apk/)
     assert.match(text, /Find-StreamNeedles/)
     assert.match(text, /\$ProgressPreference = "SilentlyContinue"/)

@@ -1,5 +1,6 @@
 // Phase P.4 / P.5: device-only face probe is linked for Android, and
 // verify-ui.ps1 exempts that exact source file. Source-tree files, not qrc.
+#include "ExpandJoinedScripts.h"
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
@@ -78,6 +79,8 @@ QString TstFaceProbe::verifyUiPath()
 
 QByteArray TstFaceProbe::readFile(const QString &path)
 {
+    if (path.endsWith(QStringLiteral("build-android.ps1")))
+        return expandJoinedScripts(path, 0);
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
         return {};

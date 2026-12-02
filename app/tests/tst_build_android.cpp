@@ -1,5 +1,6 @@
 // Phase P.3: build-android.ps1 exists, reads the CMake pin, fails closed.
 // Source-tree files, not qrc.
+#include "ExpandJoinedScripts.h"
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
@@ -46,10 +47,7 @@ QString TstBuildAndroid::scriptPath()
 
 QByteArray TstBuildAndroid::readScript()
 {
-    QFile f(scriptPath());
-    if (!f.open(QIODevice::ReadOnly))
-        return {};
-    return f.readAll();
+    return expandJoinedScripts(scriptPath(), 0);
 }
 
 int TstBuildAndroid::runScript(const QString &clientRootPath, QByteArray *combinedOut)

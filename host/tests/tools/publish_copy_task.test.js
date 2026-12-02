@@ -122,7 +122,7 @@ describe("publish copy task", () => {
       assert.match(r.out, /ROOTCHECK_OK/)
       const release = readFileSync(publishRelease, "utf8")
       assert.match(release, /Invoke-CopyTaskFallback -RepoRoot \$repoRoot/)
-      assert.match(readFileSync(publishStage, "utf8"), /Test-ScheduledCopyCommand -RepoRoot \$RepoRoot -TaskToRun \(\[string\]\$taskLine\[0\]\)/)
+      assert.match(readFileSync(join(root, "app/tools/release-share.ps1"), "utf8"), /Test-ScheduledCopyCommand -RepoRoot \$RepoRoot -TaskToRun \(\[string\]\$taskLine\[0\]\)/)
       assert.match(release, /register-publish-copy-task\.ps1/)
     } finally {
       rmSync(fake, { recursive: true, force: true })

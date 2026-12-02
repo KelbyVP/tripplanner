@@ -273,6 +273,7 @@ function Invoke-ServerTests {
     "host/tests/tools/orphan_audit.test.js",
     "host/tests/tools/script_repo_root.test.js",
     "host/tests/tools/publish_stage.test.js",
+    "host/tests/tools/android_build_split.test.js",
     "host/tests/tools/asset_watch.test.js",
     "host/tests/tools/provision_worker_live.test.js",
     "host/tests/tools/publish_copy_limits.test.js",
