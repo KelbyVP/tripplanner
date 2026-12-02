@@ -1,4 +1,7 @@
 #include "TravelItemViewModel.h"
+#include "TravelItemEditor.h"
+#include "TravelItemShareFormatter.h"
+#include "TravelRoutePins.h"
 #include "ui/QmlSingleton.h"
 
 #include "AppConfig.h"
@@ -96,6 +99,8 @@ TravelItemViewModel::TravelItemViewModel(QObject *parent)
 TravelItemViewModel::TravelItemViewModel(TravelItemStore *store, QObject *parent)
     : QObject(parent)
     , m_store(nullptr)
+    , m_form(new TravelItemForm(this))
+    , m_editor(new TravelItemEditor(this, this))
     , m_flightNam(new QNetworkAccessManager(this))
 {
     setStore(store ? store : TravelItemStore::instance());
@@ -499,53 +504,16 @@ void TravelItemViewModel::cloneForTraveler(const QString &id, const QString &tar
     m_store->saveItem(clone);
 }
 
+double TravelItemViewModel::pinX(int index, int stopCount, double width) const
+{
+    return TravelRoutePins::pinX(index, stopCount, width);
+}
+
 QString TravelItemViewModel::shareText(const QString &id) const
 {
     if (!m_store)
         return {};
-    TravelItem item = m_store->findItem(id);
-    if (item.id.isEmpty())
-        return {};
-
-    const QJsonObject data = item.data();
-    QString text;
-    if (item.itemType == QLatin1String("flight")) {
-        text = QStringLiteral("Are We There Yet Flight Info (%1):\n"
-                              "%2 %3\n"
-                              "Date: %4\n"
-                              "Departure: %5 %6\n"
-                              "Arrival: %7 %8\n")
-                   .arg(displayNameForTraveler(item.travelerId),
-                        data.value(QStringLiteral("airline")).toString(),
-                        data.value(QStringLiteral("flightNumber")).toString(),
-                        item.date,
-                        data.value(QStringLiteral("departureAirport")).toString(),
-                        data.value(QStringLiteral("departureTime")).toString(),
-                        data.value(QStringLiteral("arrivalAirport")).toString(),
-                        data.value(QStringLiteral("arrivalTime")).toString());
-        QString seat = data.value(QStringLiteral("seat")).toString();
-        if (!seat.isEmpty()) text += QStringLiteral("Seat: %1\n").arg(seat);
-        QString conf = data.value(QStringLiteral("confirmation")).toString();
-        if (!conf.isEmpty()) text += QStringLiteral("Confirmation: %1\n").arg(conf);
-    } else {
-        text = QStringLiteral("Are We There Yet Hotel Info (%1):\n"
-                              "%2\n"
-                              "Check-in: %3\n"
-                              "Check-out: %4\n"
-                              "Address: %5\n")
-                   .arg(displayNameForTraveler(item.travelerId),
-                        data.value(QStringLiteral("hotelName")).toString(),
-                        item.date,
-                        item.endDate,
-                        data.value(QStringLiteral("address")).toString());
-        QString conf = data.value(QStringLiteral("confirmation")).toString();
-        if (!conf.isEmpty()) text += QStringLiteral("Confirmation: %1\n").arg(conf);
-    }
-
-    QString notes = data.value(QStringLiteral("notes")).toString();
-    if (!notes.isEmpty()) text += QStringLiteral("Notes: %1\n").arg(notes);
-
-    return text.trimmed();
+    return TravelItemShareFormatter::format(m_store->findItem(id));
 }
 
 void TravelItemViewModel::shareItem(const QString &id)

@@ -5,23 +5,15 @@
 #include "capture/DriveTransport.h"
 
 #include "DriveOAuth.h"
+#include "DriveReadWorker.h"
+#include "DriveTokenVault.h"
 
 #include <QCoreApplication>
-#include <QFile>
-#include <QFileInfo>
 #include <QJsonDocument>
 #include <QEventLoop>
 #include <QJsonObject>
-#include <QList>
-#include <QMutex>
-#include <QRandomGenerator>
-#include <QThread>
 #include <QUrl>
 #include <QUrlQuery>
-#include <QUuid>
-#include <QWaitCondition>
-
-#include <thread>
 
 namespace {
 
@@ -46,80 +38,26 @@ const char kRegisteredClientId[] =
 const char kPendingScopeKey[] = "tripplanner.drive.pending";
 const char kPendingVerifierKey[] = "tripplanner.drive.pending.verifier";
 
-// RFC 7636 4.1: a code_verifier of 43 to 128 characters from the unreserved
-// set. 256 bits of entropy base64url'd, padding omitted, lands mid-range.
-QString mintPkceVerifier()
-{
-    quint32 raw[8];
-    QRandomGenerator::system()->fillRange(raw);
-    return QString::fromLatin1(
-        QByteArray(reinterpret_cast<const char *>(raw), sizeof(raw))
-            .toBase64(QByteArray::Base64UrlEncoding
-                      | QByteArray::OmitTrailingEquals));
-}
-
-// The consent state: one opaque token Google must echo back verbatim, so the
-// redirect parse can refuse an answer that is not the answer to this consent.
-QString mintOAuthConsentToken()
-{
-    return QUuid::createUuid().toString(QUuid::Id128);
-}
-
-// The token record: what a consent exchange (or a refresh) stores under the
-// scope's token_ref. It is a JSON record so resolveToken can refuse a value
-// that is not a record (a stray string is not a token we minted).
-QString encodeTokenRecord(const QString &access, const QString &refresh,
-                          int expiresIn, const QString &scope)
-{
-    QJsonObject record;
-    record.insert(QStringLiteral("access_token"), access);
-    record.insert(QStringLiteral("refresh_token"), refresh);
-    record.insert(QStringLiteral("expires_in"), expiresIn);
-    record.insert(QStringLiteral("scope"), scope);
-    return QString::fromUtf8(QJsonDocument(record).toJson(QJsonDocument::Compact));
-}
-
-struct DriveReadJob {
-    DriveBackupTarget target;
-    CaptureRecord row;
-    QString absolutePath;
-    std::function<void(bool)> done;
-};
-
 } // namespace
-
-struct DriveReadQueue {
-    QMutex mutex;
-    QWaitCondition proceed;
-    QList<DriveReadJob> jobs;
-    bool reading{false};
-    bool stop{false};
-    bool delivered{false};
-    std::thread thread;
-};
 
 DriveUploadTransport::DriveUploadTransport(kvp::auth::ISecretStore &secrets,
                                            int timeoutMs)
     : m_secrets(secrets)
     , m_http(timeoutMs)
     , m_timeoutMs(timeoutMs)
-    , m_reads(std::make_unique<DriveReadQueue>())
+    , m_reads(std::make_unique<DriveReadWorker>(
+          [this](const DriveBackupTarget &target, bool opened, const QByteArray &multipart,
+                 const std::function<void(bool)> &done) {
+              deliverRead(target, opened, multipart, done);
+          }))
 {
 }
 
 DriveUploadTransport::~DriveUploadTransport()
 {
-    {
-        QMutexLocker lock(&m_reads->mutex);
-        m_reads->stop = true;
-        m_reads->jobs.clear();
-        m_reads->delivered = true;
-        m_reads->proceed.wakeAll();
-    }
     // join() on a finished std::thread is defined. QThread::wait() after the
     // worker had already returned was an access violation (null thread data).
-    if (m_reads->thread.joinable())
-        m_reads->thread.join();
+    m_reads.reset();
     if (QCoreApplication::instance())
         QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
 }
@@ -136,8 +74,8 @@ QString DriveUploadTransport::oauthClientId()
 
 QString DriveUploadTransport::consentUrl(const QString &scopeId)
 {
-    m_codeVerifier = mintPkceVerifier();
-    m_pendingState = mintOAuthConsentToken();
+    m_codeVerifier = DriveTokenVault::mintPkceVerifier();
+    m_pendingState = DriveTokenVault::mintOAuthConsentToken();
     m_pendingScopeId = scopeId;
     // Persist the pending consent before the URL returns, on every platform.
     // The redirect that answers later reads the scope and verifier back from
@@ -211,7 +149,7 @@ void DriveUploadTransport::exchangeCode(
                                 m_secrets.setSecret(
                                     QStringLiteral("tripplanner.drive.token.%1")
                                         .arg(m_pendingScopeId),
-                                    encodeTokenRecord(
+                                    DriveTokenVault::encodeTokenRecord(
                                         parsed.accessToken, parsed.refreshToken,
                                         parsed.expiresIn, parsed.scope));
                             if (completion)
@@ -242,7 +180,7 @@ void DriveUploadTransport::refresh(
                        // Store the refreshed record back under the scope ref.
                        m_secrets.setSecret(
                            QStringLiteral("tripplanner.drive.token.%1").arg(scopeId),
-                           encodeTokenRecord(parsed.accessToken,
+                           DriveTokenVault::encodeTokenRecord(parsed.accessToken,
                                              parsed.refreshToken.isEmpty()
                                                  ? refreshTokenFor(scopeId)
                                                  : parsed.refreshToken,
@@ -298,7 +236,7 @@ void DriveUploadTransport::storeGrantedAccess(const QString &accessToken,
         return;
     m_secrets.setSecret(
         QStringLiteral("tripplanner.drive.token.%1").arg(m_pendingScopeId),
-        encodeTokenRecord(accessToken, QString(), expiresIn,
+        DriveTokenVault::encodeTokenRecord(accessToken, QString(), expiresIn,
                           QStringLiteral("drive.file")));
 }
 
@@ -364,7 +302,7 @@ void DriveUploadTransport::deliverRead(const DriveBackupTarget &target, bool ope
                                        const QByteArray &multipart,
                                        const std::function<void(bool)> &done)
 {
-    if (m_reads->stop)
+    if (m_reads->stopped())
         return;
     if (!opened) {
         m_lastState.clear();
@@ -436,86 +374,5 @@ void DriveUploadTransport::putFileLater(
     const DriveBackupTarget &target, const CaptureRecord &row,
     const QString &absolutePath, const std::function<void(bool)> &done)
 {
-    DriveReadJob job;
-    job.target = target;
-    job.row = row;
-    job.absolutePath = absolutePath;
-    job.done = done;
-    bool start = false;
-    {
-        QMutexLocker lock(&m_reads->mutex);
-        if (m_reads->stop)
-            return;
-        m_reads->jobs.append(std::move(job));
-        start = !m_reads->reading;
-        if (start)
-            m_reads->reading = true;
-    }
-    if (!start)
-        return;
-
-    // The previous reader has left readLoop (reading is false only after that
-    // return). join the finished thread before replacing it.
-    if (m_reads->thread.joinable())
-        m_reads->thread.join();
-    m_reads->thread = std::thread([this]() { readLoop(); });
-}
-
-void DriveUploadTransport::readLoop()
-{
-    for (;;) {
-        DriveReadJob job;
-        {
-            QMutexLocker lock(&m_reads->mutex);
-            if (m_reads->stop || m_reads->jobs.isEmpty()) {
-                m_reads->reading = false;
-                return;
-            }
-            job = m_reads->jobs.takeFirst();
-            m_reads->delivered = false;
-        }
-
-        bool opened = false;
-        QByteArray multipart;
-        QFile file(job.absolutePath);
-        if (file.open(QIODevice::ReadOnly)) {
-            const QByteArray bytes = file.readAll();
-            opened = true;
-            multipart = driveUploadBody(QFileInfo(job.absolutePath).fileName(),
-                                        job.target.folderId, job.row.mime, bytes);
-        }
-
-        const DriveBackupTarget target = job.target;
-        const std::function<void(bool)> done = job.done;
-        QCoreApplication *app = QCoreApplication::instance();
-        if (!app) {
-            if (done)
-                done(false);
-            QMutexLocker mark(&m_reads->mutex);
-            m_reads->delivered = true;
-        } else {
-            QMetaObject::invokeMethod(
-                app,
-                [this, target, opened, multipart, done]() {
-                    // Destruction sets stop and joins this worker before it
-                    // drains the queue. The upload belongs to a live transport.
-                    {
-                        QMutexLocker lock(&m_reads->mutex);
-                        if (m_reads->stop) {
-                            m_reads->delivered = true;
-                            m_reads->proceed.wakeAll();
-                            return;
-                        }
-                    }
-                    deliverRead(target, opened, multipart, done);
-                    QMutexLocker lock(&m_reads->mutex);
-                    m_reads->delivered = true;
-                    m_reads->proceed.wakeAll();
-                },
-                Qt::QueuedConnection);
-        }
-        QMutexLocker lock(&m_reads->mutex);
-        while (!m_reads->delivered && !m_reads->stop)
-            m_reads->proceed.wait(&m_reads->mutex);
-    }
+    m_reads->enqueue(target, row, absolutePath, done);
 }

@@ -43,6 +43,7 @@
 #include "screening/Tier0Screen.h"
 #include "platform/ISleepCounters.h"
 #include "speech/SpeechController.h"
+#include "TravelItemEditor.h"
 #include "TravelItemViewModel.h"
 #include "TripGateViewModel.h"
 #include "UpdateViewModel.h"
@@ -185,6 +186,18 @@ int AppServices::run(int argc, char *argv[])
     qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", onboarding);
     qmlRegisterSingletonType<TripGateViewModel>("TripPlanner", 1, 0, "TripGate", &TripGateViewModel::create);
     qmlRegisterSingletonType<TripGateViewModel>("TripPlanner.Skin", 1, 0, "TripGate", &TripGateViewModel::create);
+    qmlRegisterUncreatableType<TravelItemEditor>("TripPlanner.Travel", 1, 0, "TravelItemEditor",
+                                             "Travel owns the editor");
+    qmlRegisterUncreatableType<TravelItemEditor>("TripPlanner", 1, 0, "TravelItemEditor",
+                                             "Travel owns the editor");
+    qmlRegisterUncreatableType<TravelItemEditor>("TripPlanner.Skin", 1, 0, "TravelItemEditor",
+                                             "Travel owns the editor");
+    qmlRegisterUncreatableType<TravelItemForm>("TripPlanner.Travel", 1, 0, "TravelItemForm",
+                                             "Travel owns the form");
+    qmlRegisterUncreatableType<TravelItemForm>("TripPlanner", 1, 0, "TravelItemForm",
+                                             "Travel owns the form");
+    qmlRegisterUncreatableType<TravelItemForm>("TripPlanner.Skin", 1, 0, "TravelItemForm",
+                                             "Travel owns the form");
     qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Travel", 1, 0, "Travel", &TravelItemViewModel::create);
     qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner", 1, 0, "Travel", &TravelItemViewModel::create);
     qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Skin", 1, 0, "Travel", &TravelItemViewModel::create);

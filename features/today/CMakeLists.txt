@@ -15,6 +15,9 @@ if(TP_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemCard.qml
+    PROPERTIES QT_RESOURCE_ALIAS "qml/TravelItemCard.qml")
 qt_add_qml_module(TripPlannerToday
     URI TripPlanner.Today
     VERSION 1.0
@@ -29,5 +32,5 @@ qt_add_qml_module(TripPlannerToday
         qml/DayEventSheet.qml
         qml/JournalPhoto.qml
         qml/CaptureBar.qml
-        qml/TravelItemCard.qml
+        ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemCard.qml
 )

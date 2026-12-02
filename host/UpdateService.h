@@ -1,7 +1,8 @@
 #pragma once
 
+#include "QNetworkHttpGet.h"
+
 #include <QDateTime>
-#include <QNetworkAccessManager>
 #include <QObject>
 #include <QString>
 #include <QUrl>
@@ -59,5 +60,5 @@ private:
     QString m_baseUrl{QStringLiteral("https://pb.rock-my-retirement.com/updates-tripplanner")};
     QString m_currentVersion;
     int m_currentVersionCode{0};
-    QNetworkAccessManager m_nam;
+    QNetworkHttpGet m_http;
 };

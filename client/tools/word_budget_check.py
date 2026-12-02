@@ -51,6 +51,10 @@ SCAN = sorted(
 _client_qml = ROOT / "client" / "qml"
 if _client_qml.is_dir():
     SCAN.extend(p.relative_to(ROOT).as_posix() for p in _client_qml.glob("*.qml"))
+SCAN.extend([
+    "features/travel/qml/TravelItemSection.qml",
+    "features/travel/qml/TravelItemCard.qml",
+])
 SCAN = sorted(set(SCAN))
 
 # Names a screen may bind. Unknown bind name fails the gate.
