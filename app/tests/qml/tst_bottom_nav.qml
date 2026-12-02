@@ -6,14 +6,14 @@ import TripPlanner.Skin
 // Bottom nav: the only always-visible navigation control on the phone.
 TestCase {
     id: suite
-    name: "JillBottomNav"
+    name: "BottomNav"
     when: windowShown
     width: 400
     height: 80
 
     Component {
         id: navComponent
-        JillBottomNav {
+        BottomNav {
             width: 400
             height: 80
         }

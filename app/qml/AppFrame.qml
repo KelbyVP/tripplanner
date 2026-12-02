@@ -17,7 +17,11 @@ Item {
     // overlay sits over, and "" for an id the catalogue does not know. It read
     // as Today for anything unknown, so a mistyped page painted a real screen.
     // main.cpp refuses an unknown --page before this binding runs.
-    property string destination: Destinations.tabUnder(frame.initialPage)
+    // NavigationState owns the tab, the overlay stack, and the sheet. These
+    // properties are the names the screens already bind.
+    readonly property bool navSeeded: NavigationState.seed(initialPage)
+    onInitialPageChanged: NavigationState.seed(initialPage)
+    readonly property string destination: NavigationState.tab
     onDestinationChanged: {
         if (destination !== "")
             Destinations.setLastDestination(destination)
@@ -50,42 +54,66 @@ Item {
     function rememberStill() {
         frame.pendingStillOpen = Capture.lastStillUrl
     }
-    property bool leaveByOpen: frame.initialPage === "leaveby"
-    property bool captureOpen: frame.initialPage === "capture"
+    readonly property bool leaveByOpen: NavigationState.leaveByOpen
+    readonly property bool captureOpen: NavigationState.captureOpen
     // Brief 19 PR 5/PR 6. The gallery is a page, not a tab: a traveler reaches
     // it by promoting a set, never by browsing to it. `Share this day with the
     // trip` opens it on one day; `--page screening` still reaches it with no day
     // named and stays the developer route.
-    property bool screeningOpen: frame.initialPage === "screening"
-    property bool readinessOpen: frame.initialPage === "readiness"
+    readonly property bool screeningOpen: NavigationState.screeningOpen
+    readonly property bool readinessOpen: NavigationState.readinessOpen
     // Brief 20 K1, K2. In Town overlay over Ports.
-    property bool inTownOpen: frame.initialPage === "intown"
+    readonly property bool inTownOpen: NavigationState.inTownOpen
     // The §2.7 skin-category map's settings screen, an overlay over Today.
-    property bool settingsOpen: frame.initialPage === "settings"
+    readonly property bool settingsOpen: NavigationState.settingsOpen
     // The day being promoted, or "" for the whole set. It decides which of the
     // two screening calls the page makes, so it is set BEFORE the loader runs.
-    property string screeningDay: ""
+    readonly property string screeningDay: NavigationState.screeningDay
+    readonly property string sheet: NavigationState.sheet
+
+    function selectTab(tab) {
+        NavigationState.setTab(tab)
+    }
+
+    // A tab tap or a nav chord. The gallery loader is dropped here because
+    // that destruction is what clears the verdicts.
+    function presentTab(tab) {
+        NavigationState.presentTab(tab)
+        screeningLoader.source = ""
+    }
+
+    // Back on a screen closes that screen. When it is the top of the stack
+    // and no sheet is up, that is NavigationState.back().
+    function dismiss(id) {
+        var top = NavigationState.top()
+        if (sheet.length === 0 && top === id)
+            NavigationState.back()
+        else
+            NavigationState.closeOverlay(id)
+        if (id === "screening")
+            screeningLoader.source = ""
+    }
 
     function openInTown() {
-        frame.destination = Destinations.tabUnder("intown")
-        frame.leaveByOpen = false
-        frame.captureOpen = false
+        NavigationState.setTab(Destinations.tabUnder("intown"))
+        NavigationState.closeOverlay("leaveby")
+        NavigationState.closeOverlay("capture")
         frame.closeScreening()
-        frame.inTownOpen = true
+        NavigationState.openOverlay("intown")
     }
 
     function closeInTown() {
-        frame.inTownOpen = false
+        frame.dismiss("intown")
     }
 
     // Brief 19 PR 6. The one way the gallery is opened from inside the app.
     // Memories asks; the shell decides where the page goes.
     function openScreening(dayDate) {
-        frame.screeningDay = dayDate
-        frame.destination = Destinations.tabUnder("screening")
-        frame.leaveByOpen = false
-        frame.captureOpen = false
-        frame.screeningOpen = true
+        NavigationState.setScreeningDay(dayDate)
+        NavigationState.setTab(Destinations.tabUnder("screening"))
+        NavigationState.closeOverlay("leaveby")
+        NavigationState.closeOverlay("capture")
+        NavigationState.openOverlay("screening")
         frame.armScreening()
     }
 
@@ -99,8 +127,7 @@ Item {
     function closeScreening() {
         // K10. Dropping the loader destroys the gallery, and that destruction
         // clears the verdicts. An ordinary tab tap never builds the model.
-        frame.screeningOpen = false
-        frame.screeningDay = ""
+        NavigationState.closeOverlay("screening")
         screeningLoader.source = ""
     }
 
@@ -151,12 +178,7 @@ Item {
             var tab = Destinations.tabForDestination(Actions.destinationFor(id))
             if (tab === "")
                 return
-            frame.destination = tab
-            frame.leaveByOpen = false
-            frame.captureOpen = false
-            frame.closeScreening()
-            frame.closeInTown()
-            frame.settingsOpen = false
+            frame.presentTab(tab)
         }
     }
 
@@ -332,7 +354,7 @@ Item {
                     Connections {
                         target: leaveByLoader.item
                         ignoreUnknownSignals: true
-                        function onBackRequested() { frame.leaveByOpen = false }
+                        function onBackRequested() { frame.dismiss("leaveby") }
                     }
 
                     Loader {
@@ -346,7 +368,7 @@ Item {
                     Connections {
                         target: captureLoader.item
                         ignoreUnknownSignals: true
-                        function onBackRequested() { frame.captureOpen = false }
+                        function onBackRequested() { frame.dismiss("capture") }
                     }
 
                     Loader {
@@ -355,7 +377,7 @@ Item {
                         active: frame.screeningOpen
                         onLoaded: {
                             if (item)
-                                item.backRequested.connect(function() { frame.closeScreening() })
+                                item.backRequested.connect(function() { frame.dismiss("screening") })
                         }
                     }
 
@@ -377,19 +399,14 @@ Item {
                     }
                 }
 
-                JillBottomNav {
+                BottomNav {
                     objectName: "bottomNav"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 64
                     activeTab: frame.destination
                     dark: frame.onDarkPage
                     onTabClicked: function(tab) {
-                        frame.destination = tab
-                        frame.leaveByOpen = false
-                        frame.captureOpen = false
-                        frame.closeScreening()
-                        frame.closeInTown()
-                        frame.settingsOpen = false
+                        frame.presentTab(tab)
                         // A pending library scan stays on the Today banner.
                         // Opening the review tray on every return covered the
                         // photos with "Cannot tell" rows.
@@ -408,15 +425,15 @@ Item {
             leaveByLabel: LeaveBy.leaveByLabel
             leaveBy: LeaveBy.leaveBy
             leaveByMeta: LeaveBy.leaveByMeta
-            onLeaveByRequested: frame.leaveByOpen = true
+            onLeaveByRequested: NavigationState.openOverlay("leaveby")
             ReviewBanner {
                 parent: todayScreen.bannerSlot
                 anchors.left: parent.left
                 anchors.right: parent.right
                 onOpenRequested: {
-                    frame.destination = "memories"
-                    frame.leaveByOpen = false
-                    frame.captureOpen = false
+                    NavigationState.setTab("memories")
+                    NavigationState.closeOverlay("leaveby")
+                    NavigationState.closeOverlay("capture")
                     frame.closeScreening()
                 }
             }
@@ -431,7 +448,7 @@ Item {
     Component {
         id: settingsPage
         SettingsScreen {
-            onBackRequested: frame.settingsOpen = false
+            onBackRequested: frame.dismiss("settings")
         }
     }
 

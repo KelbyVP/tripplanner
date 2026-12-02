@@ -20,7 +20,7 @@ PlanScreen {
         function onRowActivated(date) {
             if (!root.shell)
                 return
-            root.shell.destination = "today"
+            root.shell.selectTab("today")
             root.dateChosen(date)
         }
     }

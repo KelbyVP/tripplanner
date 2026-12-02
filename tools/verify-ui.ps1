@@ -341,7 +341,7 @@ foreach ($keelHome in @("kit", "client", "features", "app", "host")) {
         # Playback of a captured take. Recording stays under client/capture.
         if ($relFwd -ieq "client/qml/MemoriesScreen.qml") { $allow = $true }
         if ($relFwd -ieq "client/qml/MemoriesListRegion.qml") { $allow = $true }
-        if ($relFwd -ieq "app/qml/components/MemoryDetail.qml") { $allow = $true }
+        if ($relFwd -ieq "client/qml/MemoryDetail.qml") { $allow = $true }
         if ($relFwd -ieq "app/CMakeLists.txt") { $allow = $true }
         if ($relFwd -ieq "client/CMakeLists.txt") { $allow = $true }
         if ($relFwd -ieq "client/tests/CMakeLists.txt") { $allow = $true }
