@@ -383,7 +383,7 @@ void TstClockAnchor::unbiasedCallIsForbiddenEverywhere()
              "unbiased excludes sleep; K39 needs the biased counter");
     QVERIFY2(!plat.contains("QElapsedTimer"), "K39 forbids it for this reading");
 
-    const QByteArray gate = readRepo(QStringLiteral("tools/verify-ui.ps1"));
+    const QByteArray gate = readRepo(QStringLiteral("tools/gates/ui-static.ps1"));
     QVERIFY(!gate.isEmpty());
     QVERIFY2(gate.contains("QueryUnbiasedInterruptTime"),
              "the gate must ban the unbiased call by name");

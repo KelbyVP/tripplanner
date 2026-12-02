@@ -54,6 +54,7 @@
     "tools/keel-gate.json",
     "tools/verify.ps1",
     "tools/verify-ui.ps1",
+    "tools/gates/",
     "tools/hook-require-model-tier.mjs",
     "tools/hook-block-destructive-git.mjs",
     "CMakeLists.txt",

@@ -571,7 +571,7 @@ void TstCapturePhoto::startVideoFailFromPreviewStaysPreview()
 
 void TstCapturePhoto::verifyUiAllowsClientCmakeMultimedia()
 {
-    const QByteArray text = readRepo(QStringLiteral("tools/verify-ui.ps1"));
+    const QByteArray text = readRepo(QStringLiteral("tools/gates/ui-static.ps1"));
     QVERIFY2(!text.isEmpty(), "verify-ui.ps1 is missing");
     QVERIFY2(text.contains("-ieq \"client/CMakeLists.txt\""),
              "multimedia-scope allow must name client/CMakeLists.txt exactly");

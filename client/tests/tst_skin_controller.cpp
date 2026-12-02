@@ -240,8 +240,8 @@ void TstSkinController::theQmlGateRefusesARawRoleInAConditionalBranch()
     // this pins the two things about it that can rot silently - the ban itself,
     // and that its role list is READ from kit/SkinCatalogue.h rather than
     // copied, so a sixteenth token joins the ban without an edit here.
-    QFile gateFile(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/tools/verify-ui.ps1"));
-    QVERIFY2(gateFile.open(QIODevice::ReadOnly), "tools/verify-ui.ps1 is missing");
+    QFile gateFile(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/tools/gates/ui-static.ps1"));
+    QVERIFY2(gateFile.open(QIODevice::ReadOnly), "tools/gates/ui-static.ps1 is missing");
     const QString gate = QString::fromUtf8(gateFile.readAll());
 
     QVERIFY2(gate.contains(QStringLiteral("PASS one-colour-owner qml-state")),

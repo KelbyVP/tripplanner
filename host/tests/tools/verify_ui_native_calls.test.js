@@ -118,6 +118,20 @@ function nativeCallSites(text) {
 
 const stripped = withoutComments(src)
 
+function sourcedGateTexts() {
+  const out = [{ name: "verify-ui.ps1", text: stripped }]
+  for (const m of src.matchAll(/^\.\s+\(Join-Path \$PSScriptRoot "([^"]+)"\)/gm)) {
+    const rel = m[1].replace(/\\/g, "/")
+    out.push({
+      name: rel,
+      text: withoutComments(readFileSync(join(root, "tools", rel), "utf8")),
+    })
+  }
+  return out
+}
+
+const gateTexts = sourcedGateTexts()
+
 describe("verify-ui.ps1 native calls (defect D-17)", () => {
   it("the gate still sets a Stop preference, or this rule is moot (expected)", () => {
     assert.match(
@@ -138,22 +152,25 @@ describe("verify-ui.ps1 native calls (defect D-17)", () => {
   })
 
   it("the script still makes native calls, so the sweep has subjects (expected)", () => {
+    const count = gateTexts.reduce((n, g) => n + nativeCallSites(g.text).length, 0)
     assert.ok(
-      nativeCallSites(stripped).length >= 8,
+      count >= 8,
       "found fewer native call sites than this gate has steps - has the " +
         "invocation idiom changed out from under NATIVE_PATTERNS?"
     )
   })
 
   it("every native call sits inside the helper (expected)", () => {
-    const ranges = helperCallRanges(stripped)
-    const def = helperDefinitionRange(stripped)
-    const outside = nativeCallSites(stripped)
-      .filter(
-        (s) => !ranges.some(([a, b]) => s.index > a && s.index < b)
-      )
-      .filter((s) => !(def && s.index > def[0] && s.index < def[1]))
-      .map((s) => `${s.name} at verify-ui.ps1:${s.line}`)
+    const outside = []
+    for (const g of gateTexts) {
+      const ranges = helperCallRanges(g.text)
+      const def = helperDefinitionRange(g.text)
+      for (const s of nativeCallSites(g.text)) {
+        const inside = ranges.some(([a, b]) => s.index > a && s.index < b)
+        const inDef = def && s.index > def[0] && s.index < def[1]
+        if (!inside && !inDef) outside.push(`${s.name} at ${g.name}:${s.line}`)
+      }
+    }
     assert.deepEqual(
       outside,
       [],
@@ -163,13 +180,15 @@ describe("verify-ui.ps1 native calls (defect D-17)", () => {
   })
 
   it("nothing else relaxes the preference by hand (expected)", () => {
-    const def = helperDefinitionRange(stripped)
     const copies = []
-    for (const m of stripped.matchAll(
-      /\$ErrorActionPreference\s*=\s*"Continue"/g
-    )) {
-      if (def && m.index > def[0] && m.index < def[1]) continue
-      copies.push("verify-ui.ps1:" + stripped.slice(0, m.index).split("\n").length)
+    for (const g of gateTexts) {
+      const def = helperDefinitionRange(g.text)
+      for (const m of g.text.matchAll(
+        /\$ErrorActionPreference\s*=\s*"Continue"/g
+      )) {
+        if (def && m.index > def[0] && m.index < def[1]) continue
+        copies.push(g.name + ":" + g.text.slice(0, m.index).split("\n").length)
+      }
     }
     assert.deepEqual(
       copies,

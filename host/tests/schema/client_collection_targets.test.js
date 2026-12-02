@@ -164,7 +164,9 @@ describe("the collections the shipped client names", () => {
   })
 
   it("verify-ui scans client qml and refuses a split URL unless the file is cited (expected)", () => {
-    const gate = readFileSync(join(ROOT, "tools/verify-ui.ps1"), "utf8")
+    const runner = readFileSync(join(ROOT, "tools/verify-ui.ps1"), "utf8")
+    const gate = readFileSync(join(ROOT, "tools/gates/ui-static.ps1"), "utf8")
+    assert.ok(runner.includes("gates\\ui-static.ps1"), "verify-ui does not run the static sweep")
     assert.ok(gate.includes("client\\qml"), "verify-ui omits client\\qml")
     assert.match(gate, /\$splitUrl/, "verify-ui has no split-URL pattern")
     assert.match(gate, /https\?:/, "verify-ui split pattern does not match https:")

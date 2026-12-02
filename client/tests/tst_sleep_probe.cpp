@@ -550,7 +550,7 @@ void TstSleepProbe::theProbeIsSampledAtStartupAndOnResume()
 
 void TstSleepProbe::theGateAllowsTheProbeFileAlone()
 {
-    const QByteArray gate = readRepo(QStringLiteral("tools/verify-ui.ps1"));
+    const QByteArray gate = readRepo(QStringLiteral("tools/gates/ui-static.ps1"));
     QVERIFY(!gate.isEmpty());
     // The ban stands.
     QVERIFY2(gate.contains("QueryUnbiasedInterruptTime"),
