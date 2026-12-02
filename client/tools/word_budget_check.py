@@ -123,6 +123,9 @@ CHROME = {
     # Brief 16 K14 / K24. Honest empty plate. Three words on the ViewModel, not
     # a QML literal, and they do not consume the 23-word chrome budget.
     "Ports.emptyLine",
+    # Brief 23. Trailing action on a port row. A bind, so it spends no chrome
+    # words. The sheet it opens lives under client/qml/ports, outside this scan.
+    "Ports.emergencyLabel",
     # Brief 20 K25, K26. In Town empty plate copy ("No plan for this place yet.").
     "InTown.emptyLine",
     # Brief 20 PR 2 / PR 5, K25 / K26. The one at-rest line a window paints

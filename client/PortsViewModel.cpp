@@ -144,6 +144,11 @@ QString PortsViewModel::emptyLine() const
     return QStringLiteral("No ports yet");
 }
 
+QString PortsViewModel::emergencyLabel() const
+{
+    return QStringLiteral("Emergency");
+}
+
 void PortsViewModel::refresh()
 {
     applySnapshot();

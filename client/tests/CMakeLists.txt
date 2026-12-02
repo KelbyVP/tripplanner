@@ -13,7 +13,7 @@ tp_add_cpp_test(tst_port_agent_directory tst_port_agent_directory.cpp
 tp_add_cpp_test(tst_port_phrasebook tst_port_phrasebook.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_port_emergency_vm tst_port_emergency_vm.cpp
-    LIBRARIES TripPlannerClient)
+    LIBRARIES TripPlannerPorts)
 tp_add_cpp_test(tst_fixture_shapes tst_fixture_shapes.cpp
     RESOURCES
     LIBRARIES TripPlannerClient

@@ -61,7 +61,6 @@ qt_add_library(TripPlannerTripCore STATIC
     SegmentCatalogCodec.cpp
     TripCatalogCodec.cpp
     PortPhrasebookService.cpp
-    PortEmergencyViewModel.cpp
     ShipClockHorizonService.cpp
     TripRepositorySignals.h
 )
@@ -257,6 +256,7 @@ qt_add_resources(TripPlannerSkin "portphrases"
 
 qt_add_library(TripPlannerPorts STATIC
     PortsViewModel.cpp
+    PortEmergencyViewModel.cpp
 )
 target_include_directories(TripPlannerPorts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerPorts PUBLIC
@@ -432,6 +432,7 @@ qt_add_qml_module(TripPlannerPorts
         TripPlanner.Skin
     QML_FILES
         qml/PortsScreen.qml
+        qml/ports/PortEmergencySheet.qml
 )
 
 qt_add_qml_module(TripPlannerPlan

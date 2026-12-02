@@ -119,6 +119,7 @@ void TstPortsViewModel::emptyPlateHasThreeWordsAndNoRows()
     QVERIFY(ports.isEmpty());
     QCOMPARE(ports.emptyLine(), QStringLiteral("No ports yet"));
     QCOMPARE(ports.emptyLine().split(QLatin1Char(' ')).size(), 3);
+    QCOMPARE(ports.emergencyLabel(), QStringLiteral("Emergency"));
     QCOMPARE(ports.listState(), QStringLiteral("empty"));
     QCOMPARE(ports.ports()->rowCount(), 0);
 }
