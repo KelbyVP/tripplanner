@@ -197,7 +197,7 @@ void TstUpdateService::headerDoesNotHardcodeInstalledVersion()
         "https://pb.rock-my-retirement.com/updates-tripplanner")));
     QVERIFY(!text.contains(QStringLiteral("QStringLiteral(\"https:\")")));
 
-    QFile gate(QStringLiteral(TP_REPO_ROOT "/tools/verify-ui.ps1"));
+    QFile gate(QStringLiteral(TP_REPO_ROOT "/tools/gates/ui-static.ps1"));
     QVERIFY(gate.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString gateText = QString::fromUtf8(gate.readAll());
     QVERIFY(gateText.contains(QStringLiteral("host\\UpdateService.h")));

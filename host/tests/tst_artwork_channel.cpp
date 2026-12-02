@@ -4459,7 +4459,8 @@ void TstAssetChannel::dayIdentityLoopbackAuthThenDaysPageOne()
 void TstAssetChannel::verifyUiNamesBriefTenAndKeepsTheChannelAllowList()
 {
     const QString gate =
-        readTextFile(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/tools/verify-ui.ps1"));
+        readTextFile(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/tools/verify-ui.ps1"))
+        + readTextFile(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/tools/gates/ui-static.ps1"));
     QVERIFY2(!gate.isEmpty(), "verify-ui.ps1 is missing");
 
     QVERIFY2(gate.contains(QStringLiteral(

@@ -109,8 +109,8 @@ Assert-True "capture-look-lock.ps1 holds no build-tree path of its own" `
 # 6) The gate hands the shortcut writer the exact exe it built and checked,
 #    so the two cannot disagree even if the build tree later gains a second
 #    candidate. This is the assertion that would have caught the stale pin.
-$verifyText = Get-Content -Raw -Path (Join-Path (Join-Path $RepoRoot "tools") "verify-ui.ps1")
-Assert-True "verify-ui.ps1 passes the exe it built to repair-start-menu-shortcut.ps1" `
+$verifyText = Get-Content -Raw -Path (Join-Path (Join-Path $RepoRoot "tools") "build.ps1")
+Assert-True "build.ps1 passes the exe it built to repair-start-menu-shortcut.ps1" `
     ($verifyText -match "shortcutScript[^`n]*-Exe \`$exe")
 
 if ($script:Failures.Count -gt 0) {

@@ -605,8 +605,11 @@ test("kit/vendor is the only vendor directory the no-network word sweep skips", 
   // features and app. Only kit/vendor is meant to be there; a second one would
   // be exempt from the word sweep with nobody having decided that.
   const script = readFileSync(join(repoRootDir(), "tools", "verify-ui.ps1"), "utf8")
-  assert.equal(script.includes("]vendor["), true,
-    "verify-ui.ps1 no longer skips vendor/ in the word sweep; this guard is stale")
+  const sweep = readFileSync(join(repoRootDir(), "tools", "gates", "ui-static.ps1"), "utf8")
+  assert.equal(script.includes("gates\\ui-static.ps1"), true,
+    "verify-ui.ps1 no longer runs the static sweep")
+  assert.equal(sweep.includes("]vendor["), true,
+    "the static sweep no longer skips vendor/ ; this guard is stale")
   for (const home of ["client", "features", "app"]) {
     assert.equal(
       existsSync(join(repoRootDir(), home, "vendor")),

@@ -1,6 +1,7 @@
 /**
- * Every native command in tools/verify-ui.ps1 runs under a relaxed error
- * preference, and there is exactly one place that relaxes it.
+ * Every native command in tools/verify-ui.ps1, and in every script that file
+ * dot-sources, runs under a relaxed error preference, and there is exactly
+ * one place that relaxes it.
  *
  * WHY THIS EXISTS
  * ---------------
@@ -118,6 +119,20 @@ function nativeCallSites(text) {
 
 const stripped = withoutComments(src)
 
+function sourcedGateTexts() {
+  const out = [{ name: "verify-ui.ps1", text: stripped }]
+  for (const m of src.matchAll(/^\.\s+\(Join-Path \$PSScriptRoot "([^"]+)"\)/gm)) {
+    const rel = m[1].replace(/\\/g, "/")
+    out.push({
+      name: rel,
+      text: withoutComments(readFileSync(join(root, "tools", rel), "utf8")),
+    })
+  }
+  return out
+}
+
+const gateTexts = sourcedGateTexts()
+
 describe("verify-ui.ps1 native calls (defect D-17)", () => {
   it("the gate still sets a Stop preference, or this rule is moot (expected)", () => {
     assert.match(
@@ -125,6 +140,27 @@ describe("verify-ui.ps1 native calls (defect D-17)", () => {
       /\$ErrorActionPreference\s*=\s*"Stop"/,
       "verify-ui.ps1 no longer sets Stop; re-read this test before deleting it"
     )
+  })
+
+  it("audits Invoke-Native in the orchestrator and every script it dot-sources (expected)", () => {
+    const rels = [
+      ...src.matchAll(/^\.\s+\(Join-Path \$PSScriptRoot "([^"]+)"\)/gm),
+    ].map((m) => m[1].replace(/\\/g, "/"))
+    for (const rel of [
+      "gates/ui-static.ps1",
+      "gates/ui-content.ps1",
+      "toolchain.ps1",
+      "build.ps1",
+      "coverage.ps1",
+    ]) {
+      assert.ok(rels.includes(rel), "verify-ui.ps1 does not dot-source " + rel)
+    }
+    const names = gateTexts.map((g) => g.name)
+    assert.ok(names.includes("verify-ui.ps1"))
+    for (const rel of rels) {
+      assert.ok(names.includes(rel), "native-call audit skipped " + rel)
+      assert.ok(gateTexts.find((g) => g.name === rel).text.length > 0, rel)
+    }
   })
 
   it("one helper exists to relax it (expected)", () => {
@@ -138,22 +174,25 @@ describe("verify-ui.ps1 native calls (defect D-17)", () => {
   })
 
   it("the script still makes native calls, so the sweep has subjects (expected)", () => {
+    const count = gateTexts.reduce((n, g) => n + nativeCallSites(g.text).length, 0)
     assert.ok(
-      nativeCallSites(stripped).length >= 8,
+      count >= 8,
       "found fewer native call sites than this gate has steps - has the " +
         "invocation idiom changed out from under NATIVE_PATTERNS?"
     )
   })
 
   it("every native call sits inside the helper (expected)", () => {
-    const ranges = helperCallRanges(stripped)
-    const def = helperDefinitionRange(stripped)
-    const outside = nativeCallSites(stripped)
-      .filter(
-        (s) => !ranges.some(([a, b]) => s.index > a && s.index < b)
-      )
-      .filter((s) => !(def && s.index > def[0] && s.index < def[1]))
-      .map((s) => `${s.name} at verify-ui.ps1:${s.line}`)
+    const outside = []
+    for (const g of gateTexts) {
+      const ranges = helperCallRanges(g.text)
+      const def = helperDefinitionRange(g.text)
+      for (const s of nativeCallSites(g.text)) {
+        const inside = ranges.some(([a, b]) => s.index > a && s.index < b)
+        const inDef = def && s.index > def[0] && s.index < def[1]
+        if (!inside && !inDef) outside.push(`${s.name} at ${g.name}:${s.line}`)
+      }
+    }
     assert.deepEqual(
       outside,
       [],
@@ -163,13 +202,15 @@ describe("verify-ui.ps1 native calls (defect D-17)", () => {
   })
 
   it("nothing else relaxes the preference by hand (expected)", () => {
-    const def = helperDefinitionRange(stripped)
     const copies = []
-    for (const m of stripped.matchAll(
-      /\$ErrorActionPreference\s*=\s*"Continue"/g
-    )) {
-      if (def && m.index > def[0] && m.index < def[1]) continue
-      copies.push("verify-ui.ps1:" + stripped.slice(0, m.index).split("\n").length)
+    for (const g of gateTexts) {
+      const def = helperDefinitionRange(g.text)
+      for (const m of g.text.matchAll(
+        /\$ErrorActionPreference\s*=\s*"Continue"/g
+      )) {
+        if (def && m.index > def[0] && m.index < def[1]) continue
+        copies.push(g.name + ":" + g.text.slice(0, m.index).split("\n").length)
+      }
     }
     assert.deepEqual(
       copies,

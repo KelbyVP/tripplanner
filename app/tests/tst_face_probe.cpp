@@ -73,7 +73,7 @@ QString TstFaceProbe::scriptPath()
 
 QString TstFaceProbe::verifyUiPath()
 {
-    return QDir(clientRoot()).filePath(QStringLiteral("tools/verify-ui.ps1"));
+    return QDir(clientRoot()).filePath(QStringLiteral("tools/coverage.ps1"));
 }
 
 QByteArray TstFaceProbe::readFile(const QString &path)

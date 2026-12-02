@@ -3421,7 +3421,7 @@ void TstTodayViewModel::fixtureSourceStillKeysTheFixturePortTitleAndDate()
 
 void TstTodayViewModel::verifyUiSaysKeysNoLongerComeFromTheFixtureJson()
 {
-    QFile gate(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/tools/verify-ui.ps1"));
+    QFile gate(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/tools/gates/ui-content.ps1"));
     QVERIFY(gate.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString body = QString::fromUtf8(gate.readAll());
     QVERIFY2(body.contains(QStringLiteral(
