@@ -51,7 +51,7 @@ qt_add_library(TripPlannerTripCore STATIC
     ArtworkPendingQueue.cpp
     AppPaths.cpp
     ISettingsStore.cpp
-    LeaveByCache.cpp
+    ${CMAKE_SOURCE_DIR}/features/leave-by/LeaveByCache.cpp
     LeaveByNotifier.cpp
     DayIdentityCache.cpp
     LastDateStore.cpp
@@ -66,7 +66,9 @@ qt_add_library(TripPlannerTripCore STATIC
     ShipClockHorizonService.cpp
     TripRepositorySignals.h
 )
-target_include_directories(TripPlannerTripCore PUBLIC ${TP_CLIENT_INCLUDES})
+target_include_directories(TripPlannerTripCore PUBLIC
+    ${TP_CLIENT_INCLUDES}
+    ${CMAKE_SOURCE_DIR}/features/leave-by)
 target_link_libraries(TripPlannerTripCore PUBLIC
     TripPlannerDeviceStore TripPlannerPlatform TripPlannerKit Qt6::Core Qt6::Gui)
 tp_forbid_network(TripPlannerTripCore)

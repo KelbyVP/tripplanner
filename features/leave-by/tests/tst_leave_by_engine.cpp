@@ -771,7 +771,7 @@ void TstLeaveByEngine::theEngineVersionLivesBesideTheRules()
         withoutComments(readSource(QStringLiteral("features/leave-by/LeaveByEngine.h")));
     QVERIFY2(engine.contains(QStringLiteral("LeaveByTypes.h")),
              "the engine must include the types file that holds kEngineVersion");
-    const QString cache = readSource(QStringLiteral("client/LeaveByCache.h"));
+    const QString cache = readSource(QStringLiteral("features/leave-by/LeaveByCache.h"));
     QVERIFY2(!cache.contains(QStringLiteral("kEngineVersion")),
              "the version constant belongs in kit with the snapshot types");
 }

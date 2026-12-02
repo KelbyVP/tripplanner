@@ -46,13 +46,20 @@ struct LeaveByInputs
     QString mode{QStringLiteral("walk")};
 };
 
-struct LeaveBySnapshot
+/// The numbers the engine decides. Copy and the alarm sit beside this.
+struct LeaveByResult
 {
     bool hasLeaveBy{false};
     bool slackLive{false};
-    QString unavailableReason;
     int leaveByMin{0};
     int slackMin{0};
+    double journeyProgress{0.0};
+};
+
+/// The sentences the screen paints.
+struct LeaveByCopy
+{
+    QString unavailableReason;
     QString ladder{QStringLiteral("ok")};
     QString leaveByText;
     QString allAboardText;
@@ -65,10 +72,18 @@ struct LeaveBySnapshot
     QString positionLabel;
     QString primaryAction;
     QString portAgent;
-    double journeyProgress{0.0};
+};
+
+/// Whether an alarm was asked for. The notifier writes this. The engine does not.
+struct LeaveByNotifierState
+{
+    QString alarmState{QStringLiteral("not-scheduled")};
+};
+
+struct LeaveBySnapshot : LeaveByResult, LeaveByCopy, LeaveByNotifierState
+{
     QVector<SubtractionRow> rows;
     QString inputsHash;
-    QString alarmState{QStringLiteral("not-scheduled")};
 };
 
 /// Bump when computeLeaveBy's rules change. Part of inputsHash so a bump
