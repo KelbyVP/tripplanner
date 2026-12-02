@@ -3,6 +3,9 @@
 
 #include <QtTest>
 #include <QCoreApplication>
+#include <QDate>
+#include <QTime>
+#include <QTimeZone>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -20,6 +23,7 @@ private slots:
     void cleanup();
 
     void writesTimestampedSteps();
+    void anInjectedClockStampsThatWallTime();
     void createsParentDirs();
     void emptyPathWritesNothing();
     void defaultPathIsRoamingTripPlannerLogs();
@@ -32,11 +36,13 @@ private slots:
 void TstArtworkPipelineLog::init()
 {
     ArtworkPipelineLog::instance().setPath(QString());
+    ArtworkPipelineLog::instance().setClock(systemClock());
 }
 
 void TstArtworkPipelineLog::cleanup()
 {
     ArtworkPipelineLog::instance().setPath(QString());
+    ArtworkPipelineLog::instance().setClock(systemClock());
 }
 
 void TstArtworkPipelineLog::writesTimestampedSteps()
@@ -93,6 +99,23 @@ void TstArtworkPipelineLog::writesTimestampedSteps()
     QVERIFY(text.contains(QStringLiteral("ready days:canada/halifax file:///")));
     QVERIFY(text.contains(QStringLiteral("fail download failed")));
     QVERIFY(text.contains(QStringLiteral("today-hero ready file:///")));
+}
+
+void TstArtworkPipelineLog::anInjectedClockStampsThatWallTime()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
+    const QDateTime wall(QDate(2026, 9, 28), QTime(11, 5, 7), QTimeZone::UTC);
+    FixedClock clock(wall);
+    ArtworkPipelineLog::instance().setPath(path);
+    ArtworkPipelineLog::instance().setClock(clock);
+    ArtworkPipelineLog::instance().write(QStringLiteral("ensure start"),
+                                         QStringLiteral("days:canada/halifax"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QString text = QString::fromLatin1(file.readAll());
+    QVERIFY(text.startsWith(QStringLiteral("2026-09-28T11:05:07 ")));
 }
 
 void TstArtworkPipelineLog::createsParentDirs()

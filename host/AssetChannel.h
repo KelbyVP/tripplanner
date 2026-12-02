@@ -1,5 +1,6 @@
 #pragma once
 
+#include "IClock.h"
 #include "ArtworkEnsure.h"
 #include "AssetDescriptor.h"
 #include "AssetLoginPool.h"
@@ -61,10 +62,8 @@ public:
     /// The pool this channel's login lives in - its own until a session
     /// puts it on a shared one.
     AssetLoginPool *loginPool() const;
-    /// TDD 01 Phase 5 step 5.2. The one clock this class reads, injectable so a
-    /// token's expiry is a test's decision rather than the wall clock's.
-    /// Invalid (the default) reads UTC now.
-    void setNowForTest(const QDateTime &now);
+    /// Copies `clock.utcNow()`. The default is `systemClock()`.
+    void setClock(const IClock &clock);
     void setPortTitle(const QString &title);
     void setVisibleDate(const QDate &date);
     void setCacheRoot(const QString &path);
@@ -225,8 +224,7 @@ public:
     QString subjectCollection() const;
 
 private:
-    /// The one clock this class reads. `setNowForTest` redirects it; nothing
-    /// else in here asks the system what time it is.
+    /// The one clock this class reads. `setClock` redirects it.
     QDateTime now() const;
 
     IAssetTransport &m_transport;

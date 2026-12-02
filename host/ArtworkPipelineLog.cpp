@@ -30,6 +30,11 @@ QString ArtworkPipelineLog::path() const
     return m_path;
 }
 
+void ArtworkPipelineLog::setClock(IClock &clock)
+{
+    m_clock = &clock;
+}
+
 void ArtworkPipelineLog::write(const QString &step, const QString &detail)
 {
     if (m_path.isEmpty() || step.isEmpty())
@@ -51,7 +56,7 @@ void ArtworkPipelineLog::write(const QString &step, const QString &detail)
         return;
 
     const QString ts =
-        QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
+        m_clock->wallNow().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
     QString line = ts + QLatin1Char(' ') + step;
     if (!safeDetail.isEmpty())
         line += QLatin1Char(' ') + safeDetail;

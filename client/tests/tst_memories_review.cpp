@@ -55,9 +55,9 @@ void TstMemoriesReview::refreshPurgesExpired()
     row.dayDate = QStringLiteral("2026-10-01");
     fake.append(row);
     const QDateTime now(QDate(2026, 10, 1), QTime(12, 0), QTimeZone::UTC);
-    fake.setNowForTest(now);
+    fake.setClock(FixedClock(now));
     fake.confirmTrash(QStringLiteral("a"));
-    fake.setNowForTest(now.addDays(8));
+    fake.setClock(FixedClock(now.addDays(8)));
     MemoriesViewModel vm(nullptr);
     vm.setIndex(&fake);
     vm.refresh();

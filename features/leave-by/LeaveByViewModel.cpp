@@ -270,12 +270,12 @@ void LeaveByViewModel::setNotifierPlatform(INotifierPlatform *platform)
 
 QDateTime LeaveByViewModel::nowUtc() const
 {
-    return m_clocksInjected ? m_testUtc : QDateTime::currentDateTimeUtc();
+    return m_clocksInjected ? m_testUtc : systemClock().utcNow();
 }
 
 QDateTime LeaveByViewModel::nowLocal() const
 {
-    return m_clocksInjected ? m_testLocal : QDateTime::currentDateTime();
+    return m_clocksInjected ? m_testLocal : systemClock().wallNow();
 }
 
 bool LeaveByViewModel::cacheEligible() const
@@ -761,15 +761,15 @@ void LeaveByViewModel::setMode(const QString &mode)
     recompute();
 }
 
-void LeaveByViewModel::setClocksForTest(const QDateTime &utc, const QDateTime &local)
+void LeaveByViewModel::setClock(const IClock &clock)
 {
-    m_testUtc = utc;
-    m_testLocal = local;
+    m_testUtc = clock.utcNow();
+    m_testLocal = clock.wallNow();
     m_clocksInjected = true;
     recompute();
 }
 
-void LeaveByViewModel::clearClocksForTest()
+void LeaveByViewModel::setClock(std::nullptr_t)
 {
     m_clocksInjected = false;
     recompute();

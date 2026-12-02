@@ -1,5 +1,6 @@
 #pragma once
 
+#include "IClock.h"
 #include "TravelItemsRemote.h"
 
 #include <QDateTime>
@@ -62,6 +63,7 @@ public:
     bool isSyncing() const { return m_isSyncing; }
     QString lastError() const { return m_lastError; }
     void setStoragePath(const QString &path);
+    void setClock(IClock &clock);
 
 signals:
     void itemsChanged();
@@ -76,6 +78,7 @@ private:
     void deleteRemote(const QString &id);
     QString storagePath() const;
 
+    IClock *m_clock{&systemClock()};
     QVector<TravelItem> m_items;
     std::unique_ptr<QNetworkArtworkTransport> m_transport;
     std::unique_ptr<AssetLoginPool> m_logins;

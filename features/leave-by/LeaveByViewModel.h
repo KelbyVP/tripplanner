@@ -1,9 +1,12 @@
 #pragma once
 
+#include "IClock.h"
 #include "GroupLine.h"
 #include "LeaveByCache.h"
 #include "LeaveByEngine.h"
 #include "LeaveByNotifier.h"
+
+#include <cstddef>
 
 #include <QAbstractListModel>
 #include <QColor>
@@ -270,11 +273,10 @@ public:
     void setDemoOffsetMinutes(int minutes);
     void setDemoState(const QString &state);
 
-    /// The clock seam. These two are the only wall-clock reads in this class,
-    /// which is what makes the tick injectable rather than ambient; Brief 14's
-    /// staleness rule drives this seam instead of adding a second one.
-    void setClocksForTest(const QDateTime &utc, const QDateTime &local);
-    void clearClocksForTest();
+    /// Copies both instants from `clock` and recomputes. `nullptr` returns the
+    /// reads to `systemClock()`.
+    void setClock(const IClock &clock);
+    void setClock(std::nullptr_t);
 
 signals:
     void fixtureChanged();

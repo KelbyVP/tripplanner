@@ -8,6 +8,8 @@
 #include <QGuiApplication>
 #include <QHostAddress>
 #include <QDateTime>
+#include <QTime>
+#include <QTimeZone>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -201,7 +203,21 @@ private slots:
     void remoteCreateWithoutScopeDoesNotPost();
     void testFailedLookupDoesNotFabricateRoute();
     void testDisplayNameDoesNotMatchTravelerId();
+    void saveItemStampsTheInjectedClock();
 };
+
+void TstTravelItemStore::saveItemStampsTheInjectedClock()
+{
+    const QDateTime utc(QDate(2026, 9, 28), QTime(14, 5), QTimeZone::UTC);
+    TravelItemStore store;
+    FixedClock clock(utc);
+    store.setClock(clock);
+    TravelItem item;
+    item.id = QStringLiteral("clockstamp000001");
+    item.date = QStringLiteral("2026-09-28");
+    store.saveItem(item);
+    QCOMPARE(store.findItem(item.id).updated, utc);
+}
 
 void TstTravelItemStore::testLocalSaveAndLoad()
 {

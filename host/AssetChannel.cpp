@@ -308,14 +308,14 @@ AssetLogin &AssetChannel::loginState()
     return m_logins->loginFor(m_baseUrl, loginEmail(), m_password);
 }
 
-void AssetChannel::setNowForTest(const QDateTime &now)
+void AssetChannel::setClock(const IClock &clock)
 {
-    m_nowOverride = now;
+    m_nowOverride = clock.utcNow();
 }
 
 QDateTime AssetChannel::now() const
 {
-    return m_nowOverride.isValid() ? m_nowOverride : QDateTime::currentDateTimeUtc();
+    return m_nowOverride.isValid() ? m_nowOverride : systemClock().utcNow();
 }
 
 void AssetChannel::setPortTitle(const QString &title)
@@ -723,7 +723,7 @@ bool AssetChannel::occasionListIsFresh(const QString &dateKey) const
     const QDateTime listedAt = m_occasionListedAt.value(dateKey);
     if (!listedAt.isValid())
         return false;
-    return listedAt.msecsTo(QDateTime::currentDateTimeUtc()) < occasionRefreshMs();
+    return listedAt.msecsTo(now()) < occasionRefreshMs();
 }
 
 int AssetChannel::occasionRefreshMs() const
@@ -786,7 +786,7 @@ void AssetChannel::storeOccasionList(const QString &dateKey, const QString &dayI
                                      const QJsonArray &items)
 {
     m_descriptor.occasions.cacheWrite(m_cacheRoot, dateKey, dayId, items);
-    m_occasionListedAt.insert(dateKey, QDateTime::currentDateTimeUtc());
+    m_occasionListedAt.insert(dateKey, now());
 }
 
 void AssetChannel::prefetchOccasions(const QDate &date, const QString &dayId)
@@ -805,7 +805,7 @@ void AssetChannel::prefetchOccasions(const QDate &date, const QString &dayId)
         return; // K23: one request per date
     QJsonArray cachedItems;
     if (m_descriptor.occasions.cacheRead && m_descriptor.occasions.cacheRead(m_cacheRoot, key, id, &cachedItems)) {
-        m_occasionListedAt.insert(key, QDateTime::currentDateTimeUtc());
+        m_occasionListedAt.insert(key, now());
         return;
     }
     m_occasionPrefetching.insert(key);

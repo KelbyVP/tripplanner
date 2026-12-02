@@ -203,7 +203,8 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(bool driveConnected READ driveConnected NOTIFY driveChanged)
 
 public:
-    explicit MemoriesViewModel(QObject *parent);
+    explicit MemoriesViewModel(QObject *parent = nullptr,
+                               const IClock &clock = systemClock());
 
     static MemoriesViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
