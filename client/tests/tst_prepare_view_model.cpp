@@ -52,6 +52,7 @@ private slots:
     void portCallsListedInItineraryOrderOnceEach();
     void portModelEmptyWithoutRepositoryOrTrip();
     void goldenVectorsMatchThePack();
+    void luggageAndClimateLines();
 };
 
 namespace {
@@ -411,3 +412,19 @@ void TstPrepareViewModel::goldenVectorsMatchThePack()
 
 QTEST_MAIN(TstPrepareViewModel)
 #include "tst_prepare_view_model.moc"
+
+void TstPrepareViewModel::luggageAndClimateLines()
+{
+    PrepareViewModel model;
+    QCOMPARE(model.checkedWeightLine(), QStringLiteral("3.5 kg"));
+    QVERIFY(qAbs(model.luggageRatio() - (3.5 / 23.0)) < 0.0001);
+    model.setMetric(false);
+    QVERIFY(model.checkedWeightLine().endsWith(QStringLiteral(" lb")));
+    model.setMetric(true);
+    QCOMPARE(model.climateBadgeText(QStringLiteral("Halifax")),
+             QString::fromUtf8("\xF0\x9F\x8C\xA7 60%"));
+    QCOMPARE(model.climateBadgeText(QStringLiteral("Barcelona")),
+             QString::fromUtf8("\xE2\x98\x80 40%"));
+    QCOMPARE(model.climateTempLine(QStringLiteral("Halifax")),
+             QString::fromUtf8("8\xC2\xB0\xE2\x80\x9315\xC2\xB0" "C"));
+}

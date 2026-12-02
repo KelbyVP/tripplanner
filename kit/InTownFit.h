@@ -101,6 +101,10 @@ struct InTownOption
     QString costCurrency;
 };
 
+// Budgeted duration max(catalog + 20, catalog x 1.2), then the kit deadline fit.
+bool inTownCardFits(const InTownOption &option, double townLat, double townLon,
+                    int deadlineMin, int earliestStartMin, bool stayDay);
+
 struct InTownVoteInfo
 {
     QString travelerId;

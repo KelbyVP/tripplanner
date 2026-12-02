@@ -12,21 +12,17 @@ Rectangle {
     border.color: Skin.rule
     border.width: 1
 
-    property real amount: 100.0
-    property string baseCurrency: "USD"
-    property string targetCurrency: "EUR"
+    readonly property real amount: Money.exchangeAmount
+    readonly property string baseCurrency: Money.baseCurrency
+    readonly property string targetCurrency: Money.targetCurrency
     property bool showWhy: false
 
-    readonly property real convertedAmount: CurrencyConverter.convert(amount, baseCurrency, targetCurrency)
-
     function swapCurrencies() {
-        var temp = root.baseCurrency
-        root.baseCurrency = root.targetCurrency
-        root.targetCurrency = temp
+        Money.swapExchangeCurrencies()
     }
 
     function setBaseAmount(val) {
-        root.amount = val
+        Money.setExchangeAmount(val)
     }
 
     Column {
@@ -106,7 +102,7 @@ Rectangle {
                 Text {
                     id: heroText
                     width: parent.width
-                    text: root.amount.toFixed(2) + " " + root.baseCurrency + "  =  " + root.convertedAmount.toFixed(2) + " " + root.targetCurrency
+                    text: Money.convertedLine
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(18)
                     font.bold: true
@@ -116,7 +112,7 @@ Rectangle {
 
                 Text {
                     width: parent.width
-                    text: "Rate: 1 USD = 0.91 EUR · 0.80 GBP · 1.35 CAD"
+                    text: Money.rateSummaryLine
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(11)
                     color: Skin.muted

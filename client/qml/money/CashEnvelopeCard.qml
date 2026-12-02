@@ -20,10 +20,9 @@ Rectangle {
                                        ? Money.currencyPlans[root.currentIndex] 
                                        : null
 
-    readonly property string targetText: currentPlan ? (currentPlan.currencySymbol + currentPlan.estimatedAmount) : ""
-    readonly property string dayCountText: currentPlan ? (currentPlan.portDays + " port days") : ""
-    readonly property string portSummary: currentPlan ? (currentPlan.portNames ? currentPlan.portNames.join(" · ") : "") : ""
-    readonly property var breakdown: currentPlan ? currentPlan.breakdown : null
+    readonly property string targetText: currentPlan ? currentPlan.targetLine : ""
+    readonly property string dayCountText: currentPlan ? currentPlan.dayCountLine : ""
+    readonly property string portSummary: currentPlan ? currentPlan.portLine : ""
 
     Column {
         id: mainCol
@@ -158,32 +157,26 @@ Rectangle {
             color: Skin.kraft
             clip: true
 
-            readonly property real totalAmt: root.currentPlan ? Math.max(1, root.currentPlan.estimatedAmount) : 1
-            readonly property real toursAmt: root.breakdown ? root.breakdown.tours : 0
-            readonly property real taxisAmt: root.breakdown ? root.breakdown.taxis : 0
-            readonly property real tipsAmt: root.breakdown ? root.breakdown.tips : 0
-            readonly property real rsvAmt: root.breakdown ? root.breakdown.reserve : 0
-
             Row {
                 anchors.fill: parent
 
                 Rectangle {
-                    width: splitBarContainer.width * (splitBarContainer.toursAmt / splitBarContainer.totalAmt)
+                    width: splitBarContainer.width * (root.currentPlan ? root.currentPlan.toursShare : 0)
                     height: parent.height
                     color: Skin.ink
                 }
                 Rectangle {
-                    width: splitBarContainer.width * (splitBarContainer.taxisAmt / splitBarContainer.totalAmt)
+                    width: splitBarContainer.width * (root.currentPlan ? root.currentPlan.taxisShare : 0)
                     height: parent.height
                     color: Skin.navy
                 }
                 Rectangle {
-                    width: splitBarContainer.width * (splitBarContainer.tipsAmt / splitBarContainer.totalAmt)
+                    width: splitBarContainer.width * (root.currentPlan ? root.currentPlan.tipsShare : 0)
                     height: parent.height
                     color: Skin.rule
                 }
                 Rectangle {
-                    width: splitBarContainer.width * (splitBarContainer.rsvAmt / splitBarContainer.totalAmt)
+                    width: splitBarContainer.width * (root.currentPlan ? root.currentPlan.reserveShare : 0)
                     height: parent.height
                     color: Skin.muted
                 }
@@ -200,34 +193,19 @@ Rectangle {
             id: breakdownDetails
             objectName: "envelopeBreakdown"
             width: parent.width
-            visible: root.expanded && root.breakdown !== null
+            visible: root.expanded && root.currentPlan
             spacing: 4
 
-            readonly property string sym: root.currentPlan ? root.currentPlan.currencySymbol : ""
+            Repeater {
+                model: root.currentPlan ? root.currentPlan.guidanceRows : []
 
-            Text {
-                text: "Markets: " + breakdownDetails.sym + (root.breakdown ? root.breakdown.tours : 0)
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(12)
-                color: Skin.ink
-            }
-            Text {
-                text: "Taxis: " + breakdownDetails.sym + (root.breakdown ? root.breakdown.taxis : 0)
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(12)
-                color: Skin.ink
-            }
-            Text {
-                text: "Tips: " + breakdownDetails.sym + (root.breakdown ? root.breakdown.tips : 0)
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(12)
-                color: Skin.ink
-            }
-            Text {
-                text: "Reserve: " + breakdownDetails.sym + (root.breakdown ? root.breakdown.reserve : 0)
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(12)
-                color: Skin.ink
+                delegate: Text {
+                    required property string modelData
+                    text: modelData
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                    color: Skin.ink
+                }
             }
         }
     }

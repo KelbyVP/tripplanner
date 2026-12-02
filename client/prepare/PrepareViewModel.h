@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include "ITripRepository.h"
@@ -68,6 +69,11 @@ private:
     QStringList m_countries;
 };
 
+namespace TripPlanner {
+class LuggageBalanceCalculator;
+}
+class PortClimateAdvisoryService;
+
 class PrepareViewModel : public QObject
 {
     Q_OBJECT
@@ -78,6 +84,14 @@ class PrepareViewModel : public QObject
     Q_PROPERTY(PortListModel* portModel READ portModel CONSTANT)
     Q_PROPERTY(bool isEmpty READ isEmpty NOTIFY requirementsChanged)
     Q_PROPERTY(QString emptyLine READ emptyLine CONSTANT)
+    Q_PROPERTY(bool metric READ metric WRITE setMetric NOTIFY readoutChanged)
+    Q_PROPERTY(QString checkedWeightLine READ checkedWeightLine NOTIFY readoutChanged)
+    Q_PROPERTY(QString carryOnWeightLine READ carryOnWeightLine NOTIFY readoutChanged)
+    Q_PROPERTY(double luggageRatio READ luggageRatio NOTIFY readoutChanged)
+    Q_PROPERTY(double carryOnLuggageRatio READ carryOnLuggageRatio NOTIFY readoutChanged)
+    Q_PROPERTY(bool checkedNearLimit READ checkedNearLimit NOTIFY readoutChanged)
+    Q_PROPERTY(bool carryOnNearLimit READ carryOnNearLimit NOTIFY readoutChanged)
+    Q_PROPERTY(QString luggageWhyLine READ luggageWhyLine NOTIFY readoutChanged)
 
 public:
     explicit PrepareViewModel(QObject *parent = nullptr);
@@ -92,6 +106,20 @@ public:
     PortListModel *portModel() const;
     bool isEmpty() const;
     QString emptyLine() const { return QStringLiteral("No entry requirements pending"); }
+    bool metric() const { return m_metric; }
+    void setMetric(bool metric);
+    QString checkedWeightLine() const;
+    QString carryOnWeightLine() const;
+    double luggageRatio() const;
+    double carryOnLuggageRatio() const;
+    bool checkedNearLimit() const;
+    bool carryOnNearLimit() const;
+    QString luggageWhyLine() const;
+
+    Q_INVOKABLE QString climateBadgeText(const QString &portName) const;
+    Q_INVOKABLE QString climateTempLine(const QString &portName) const;
+    Q_INVOKABLE QString climateAdvisoryText(const QString &portName) const;
+    Q_INVOKABLE QStringList climateLayers(const QString &portName) const;
 
     Q_INVOKABLE void setPassportExpiry(const QDate &expiry);
     Q_INVOKABLE void setNationality(const QString &nationality);
@@ -101,13 +129,21 @@ public slots:
 
 signals:
     void requirementsChanged();
+    void readoutChanged();
 
 private:
     void evaluate();
+    void ensureReadouts();
+    QString formatWeight(double kg) const;
+    static double clampedRatio(double weight, double limit);
+    static bool nearLimit(double weight, double limit, bool over);
 
     ITripRepository *m_repository{nullptr};
     RequirementListModel *m_model{nullptr};
     PortListModel *m_ports{nullptr};
     QDate m_passportExpiry;
     QString m_nationality;
+    bool m_metric{true};
+    TripPlanner::LuggageBalanceCalculator *m_luggage{nullptr};
+    PortClimateAdvisoryService *m_climate{nullptr};
 };

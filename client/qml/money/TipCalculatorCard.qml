@@ -12,21 +12,19 @@ Rectangle {
     border.color: Skin.rule
     border.width: 1
 
-    property real billAmount: 35.0
-    property string currency: "EUR"
-    property string category: "taxi"
+    readonly property real billAmount: Money.tipBill
+    readonly property string currency: Money.tipCurrency
+    readonly property string category: Money.tipCategory
     property bool showWhy: false
 
-    readonly property real tipAmount: CurrencyConverter.suggestedTip(billAmount, currency, category)
-    readonly property real totalAmount: billAmount + tipAmount
     readonly property string etiquetteText: CurrencyConverter.etiquetteRule(currency, category)
 
     function setBillAmount(val) {
-        root.billAmount = val
+        Money.setTipBill(val)
     }
 
     function setCategory(cat) {
-        root.category = cat
+        Money.setTipCategory(cat)
     }
 
     Column {
@@ -230,7 +228,7 @@ Rectangle {
                     height: 20
 
                     Text {
-                        text: "Tip: " + root.tipAmount.toFixed(2) + " " + root.currency
+                        text: Money.tipLine
                         font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(15)
                         font.bold: true
@@ -239,7 +237,7 @@ Rectangle {
                     }
 
                     Text {
-                        text: "Total: " + root.totalAmount.toFixed(2) + " " + root.currency
+                        text: Money.totalLine
                         font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(15)
                         font.bold: true
