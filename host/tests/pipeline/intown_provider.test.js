@@ -111,14 +111,25 @@ describe("spacexai in-town provider", () => {
     assert.match(prompt, /nature/)
   })
 
-  it("generates structured reason using deterministic mock without external API", async () => {
-    const out = await spacexGenerate({
-      option: { title: "Maritime Museum", kind: "activity" },
-      traveler_tags: ["history"],
-    })
-    assert.equal(out.model_id, SPACEX_ID)
-    assert.ok(out.word_count <= 15)
-    assert.equal(out.hold, false)
+  it("refuses to invent a reason when no api key is configured", async () => {
+    const prev = process.env.SPACEXAI_API_KEY
+    const prevX = process.env.XAI_API_KEY
+    delete process.env.SPACEXAI_API_KEY
+    delete process.env.XAI_API_KEY
+    try {
+      await assert.rejects(
+        () => spacexGenerate({
+          option: { title: "Maritime Museum", kind: "activity" },
+          traveler_tags: ["history"],
+        }),
+        /api key is missing/
+      )
+    } finally {
+      if (prev === undefined) delete process.env.SPACEXAI_API_KEY
+      else process.env.SPACEXAI_API_KEY = prev
+      if (prevX === undefined) delete process.env.XAI_API_KEY
+      else process.env.XAI_API_KEY = prevX
+    }
   })
 
   it("covers the offline and error branches", async () => {
@@ -126,13 +137,29 @@ describe("spacexai in-town provider", () => {
     assert.match(bare, /activity/)
     await assert.rejects(() => spacexGenerate({ params: { throw: "down" } }), /down/)
     await assert.rejects(() => spacexGenerate({ params: { timeout: true } }), /timed out/)
-    const offline = await spacexGenerate(null)
-    assert.match(offline.reason, /Selected stop/)
-    assert.match(offline.reason, /visit/)
-    const held = await spacexGenerate({
-      option: { title: "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen" },
-      params: { hold: true },
-    })
+    const savedKey = process.env.SPACEXAI_API_KEY
+    const savedXai = process.env.XAI_API_KEY
+    delete process.env.SPACEXAI_API_KEY
+    delete process.env.XAI_API_KEY
+    try {
+      await assert.rejects(() => spacexGenerate(null), /api key is missing/)
+    } finally {
+      if (savedKey === undefined) delete process.env.SPACEXAI_API_KEY
+      else process.env.SPACEXAI_API_KEY = savedKey
+      if (savedXai === undefined) delete process.env.XAI_API_KEY
+      else process.env.XAI_API_KEY = savedXai
+    }
+    await assert.rejects(
+      () => spacexGenerate(
+        { params: { apiKey: "k" } },
+        { post: async () => ({ status: 503, body: "{}" }) }
+      ),
+      /http 503/
+    )
+    const held = await spacexGenerate(
+      { option: { title: "Pier" }, params: { apiKey: "k", hold: true } },
+      { post: async () => ({ json: async () => ({ choices: [{ message: { content: "A short reason." } }] }) }) }
+    )
     assert.equal(held.hold, true)
     const parsed = await spacexGenerate(
       { option: { title: "Pier" }, params: { apiKey: "k" } },

@@ -2,14 +2,11 @@
  * Deterministic fake in-town reason provider for pipeline tests (Brief 20 / PR 6).
  * Generates concise contextual reasons (<= 15 words) grounded in pack facts.
  */
+import { countWords } from "./words.mjs"
+
 export const PROVIDER_ID = "fake"
 
-export function countWords(str) {
-  if (!str) return 0
-  const trimmed = str.trim()
-  if (!trimmed) return 0
-  return trimmed.split(/\s+/).length
-}
+export { countWords }
 
 export async function generate(input) {
   const opts = input || {}
