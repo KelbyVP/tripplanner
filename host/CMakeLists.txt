@@ -1,5 +1,8 @@
 set(TP_SOURCES
     AssetChannel.cpp
+    AssetChannelCore.cpp
+    ArtworkChannel.cpp
+    CaptionChannel.cpp
     AssetChannelGroup.cpp
     AssetChannelIdentity.cpp
     AssetChannelOccasion.cpp

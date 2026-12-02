@@ -51,4 +51,18 @@ inline bool listPageOf(const ArtworkReply &reply, QJsonArray *items, int *totalP
     return true;
 }
 
+/// "Halifax, Canada" splits on the last comma. A title with no comma is the
+/// port and an empty country. Both the postcard path and the day lookup use it.
+inline void parsePortTitle(const QString &title, QString *portName, QString *country)
+{
+    const int comma = title.lastIndexOf(QLatin1Char(','));
+    if (comma < 0) {
+        *portName = title.trimmed();
+        country->clear();
+    } else {
+        *portName = title.left(comma).trimmed();
+        *country = title.mid(comma + 1).trimmed();
+    }
+}
+
 } // namespace tpchannel
