@@ -247,6 +247,7 @@ public:
     int demoOffsetMinutes() const { return m_demoOffsetMinutes; }
     void setDemoOffsetMinutes(int minutes);
     void setDemoState(const QString &state);
+    void clearDemo();
 
     /// Copies both instants from `clock` and recomputes. `nullptr` returns the
     /// reads to `systemClock()`.

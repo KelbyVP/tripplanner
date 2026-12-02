@@ -623,3 +623,13 @@ void LeaveByViewModel::setDemoState(const QString &state)
         return;
     setDemoOffsetMinutes(m_snapshot.slackMin - target);
 }
+
+void LeaveByViewModel::clearDemo()
+{
+    if (!m_demoActive && m_demoOffsetMinutes == 0)
+        return;
+    m_demoActive = false;
+    m_demoOffsetMinutes = 0;
+    emit demoOffsetMinutesChanged();
+    notifyAlertProperties();
+}
