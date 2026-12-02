@@ -319,7 +319,7 @@ void TstEyeState::ocecBackendIsAppOnly()
              "OrtSession.cpp compiles into TripPlannerApp");
     QVERIFY2(!backend.contains("dlopen(\"libonnxruntime.so\""),
              "OcecEyeBackend must not dlopen ORT");
-    const QByteArray verify = readRepo(QStringLiteral("tools/verify-ui.ps1"));
+    const QByteArray verify = readRepo(QStringLiteral("tools/coverage.ps1"));
     QVERIFY2(verify.contains("-ieq \"OcecEyeBackend.cpp\"")
                  || verify.contains("-eq \"OcecEyeBackend.cpp\""),
              "exemption is not an exact file name compare");

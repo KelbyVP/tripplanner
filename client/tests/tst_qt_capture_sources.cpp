@@ -168,7 +168,7 @@ void TstQtCaptureSources::verifyUiExemptsExactMediaSourceFile()
 {
     QVERIFY2(QFileInfo(mediaPath()).isFile(),
              "QtMediaSource.cpp is missing; exemption is untestable");
-    const QByteArray text = readRepo(QStringLiteral("tools/verify-ui.ps1"));
+    const QByteArray text = readRepo(QStringLiteral("tools/coverage.ps1"));
     QVERIFY2(!text.isEmpty(), "verify-ui.ps1 is missing");
     QVERIFY2(text.contains("QtMediaSource.cpp"),
              "verify-ui.ps1 does not name QtMediaSource.cpp");
@@ -193,7 +193,7 @@ void TstQtCaptureSources::verifyUiExemptsExactMediaSourceFile()
 
 void TstQtCaptureSources::exemptionIsNotAWildcard()
 {
-    const QByteArray text = readRepo(QStringLiteral("tools/verify-ui.ps1"));
+    const QByteArray text = readRepo(QStringLiteral("tools/coverage.ps1"));
     QVERIFY2(!text.isEmpty(), "verify-ui.ps1 is missing");
     QVERIFY2(!text.contains("QtMedia*.cpp"), "exemption uses a QtMedia* wildcard");
     QVERIFY2(!text.contains("*MediaSource*"), "exemption uses a *MediaSource* wildcard");

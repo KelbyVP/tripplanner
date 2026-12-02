@@ -302,7 +302,7 @@ void TstModels::verifyUiSkipsTheScreenBackendByName()
     // rather than pinning a literal is the assertion that actually holds: it
     // says this backend is treated exactly as the existing ones are, and it
     // survives someone adding a fourth mention to all of them.
-    const QString gate = readText(QStringLiteral("tools/verify-ui.ps1"));
+    const QString gate = readText(QStringLiteral("tools/coverage.ps1"));
     QVERIFY(!gate.isEmpty());
     const int existing = gate.count(QStringLiteral("OcecEyeBackend.cpp"));
     QVERIFY(existing >= 2);

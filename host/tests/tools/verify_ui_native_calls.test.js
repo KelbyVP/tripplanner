@@ -1,6 +1,7 @@
 /**
- * Every native command in tools/verify-ui.ps1 runs under a relaxed error
- * preference, and there is exactly one place that relaxes it.
+ * Every native command in tools/verify-ui.ps1, and in every script that file
+ * dot-sources, runs under a relaxed error preference, and there is exactly
+ * one place that relaxes it.
  *
  * WHY THIS EXISTS
  * ---------------
@@ -139,6 +140,27 @@ describe("verify-ui.ps1 native calls (defect D-17)", () => {
       /\$ErrorActionPreference\s*=\s*"Stop"/,
       "verify-ui.ps1 no longer sets Stop; re-read this test before deleting it"
     )
+  })
+
+  it("audits Invoke-Native in the orchestrator and every script it dot-sources (expected)", () => {
+    const rels = [
+      ...src.matchAll(/^\.\s+\(Join-Path \$PSScriptRoot "([^"]+)"\)/gm),
+    ].map((m) => m[1].replace(/\\/g, "/"))
+    for (const rel of [
+      "gates/ui-static.ps1",
+      "gates/ui-content.ps1",
+      "toolchain.ps1",
+      "build.ps1",
+      "coverage.ps1",
+    ]) {
+      assert.ok(rels.includes(rel), "verify-ui.ps1 does not dot-source " + rel)
+    }
+    const names = gateTexts.map((g) => g.name)
+    assert.ok(names.includes("verify-ui.ps1"))
+    for (const rel of rels) {
+      assert.ok(names.includes(rel), "native-call audit skipped " + rel)
+      assert.ok(gateTexts.find((g) => g.name === rel).text.length > 0, rel)
+    }
   })
 
   it("one helper exists to relax it (expected)", () => {

@@ -46,7 +46,7 @@ void TstFaceBackend::verifyUiExemptsExactBackendFile()
 {
     QVERIFY2(QFileInfo(backendPath()).isFile(),
              "OnnxFaceBackend.cpp is missing; exemption is untestable");
-    const QByteArray text = readRepo(QStringLiteral("tools/verify-ui.ps1"));
+    const QByteArray text = readRepo(QStringLiteral("tools/coverage.ps1"));
     QVERIFY2(!text.isEmpty(), "verify-ui.ps1 is missing");
     QVERIFY2(text.contains("OnnxFaceBackend.cpp"),
              "verify-ui.ps1 does not name OnnxFaceBackend.cpp");
