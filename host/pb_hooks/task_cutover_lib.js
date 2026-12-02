@@ -59,35 +59,7 @@ function sanitizeCashOrderNotice(notice, tripPrimaryScopeId) {
  * @returns {{ action: 'skip'|'create'|'update'|'delete_then_create', notice: object, reason?: string }}
  */
 function planTaskUpsert(existing, notice) {
-  if (!notice || !notice.concern_key) {
-    return { action: "skip", notice: notice, reason: "no_concern" }
-  }
-  if (!asId(notice.scope_id)) {
-    return { action: "skip", notice: notice, reason: "no_scope" }
-  }
-
-  if (!existing) {
-    return { action: "create", notice: notice }
-  }
-
-  var state = String(existing.state || "")
-  if (state === "confirmed" || state === "dismissed") {
-    return { action: "skip", notice: notice, reason: "terminal_state" }
-  }
-
-  var existScope = asId(existing.scope_id || existing.scope)
-  var wantScope = asId(notice.scope_id)
-
-  var boundId = policy.scopeBoundIdOf(notice.concern_key)
-  if (boundId && existScope && wantScope && existScope !== wantScope) {
-    return {
-      action: "delete_then_create",
-      notice: notice,
-      reason: boundId + "_scope_mismatch",
-    }
-  }
-
-  return { action: "update", notice: notice }
+  return require("./reminders_eval_lib.js").planTaskUpsert(existing, notice)
 }
 
 module.exports = {

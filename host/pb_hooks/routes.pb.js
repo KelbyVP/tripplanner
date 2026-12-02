@@ -35,6 +35,6 @@ routerAdd("GET", "/api/tp/reference", (e) => {
 })
 
 routerAdd("POST", "/api/tp/intown/commit", (e) => {
-  return require(`${__hooks}/intown_lib.js`).postCommit(e)
+  return require(`${__hooks}/routes/intown_route_lib.js`).postCommit(e)
 })
 
