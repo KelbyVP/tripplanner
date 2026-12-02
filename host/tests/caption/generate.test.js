@@ -75,7 +75,7 @@ describe("generateEscapeCaptions", () => {
 
   it("generateDay retries a rejected line then accepts (expected)", async () => {
     const { generateDay } = await import("../../tools/generate-escape-captions.mjs")
-    const { DAY_DEFS } = await import("../fixtures/reference-trip-data.js")
+    const { DAY_DEFS } = await import("../../../kit/data/trips/reference-trip-data.js")
     const { readFileSync } = await import("node:fs")
     const { dirname, join } = await import("node:path")
     const { fileURLToPath } = await import("node:url")
@@ -97,7 +97,7 @@ describe("generateEscapeCaptions", () => {
 
   it("generateDay fails after the attempt cap (error)", async () => {
     const { generateDay } = await import("../../tools/generate-escape-captions.mjs")
-    const { DAY_DEFS } = await import("../fixtures/reference-trip-data.js")
+    const { DAY_DEFS } = await import("../../../kit/data/trips/reference-trip-data.js")
     const { readFileSync } = await import("node:fs")
     const { dirname, join } = await import("node:path")
     const { fileURLToPath } = await import("node:url")

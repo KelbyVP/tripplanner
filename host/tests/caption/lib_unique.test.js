@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
+import { DAY_DEFS } from "../../../kit/data/trips/reference-trip-data.js"
 import { DAYS_SPEC, CROSSING_DAY, HALIFAX_DAY } from "./caption_fixture.js"
 import { repoRoot } from "../support/repo-root.js"
 

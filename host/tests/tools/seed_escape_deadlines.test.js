@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { join } from "node:path"
 import { repoRoot } from "../support/repo-root.js"
-import { ESCAPE_PARTY_NATIONALITY } from "../fixtures/reference-trip-data.js"
+import { ESCAPE_PARTY_NATIONALITY } from "../../../kit/data/trips/reference-trip-data.js"
 import {
   plainDocsForDeadlines,
   plainTravelersForPlanner,

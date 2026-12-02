@@ -24,7 +24,7 @@ import {
   ASHORE_PORT,
   ASHORE_NONE,
   ashoreDefFor,
-} from "../fixtures/reference-trip-data.js"
+} from "../../../kit/data/trips/reference-trip-data.js"
 import {
   buildEscapeDayDrafts,
   escapeDayBodies,

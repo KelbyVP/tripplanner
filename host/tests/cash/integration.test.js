@@ -8,7 +8,7 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
-import { DAY_DEFS, PASSWORD } from "../fixtures/reference-trip-data.js"
+import { DAY_DEFS, PASSWORD } from "../../../kit/data/trips/reference-trip-data.js"
 import { upsertTaskByPlan } from "../../tools/task-upsert-sdk.mjs"
 import { repoRoot } from "../support/repo-root.js"
 import {

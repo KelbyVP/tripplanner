@@ -41,7 +41,7 @@ import {
 } from "../../tools/walk-providers/geodesic.mjs"
 import { getProvider, providerSignature } from "../../tools/walk-providers/index.mjs"
 import { methodPack, walkLib } from "../../tools/walk-hooks.mjs"
-import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
+import { DAY_DEFS } from "../../../kit/data/trips/reference-trip-data.js"
 import { repoRoot } from "../support/repo-root.js"
 
 const root = repoRoot()

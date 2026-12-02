@@ -89,7 +89,7 @@ import {
   isMainModule as generateIsMain,
 } from "../../tools/generate-escape-captions.mjs"
 import { defaultPaths as climatePaths, isMainModule as climateIsMain } from "../../tools/sync-packing-climate.mjs"
-import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
+import { DAY_DEFS } from "../../../kit/data/trips/reference-trip-data.js"
 
 function FakePb(url) {
   this.url = url

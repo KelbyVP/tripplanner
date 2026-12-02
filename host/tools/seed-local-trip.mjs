@@ -14,7 +14,7 @@
  * WHAT IT DOES NOT DO
  * -------------------
  * It does not build an itinerary. `trips` is created in exactly one place in
- * this repo, tests/fixtures/reference-trip.js, from the same day drafts the
+ * this repo, host/tools/reference-trip.js, from the same day drafts the
  * production seed uses (host/tools/escape-timeline-drafts.mjs). A second copy here
  * would be a second Escape calendar to keep in step, which is the drift class
  * this whole branch is unwinding. So this file is a thin bootstrap over that
@@ -28,7 +28,7 @@
  * whole reason the check is here rather than in the caller.
  */
 import { connectAdmin } from "./lib/pb-connect.mjs"
-import { seedReferenceTrip } from "../tests/fixtures/reference-trip.js"
+import { seedReferenceTrip } from "./reference-trip.js"
 
 /** A local asset worker, not kelby@ or jill@. */
 const LOCAL_WORKER_EMAIL = "asset-worker@tripplanner.local"

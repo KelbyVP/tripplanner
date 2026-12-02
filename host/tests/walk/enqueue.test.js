@@ -27,7 +27,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { DAY_DEFS, ashoreDefFor } from "../fixtures/reference-trip-data.js"
+import { DAY_DEFS, ashoreDefFor } from "../../../kit/data/trips/reference-trip-data.js"
 import { repoRoot } from "../support/repo-root.js"
 import {
   hasPb,

@@ -12,7 +12,7 @@ import {
   DAY_DEFS,
   ESCAPE_RESERVATION,
   ashoreDefFor,
-} from "../tests/fixtures/reference-trip-data.js"
+} from "../../kit/data/trips/reference-trip-data.js"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
@@ -248,7 +248,7 @@ export function indexOccasionDraftsByTemplate(occasionDrafts) {
  * Migration 021 (G.5) is a MOVE: it copies `trips.ship` onto that trip's
  * segments and then drops the column. A trip with no segment row gives the
  * move nowhere to land, and nothing under host/tools/ ever created one - the
- * only writer in the repository is host/tests/fixtures/reference-trip.js,
+ * only writer in the repository is host/tools/reference-trip.js,
  * which seed-local-trip.mjs runs and which refuses to run against production.
  * So without this row the journal's vehicle token goes empty on the first
  * server carrying 021: a 200, no error, a blank line, which is the failure

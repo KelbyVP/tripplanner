@@ -36,7 +36,7 @@ import {
   writeManifest,
 } from "../../tools/export-walk-bundle-lib.mjs"
 import { methodPack } from "../../tools/walk-hooks.mjs"
-import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
+import { DAY_DEFS } from "../../../kit/data/trips/reference-trip-data.js"
 import { repoRoot } from "../support/repo-root.js"
 
 

@@ -14,7 +14,7 @@ import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { findEscapeTrip, resolveAllowlistByPartyKey, resolveEscapePartyEmails } from "./seed-escape-helpers.mjs"
 import { resolveEscapeBankScope } from "./seed-escape-cash.mjs"
-import { ESCAPE_RESERVATION, ITEM_DEFS } from "../tests/fixtures/reference-trip-data.js"
+import { ESCAPE_RESERVATION, ITEM_DEFS } from "../../kit/data/trips/reference-trip-data.js"
 import {
   itemBodies,
   itemStatesFrom,

@@ -7,7 +7,7 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
+import { DAY_DEFS } from "../../../kit/data/trips/reference-trip-data.js"
 import {
   ESCAPE_END,
   ESCAPE_SHIP_TIME_OFFSET_MIN,
