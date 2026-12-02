@@ -386,8 +386,8 @@ void TstAshoreWindow::parseCallSitesAreTheNamedOnes()
     // live/last-good), plus the diary's sort. A fifth is an unnamed one and
     // this fails on it.
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::parseShipHhmm")),
-             QStringList({QStringLiteral("client/ITripRepository.h"),
-                          QStringLiteral("client/capture/DayBinder.cpp"),
+             QStringList({QStringLiteral("client/capture/DayBinder.cpp"),
+                          QStringLiteral("client/core/RepoTypes.h"),
                           QStringLiteral("host/DayTripRepository.cpp"),
                           QStringLiteral("host/OccasionMapper.cpp")}));
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::formatShip12")),

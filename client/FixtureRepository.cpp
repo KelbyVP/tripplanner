@@ -184,14 +184,14 @@ void FixtureRepository::refreshPack()
     emit m_notifier.changed();
 }
 
-QString FixtureRepository::enqueue(const FieldWrite &)
+QString FixtureRepository::enqueue(const FieldWrite &write)
 {
-    return {};
+    return m_nullWrites.enqueue(write);
 }
 
 QVector<WriteReceipt> FixtureRepository::pending() const
 {
-    return {};
+    return m_nullWrites.pending();
 }
 
 /// Brief 14 K11 rung 2. No group channel lives here, and "there is no feed" is
@@ -199,20 +199,20 @@ QVector<WriteReceipt> FixtureRepository::pending() const
 /// authored group rows are honest, because an unconfigured build IS a mockup.
 std::optional<GroupFeed> FixtureRepository::groupFeed() const
 {
-    return std::nullopt;
+    return m_nullGroup.groupFeed();
 }
 
 /// K25. The design fixture has nowhere to send a check-in, so every tap is
 /// refused - out loud. A traveler who believed the rest of the party could see
 /// them is worse off than one who was told the control does nothing here.
-void FixtureRepository::shareCheckin(const QString &, std::optional<int>)
+void FixtureRepository::shareCheckin(const QString &status, std::optional<int> slackMinutes)
 {
-    m_shareOutcome = QStringLiteral("off");
+    m_nullGroup.shareCheckin(status, slackMinutes);
 }
 
 QString FixtureRepository::shareOutcome() const
 {
-    return m_shareOutcome;
+    return m_nullGroup.shareOutcome();
 }
 
 void FixtureRepository::rebuild()

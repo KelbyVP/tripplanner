@@ -1,11 +1,9 @@
 #include "FixtureTrip.h"
 
+#include "FixtureTripLoader.h"
 #include "TripDataParser.h"
 
-#include <QFile>
-#include <QJsonDocument>
 #include <QJsonObject>
-#include <QJsonValue>
 #include <QMetaObject>
 #include <QThreadPool>
 #include <QtGlobal>
@@ -50,41 +48,20 @@ FixtureTrip *FixtureTrip::instance()
 
 bool FixtureTrip::load(const QString &path)
 {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
+    const std::optional<QJsonObject> object = FixtureTripLoader::readObject(path);
+    if (!object)
         return false;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-    if (!document.isObject())
-        return false;
-    apply(document.object());
+    apply(*object);
     return true;
 }
 
 void FixtureTrip::loadAsync(const QString &path)
 {
     QThreadPool::globalInstance()->start([this, path]() {
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly))
+        const std::optional<QJsonObject> object = FixtureTripLoader::readObject(path);
+        if (!object)
             return;
-        const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-        if (!document.isObject())
-            return;
-        const QJsonObject object = document.object();
-
-        ParsedTripPayload payload;
-        payload.header = parseTripHeader(object, TripHeader{});
-        QVector<TripData> parsed;
-        if (parseDays(object, &parsed)) {
-            payload.days = parsed;
-            payload.header.dayCount = payload.days.size();
-        } else if (!object.contains(QLatin1String("days"))) {
-            payload.days = {parseTripData(object, TripData{})};
-            if (!object.contains(QLatin1String("dayCount")))
-                payload.header.dayCount = 1;
-        }
-        payload.packingPlans = object.value(QStringLiteral("packingPlans")).toArray();
-        payload.valid = true;
-
+        const ParsedTripPayload payload = FixtureTripLoader::parse(*object);
         QMetaObject::invokeMethod(this, [this, payload]() {
             applyParsedPayload(payload);
         }, Qt::QueuedConnection);
@@ -100,7 +77,7 @@ void FixtureTrip::applyParsedPayload(const ParsedTripPayload &payload)
         m_days = payload.days;
     }
     m_packingPlans = payload.packingPlans;
-    m_selected = indexOfLiveDate();
+    m_cursor.setIndex(DayCursor::indexOfLiveDate(m_days, m_header.liveDate, *m_clock));
     project();
     emit tripChanged();
 }
@@ -125,7 +102,7 @@ void FixtureTrip::apply(const QJsonObject &object)
 
     m_packingPlans = object.value(QStringLiteral("packingPlans")).toArray();
 
-    m_selected = indexOfLiveDate();
+    m_cursor.setIndex(DayCursor::indexOfLiveDate(m_days, m_header.liveDate, *m_clock));
     project();
     emit tripChanged();
 }
@@ -133,11 +110,11 @@ void FixtureTrip::apply(const QJsonObject &object)
 void FixtureTrip::project()
 {
     if (m_days.isEmpty()) {
-        m_selected = 0;
+        m_cursor.setIndex(0);
         m_data = TripData{};
     } else {
-        m_selected = qBound(0, m_selected, m_days.size() - 1);
-        m_data = m_days.at(m_selected);
+        m_cursor.setIndex(DayCursor::clamped(m_cursor.index(), m_days.size()));
+        m_data = m_days.at(m_cursor.index());
     }
     m_data.label = m_header.label;
     m_data.shipShortName = m_header.shipShortName;
@@ -145,49 +122,22 @@ void FixtureTrip::project()
     m_data.liveDate = m_header.liveDate;
 }
 
-int FixtureTrip::indexOfLiveDate() const
-{
-    if (m_header.liveDate.isValid()) {
-        for (int i = 0; i < m_days.size(); ++i) {
-            if (m_days.at(i).date == m_header.liveDate)
-                return i;
-        }
-    }
-    const QDate today = m_clock->wallNow().date();
-    for (int i = 0; i < m_days.size(); ++i) {
-        if (m_days.at(i).date == today)
-            return i;
-    }
-    if (!m_days.isEmpty()) {
-        if (today > m_days.last().date)
-            return m_days.size() - 1;
-        return 0;
-    }
-    return 0;
-}
-
 bool FixtureTrip::selectDate(QDate date)
 {
-    if (!date.isValid())
+    const int before = m_cursor.index();
+    if (!m_cursor.selectDate(m_days, date))
         return false;
-    for (int i = 0; i < m_days.size(); ++i) {
-        if (m_days.at(i).date != date)
-            continue;
-        if (i == m_selected)
-            return true;
-        m_selected = i;
-        project();
-        emit tripChanged();
+    if (m_cursor.index() == before)
         return true;
-    }
-    return false;
+    project();
+    emit tripChanged();
+    return true;
 }
 
 bool FixtureTrip::selectPrevDay()
 {
-    if (!canGoPrev())
+    if (!m_cursor.selectPrev(m_days.size()))
         return false;
-    --m_selected;
     project();
     emit tripChanged();
     return true;
@@ -195,9 +145,8 @@ bool FixtureTrip::selectPrevDay()
 
 bool FixtureTrip::selectNextDay()
 {
-    if (!canGoNext())
+    if (!m_cursor.selectNext(m_days.size()))
         return false;
-    ++m_selected;
     project();
     emit tripChanged();
     return true;
@@ -205,10 +154,8 @@ bool FixtureTrip::selectNextDay()
 
 bool FixtureTrip::selectLiveDay()
 {
-    const int live = indexOfLiveDate();
-    if (live == m_selected)
+    if (!m_cursor.selectLive(m_days, m_header.liveDate, *m_clock))
         return false;
-    m_selected = live;
     project();
     emit tripChanged();
     return true;
@@ -216,81 +163,39 @@ bool FixtureTrip::selectLiveDay()
 
 bool FixtureTrip::canGoPrev() const
 {
-    return m_selected > 0;
+    return m_cursor.canGoPrev();
 }
 
 bool FixtureTrip::canGoNext() const
 {
-    return m_selected + 1 < m_days.size();
+    return m_cursor.canGoNext(m_days.size());
 }
 
 bool FixtureTrip::isLiveDay() const
 {
-    return m_header.liveDate.isValid() && !m_days.isEmpty()
-        && m_days.at(m_selected).date == m_header.liveDate;
+    return m_cursor.isLiveDay(m_days, m_header.liveDate);
 }
 
 bool FixtureTrip::loadManifest(const QString &path)
 {
-    m_manifest.clear();
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        emit tripChanged();
-        return false;
-    }
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-    if (!document.isObject()) {
-        emit tripChanged();
-        return false;
-    }
-    const QJsonObject entries = document.object().value(QStringLiteral("entries")).toObject();
-    for (auto it = entries.begin(); it != entries.end(); ++it) {
-        const QJsonObject obj = it.value().toObject();
-        ArtworkEntry entry;
-        entry.file = obj.value(QStringLiteral("file")).toString();
-        entry.w = obj.value(QStringLiteral("w")).toInt();
-        entry.h = obj.value(QStringLiteral("h")).toInt();
-        entry.sha256 = obj.value(QStringLiteral("sha256")).toString();
-        m_manifest.insert(it.key(), entry);
-    }
+    const bool loaded = m_artwork.load(path);
     emit tripChanged();
-    return true;
+    return loaded;
 }
 
 ArtworkEntry FixtureTrip::manifestEntry(const QString &key) const
 {
-    return m_manifest.value(key);
+    return m_artwork.entry(key);
 }
 
 bool FixtureTrip::loadCaptionsManifest(const QString &path)
 {
-    m_captions.clear();
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        emit tripChanged();
-        return false;
-    }
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-    if (!document.isObject()) {
-        emit tripChanged();
-        return false;
-    }
-    const QJsonObject entries = document.object().value(QStringLiteral("entries")).toObject();
-    for (auto it = entries.begin(); it != entries.end(); ++it) {
-        const QJsonObject obj = it.value().toObject();
-        CaptionEntry entry;
-        entry.text = obj.value(QStringLiteral("text")).toString();
-        entry.sha256 = obj.value(QStringLiteral("sha256")).toString();
-        entry.subjectKey = obj.value(QStringLiteral("subject_key")).toString();
-        m_captions.insert(it.key(), entry);
-    }
+    const bool loaded = m_captions.load(path);
     emit tripChanged();
-    return true;
+    return loaded;
 }
 
 CaptionEntry FixtureTrip::captionEntry(const QDate &date) const
 {
-    if (!date.isValid())
-        return {};
-    return m_captions.value(date.toString(QStringLiteral("yyyy-MM-dd")));
+    return m_captions.entry(date);
 }
