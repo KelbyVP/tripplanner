@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SkinOverrideStore.h"
+
 #include <QHash>
 #include <QString>
 #include <QVector>
@@ -21,8 +23,8 @@
 /// detection, no banner: resolve() reads the three signal values it is
 /// handed and nothing else.
 ///
-/// The override file is `<store root>/skin/category-map.json`, written
-/// through JsonFileStore (tmp then rename, scratch recovered on read). It is
+/// The override file is `<store root>/skin/category-map.json`. SkinOverrideStore
+/// writes it through JsonFileStore (tmp then rename, scratch recovered on read). It is
 /// device-local and does not sync: a skin describes where a device is, not
 /// who a user is. An empty root does no I/O — the table defaults live in
 /// memory and no file is read or written (TDD 01 §6.4.7's second amendment).
@@ -95,7 +97,8 @@ public:
 
 private:
     void load();
+    bool writeOverrides() const;
 
-    QString m_root;
+    SkinOverrideStore m_store;
     QHash<QString, QString> m_overrides;
 };

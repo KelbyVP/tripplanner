@@ -160,6 +160,7 @@ qt_add_library(TripPlannerSkin STATIC
     SkinPreferences.cpp
     ui/Formats.cpp
     SkinCategoryMap.cpp
+    SkinOverrideStore.cpp
     SettingsModel.cpp
     DestinationModel.cpp
     LayoutService.cpp
@@ -167,6 +168,8 @@ qt_add_library(TripPlannerSkin STATIC
     CurrencyConverterService.cpp
     FrameViewModel.cpp
     TripGateViewModel.cpp
+    AboutViewModel.cpp
+    IActiveTrip.cpp
     capture/CaptureController.cpp
     capture/ScanSession.cpp
     platform/PlatformCapabilities.cpp
@@ -262,6 +265,7 @@ tp_forbid_network(TripPlannerPorts)
 
 qt_add_library(TripPlannerPlan STATIC
     PlanViewModel.cpp
+    SegmentEditor.cpp
 )
 target_include_directories(TripPlannerPlan PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerPlan PUBLIC

@@ -2,10 +2,8 @@
 #include "ui/QmlSingleton.h"
 #include "ui/SessionInstall.h"
 
+#include "SegmentEditor.h"
 #include "TripGateViewModel.h"
-#include "RecordId.h"
-
-#include <QUuid>
 
 UpcomingPortModel::UpcomingPortModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -223,8 +221,7 @@ void PlanViewModel::setActiveTrip(const QString &id, const QString &name,
 
 bool PlanViewModel::isKnownSegmentKind(const QString &kind)
 {
-    return kind == QLatin1String("sail") || kind == QLatin1String("flight")
-        || kind == QLatin1String("drive") || kind == QLatin1String("stay");
+    return SegmentEditor::isKnownKind(kind);
 }
 
 QString PlanViewModel::segmentKindLabel(const QString &kind)
@@ -273,16 +270,7 @@ QString PlanViewModel::addDriveSegment()
 
 QString PlanViewModel::addSegment(const QString &kind, const QString &operatorName)
 {
-    if (!m_segments || m_activeTripId.isEmpty() || !isKnownSegmentKind(kind))
-        return {};
-
-    SegmentCatalogEntry seg;
-    seg.id = newRecordId();
-    seg.tripId = m_activeTripId;
-    seg.kind = kind;
-    seg.operatorName = operatorName;
-    m_segments->saveSegment(seg);
-    return seg.id;
+    return SegmentEditor::add(m_segments, m_activeTripId, kind, operatorName);
 }
 
 void PlanViewModel::reloadSegments()
