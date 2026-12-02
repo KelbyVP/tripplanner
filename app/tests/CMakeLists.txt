@@ -38,9 +38,9 @@ target_link_libraries(tst_session_attach PRIVATE TripPlannerNetwork TripPlannerA
 if(TP_HAS_ORT_RUNTIME AND TP_HAS_SCREEN_MODEL)
     tp_app_cpp_test(tst_screen_runtime TIMEOUT 240)
     target_sources(tst_screen_runtime PRIVATE
-        "${CMAKE_SOURCE_DIR}/client/screening/OnnxScreenBackend.cpp"
-        "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp"
-        "${CMAKE_SOURCE_DIR}/client/faces/OrtRuntime.cpp")
+        "${CMAKE_SOURCE_DIR}/client/vision-onnx/OnnxScreenBackend.cpp"
+        "${CMAKE_SOURCE_DIR}/client/vision-onnx/OrtSession.cpp"
+        "${CMAKE_SOURCE_DIR}/client/vision-onnx/OrtRuntime.cpp")
     target_include_directories(tst_screen_runtime PRIVATE "${TP_ORT_INCLUDE_DIR}")
     target_compile_definitions(tst_screen_runtime PRIVATE TP_HAS_ORT TP_HAS_SCREEN_MODEL)
     if(ANDROID)
@@ -59,7 +59,7 @@ tp_add_qml_test(tst_qml_app
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
     LIBRARIES
         TripPlannerCore TripPlannerCoreplugin
-        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerLeaveByUiplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerMemoriesUiplugin TripPlannerMemoryOverlaysplugin TripPlannerScreeningplugin TripPlannerClientplugin TripPlannerOverlaysplugin TripPlannerRouteMapplugin
+        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerLeaveByUiplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerMemoriesUiplugin TripPlannerMemoryOverlaysplugin TripPlannerScreeningplugin TripPlannerSkinplugin TripPlannerPrepareplugin TripPlannerOverlaysplugin TripPlannerRouteMapplugin
         TripPlannerNetwork)
 
 # TDD 01 step 3.12, gap S32. The width-class matrix is its own ctest so
@@ -70,5 +70,5 @@ tp_add_qml_test(tst_qml_width_matrix
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml-matrix"
     LIBRARIES
         TripPlannerCore TripPlannerCoreplugin
-        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerLeaveByUiplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerMemoriesUiplugin TripPlannerMemoryOverlaysplugin TripPlannerScreeningplugin TripPlannerClientplugin TripPlannerOverlaysplugin TripPlannerRouteMapplugin
+        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerLeaveByUiplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerInTownplugin TripPlannerMemoriesplugin TripPlannerMemoriesUiplugin TripPlannerMemoryOverlaysplugin TripPlannerScreeningplugin TripPlannerSkinplugin TripPlannerPrepareplugin TripPlannerOverlaysplugin TripPlannerRouteMapplugin
         TripPlannerNetwork)

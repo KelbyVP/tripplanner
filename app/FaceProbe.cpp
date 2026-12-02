@@ -1,9 +1,9 @@
 // Device-only arm64 probe. Windows ctest must not link this file.
 // fail closed on fatal error
 #include "FaceProbe.h"
-#include "faces/OrtRuntime.h"
+#include "vision-onnx/OrtRuntime.h"
 #include "faces/YunetDecode.h"
-#include "faces/OrtSession.h"
+#include "vision-onnx/OrtSession.h"
 
 #include <dlfcn.h>
 #ifdef __ANDROID__

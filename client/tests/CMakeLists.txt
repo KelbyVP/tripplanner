@@ -201,9 +201,9 @@ tp_add_cpp_test(tst_screen_backend tst_screen_backend.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
 target_sources(tst_screen_backend PRIVATE
-    "${CMAKE_SOURCE_DIR}/client/screening/OnnxScreenBackend.cpp"
-    "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp"
-    "${CMAKE_SOURCE_DIR}/client/faces/OrtRuntime.cpp")
+    "${CMAKE_SOURCE_DIR}/client/vision-onnx/OnnxScreenBackend.cpp"
+    "${CMAKE_SOURCE_DIR}/client/vision-onnx/OrtSession.cpp"
+    "${CMAKE_SOURCE_DIR}/client/vision-onnx/OrtRuntime.cpp")
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 tp_add_cpp_test(tst_capture_take_park tst_capture_take_park.cpp
@@ -213,8 +213,8 @@ tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
 target_sources(tst_qt_capture_sources PRIVATE
-    "${CMAKE_SOURCE_DIR}/client/capture/QtMediaSource.cpp"
-    "${CMAKE_SOURCE_DIR}/client/capture/QtScreenMedia.cpp")
+    "${CMAKE_SOURCE_DIR}/client/capture-qt/QtMediaSource.cpp"
+    "${CMAKE_SOURCE_DIR}/client/capture-qt/QtScreenMedia.cpp")
 target_link_libraries(tst_qt_capture_sources PRIVATE Qt6::Multimedia)
 if(ANDROID)
     find_package(Qt6 6.11 REQUIRED COMPONENTS CorePrivate)
@@ -273,7 +273,7 @@ tp_add_cpp_test(tst_plan_view_model tst_plan_view_model.cpp
 
 tp_add_qml_test(tst_qml_client
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-    LIBRARIES TripPlannerClientplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerMemoriesplugin TripPlannerMemoriesUiplugin TripPlannerCaptureUiplugin TripPlannerScreeningplugin TripPlannerOverlaysplugin TripPlannerRouteMapplugin TripPlannerInTownplugin)
+    LIBRARIES TripPlannerSkinplugin TripPlannerPrepareplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerMemoriesplugin TripPlannerMemoriesUiplugin TripPlannerCaptureUiplugin TripPlannerScreeningplugin TripPlannerOverlaysplugin TripPlannerRouteMapplugin TripPlannerInTownplugin)
 tp_add_cpp_test(tst_prepare_view_model tst_prepare_view_model.cpp
     LIBRARIES TripPlannerPack
     INCLUDES ${TP_CLIENT_FAKES})

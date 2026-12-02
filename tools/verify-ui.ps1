@@ -316,9 +316,10 @@ if ($netHits.Count -gt 0) {
 }
 Write-Host "PASS no-network"
 
-# 1d) Qt Multimedia recording stays under client/capture (K27). Playback of a
-# captured take is MemoriesScreen.qml and MemoryDetail.qml. The CMake files
-# that link Qt6::Multimedia are TripPlannerApp and tst_qt_capture_sources.
+# 1d) Qt Multimedia recording stays under client/capture and client/capture-qt
+# (K27). Playback of a captured take is MemoriesScreen.qml and MemoryDetail.qml.
+# The CMake files that link Qt6::Multimedia are TripPlannerApp,
+# client/capture-qt/CMakeLists.txt and tst_qt_capture_sources.
 # Network stays forbidden there.
 $mediaHits = @()
 $mediaPattern = "QtMultimedia|QMediaRecorder|QAudioInput|Qt6::Multimedia"
@@ -335,6 +336,7 @@ foreach ($keelHome in @("kit", "client", "features", "app", "host")) {
         $relFwd = $rel -replace '\\', '/'
         $allow = $false
         if ($relFwd -match '(?i)^client/capture/') { $allow = $true }
+        if ($relFwd -match '(?i)^client/capture-qt/') { $allow = $true }
         if ($relFwd -match '(?i)^client/qml/capture/') { $allow = $true }
         # Playback of a captured take. Recording stays under client/capture.
         if ($relFwd -ieq "client/qml/MemoriesScreen.qml") { $allow = $true }
@@ -1498,15 +1500,15 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "host\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "features\today\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "features\leave-by\tests"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\capture\QtMediaSource.cpp"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\capture\QtScreenMedia.cpp"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\faces\OnnxFaceBackend.cpp"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\faces\OrtSession.cpp"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\faces\OrtRuntime.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\capture-qt\QtMediaSource.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\capture-qt\QtScreenMedia.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\vision-onnx\OnnxFaceBackend.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\vision-onnx\OrtSession.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\vision-onnx\OrtRuntime.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\blockhash.c"),
     "--excluded_sources", (Join-Path $RepoRoot "kit\vendor"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\faces\OcecEyeBackend.cpp"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\screening\OnnxScreenBackend.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\vision-onnx\OcecEyeBackend.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\vision-onnx\OnnxScreenBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_hooks"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_migrations"),
     "--excluded_sources", $QtPrefix,

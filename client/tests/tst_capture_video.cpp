@@ -265,7 +265,7 @@ void TstCaptureVideo::noFourKRequest()
     const QByteArray qml = readRepo(QStringLiteral("client/qml/capture/CameraView.qml"));
     const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"))
         + readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
-    const QByteArray src = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray src = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     QVERIFY2(!qml.contains("3840"), "CameraView must not request 4K");
     QVERIFY2(!qml.contains("2160"), "CameraView must not request 4K");
     QVERIFY2(!ctrl.contains("3840"), "controller must not request 4K");
@@ -559,7 +559,7 @@ void TstCaptureVideo::posterWriteFailClearsPath()
 
 void TstCaptureVideo::inFlightPosterDoesNotReplaceVideoBytes()
 {
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     QVERIFY2(!cpp.contains("MediaKind::Video && !pendingStop"),
              "finishStill must not treat Video+pendingStop as a photo harvest");
 

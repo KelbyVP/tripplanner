@@ -2,10 +2,44 @@ add_subdirectory(speech)
 
 enable_language(C)
 
-qt_add_library(TripPlannerClient STATIC
+set(TP_CLIENT_INCLUDES
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/capture
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform
+    ${CMAKE_BINARY_DIR}/generated)
+
+qt_add_library(TripPlannerMedia STATIC
+    media/ScreenVerdict.cpp
+    capture/MediaInstant.cpp
+)
+target_include_directories(TripPlannerMedia PUBLIC ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerMedia PUBLIC Qt6::Core)
+tp_forbid_network(TripPlannerMedia)
+
+qt_add_library(TripPlannerPlatform STATIC
+    platform/PlatformServices.cpp
+    platform/SleepCounters.cpp
+    platform/ICapabilities.h
+)
+target_include_directories(TripPlannerPlatform PUBLIC ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerPlatform PUBLIC Qt6::Core)
+tp_forbid_network(TripPlannerPlatform)
+
+qt_add_library(TripPlannerDeviceStore STATIC
+    JsonFileStore.cpp
+    store/CaptureSchema.cpp
+    store/CaptureIndexImport.cpp
+    store/DeviceSchema.cpp
+    store/DeviceStore.cpp
+    store/FileKeyValueStore.cpp
+)
+target_include_directories(TripPlannerDeviceStore PUBLIC ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerDeviceStore PUBLIC Qt6::Core TripPlannerKit)
+tp_forbid_network(TripPlannerDeviceStore)
+
+qt_add_library(TripPlannerTripCore STATIC
     PortAgentDirectory.cpp
     PortPack.cpp
-    JsonFileStore.cpp
     FixtureRepository.cpp
     FixtureTrip.cpp
     TripDataParser.cpp
@@ -14,31 +48,56 @@ qt_add_library(TripPlannerClient STATIC
     LeaveByCache.cpp
     LeaveByNotifier.cpp
     DayIdentityCache.cpp
-    SkinController.cpp
     LastDateStore.cpp
-    SkinCategoryMap.cpp
-    SettingsModel.cpp
-    DestinationModel.cpp
-    LayoutService.cpp
-    ActionRegistry.cpp
-    CurrencyConverterService.cpp
+    TripCatalogStore.cpp
+    SegmentCatalogStore.cpp
+    DayEventStore.cpp
     PortPhrasebookService.cpp
     PortEmergencyViewModel.cpp
     ShipClockHorizonService.cpp
-    FrameViewModel.cpp
-    TripCatalogStore.cpp
-    TripGateViewModel.cpp
-    SegmentCatalogStore.cpp
-    DayEventStore.cpp
-    store/CaptureSchema.cpp
-    store/CaptureIndexImport.cpp
-    store/DeviceSchema.cpp
-    store/DeviceStore.cpp
-    store/FileKeyValueStore.cpp
+    TripRepositorySignals.h
+)
+target_include_directories(TripPlannerTripCore PUBLIC ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerTripCore PUBLIC
+    TripPlannerDeviceStore TripPlannerPlatform TripPlannerKit Qt6::Core Qt6::Gui)
+tp_forbid_network(TripPlannerTripCore)
+
+qt_add_library(TripPlannerSync STATIC
     sync/SyncedCollections.cpp
     sync/WriteProject.cpp
     sync/WriteQueue.cpp
     conflict/ContestedSheetModel.cpp
+)
+target_include_directories(TripPlannerSync PUBLIC ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerSync PUBLIC TripPlannerTripCore Qt6::Core Qt6::Gui)
+tp_forbid_network(TripPlannerSync)
+
+qt_add_library(TripPlannerVisionCore STATIC
+    faces/EyeState.cpp
+    faces/FaceIndex.cpp
+    faces/YunetDecode.cpp
+)
+target_include_directories(TripPlannerVisionCore PUBLIC ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerVisionCore PUBLIC
+    TripPlannerMedia TripPlannerDeviceStore TripPlannerKit Qt6::Core Qt6::Gui)
+tp_forbid_network(TripPlannerVisionCore)
+
+qt_add_library(TripPlannerScreeningCore STATIC
+    screening/ScreenImagePrep.cpp
+    screening/ScreenPrompts.cpp
+    screening/NullScreenBackend.cpp
+    screening/MetadataScreenRule.cpp
+    screening/Tier0Screen.cpp
+    screening/VideoSampler.cpp
+    screening/ScreeningService.cpp
+    screening/FileScreenMedia.cpp
+)
+target_include_directories(TripPlannerScreeningCore PUBLIC ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerScreeningCore PUBLIC
+    TripPlannerMedia TripPlannerVisionCore TripPlannerKit Qt6::Core Qt6::Gui)
+tp_forbid_network(TripPlannerScreeningCore)
+
+qt_add_library(TripPlannerCaptureCore STATIC
     capture/CaptureIndex.cpp
     capture/DriveBackupController.cpp
     capture/CaptureHash.cpp
@@ -47,10 +106,8 @@ qt_add_library(TripPlannerClient STATIC
     capture/SleepEvidence.cpp
     capture/SleepProbe.cpp
     capture/DayShortlist.cpp
-    capture/CaptureController.cpp
     capture/CaptureSession.cpp
     capture/CaptureTakePark.cpp
-    capture/ScanSession.cpp
     capture/CaptureStorage.cpp
     capture/MediaImport.cpp
     capture/FolderPhotoPicker.cpp
@@ -61,97 +118,115 @@ qt_add_library(TripPlannerClient STATIC
     capture/ScanState.cpp
     capture/DuplicateGrouper.cpp
     capture/FrameScore.cpp
-    faces/EyeState.cpp
-    capture/MediaInstant.cpp
     capture/DayBinder.cpp
     capture/QtLocationSource.cpp
     capture/blockhash.c
-    faces/FaceIndex.cpp
-    faces/YunetDecode.cpp
-    media/ScreenVerdict.cpp
-    screening/ScreenImagePrep.cpp
-    screening/ScreenPrompts.cpp
-    screening/NullScreenBackend.cpp
-    screening/MetadataScreenRule.cpp
-    screening/Tier0Screen.cpp
-    screening/VideoSampler.cpp
-    screening/ScreeningService.cpp
-    screening/FileScreenMedia.cpp
-    platform/PlatformServices.cpp
-    platform/SleepCounters.cpp
-    platform/ICapabilities.h
-    platform/PlatformCapabilities.cpp
-    TripRepositorySignals.h
 )
 set_source_files_properties(capture/blockhash.c PROPERTIES LANGUAGE C)
-target_include_directories(TripPlannerClient PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/capture
-    ${CMAKE_CURRENT_SOURCE_DIR}/platform
-    ${CMAKE_BINARY_DIR}/generated)
-target_link_libraries(TripPlannerClient PUBLIC TripPlannerKit TripPlannerSpeech Qt6::Core Qt6::Gui Qt6::Qml)
+target_include_directories(TripPlannerCaptureCore PUBLIC ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerCaptureCore PUBLIC
+    TripPlannerMedia TripPlannerPlatform TripPlannerDeviceStore TripPlannerTripCore
+    TripPlannerSpeech TripPlannerKit Qt6::Core Qt6::Gui Qt6::Qml)
 if(WIN32)
-    target_link_libraries(TripPlannerClient PRIVATE mincore)
+    target_link_libraries(TripPlannerCaptureCore PUBLIC mincore)
 endif()
 if(ANDROID)
     find_package(Qt6 6.11 REQUIRED COMPONENTS CorePrivate)
-    target_link_libraries(TripPlannerClient PRIVATE Qt6::CorePrivate)
+    target_link_libraries(TripPlannerCaptureCore PUBLIC Qt6::CorePrivate)
+endif()
+tp_forbid_network(TripPlannerCaptureCore)
+
+# QML singletons that register in TripPlanner.Skin stay on this target.
+# The module URI does not move.
+qt_add_library(TripPlannerSkin STATIC
+    SkinController.cpp
+    SkinCategoryMap.cpp
+    SettingsModel.cpp
+    DestinationModel.cpp
+    LayoutService.cpp
+    ActionRegistry.cpp
+    CurrencyConverterService.cpp
+    FrameViewModel.cpp
+    TripGateViewModel.cpp
+    capture/CaptureController.cpp
+    capture/ScanSession.cpp
+    platform/PlatformCapabilities.cpp
+)
+target_include_directories(TripPlannerSkin PUBLIC ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerSkin PUBLIC
+    TripPlannerCaptureCore TripPlannerScreeningCore TripPlannerSync
+    Qt6::Core Qt6::Gui Qt6::Qml)
+tp_forbid_network(TripPlannerSkin)
+
+add_library(TripPlannerClient INTERFACE)
+target_include_directories(TripPlannerClient INTERFACE ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerClient INTERFACE
+    TripPlannerMedia TripPlannerPlatform TripPlannerDeviceStore TripPlannerTripCore
+    TripPlannerSync TripPlannerCaptureCore TripPlannerVisionCore
+    TripPlannerScreeningCore TripPlannerSkin
+    TripPlannerKit TripPlannerSpeech Qt6::Core Qt6::Gui Qt6::Qml)
+if(WIN32)
+    target_link_libraries(TripPlannerClient INTERFACE mincore)
+endif()
+if(ANDROID)
+    target_link_libraries(TripPlannerClient INTERFACE Qt6::CorePrivate)
 endif()
 tp_forbid_network(TripPlannerClient)
+
 
 set(TP_SCREEN_PANELS "${CMAKE_SOURCE_DIR}/kit/data/screen_panels/packs/2026.09.1.json")
 set_source_files_properties(${TP_SCREEN_PANELS}
     PROPERTIES QT_RESOURCE_ALIAS "kit/data/screen_panels/packs/2026.09.1.json")
-qt_add_resources(TripPlannerClient "screenpanels"
+qt_add_resources(TripPlannerSkin "screenpanels"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_SCREEN_PANELS})
 
 set(TP_PORT_CLIMATE "${CMAKE_SOURCE_DIR}/kit/data/port_climate/packs/2026.09.1.json")
 set_source_files_properties(${TP_PORT_CLIMATE}
     PROPERTIES QT_RESOURCE_ALIAS "kit/data/port_climate/packs/2026.09.1.json")
-qt_add_resources(TripPlannerClient "portclimate"
+qt_add_resources(TripPlannerSkin "portclimate"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_PORT_CLIMATE})
 
 set(TP_CURRENCY_RATES "${CMAKE_SOURCE_DIR}/kit/data/currency_rates/packs/2026.09.1.json")
 set_source_files_properties(${TP_CURRENCY_RATES}
     PROPERTIES QT_RESOURCE_ALIAS "kit/data/currency_rates/packs/2026.09.1.json")
-qt_add_resources(TripPlannerClient "currencyrates"
+qt_add_resources(TripPlannerSkin "currencyrates"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_CURRENCY_RATES})
 
 set(TP_CASH_DEFAULTS "${CMAKE_SOURCE_DIR}/kit/data/cash_defaults/packs/2026.08.1.json")
 set_source_files_properties(${TP_CASH_DEFAULTS}
     PROPERTIES QT_RESOURCE_ALIAS "kit/data/cash_defaults/packs/2026.08.1.json")
-qt_add_resources(TripPlannerClient "cashdefaults"
+qt_add_resources(TripPlannerSkin "cashdefaults"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_CASH_DEFAULTS})
 
 set(TP_VOCABULARY_PACK "${CMAKE_SOURCE_DIR}/kit/data/vocabulary/packs/2026.09.1.json")
 set_source_files_properties(${TP_VOCABULARY_PACK}
     PROPERTIES QT_RESOURCE_ALIAS "kit/data/vocabulary/packs/2026.09.1.json")
-qt_add_resources(TripPlannerClient "vocabularypack"
+qt_add_resources(TripPlannerSkin "vocabularypack"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_VOCABULARY_PACK})
 
 set(TP_ENTRY_RULES "${CMAKE_SOURCE_DIR}/kit/data/entry_rules/packs/2026.09.1.json")
 set_source_files_properties(${TP_ENTRY_RULES}
     PROPERTIES QT_RESOURCE_ALIAS "kit/data/entry_rules/packs/2026.09.1.json")
-qt_add_resources(TripPlannerClient "entryrules"
+qt_add_resources(TripPlannerSkin "entryrules"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_ENTRY_RULES})
 
 set(TP_PORT_COORDINATES "${CMAKE_SOURCE_DIR}/kit/data/port_coordinates/packs/2026.09.1.json")
 set_source_files_properties(${TP_PORT_COORDINATES}
     PROPERTIES QT_RESOURCE_ALIAS "kit/data/port_coordinates/packs/2026.09.1.json")
-qt_add_resources(TripPlannerClient "portcoordinates"
+qt_add_resources(TripPlannerSkin "portcoordinates"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_PORT_COORDINATES})
 
 set(TP_PORT_PHRASES "${CMAKE_SOURCE_DIR}/kit/data/port_phrases/packs/2026.09.1.json")
 set_source_files_properties(${TP_PORT_PHRASES}
     PROPERTIES QT_RESOURCE_ALIAS "kit/data/port_phrases/packs/2026.09.1.json")
-qt_add_resources(TripPlannerClient "portphrases"
+qt_add_resources(TripPlannerSkin "portphrases"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_PORT_PHRASES})
 
@@ -186,10 +261,20 @@ target_link_libraries(TripPlannerMoney PUBLIC
     Qt6::Core Qt6::Gui Qt6::Qml)
 tp_forbid_network(TripPlannerMoney)
 
-qt_add_library(TripPlannerPack STATIC
-    PackViewModel.cpp
+qt_add_library(TripPlannerPrepare STATIC
     prepare/EntryRulesEvaluator.cpp
     prepare/PrepareViewModel.cpp
+)
+target_include_directories(TripPlannerPrepare PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/prepare)
+target_link_libraries(TripPlannerPrepare PUBLIC
+    TripPlannerClient
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+tp_forbid_network(TripPlannerPrepare)
+
+qt_add_library(TripPlannerPack STATIC
+    PackViewModel.cpp
     pack/LuggageBalanceCalculator.cpp
     pack/PortClimateAdvisoryService.cpp
 )
@@ -199,6 +284,7 @@ target_include_directories(TripPlannerPack PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/prepare)
 target_link_libraries(TripPlannerPack PUBLIC
     TripPlannerClient
+    TripPlannerPrepare
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 tp_forbid_network(TripPlannerPack)
 
@@ -229,7 +315,7 @@ tp_forbid_network(TripPlannerScreening)
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-qt_add_qml_module(TripPlannerClient
+qt_add_qml_module(TripPlannerSkin
     URI TripPlanner.Skin
     VERSION 1.0
     DEPENDENCIES
@@ -326,12 +412,21 @@ qt_add_qml_module(TripPlannerMoney
         qml/money/TipCalculatorCard.qml
 )
 
+qt_add_qml_module(TripPlannerPrepare
+    URI TripPlanner.Prepare
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        TripPlanner.Skin
+)
+
 qt_add_qml_module(TripPlannerPack
     URI TripPlanner.Pack
     VERSION 1.0
     DEPENDENCIES
         QtQuick
         TripPlanner.Skin
+        TripPlanner.Prepare
     QML_FILES
         qml/PackScreen.qml
         qml/prepare/PrepareScreen.qml
@@ -435,6 +530,9 @@ qt_add_qml_module(TripPlannerInTown
     QML_FILES
         qml/InTownScreen.qml
 )
+
+add_subdirectory(capture-qt)
+add_subdirectory(vision-onnx)
 
 if(TP_BUILD_TESTS)
     add_subdirectory(tests)

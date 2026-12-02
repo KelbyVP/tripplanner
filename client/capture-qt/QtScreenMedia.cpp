@@ -1,4 +1,4 @@
-#include "capture/QtScreenMedia.h"
+#include "capture-qt/QtScreenMedia.h"
 
 #include <QBuffer>
 #include <QFileInfo>

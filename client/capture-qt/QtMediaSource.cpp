@@ -1,4 +1,4 @@
-#include "capture/QtMediaSource.h"
+#include "capture-qt/QtMediaSource.h"
 #include "capture/CaptureKindTable.h"
 #include "capture/CaptureTakePark.h"
 

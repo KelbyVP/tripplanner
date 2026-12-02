@@ -24,7 +24,7 @@
 
 #include "screening/IScreenBackend.h"
 #include "screening/IScreenFaceOracle.h"
-#include "screening/OnnxScreenBackend.h"
+#include "vision-onnx/OnnxScreenBackend.h"
 #include "media/ScreenVerdict.h"
 #include "screening/ScreeningService.h"
 

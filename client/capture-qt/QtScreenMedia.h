@@ -5,15 +5,14 @@
 /// Brief 19 PR 6, K9. The decode half of `IScreenMediaSource`: it hands the
 /// screening service the frames of a clip at the times `VideoSampler` named.
 ///
-/// It lives under `client/capture/` and not beside the rest of screening
+/// It lives under `client/capture-qt/` and not beside the rest of screening
 /// because decoding links Qt Multimedia, and `tools/verify-ui.ps1` step 1d
-/// allows Multimedia only under `client/capture/`, `client/qml/capture/` and
-/// three named CMake files. Widening that allowlist for one screening file
-/// would weaken the guard for every file after it; screening still owns the
-/// seam, and capture owns the decode - which is the split that already exists
-/// between `IScreenBackend` and the ONNX backend.
+/// allows Multimedia under `client/capture/`, `client/capture-qt/`,
+/// `client/qml/capture/` and three named CMake files. Screening still owns
+/// the seam, and this library owns the decode - which is the split that
+/// already exists between `IScreenBackend` and the ONNX backend.
 ///
-/// It is compiled into `TripPlannerApp` only, exactly as `QtMediaSource` and
+/// It is compiled into `TripPlannerMediaQt`, linked by `TripPlannerApp` only, exactly as `QtMediaSource` and
 /// `OnnxScreenBackend` are. `TripPlannerClient` must not link Qt6::Multimedia.
 ///
 /// Everything it cannot do, it does by saying nothing, and saying nothing holds

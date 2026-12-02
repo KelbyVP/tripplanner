@@ -23,6 +23,8 @@
       "faces": ["media", "platform"],
       "screening": ["media", "faces"],
       "capture": ["media", "store", "platform", "speech"],
+      "capture-qt": ["capture", "screening", "media"],
+      "vision-onnx": ["faces", "screening", "media"],
       "speech": [],
       "memories": ["capture", "faces", "screening", "platform", "media"],
       "money": [],
@@ -31,7 +33,7 @@
       "intown": [],
       "backup": ["media", "platform"]
     },
-    "allow_files": ["client/capture/QtScreenMedia.h"],
+    "allow_files": ["client/capture-qt/QtScreenMedia.h"],
     "host_js_roots": ["host/pb_hooks", "host/pb_migrations"]
   }
 }

@@ -1,7 +1,7 @@
-#include "faces/OcecEyeBackend.h"
+#include "vision-onnx/OcecEyeBackend.h"
 
-#include "faces/OrtRuntime.h"
-#include "faces/OrtSession.h"
+#include "vision-onnx/OrtRuntime.h"
+#include "vision-onnx/OrtSession.h"
 
 #include <QDir>
 #include <QImage>
