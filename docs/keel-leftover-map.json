@@ -58,6 +58,7 @@
     "tools/build.ps1",
     "tools/coverage.ps1",
     "tools/gates/",
+    "tools/hook-decision.mjs",
     "tools/hook-require-model-tier.mjs",
     "tools/hook-block-destructive-git.mjs",
     "CMakeLists.txt",

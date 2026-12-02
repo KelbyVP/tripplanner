@@ -15,7 +15,7 @@
 //
 // Reads the PreToolUse payload on stdin, writes a permission decision on stdout.
 
-import { readFileSync } from "node:fs";
+import { allow, deny, readPayload } from "./hook-decision.mjs";
 
 // Each: [regex, what it would throw away]
 const DESTRUCTIVE = [
@@ -88,37 +88,7 @@ function scrub(raw) {
   return out;
 }
 
-function allow() {
-  process.stdout.write("{}");
-  process.exit(0);
-}
-
-function deny(reason) {
-  process.stdout.write(
-    JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: "deny",
-        permissionDecisionReason: reason,
-      },
-    })
-  );
-  process.exit(0);
-}
-
-let raw = "";
-try {
-  raw = readFileSync(0, "utf8");
-} catch {
-  allow();
-}
-
-let payload;
-try {
-  payload = JSON.parse(raw);
-} catch {
-  allow(); // never block on a payload we cannot read
-}
+const payload = readPayload()
 
 const tool = payload?.tool_name;
 if (tool !== "Bash" && tool !== "PowerShell") allow();

@@ -50,11 +50,12 @@ $TmpRoot = Join-Path $Root "_verify"
 $DataDir = Join-Path $TmpRoot ("pb_data_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $LogFile = Join-Path $TmpRoot "pocketbase.log"
 $ErrFile = Join-Path $TmpRoot "pocketbase.err"
+# Throws so the finally block is the one place PocketBase is stopped.
 function Write-Fail([string]$msg) {
   Write-Host "FAIL  $msg"
-  exit 1
+  $script:VerifyFailed = $true
+  throw "VERIFY FAIL"
 }
-
 function Ensure-Dir($p) {
   if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
 }
@@ -76,54 +77,26 @@ function Assert-PackTwin {
     $text = ""
     if (Test-Path $out) { $text = Get-Content $out -Raw }
     if (Test-Path $err) { $text += "`n" + (Get-Content $err -Raw) }
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host $text
     Write-Fail $Fail
   }
 }
 
-Ensure-Dir $TmpRoot
-if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir }
-Ensure-Dir $DataDir
+# Named stages. Dot them so the PASS line still sees the counts they set.
 
-if (-not (Test-Path $MigDir)) { Write-Fail "migrations missing at $MigDir" }
-$migFiles = @(Get-ChildItem $MigDir -Filter "*.js" | Sort-Object Name)
-$migCount = $migFiles.Count
-if ($migCount -lt 1) { Write-Fail "no migration files in $MigDir" }
-
-# Fresh temp instance on the gate's own port. The spin-up itself - superuser
-# before serve, the health wait, the loopback bind - is pb-local.ps1's.
-$pbLocal = $null
-try {
-  $pbLocal = Start-LocalPocketBase `
-    -PbExe $PbExe -DataDir $DataDir -MigDir $MigDir -HookDir $HookDir `
-    -Port $Port -AdminEmail $AdminEmail -AdminPassword $AdminPassword `
-    -LogFile $LogFile -ErrFile $ErrFile
-} catch {
-  Write-Fail $_.Exception.Message
-}
-$pbProc = $pbLocal.Process
-$baseUrl = $pbLocal.BaseUrl
-
-$exitCode = 1
-Push-Location $Root
-try {
+function Invoke-VerifyNpm {
   if (
     -not (Test-Path (Join-Path $Root "node_modules\pocketbase")) -or
     -not (Test-Path (Join-Path $Root "node_modules\.bin\jscpd.cmd"))
   ) {
     npm install --silent 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
-      try { Stop-Process -Id $pbProc.Id -Force } catch {}
       Write-Fail "npm install failed"
     }
   }
+}
 
-  $env:TP_URL = $baseUrl
-  $env:TP_ADMIN_EMAIL = $AdminEmail
-  $env:TP_ADMIN_PASSWORD = $AdminPassword
-
-
+function Invoke-EscapePartyDryRun {
   # Brief 03: Escape party dry-run (no live :8091) - both keys + aliases required.
   $dryOut = Join-Path $TmpRoot "escape-dry-out.txt"
   $dryErr = Join-Path $TmpRoot "escape-dry-err.txt"
@@ -136,11 +109,12 @@ try {
     $dryText = ""
     if (Test-Path $dryOut) { $dryText = Get-Content $dryOut -Raw }
     if (Test-Path $dryErr) { $dryText += "`n" + (Get-Content $dryErr -Raw) }
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host $dryText
     Write-Fail "Escape party dry-run failed (both ESCAPE_PARTY_KEYS + aliases required)"
   }
+}
 
+function Invoke-PackTwinChecks {
   # Pack JSON vs JS twins must match (fail closed).
   $twins = @(
     @{ Script = "host/tools/sync-entry-pack.mjs"; Fail = "entry pack JSON/JS twin drift (sync-entry-pack failed)"; LogName = "sync-entry" },
@@ -166,7 +140,9 @@ try {
   foreach ($t in $twins) {
     Assert-PackTwin -Script $t.Script -Fail $t.Fail -LogName $t.LogName
   }
+}
 
+function Invoke-DuplicationGate {
   # ---------------------------------------------------------------------------
   # Duplication gate. Definition-of-done item 9.
   #
@@ -193,7 +169,6 @@ try {
   $jscpdThreshold = 0
   $jscpdExe = Join-Path $Root "node_modules\.bin\jscpd.cmd"
   if (-not (Test-Path $jscpdExe)) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Fail "jscpd missing at $jscpdExe - run npm install (it is a devDependency)"
   }
   $dupOut = Join-Path $TmpRoot "jscpd-out.txt"
@@ -217,23 +192,22 @@ try {
   $cloneCount = $null
   if ($dupText -match '(?m)^Found\s+(\d+)\s+clones\.') { $cloneCount = [int]$Matches[1] }
   if ($dupProc.ExitCode -ne 0) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host $dupText
     Write-Fail ("duplicated code: jscpd --min-lines {0} --threshold {1} over {2}" -f `
       $jscpdMinLines, $jscpdThreshold, ($jscpdPaths -join " "))
   }
   # Fail closed: an exit 0 we cannot read is not a pass.
   if ($null -eq $cloneCount) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host $dupText
     Write-Fail "could not parse the jscpd clone count (fail closed)"
   }
   if ($cloneCount -ne 0) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host $dupText
     Write-Fail ("jscpd found {0} clones at --min-lines {1}" -f $cloneCount, $jscpdMinLines)
   }
+}
 
+function Invoke-ServerTests {
   $testOut = Join-Path $TmpRoot "test-out.txt"
   $testErr = Join-Path $TmpRoot "test-err.txt"
   # Explicit test file list only - do not glob tests/**.
@@ -267,7 +241,6 @@ try {
     }
   ) | Where-Object { -not $excludeExact.ContainsKey($_) } | Sort-Object -Unique
   if ($coverageIncludes.Count -lt 1) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Fail "coverage include list is empty"
   }
   $testFiles = @(
@@ -432,6 +405,7 @@ try {
     "host/tests/docs/phase4_capture.test.js",
     "host/tests/schema/comparator_fields.test.js",
     "host/tests/schema/hook_entry_shape.test.js",
+    "host/tests/schema/keel_verify_stages.test.js",
     "host/tests/schema/shared_hooks.test.js",
     "host/tests/schema/vocabulary_twin.test.js",
     "host/tests/schema/day_kind_flags.test.js",
@@ -537,7 +511,6 @@ try {
   if ($outText -match '(?m)^#\s*tests\s+(\d+)\s*$') { $testsRun = [int]$Matches[1] }
 
   if ($null -eq $passAssert -or $null -eq $failAssert -or $null -eq $testsRun) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host $outText
     Write-Fail "could not parse node:test pass/fail/tests summary (fail closed)"
   }
@@ -557,11 +530,12 @@ try {
     if ($outText -match "not ok \d+ - ([^\r\n]+)") {
       $reason = $Matches[1].Trim()
     }
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host $outText
     Write-Fail $reason
   }
+}
 
+function Invoke-CoverageFloor {
   # Coverage gate. Floor: 99 percent lines, 95 percent branches (CLAUDE.md).
   # Fail closed: an unparseable "all files" row is a failure, not a pass.
   # LINE comes from node's table. BRANCH does not - see the D-20 note above.
@@ -573,7 +547,6 @@ try {
   }
 
   if ($null -eq $lineCov -or $null -eq $nodeBranchCov) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host $outText
     Write-Fail "could not parse coverage 'all files' row (fail closed)"
   }
@@ -599,7 +572,6 @@ try {
     try { $covJson = $covText | ConvertFrom-Json } catch { $covJson = $null }
   }
   if ($null -eq $covJson -or $null -eq $covJson.branch) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host $covText
     Write-Fail "could not measure deterministic branch coverage (fail closed)"
   }
@@ -626,13 +598,14 @@ try {
         $offenders += ("{0} branch {1}" -f $p, $branchByFile[$p].display)
       }
     }
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host "Files under the coverage floor:"
     foreach ($o in $offenders) { Write-Host ("  " + $o) }
     Write-Fail ("coverage below floor: line {0}/{1} branch {2}/{3}" -f `
       $lineCov, $MinLineCoverage, $branchDisplay, $MinBranchCoverage)
   }
+}
 
+function Invoke-PackingCoverage {
   # Brief 07: packing libs have their own floor so a large file cannot hide
   # behind well-covered neighbours.
   foreach ($packFile in @(
@@ -666,17 +639,17 @@ try {
       }
     }
     if ($null -eq $packLine -or $null -eq $packBranch) {
-      try { Stop-Process -Id $pbProc.Id -Force } catch {}
       Write-Host $outText
       Write-Fail ("could not parse {0} coverage row (fail closed)" -f $packFile)
     }
     if ($packLine -lt $MinLineCoverage -or $packBranch -lt $MinBranchCoverage) {
-      try { Stop-Process -Id $pbProc.Id -Force } catch {}
       Write-Fail ("{0} coverage below floor: line {1}/{2} branch {3}/{4}" -f `
         $packFile, $packLine, $MinLineCoverage, $packBranchText, $MinBranchCoverage)
     }
   }
+}
 
+function Invoke-CollectionRules {
   # Collection rule audit (must succeed).
   $colPass = 0
   $colTotal = 0
@@ -704,35 +677,79 @@ try {
       }
     }
   } catch {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Fail ("collection rule audit failed: " + $_.Exception.Message)
   }
 
   if ($colTotal -lt 1) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Fail "collection rule audit found zero collections"
   }
   if ($colPass -ne $colTotal) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Fail ("collections with open rules: {0}/{1} ruled ({2})" -f $colPass, $colTotal, ($openHits -join "; "))
   }
+}
 
-  Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}  coverage line {3} branch {4}  clones {5}" -f `
-    $migCount, $colPass, $passAssert, $lineCov, $branchDisplay, $cloneCount)
-  $exitCode = 0
-} finally {
-  Pop-Location
-  try { Stop-Process -Id $pbProc.Id -Force -ErrorAction SilentlyContinue } catch {}
-  Start-Sleep -Milliseconds 300
+$script:VerifyFailed = $false
+try {
+  Ensure-Dir $TmpRoot
+  if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir }
+  Ensure-Dir $DataDir
+
+  if (-not (Test-Path $MigDir)) { Write-Fail "migrations missing at $MigDir" }
+  $migFiles = @(Get-ChildItem $MigDir -Filter "*.js" | Sort-Object Name)
+  $migCount = $migFiles.Count
+  if ($migCount -lt 1) { Write-Fail "no migration files in $MigDir" }
+
+  # Fresh temp instance on the gate's own port. The spin-up itself - superuser
+  # before serve, the health wait, the loopback bind - is pb-local.ps1's.
+  $pbLocal = $null
   try {
-    if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir -ErrorAction SilentlyContinue }
-    if ($exitCode -eq 0) {
-      # Leave nothing behind on success, including the scratch root itself.
-      Remove-Item -Recurse -Force $TmpRoot -ErrorAction SilentlyContinue
-    } else {
-      Write-Host "logs kept in $TmpRoot"
-    }
-  } catch {}
+    $pbLocal = Start-LocalPocketBase `
+      -PbExe $PbExe -DataDir $DataDir -MigDir $MigDir -HookDir $HookDir `
+      -Port $Port -AdminEmail $AdminEmail -AdminPassword $AdminPassword `
+      -LogFile $LogFile -ErrFile $ErrFile
+  } catch {
+    Write-Fail $_.Exception.Message
+  }
+  $pbProc = $pbLocal.Process
+  $baseUrl = $pbLocal.BaseUrl
+
+  $exitCode = 1
+  Push-Location $Root
+  try {
+    . Invoke-VerifyNpm
+    $env:TP_URL = $baseUrl
+    $env:TP_ADMIN_EMAIL = $AdminEmail
+    $env:TP_ADMIN_PASSWORD = $AdminPassword
+
+
+    . Invoke-EscapePartyDryRun
+    . Invoke-PackTwinChecks
+    . Invoke-DuplicationGate
+    . Invoke-ServerTests
+    . Invoke-CoverageFloor
+    . Invoke-PackingCoverage
+    . Invoke-CollectionRules
+    Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}  coverage line {3} branch {4}  clones {5}" -f `
+      $migCount, $colPass, $passAssert, $lineCov, $branchDisplay, $cloneCount)
+    $exitCode = 0
+  } finally {
+    Pop-Location
+    try { Stop-Process -Id $pbProc.Id -Force -ErrorAction SilentlyContinue } catch {}
+    Start-Sleep -Milliseconds 300
+    try {
+      if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir -ErrorAction SilentlyContinue }
+      if ($exitCode -eq 0) {
+        # Leave nothing behind on success, including the scratch root itself.
+        Remove-Item -Recurse -Force $TmpRoot -ErrorAction SilentlyContinue
+      } else {
+        Write-Host "logs kept in $TmpRoot"
+      }
+    } catch {}
+  }
+
+} catch {
+  if (-not $script:VerifyFailed) { throw }
+  exit 1
 }
 
 exit $exitCode
