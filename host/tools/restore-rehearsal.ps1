@@ -51,10 +51,6 @@ function Write-Fail([string]$msg) {
   exit 1
 }
 
-function Normalize-Dir([string]$p) {
-  return (($p -replace '/', '\').TrimEnd('\')).ToLowerInvariant()
-}
-
 # Two levels: this script lives in host\tools\, so the repository root is two
 # directories up. One level was right while it lived in tools\ and became
 # host\ at the Keel refile, which sent the default manifest to host\docs\ and
@@ -66,42 +62,6 @@ $Foundation = Join-Path $PSScriptRoot "check-foundation.ps1"
 if (-not $CopyPath) { $CopyPath = [string]$env:TP_REHEARSAL_COPY }
 if ($Port -lt 1 -and $env:TP_REHEARSAL_PORT) {
   $Port = [int]$env:TP_REHEARSAL_PORT
-}
-
-if ($Port -eq [int]$topo.health_tracker_port) {
-  Write-Fail ("refusing Health Tracker port " + $topo.health_tracker_port)
-}
-if ($Port -eq [int]$topo.tripplanner_port) {
-  Write-Fail ("refusing production port " + $topo.tripplanner_port + " as rehearsal port")
-}
-if ($Port -lt 1 -or $Port -gt 65535) { Write-Fail "rehearsal port required" }
-
-if (-not $CopyPath) { Write-Fail "copy path required" }
-$prodData = Join-TripPlannerPath (Get-TripPlannerPbDir $topo) "pb_data"
-if ((Normalize-Dir $CopyPath) -eq (Normalize-Dir $prodData)) {
-  Write-Fail "refusing to serve production pb_data"
-}
-try {
-  $full = [System.IO.Path]::GetFullPath($CopyPath)
-  if ((Normalize-Dir $full) -eq (Normalize-Dir $prodData)) {
-    Write-Fail "refusing to serve production pb_data"
-  }
-} catch {}
-if (-not (Test-Path -LiteralPath $CopyPath)) {
-  Write-Fail ("missing copy path: " + $CopyPath)
-}
-$resolved = (Resolve-Path -LiteralPath $CopyPath).Path
-if ((Normalize-Dir $resolved) -eq (Normalize-Dir $prodData)) {
-  Write-Fail "refusing to serve production pb_data"
-}
-if (Test-Path -LiteralPath $prodData) {
-  $resolvedProd = (Resolve-Path -LiteralPath $prodData).Path
-  if ((Normalize-Dir $resolved) -eq (Normalize-Dir $resolvedProd)) {
-    Write-Fail "refusing to serve production pb_data"
-  }
-}
-if (-not (Test-Path -LiteralPath (Join-Path $CopyPath "data.db"))) {
-  Write-Fail "copy path missing data.db"
 }
 
 if (-not $ManifestPath) { $ManifestPath = [string]$env:TP_CONTENT_MANIFEST }
@@ -141,6 +101,13 @@ if (-not $AdminEmail -or -not $AdminPassword) {
 
 $node = Get-Command node -ErrorAction SilentlyContinue
 if (-not $node) { Write-Fail "node is missing" }
+
+# Port, production pb_data, and copy-path guards live in the node preflight.
+# It must fail before this script copies data or calls Start-LocalPocketBase.
+$preflight = & node $Mjs --preflight --port "$Port" --copy "$CopyPath" 2>&1
+if ($LASTEXITCODE -ne 0) {
+  Write-Fail (($preflight | Out-String).Trim())
+}
 
 $script:Scratch = Join-Path $env:TEMP ("tp-rehearsal-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 if (Test-Path -LiteralPath $script:Scratch) {

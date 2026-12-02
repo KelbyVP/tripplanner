@@ -236,10 +236,10 @@ describe("local run mechanism: the PocketBase spin-up lives once", () => {
     // function too, and a comment is not a spin-up.
     const call = src.search(/=\s*Start-LocalPocketBase/)
     assert.ok(call > 0, "restore-rehearsal.ps1 does not call Start-LocalPocketBase")
-    const refuse8090 = src.indexOf("refusing Health Tracker port")
-    const refuse8091 = src.indexOf("refusing production port")
-    assert.ok(refuse8090 >= 0 && refuse8090 < call, "the 8090 refusal no longer precedes the spin-up")
-    assert.ok(refuse8091 >= 0 && refuse8091 < call, "the 8091 refusal no longer precedes the spin-up")
+    const preflight = src.indexOf("--preflight")
+    const copyAt = src.indexOf("Copy-Item")
+    assert.ok(preflight >= 0 && preflight < copyAt, "preflight no longer precedes the copy")
+    assert.ok(preflight < call, "preflight no longer precedes the spin-up")
   })
 
   it("neither shared-module caller overrides the spin-up defaults (edge)", () => {

@@ -400,6 +400,29 @@ function define(app, users, scopes, name, template, extraFields, opts) {
   return collection.id
 }
 
+/**
+ * users and scopes are not a template. 001 writes these strings; the probe
+ * reads them here so a second parser of that migration is not the source.
+ */
+var SPINE_RULES = {
+  users: {
+    listRule:
+      '@request.auth.id != "" && (id = @request.auth.id || @request.auth.visible_peers.id ?= id)',
+    viewRule:
+      '@request.auth.id != "" && (id = @request.auth.id || @request.auth.visible_peers.id ?= id)',
+    createRule: null,
+    updateRule: "id = @request.auth.id",
+    deleteRule: null,
+  },
+  scopes: {
+    listRule: '@request.auth.id != "" && members.id ?= @request.auth.id',
+    viewRule: '@request.auth.id != "" && members.id ?= @request.auth.id',
+    createRule: '@request.auth.id != ""',
+    updateRule: '@request.auth.id != "" && owners.id ?= @request.auth.id',
+    deleteRule: '@request.auth.id != "" && owners.id ?= @request.auth.id',
+  },
+}
+
 module.exports = {
   AUTH: AUTH,
   SM: SM,
@@ -412,6 +435,7 @@ module.exports = {
   ASSET_ART: ASSET_ART,
   ASSET_CAP: ASSET_CAP,
   TEMPLATE_OF: TEMPLATE_OF,
+  SPINE_RULES: SPINE_RULES,
   applyTemplate: applyTemplate,
   RULES: RULES,
   TIMESTAMPS: TIMESTAMPS,

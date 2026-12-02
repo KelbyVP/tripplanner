@@ -31,6 +31,7 @@ import {
   compareCounts,
   defaultConnect,
   snapshotLive,
+  PROBE_CHECKS,
   runProbe,
   isMainModule,
   runCli,
@@ -366,54 +367,30 @@ describe("verify-prod pure helpers", () => {
     assert.deepEqual(SPECIAL_RULES.users, from001.users)
   })
 
-  it("loadExpectedRules fails closed when the migrations dir is unreadable (error)", () => {
-    assert.throws(
-      () =>
-        loadExpectedRules(root, {
-          readdirSync() {
-            throw new Error("enoent")
-          },
-          readFileSync() {
-            return ""
-          },
-        }),
-      /unreadable migrations/
-    )
-    assert.throws(
-      () =>
-        loadExpectedRules(root, {
-          readdirSync() {
-            return ["001_access_spine.js", "readme.txt"]
-          },
-          readFileSync() {
-            throw new Error("eacces")
-          },
-        }),
-      /unreadable migrations/
-    )
-    // A template TEMPLATE_OF names but RULES has no shape for. The migrations
-    // are no longer the source of the per-collection template, so this is
-    // provoked where the answer now lives.
-    const { TEMPLATE_OF } = require(join(root, "host/pb_hooks/collection_rules.js"))
+  it("loadExpectedRules fails closed without the spine or a known template (error)", () => {
+    const { TEMPLATE_OF, SPINE_RULES } = require(join(root, "host/pb_hooks/collection_rules.js"))
     TEMPLATE_OF.widgets = "T9"
     try {
       assert.throws(() => loadExpectedRules(root), /unknown template T9/)
     } finally {
       delete TEMPLATE_OF.widgets
     }
-    assert.throws(
-      () =>
-        loadExpectedRules(root, {
-          readdirSync() {
-            return ["002_collections.js"]
-          },
-          readFileSync() {
-            return 'define(app, users, scopes, "trips", "T1", [])'
-          },
-        }),
-      /001 users\/scopes rules missing/
-    )
+    const saved = SPINE_RULES.users
+    SPINE_RULES.users = null
+    try {
+      assert.throws(() => loadExpectedRules(root), /spine rules missing/)
+    } finally {
+      SPINE_RULES.users = saved
+    }
     assert.throws(() => parseSpineRules("migrate((app) => {})"), /001/)
+  })
+
+  it("the probe runs a named check table (expected)", () => {
+    assert.deepEqual(
+      PROBE_CHECKS.map((check) => check.name),
+      ["rules", "unique-index", "counts"]
+    )
+    for (const check of PROBE_CHECKS) assert.equal(typeof check.run, "function")
   })
 
   it("hasUniqueConcernIndex requires the 006 partial unique index (expected/error)", () => {
@@ -721,21 +698,21 @@ describe("verify-prod runProbe with fakes", () => {
     const result = await runProbe({ pb, manifest: world.manifest, root })
     assert.equal(result.ok, false)
     assert.ok(result.errors.some((e) => /tasks/.test(e)))
-    const boom = await runProbe({
-      pb: makePb({ collections: world.collections, records: world.records }),
-      manifest: world.manifest,
-      root,
-      io: {
-        readdirSync() {
-          throw new Error("enoent")
-        },
-        readFileSync() {
-          return ""
-        },
-      },
-    })
+    const { SPINE_RULES } = require(join(root, "host/pb_hooks/collection_rules.js"))
+    const savedUsers = SPINE_RULES.users
+    SPINE_RULES.users = null
+    let boom
+    try {
+      boom = await runProbe({
+        pb: makePb({ collections: world.collections, records: world.records }),
+        manifest: world.manifest,
+        root,
+      })
+    } finally {
+      SPINE_RULES.users = savedUsers
+    }
     assert.equal(boom.ok, false)
-    assert.match(boom.errors[0], /unreadable migrations/)
+    assert.match(boom.errors[0], /spine rules missing/)
     const noApi = await runProbe({
       pb: {},
       manifest: world.manifest,

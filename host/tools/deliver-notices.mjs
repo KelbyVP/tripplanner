@@ -19,9 +19,10 @@ import { repoRoot } from "./lib/repo-root.mjs"
 import { connectAdmin } from "./lib/pb-connect.mjs"
 
 const require = createRequire(import.meta.url)
-const util = require(
-  join(repoRoot(), "host/pb_hooks/reminders_util.js")
-)
+const util = require(join(repoRoot(), "host/pb_hooks/reminders_util.js"))
+const planLib = require(join(repoRoot(), "host/pb_hooks/deliver_plan.js"))
+
+export const planDeliveries = planLib.planDeliveries
 
 export async function run(opts = {}) {
   const env = opts.env || process.env
@@ -36,8 +37,7 @@ export async function run(opts = {}) {
       throw new Error("TP_URL required")
     }
     if (!EMAIL || !PASS) {
-      console.error("Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD")
-      process.exit(2)
+      throw new Error("TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD required")
     }
     pb = await connectAdmin(env)
   }
@@ -46,33 +46,35 @@ export async function run(opts = {}) {
   const tasks = await pb.collection("tasks").getFullList({
     filter: `state = "due" || state = "sent"`,
   })
+  // One token read for the run. A per-task filter OR-list is what used to
+  // hit PocketBase once per task.
+  const tokens = await pb.collection("push_tokens").getFullList({
+    filter: `enabled = true`,
+  })
 
-  /** @type {Map<string, string[]>} */
-  const scopeMembersCache = new Map()
-
-  async function memberIdsForScope(scopeId) {
-    if (!scopeId) return []
-    if (scopeMembersCache.has(scopeId)) return scopeMembersCache.get(scopeId)
-    const scope = await pb.collection("scopes").getOne(scopeId)
-    const ids = util.asIdList(scope.members)
-    scopeMembersCache.set(scopeId, ids)
-    return ids
-  }
-
-  async function recipientUserIds(task) {
+  const membersByScope = {}
+  const travelersById = {}
+  for (const task of tasks) {
     const scopeId = util.asId(task.scope)
-    const users = new Set(await memberIdsForScope(scopeId))
-    // Traveler's linked user when present
-    const travId = util.asId(task.traveler)
-    if (travId) {
-      const tr = await pb.collection("travelers").getOne(travId)
-      const uid = util.asId(tr.user)
-      if (uid) users.add(uid)
+    if (scopeId && !Object.prototype.hasOwnProperty.call(membersByScope, scopeId)) {
+      const scope = await pb.collection("scopes").getOne(scopeId)
+      membersByScope[scopeId] = util.asIdList(scope.members)
     }
-    const author = util.asId(task.created_by)
-    if (author) users.add(author)
-    return [...users]
+    const travId = util.asId(task.traveler)
+    if (travId && !Object.prototype.hasOwnProperty.call(travelersById, travId)) {
+      const tr = await pb.collection("travelers").getOne(travId)
+      travelersById[travId] = util.asId(tr.user)
+    }
   }
+
+  const planned = planDeliveries({
+    tasks,
+    today,
+    membersByScope,
+    travelersById,
+    tokens,
+    resendAfterDays: planLib.RESEND_AFTER_DAYS,
+  })
 
   // The audit row's author is admitted against the TASK's scope, not copied off
   // the task. Production holds tasks authored by Kelby in scopes that exclude
@@ -82,44 +84,28 @@ export async function run(opts = {}) {
   // an unwritable audit row aborts the run rather than delivering unlogged), so
   // the inherited author would take the whole run down and leave every later
   // task undelivered.
-  async function auditAuthor(task, extra) {
-    const members = await memberIdsForScope(util.asId(task.scope))
+  function auditAuthor(task, extra) {
+    const members = membersByScope[util.asId(task.scope)] || []
     return pickAdmissibleAuthor([util.asId(task.created_by), extra], members)
-  }
-
-  async function tokensForUsers(userIds) {
-    if (!userIds.length) return []
-    // Batch: load enabled tokens and filter in process (PB filter OR lists get long).
-    const all = await pb.collection("push_tokens").getFullList({
-      filter: `enabled = true`,
-    })
-    const want = new Set(userIds)
-    return all.filter((t) => want.has(util.asId(t.user)))
   }
 
   let sent = 0
   let skipped = 0
   let failed = 0
 
-  for (const task of tasks) {
-    const fire = task.fire_date ? String(task.fire_date).slice(0, 10) : ""
-    if (fire && fire > today) {
+  for (const action of planned.actions) {
+    if (action.kind === "skip") {
       skipped++
       continue
     }
-    if (!util.shouldResend(task, today)) {
-      skipped++
-      continue
-    }
-
+    const task = action.task
     const scopeId = util.asId(task.scope)
-    const recipients = await recipientUserIds(task)
-    const tokens = await tokensForUsers(recipients)
+    const taskTokens = action.tokens
 
-    if (!tokens.length) {
+    if (!taskTokens.length) {
       await pb.collection("notice_log").create({
         scope: scopeId,
-        created_by: await auditAuthor(task),
+        created_by: auditAuthor(task),
         task: task.id,
         outcome: "skipped",
         detail: "no enabled push_tokens for task recipients",
@@ -130,7 +116,7 @@ export async function run(opts = {}) {
     }
 
     let anySent = false
-    for (const tok of tokens) {
+    for (const tok of taskTokens) {
       const result = await deliverPush({
         serviceAccountPath: SA,
         deviceToken: tok.token,
@@ -141,7 +127,7 @@ export async function run(opts = {}) {
       try {
         await pb.collection("notice_log").create({
           scope: scopeId,
-          created_by: await auditAuthor(task, util.asId(tok.created_by)),
+          created_by: auditAuthor(task, util.asId(tok.created_by)),
           task: task.id,
           push_token: tok.id,
           outcome: result.outcome || "failed",

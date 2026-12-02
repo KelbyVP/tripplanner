@@ -6,7 +6,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { fileURLToPath } from "node:url"
-import { run, isMainModule, runCli } from "../../tools/deliver-notices.mjs"
+import { planDeliveries, run, isMainModule, runCli } from "../../tools/deliver-notices.mjs"
 
 const deliverPath = fileURLToPath(new URL("../../tools/deliver-notices.mjs", import.meta.url))
 
@@ -289,27 +289,34 @@ describe("deliver-notices run (C34)", () => {
     )
   })
 
-  it("exits when admin credentials are missing and no pb is injected (error)", async () => {
-    const origExit = process.exit
-    const codes = []
-    process.exit = (code) => {
-      codes.push(code)
-      throw new Error("exit " + code)
-    }
-    try {
-      await assert.rejects(
-        () =>
-          run({
-            env: {
-              TP_URL: "http://127.0.0.1:9",
-            },
-          }),
-        /exit 2/
-      )
-    } finally {
-      process.exit = origExit
-    }
-    assert.deepEqual(codes, [2])
+  it("throws when admin credentials are missing and no pb is injected (error)", async () => {
+    await assert.rejects(
+      () =>
+        run({
+          env: {
+            TP_URL: "http://127.0.0.1:9",
+          },
+        }),
+      /TP_ADMIN_EMAIL/
+    )
+  })
+
+  it("plans a skip and a delivery from one token read (expected)", () => {
+    const planned = planDeliveries({
+      today: "2026-08-11",
+      tasks: [
+        dueTask("future", { fire_date: "2026-08-12" }),
+        dueTask("t1", { fire_date: "2026-08-01", created_by: "author1" }),
+      ],
+      membersByScope: { s1: ["u1"] },
+      travelersById: {},
+      tokens: [{ id: "tok", user: "u1", token: "device" }],
+    })
+    assert.equal(planned.actions[0].kind, "skip")
+    assert.equal(planned.actions[0].reason, "future")
+    assert.equal(planned.actions[1].kind, "deliver")
+    assert.equal(planned.actions[1].tokens.length, 1)
+    assert.equal(planned.actions[1].tokens[0].id, "tok")
   })
 
   it("uses an explicit today with no module patching", async () => {
