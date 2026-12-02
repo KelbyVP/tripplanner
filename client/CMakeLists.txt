@@ -156,6 +156,7 @@ tp_forbid_network(TripPlannerCaptureCore)
 # The module URI does not move.
 qt_add_library(TripPlannerSkin STATIC
     SkinController.cpp
+    AppMode.cpp
     SkinCategoryMap.cpp
     SettingsModel.cpp
     DestinationModel.cpp

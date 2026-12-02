@@ -1,4 +1,6 @@
 #include "SkinController.h"
+
+#include "AppMode.h"
 #include "ui/QmlSingleton.h"
 
 #include "StartupClock.h"
@@ -10,7 +12,6 @@
 namespace {
 
 // Set once at start-up, before the QML engine builds the singleton.
-bool g_lookLock = false;
 
 const char *const kSkinIdKey = "skin/id";
 
@@ -49,12 +50,12 @@ void SkinController::releaseStartupPaint()
 
 void SkinController::setLookLock(bool lookLock)
 {
-    g_lookLock = lookLock;
+    AppMode::setLookLock(lookLock);
 }
 
 bool SkinController::lookLock()
 {
-    return g_lookLock;
+    return AppMode::lookLock();
 }
 
 void SkinController::setSkin(const QString &id)
@@ -138,7 +139,7 @@ void SkinController::persist() const
 
 void SkinController::restore()
 {
-    if (g_lookLock) {
+    if (AppMode::lookLock()) {
         // Look-lock path: the capture must paint programme every time, so
         // the stored choice is deliberately ignored here.
         m_tokens = SkinCatalogue::byId(QStringLiteral("programme"));
