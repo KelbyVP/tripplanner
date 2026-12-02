@@ -1,14 +1,10 @@
 #include "SkinCategoryMap.h"
 
-#include "JsonFileStore.h"
 #include "SkinCatalogue.h"
 
-#include <QJsonDocument>
 #include <QJsonObject>
 
 namespace {
-
-constexpr int kVersion = 1;
 
 const QVector<SkinCategoryMap::Row> &table()
 {
@@ -112,23 +108,20 @@ const QVector<SkinCategoryMap::Row> &SkinCategoryMap::rows()
 }
 
 SkinCategoryMap::SkinCategoryMap(const QString &storeRoot)
-    : m_root(storeRoot)
+    : m_store(storeRoot)
 {
     load();
 }
 
 void SkinCategoryMap::setStoreRoot(const QString &storeRoot)
 {
-    m_root = storeRoot;
-    m_overrides.clear();
+    m_store.setStoreRoot(storeRoot);
     load();
 }
 
 QString SkinCategoryMap::filePath() const
 {
-    if (m_root.isEmpty())
-        return QString();
-    return m_root + QStringLiteral("/skin/category-map.json");
+    return m_store.filePath();
 }
 
 QString SkinCategoryMap::skinFor(const QString &categoryId) const
@@ -144,6 +137,18 @@ QString SkinCategoryMap::skinFor(const QString &categoryId) const
     return QString();
 }
 
+bool SkinCategoryMap::writeOverrides() const
+{
+    QJsonObject categories;
+    for (const Row &row : table()) {
+        const auto it = m_overrides.constFind(row.id);
+        if (it == m_overrides.cend() || it.value() == row.defaultSkinId)
+            continue;
+        categories.insert(row.id, it.value());
+    }
+    return m_store.save(categories);
+}
+
 bool SkinCategoryMap::setCategorySkin(const QString &categoryId,
                                       const QString &skinId)
 {
@@ -152,33 +157,13 @@ bool SkinCategoryMap::setCategorySkin(const QString &categoryId,
     if (!skinId.isEmpty() && !SkinCatalogue::ids().contains(skinId))
         return false;
     m_overrides.insert(categoryId, skinId);
-    if (m_root.isEmpty())
-        return true;
-
-    QJsonObject categories;
-    for (const Row &row : table()) {
-        const auto it = m_overrides.constFind(row.id);
-        if (it == m_overrides.cend() || it.value() == row.defaultSkinId)
-            continue;
-        categories.insert(row.id, it.value());
-    }
-    QJsonObject body;
-    body.insert(QStringLiteral("version"), kVersion);
-    body.insert(QStringLiteral("categories"), categories);
-    return JsonFileStore::write(filePath(), body);
+    return writeOverrides();
 }
 
 void SkinCategoryMap::reset()
 {
     m_overrides.clear();
-    if (m_root.isEmpty())
-        return;
-
-    QJsonObject categories;
-    QJsonObject body;
-    body.insert(QStringLiteral("version"), kVersion);
-    body.insert(QStringLiteral("categories"), categories);
-    JsonFileStore::write(filePath(), body);
+    writeOverrides();
 }
 
 QString SkinCategoryMap::resolve(Light light, Time time, Place place,
@@ -210,23 +195,15 @@ QString SkinCategoryMap::resolve(Light light, Time time, Place place,
 
 void SkinCategoryMap::load()
 {
-    if (m_root.isEmpty())
-        return;
-
-    QJsonObject body;
-    if (!JsonFileStore::read(filePath(), &body))
-        return;
-    if (body.value(QStringLiteral("version")).toInt() != kVersion)
-        return;
-
-    const QJsonObject categories = body.value(QStringLiteral("categories")).toObject();
+    m_overrides.clear();
     const QStringList catalogue = SkinCatalogue::ids();
-    for (const QString &categoryId : categories.keys()) {
-        if (!isKnownCategory(categoryId))
+    const QHash<QString, QString> loaded = m_store.load();
+    for (auto it = loaded.cbegin(); it != loaded.cend(); ++it) {
+        if (!isKnownCategory(it.key()))
             continue;
-        const QString skinId = categories.value(categoryId).toString();
+        const QString skinId = it.value();
         if (skinId.isEmpty() || !catalogue.contains(skinId))
             continue;
-        m_overrides.insert(categoryId, skinId);
+        m_overrides.insert(it.key(), skinId);
     }
 }

@@ -3,7 +3,6 @@
 
 #include "RecordId.h"
 
-#include <QCoreApplication>
 #include <QUuid>
 #include <QVariantMap>
 
@@ -86,6 +85,7 @@ TripGateViewModel::TripGateViewModel(TripCatalogStore *store, QObject *parent)
     : QObject(parent)
     , m_store(store)
     , m_model(this)
+    , m_active(store)
 {
     if (m_store) {
         connect(m_store, &TripCatalogStore::tripsChanged, this, &TripGateViewModel::reloadModel);
@@ -112,6 +112,7 @@ void TripGateViewModel::setStore(TripCatalogStore *store)
     if (m_store)
         disconnect(m_store, nullptr, this, nullptr);
     m_store = store;
+    m_active.bind(store);
     if (m_store) {
         connect(m_store, &TripCatalogStore::tripsChanged, this, &TripGateViewModel::reloadModel);
         connect(m_store, &TripCatalogStore::lastTripIdChanged, this, &TripGateViewModel::gateChanged);
@@ -142,32 +143,22 @@ QAbstractItemModel *TripGateViewModel::trips() const
 
 QString TripGateViewModel::activeTripName() const
 {
-    if (!m_store || m_activeTripId.isEmpty())
-        return {};
-    return m_store->find(m_activeTripId).name;
+    return m_active.name();
 }
 
 QString TripGateViewModel::activeTripKind() const
 {
-    if (!m_store || m_activeTripId.isEmpty())
-        return {};
-    return m_store->find(m_activeTripId).kind;
+    return m_active.kind();
 }
 
 QString TripGateViewModel::activeTripStart() const
 {
-    if (!m_store || m_activeTripId.isEmpty())
-        return {};
-    const QDate d = m_store->find(m_activeTripId).start;
-    return d.isValid() ? d.toString(Qt::ISODate) : QString();
+    return m_active.startIso();
 }
 
 QString TripGateViewModel::activeTripEnd() const
 {
-    if (!m_store || m_activeTripId.isEmpty())
-        return {};
-    const QDate d = m_store->find(m_activeTripId).end;
-    return d.isValid() ? d.toString(Qt::ISODate) : QString();
+    return m_active.endIso();
 }
 
 QVariantList TripGateViewModel::kindOptions() const
@@ -219,32 +210,12 @@ void TripGateViewModel::ensureSeeded()
 void TripGateViewModel::applyLastOpen()
 {
     ensureSeeded();
-    if (!m_store) {
-        m_gateResolved = true;
-        emit gateChanged();
-        return;
-    }
-
-    const QString last = m_store->lastTripId();
-    if (!last.isEmpty() && !m_store->find(last).id.isEmpty()) {
-        setActiveTripId(last);
-        m_gateResolved = true;
-        emit gateChanged();
-        return;
-    }
-
-    const QVector<TripCatalogEntry> all = m_store->trips();
-    if (all.size() == 1) {
-        setActiveTripId(all.first().id);
-        m_gateResolved = true;
-        emit gateChanged();
-        return;
-    }
-
+    const IActiveTrip::Pick pick = m_active.pickLastOpen();
+    if (!pick.id.isEmpty())
+        setActiveTripId(pick.id);
     m_gateResolved = true;
-    if (all.size() > 1) {
+    if (pick.openSelect)
         m_selectOpen = true;
-    }
     emit gateChanged();
 }
 
@@ -290,18 +261,6 @@ void TripGateViewModel::closeSheets()
     emit gateChanged();
 }
 
-QString TripGateViewModel::versionLine() const
-{
-    QString ver = QCoreApplication::applicationVersion().trimmed();
-#ifdef TP_APP_VERSION
-    if (ver.isEmpty())
-        ver = QString::fromUtf8(TP_APP_VERSION);
-#endif
-    if (ver.isEmpty())
-        ver = QStringLiteral("0.0.0");
-    return QStringLiteral("Version ") + ver;
-}
-
 void TripGateViewModel::selectTrip(const QString &id)
 {
     if (!m_store || id.isEmpty() || m_store->find(id).id.isEmpty())
@@ -345,11 +304,8 @@ void TripGateViewModel::reloadModel()
 
 void TripGateViewModel::setActiveTripId(const QString &id)
 {
-    if (m_activeTripId == id)
+    if (!m_active.select(id))
         return;
-    m_activeTripId = id;
-    if (m_store)
-        m_store->setLastTripId(id);
     emit activeTripChanged();
     emit tripActivated(id);
 }

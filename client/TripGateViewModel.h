@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AboutViewModel.h"
+#include "IActiveTrip.h"
 #include "TripCatalogStore.h"
 
 #include <QAbstractListModel>
@@ -82,7 +84,7 @@ public:
     bool needsEmptyPlate() const;
     bool selectOpen() const { return m_selectOpen; }
     bool createOpen() const { return m_createOpen; }
-    QString activeTripId() const { return m_activeTripId; }
+    QString activeTripId() const { return m_active.id(); }
     QString activeTripName() const;
     QString activeTripKind() const;
     QString activeTripStart() const;
@@ -100,9 +102,9 @@ public:
     QString saveLabel() const { return QStringLiteral("Create"); }
     QString cancelLabel() const { return QStringLiteral("Cancel"); }
     bool aboutOpen() const { return m_aboutOpen; }
-    QString settingsLabel() const { return QStringLiteral("About"); }
-    QString aboutTitle() const { return QStringLiteral("About"); }
-    QString versionLine() const;
+    QString settingsLabel() const { return m_about.settingsLabel(); }
+    QString aboutTitle() const { return m_about.title(); }
+    QString versionLine() const { return m_about.versionLine(); }
 
     /// Seeds Escape fixture as first row when the catalog is empty.
     Q_INVOKABLE void ensureSeeded();
@@ -135,7 +137,8 @@ private:
     TripCatalogStore *m_store{nullptr};
     bool m_ownsStore{false};
     TripListModel m_model;
-    QString m_activeTripId;
+    IActiveTrip m_active;
+    AboutViewModel m_about;
     bool m_selectOpen{false};
     bool m_createOpen{false};
     bool m_aboutOpen{false};

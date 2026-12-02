@@ -1,20 +1,13 @@
 #include "SkinController.h"
+
+#include "AppMode.h"
 #include "ui/QmlSingleton.h"
 
 #include "StartupClock.h"
 #include "SemanticPalette.h"
 
 #include <QQmlEngine>
-#include "ISettingsStore.h"
-
-namespace {
-
-// Set once at start-up, before the QML engine builds the singleton.
-bool g_lookLock = false;
-
-const char *const kSkinIdKey = "skin/id";
-
-} // namespace
+#include "SkinPreferences.h"
 
 SkinController::SkinController(QObject *parent)
     : QObject(parent)
@@ -41,20 +34,18 @@ void SkinController::markStartup(const QString &name) const
 
 void SkinController::releaseStartupPaint()
 {
-    if (m_startupPaint)
-        return;
-    m_startupPaint = true;
-    emit startupPaintChanged();
+    if (m_paint.release())
+        emit startupPaintChanged();
 }
 
 void SkinController::setLookLock(bool lookLock)
 {
-    g_lookLock = lookLock;
+    AppMode::setLookLock(lookLock);
 }
 
 bool SkinController::lookLock()
 {
-    return g_lookLock;
+    return AppMode::lookLock();
 }
 
 void SkinController::setSkin(const QString &id)
@@ -132,13 +123,12 @@ void SkinController::apply(const SkinTokens &tokens)
 
 void SkinController::persist() const
 {
-    QSettingsStore settings;
-    settings.setValue(QLatin1String(kSkinIdKey), m_tokens.id);
+    SkinPreferences().save(m_tokens.id);
 }
 
 void SkinController::restore()
 {
-    if (g_lookLock) {
+    if (AppMode::lookLock()) {
         // Look-lock path: the capture must paint programme every time, so
         // the stored choice is deliberately ignored here.
         m_tokens = SkinCatalogue::byId(QStringLiteral("programme"));
@@ -146,8 +136,7 @@ void SkinController::restore()
     }
     // byId falls back to the first skin, so an id from an older build cannot
     // leave the screen without tokens.
-    QSettingsStore settings;
-    m_tokens = SkinCatalogue::byId(settings.value(QLatin1String(kSkinIdKey)).toString());
+    m_tokens = SkinCatalogue::byId(SkinPreferences().load());
 }
 
 

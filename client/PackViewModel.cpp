@@ -1,4 +1,5 @@
 #include "PackViewModel.h"
+#include "PackRowsBuilder.h"
 #include "ui/QmlSingleton.h"
 #include "ui/SessionInstall.h"
 
@@ -6,43 +7,6 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QPair>
-
-#include <algorithm>
-
-namespace {
-
-
-QPair<QString, QString> splitReason(const QString &reason)
-{
-    const QStringList parts =
-        reason.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    if (parts.isEmpty())
-        return {};
-    QStringList lead;
-    QStringList rest;
-    for (int i = 0; i < parts.size(); ++i) {
-        if (i < 12)
-            lead.append(parts.at(i));
-        else
-            rest.append(parts.at(i));
-    }
-    return {lead.join(QLatin1Char(' ')), rest.join(QLatin1Char(' '))};
-}
-
-QJsonObject selectedPlan(const QJsonArray &plans, const QString &travelerId)
-{
-    for (const QJsonValue &value : plans) {
-        const QJsonObject plan = value.toObject();
-        if (travelerIdOf(plan) == travelerId && !travelerId.isEmpty())
-            return plan;
-    }
-    if (plans.isEmpty())
-        return {};
-    return plans.at(0).toObject();
-}
-
-} // namespace
 
 PackLineModel::PackLineModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -382,73 +346,13 @@ void PackViewModel::applySnapshot()
 void PackViewModel::paintPlans(const QJsonArray &plans, const QJsonObject &states)
 {
     const QString travelerId = m_trips ? m_trips->packingTravelerId() : QString();
-    const QJsonObject plan = selectedPlan(plans, travelerId);
-    m_travelerLabel = displayNameOf(plan);
-    m_hasOtherTraveler = plans.size() > 1;
-
-    QVector<PackLineView> lines;
-    const QJsonArray rawLines = plan.value(QStringLiteral("lines")).toArray();
-    for (const QJsonValue &value : rawLines) {
-        const QJsonObject line = value.toObject();
-        const QString decision = line.value(QStringLiteral("decision")).toString();
-        if (!decision.isEmpty() && decision != QLatin1String("include"))
-            continue;
-        PackLineView row;
-        row.itemId = line.value(QStringLiteral("item_id")).toString();
-        row.name = line.value(QStringLiteral("name")).toString();
-        row.category = line.value(QStringLiteral("category")).toString();
-        const QString state = states.value(row.itemId).toString();
-        row.worn = state == QLatin1String("worn");
-        row.packed = row.worn || state == QLatin1String("packed");
-        row.coverCount = line.value(QStringLiteral("covers_occasion_ids")).toArray().size();
-        row.reason = line.value(QStringLiteral("reason")).toString().trimmed();
-        const auto why = splitReason(row.reason);
-        row.whyLead = why.first;
-        row.whyRest = why.second;
-        lines.append(row);
-    }
-    std::sort(lines.begin(), lines.end(), [](const PackLineView &a, const PackLineView &b) {
-        if (a.category != b.category)
-            return a.category < b.category;
-        if (a.name != b.name)
-            return a.name < b.name;
-        return a.itemId < b.itemId;
-    });
-
-    QVector<PackLeaveView> leave;
-    const QJsonArray rawLeave = plan.value(QStringLiteral("leave_out")).toArray();
-    for (const QJsonValue &value : rawLeave) {
-        const QJsonObject row = value.toObject();
-        PackLeaveView out;
-        out.name = row.value(QStringLiteral("name")).toString();
-        out.reason = row.value(QStringLiteral("reason")).toString().trimmed();
-        const auto why = splitReason(out.reason);
-        out.whyLead = why.first;
-        out.whyRest = why.second;
-        leave.append(out);
-    }
-
-    QVector<PackGapView> gaps;
-    const QJsonArray rawGaps = plan.value(QStringLiteral("gaps")).toArray();
-    for (const QJsonValue &value : rawGaps) {
-        PackGapView gap;
-        gap.reason = value.toObject().value(QStringLiteral("reason")).toString().trimmed();
-        const auto why = splitReason(gap.reason);
-        gap.whyLead = why.first;
-        gap.whyRest = why.second;
-        gaps.append(gap);
-    }
-
-    if (plans.isEmpty())
-        m_emptyKind = QStringLiteral("plan");
-    else if (lines.isEmpty() && gaps.isEmpty())
-        m_emptyKind = QStringLiteral("items");
-    else
-        m_emptyKind.clear();
-
-    m_lines.setRows(lines);
-    m_leave.setRows(leave);
-    m_gaps.setRows(gaps);
+    const PackRows rows = PackRowsBuilder::build(plans, states, travelerId);
+    m_travelerLabel = rows.travelerLabel;
+    m_hasOtherTraveler = rows.hasOtherTraveler;
+    m_emptyKind = rows.emptyKind;
+    m_lines.setRows(rows.lines);
+    m_leave.setRows(rows.leave);
+    m_gaps.setRows(rows.gaps);
     emit linesChanged();
     emit leaveChanged();
     emit gapsChanged();

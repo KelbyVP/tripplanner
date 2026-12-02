@@ -6,6 +6,7 @@
 #include <QString>
 
 #include "SkinCatalogue.h"
+#include "StartupPaintGate.h"
 
 /// The current skin, exposed to QML as the singleton `Skin`.
 ///
@@ -252,7 +253,7 @@ public:
     Q_INVOKABLE void cycle();
     Q_INVOKABLE void markStartup(const QString &name) const;
 
-    bool startupPaint() const { return m_startupPaint; }
+    bool startupPaint() const { return m_paint.released(); }
     void releaseStartupPaint();
 
 signals:
@@ -265,5 +266,5 @@ private:
     void restore();
 
     SkinTokens m_tokens;
-    bool m_startupPaint = false;
+    StartupPaintGate m_paint;
 };

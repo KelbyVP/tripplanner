@@ -156,7 +156,11 @@ tp_forbid_network(TripPlannerCaptureCore)
 # The module URI does not move.
 qt_add_library(TripPlannerSkin STATIC
     SkinController.cpp
+    AppMode.cpp
+    SkinPreferences.cpp
+    ui/Formats.cpp
     SkinCategoryMap.cpp
+    SkinOverrideStore.cpp
     SettingsModel.cpp
     DestinationModel.cpp
     LayoutService.cpp
@@ -164,6 +168,8 @@ qt_add_library(TripPlannerSkin STATIC
     CurrencyConverterService.cpp
     FrameViewModel.cpp
     TripGateViewModel.cpp
+    AboutViewModel.cpp
+    IActiveTrip.cpp
     capture/CaptureController.cpp
     capture/ScanSession.cpp
     platform/PlatformCapabilities.cpp
@@ -259,6 +265,7 @@ tp_forbid_network(TripPlannerPorts)
 
 qt_add_library(TripPlannerPlan STATIC
     PlanViewModel.cpp
+    SegmentEditor.cpp
 )
 target_include_directories(TripPlannerPlan PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerPlan PUBLIC
@@ -292,6 +299,7 @@ tp_forbid_network(TripPlannerPrepare)
 
 qt_add_library(TripPlannerPack STATIC
     PackViewModel.cpp
+    PackRowsBuilder.cpp
     pack/LuggageBalanceCalculator.cpp
     pack/PortClimateAdvisoryService.cpp
 )

@@ -442,6 +442,8 @@ try {
     "host/tests/schema/asset_channel_split.test.js",
     "host/tests/schema/composition_root.test.js",
     "host/tests/schema/host_view_models.test.js",
+    "host/tests/schema/skin_view_models.test.js",
+    "host/tests/schema/skin_plan_frame.test.js",
     "host/tests/schema/rule_exports_called.test.js",
     "host/tests/pipeline/contract.test.js",
     "host/tests/pipeline/resolve.test.js",
