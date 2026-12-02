@@ -1,6 +1,6 @@
 #include "LastDateStore.h"
 
-#include <QSettings>
+#include "ISettingsStore.h"
 
 namespace {
 
@@ -14,13 +14,13 @@ void save(const QDate &date)
 {
     if (!date.isValid())
         return;
-    QSettings settings;
+    QSettingsStore settings;
     settings.setValue(QLatin1String(kLastDateKey), date.toString(Qt::ISODate));
 }
 
 QDate load()
 {
-    QSettings settings;
+    QSettingsStore settings;
     const QString lastDateStr = settings.value(QLatin1String(kLastDateKey)).toString();
     if (lastDateStr.isEmpty())
         return {};

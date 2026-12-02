@@ -3,7 +3,7 @@
 #include "SkinCatalogue.h"
 
 #include <QQmlEngine>
-#include <QStandardPaths>
+#include "AppPaths.h"
 
 SettingsModel::SettingsModel(QObject *parent)
     : QObject(parent)
@@ -20,7 +20,7 @@ SettingsModel *SettingsModel::instance()
         // After main() sets org + app, AppDataLocation is
         // …/TripPlanner/TripPlanner; the map's file lands in skin/ beneath it.
         settings->m_map.setStoreRoot(
-                QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+                AppPaths::appData());
         return settings;
     }();
     return settings;

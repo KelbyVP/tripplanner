@@ -9,7 +9,7 @@
 
 #include <QDir>
 #include <QQmlEngine>
-#include <QStandardPaths>
+#include "AppPaths.h"
 
 #include <thread>
 
@@ -335,7 +335,7 @@ void CaptureController::wireProduction()
         return;
     m_wired = true;
     const QString fallback =
-        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        AppPaths::appData();
     const QString root = g_productionRoot.isEmpty() ? fallback : g_productionRoot;
     setAppStatePath(QDir(root).filePath(QStringLiteral("app_state.json")));
     const QString captures = QDir(root).filePath(QStringLiteral("captures"));

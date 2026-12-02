@@ -14,7 +14,7 @@
 #include <QJsonValue>
 #include <QPointer>
 #include <QRandomGenerator>
-#include <QStandardPaths>
+#include "AppPaths.h"
 #include <QUrl>
 
 namespace {
@@ -24,7 +24,7 @@ AssetChannel *g_identity = nullptr;
 QString defaultDayIdentityRoot()
 {
     // Same directory ArtworkSession gives the day-identity channel.
-    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+    return AppPaths::appData()
         + QStringLiteral("/days/");
 }
 
@@ -205,7 +205,7 @@ QString TravelItemStore::storagePath() const
 {
     if (!m_storagePath.isEmpty())
         return m_storagePath;
-    QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QString dir = AppPaths::appData();
     if (dir.isEmpty())
         dir = QStringLiteral(".");
     QDir().mkpath(dir);

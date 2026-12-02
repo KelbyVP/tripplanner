@@ -14,7 +14,7 @@
 #include <QDir>
 #include <QLatin1Char>
 #include <QLatin1String>
-#include <QStandardPaths>
+#include "AppPaths.h"
 #include <QtGlobal>
 
 namespace {
@@ -230,8 +230,7 @@ LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
     // snapshots live, the same writable location every other cache on this
     // client already uses. The ViewModel itself decides nothing about it.
     viewModel->setCacheRoot(
-        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-            .filePath(QStringLiteral("leaveby")));
+        QDir(AppPaths::appData()).filePath(QStringLiteral("leaveby")));
     // The fixture first, so a Leave-by built before anything else still paints.
     // The hook then hands over the one live repository if one already exists,
     // or remembers this Leave-by until it does.

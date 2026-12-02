@@ -48,6 +48,9 @@ qt_add_library(TripPlannerTripCore STATIC
     TripDataParser.cpp
     HeroResolve.cpp
     ArtworkCache.cpp
+    ArtworkPendingQueue.cpp
+    AppPaths.cpp
+    ISettingsStore.cpp
     LeaveByCache.cpp
     LeaveByNotifier.cpp
     DayIdentityCache.cpp
@@ -55,6 +58,9 @@ qt_add_library(TripPlannerTripCore STATIC
     TripCatalogStore.cpp
     SegmentCatalogStore.cpp
     DayEventStore.cpp
+    DayEventCodec.cpp
+    SegmentCatalogCodec.cpp
+    TripCatalogCodec.cpp
     PortPhrasebookService.cpp
     PortEmergencyViewModel.cpp
     ShipClockHorizonService.cpp
@@ -79,6 +85,7 @@ qt_add_library(TripPlannerVisionCore STATIC
     faces/EyeState.cpp
     faces/FaceIndex.cpp
     faces/YunetDecode.cpp
+    faces/FaceSignature.cpp
 )
 target_include_directories(TripPlannerVisionCore PUBLIC ${TP_CLIENT_INCLUDES})
 target_link_libraries(TripPlannerVisionCore PUBLIC

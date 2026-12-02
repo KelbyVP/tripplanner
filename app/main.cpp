@@ -45,7 +45,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QQuickWindow>
-#include <QStandardPaths>
+#include "AppPaths.h"
 #include <QThreadPool>
 #include <QTimer>
 
@@ -151,8 +151,8 @@ int main(int argc, char *argv[])
     CaptureController::instance()->setSpeech(&speech);
     QtLocationSource productionLocation;
     CaptureController::instance()->setLocationSource(&productionLocation);
-    const QString appData =
-        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    AppPaths::resolve();
+    const QString appData = AppPaths::appData();
     // Brief 15 W4 (K-7). The measurement the ladder was waiting for, taken by
     // the app rather than by a person with a laptop that has slept.
     //
@@ -311,8 +311,7 @@ int main(int argc, char *argv[])
     // any of them; the pool lambda owns them from then on.
     QTimer::singleShot(0, &app, []() {
         QThreadPool::globalInstance()->start([]() {
-            const QString appData =
-                QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+            const QString appData = AppPaths::appData();
             static OnnxFaceBackend onnx;
             static FaceIndex faces(appData, QStringLiteral("personal"));
             static OcecEyeBackend ocec;
