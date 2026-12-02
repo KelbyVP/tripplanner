@@ -9,6 +9,7 @@ private slots:
     void testCategorization();
     void testFilterOccasions();
     void testNextOccasion();
+    void testCategoryChoices();
 };
 
 void TstOccasionFilter::testCategorization()
@@ -47,6 +48,13 @@ void TstOccasionFilter::testCategorization()
     otherOcc.kind = QStringLiteral("general");
     otherOcc.name = QStringLiteral("Pool Deck Relaxation");
     QCOMPARE(OccasionFilterService::categorize(otherOcc), OccasionCategory::All);
+
+    // Dining is the earlier rule, so a tour whose name also says dinner stays dining.
+    OccasionRow both;
+    both.critical = false;
+    both.kind = QStringLiteral("tour");
+    both.name = QStringLiteral("Dinner tour");
+    QCOMPARE(OccasionFilterService::categorize(both), OccasionCategory::Dining);
 }
 
 void TstOccasionFilter::testFilterOccasions()
@@ -109,6 +117,65 @@ void TstOccasionFilter::testNextOccasion()
 
     auto next3 = OccasionFilterService::nextOccasion(occasions, QStringLiteral("20:00"));
     QVERIFY(!next3.has_value());
+
+    // The same minute is not next. The following parsed row is.
+    auto atBreakfast = OccasionFilterService::nextOccasion(occasions, QStringLiteral("08:00"));
+    QVERIFY(atBreakfast.has_value());
+    QCOMPARE(atBreakfast->name, QStringLiteral("Lunch"));
+
+    // A clock that does not parse is not a moment, so nothing is next.
+    QVERIFY(!OccasionFilterService::nextOccasion(occasions, QStringLiteral("9:00")).has_value());
+    QVERIFY(!OccasionFilterService::nextOccasion(occasions, QString()).has_value());
+
+    // "9:30" does not parse. String order would pick it ("9:30" > "08:00").
+    QList<OccasionRow> mixed;
+    OccasionRow unpadded;
+    unpadded.name = QStringLiteral("Unpadded");
+    unpadded.start = QStringLiteral("9:30");
+    mixed.append(unpadded);
+    OccasionRow ten;
+    ten.name = QStringLiteral("Ten");
+    ten.start = QStringLiteral("10:00");
+    mixed.append(ten);
+    auto skipped = OccasionFilterService::nextOccasion(mixed, QStringLiteral("08:00"));
+    QVERIFY(skipped.has_value());
+    QCOMPARE(skipped->name, QStringLiteral("Ten"));
+}
+
+void TstOccasionFilter::testCategoryChoices()
+{
+    OccasionRow dining;
+    dining.critical = false;
+    dining.kind = QStringLiteral("dining");
+    dining.name = QStringLiteral("Breakfast");
+
+    OccasionRow port;
+    port.critical = false;
+    port.kind = QStringLiteral("port");
+    port.name = QStringLiteral("Arrival");
+
+    QList<OccasionRow> one;
+    one.append(dining);
+    QStringList diningOnly;
+    diningOnly << QStringLiteral("Dining");
+    QCOMPARE(OccasionFilterService::categoryChoices(one), diningOnly);
+
+    QList<OccasionRow> two;
+    two.append(dining);
+    two.append(port);
+    QStringList both;
+    both << QStringLiteral("All") << QStringLiteral("Dining") << QStringLiteral("Port");
+    QCOMPARE(OccasionFilterService::categoryChoices(two), both);
+
+    OccasionRow other;
+    other.critical = false;
+    other.kind = QStringLiteral("general");
+    other.name = QStringLiteral("Pool");
+    QList<OccasionRow> plain;
+    plain.append(other);
+    QStringList allOnly;
+    allOnly << QStringLiteral("All");
+    QCOMPARE(OccasionFilterService::categoryChoices(plain), allOnly);
 }
 
 QTEST_APPLESS_MAIN(TstOccasionFilter)

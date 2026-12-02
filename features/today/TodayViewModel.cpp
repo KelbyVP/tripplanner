@@ -1,5 +1,9 @@
 #include "TodayViewModel.h"
 
+#include "OccasionFilterService.h"
+#include "AppConfig.h"
+#include "AppMode.h"
+#include "ShipClockHorizonService.h"
 #include "StartupClock.h"
 #include "ui/QmlSingleton.h"
 #include "ui/SessionInstall.h"
@@ -267,7 +271,27 @@ void TodayViewModel::paintDiary()
 
     const QVector<Occasion> merged = m_diary.paint(
         m_repo ? m_repo->occasions() : QVector<Occasion>{}, paintedDate);
-    m_occasions.setRows(merged);
+
+    QList<OccasionRow> choiceRows;
+    choiceRows.reserve(merged.size());
+    for (const Occasion &row : merged)
+        choiceRows.append(row);
+    m_categoryChoices = OccasionFilterService::categoryChoices(choiceRows);
+    const QString allName = OccasionFilterService::categoryName(OccasionCategory::All);
+    const bool known = m_activeCategory == allName
+        || m_categoryChoices.contains(m_activeCategory);
+    if (!known)
+        m_activeCategory = allName;
+
+    QVector<Occasion> painted = merged;
+    if (m_activeCategory != allName) {
+        painted.clear();
+        const QList<OccasionRow> kept = OccasionFilterService::filterOccasions(
+            choiceRows, OccasionFilterService::categoryByName(m_activeCategory));
+        for (const OccasionRow &row : kept)
+            painted.append(row);
+    }
+    m_occasions.setRows(painted);
     m_paintedDate = paintedDate;
 
     int selection = -1;
@@ -287,6 +311,7 @@ void TodayViewModel::paintDiary()
     if (selectionChanged)
         emit selectedOccasionChanged();
     emit detailChanged();
+    emit categoriesChanged();
     // A sheet that survived the repaint still wants its plate, and nothing else
     // will ask for it until the next tap.
     m_artwork.ensureSelectedOccasion(m_occasions.at(m_selectedOccasion));
@@ -485,6 +510,36 @@ bool TodayViewModel::isLandDay() const
 QString TodayViewModel::portName() const
 {
     return visiblePortName();
+}
+
+QString TodayViewModel::clockChangeAdvisory() const
+{
+    if (!m_repo)
+        return {};
+    const ClockChangeAdvisory adv = ShipClockHorizonService::checkTonight(*m_repo);
+    if (adv.deltaMinutes == 0 || AppMode::lookLock())
+        return {};
+    return adv.message;
+}
+
+QString TodayViewModel::activeCategory() const
+{
+    if (!m_activeCategory.isEmpty())
+        return m_activeCategory;
+    return OccasionFilterService::categoryName(OccasionCategory::All);
+}
+
+void TodayViewModel::setActiveCategory(const QString &category)
+{
+    if (category == m_activeCategory)
+        return;
+    m_activeCategory = category;
+    paintDiary();
+}
+
+bool TodayViewModel::lookLock() const
+{
+    return AppMode::lookLock();
 }
 
 QAbstractItemModel *TodayViewModel::occasions() const

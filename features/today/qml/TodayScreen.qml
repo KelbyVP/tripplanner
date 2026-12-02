@@ -221,6 +221,15 @@ Item {
                         font.weight: Font.Bold
                         elide: Text.ElideRight
                     }
+                    Text {
+                        anchors.left: dateText.left
+                        anchors.top: dateText.bottom
+                        visible: text !== ""
+                        text: Today.clockChangeAdvisory
+                        color: Skin.muted
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(12)
+                    }
                     MouseArea {
                         id: nextDayCue
                         objectName: "nextDayCue"
@@ -259,9 +268,59 @@ Item {
                 }
 
                 Item {
+                    id: categoryFilters
+                    objectName: "categoryFilters"
+                    property string label: Today.activeCategory
+                    visible: !Today.lookLock && Today.categoryChoices.length > 1
+                    x: 16
+                    y: diaryHead.y + diaryHead.height + (visible ? 8 : 0)
+                    width: diary.width - 32
+                    height: visible ? 28 : 0
+
+                    Row {
+                        id: filterChips
+                        spacing: 8
+                        height: categoryFilters.label.length === 0 ? 0 : 28
+
+                        Repeater {
+                            objectName: "categoryChoiceRepeater"
+                            model: Today.categoryChoices
+
+                            delegate: Item {
+                                id: chip
+                                required property int index
+                                required property string modelData
+                                width: chipText.implicitWidth + 16
+                                height: 28
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 4
+                                    color: Skin.navy
+                                    visible: chip.modelData === Today.activeCategory
+                                }
+                                Text {
+                                    id: chipText
+                                    anchors.centerIn: parent
+                                    text: Today.categoryChoices[chip.index]
+                                    color: chip.modelData === Today.activeCategory
+                                           ? Skin.kraft : Skin.ink
+                                    font.family: Skin.fontSans
+                                    font.pixelSize: Theme.sp(12)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: Today.activeCategory = chip.modelData
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Item {
                     id: travelSlotItem
                     x: 14
-                    y: diaryHead.y + diaryHead.height + 8
+                    y: categoryFilters.y + categoryFilters.height + 8
                     width: diary.width - 28
                     height: childrenRect.height
                 }
