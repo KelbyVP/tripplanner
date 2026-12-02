@@ -1,4 +1,4 @@
-#include "money_view_model.h"
+#include "MoneyViewModel.h"
 #include "ui/QmlSingleton.h"
 #include "ui/SessionInstall.h"
 

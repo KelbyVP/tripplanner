@@ -7,7 +7,7 @@
 #include <QJsonObject>
 #include <QVariantList>
 
-#include "money/money_view_model.h"
+#include "money/MoneyViewModel.h"
 #include "fake/FakeTripRepository.h"
 #include "support/EscapeDays.h"
 

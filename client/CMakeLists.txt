@@ -276,7 +276,7 @@ target_link_libraries(TripPlannerPlan PUBLIC
 tp_forbid_network(TripPlannerPlan)
 
 qt_add_library(TripPlannerMoney STATIC
-    money/money_view_model.cpp
+    money/MoneyViewModel.cpp
 )
 target_include_directories(TripPlannerMoney PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
