@@ -17,6 +17,8 @@ set(TP_SOURCES
     SyncPushChannel.cpp
     SyncPullChannel.cpp
     DeviceRegisterChannel.cpp
+    InviteCode.cpp
+    OnboardingService.cpp
     OnboardingViewModel.cpp
 )
 qt_add_library(TripPlannerHost STATIC ${TP_SOURCES})
@@ -33,10 +35,12 @@ set(TP_NETWORK_SOURCES
     DriveConsentSignIn.cpp
     BlockedQmlNetwork.cpp
     TravelItemStore.cpp
+    TravelItemsRemote.cpp
     TravelItemViewModel.cpp
     UpdateService.cpp
     UpdateApplier.cpp
     UpdateViewModel.cpp
+    OnboardingProduction.cpp
 )
 qt_add_library(TripPlannerNetwork STATIC ${TP_NETWORK_SOURCES})
 target_include_directories(TripPlannerNetwork PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

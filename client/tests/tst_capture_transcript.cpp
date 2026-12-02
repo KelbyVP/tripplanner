@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 
 #include "capture/CaptureController.h"
+#include "support/FakeCaptureSources.h"
 #include "capture/CaptureClock.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePlatformServices.h"
@@ -193,8 +194,7 @@ void TstCaptureTranscript::deniedRecognizerKeepsAudioEmptyTranscript()
 void TstCaptureTranscript::watchdogTimeoutKeepsAudioEmptyTranscript()
 {
     HangSpeechBackend hang;
-    SpeechController speech(&hang);
-    speech.setWatchdogTimeoutForTest(50);
+    SpeechController speech(&hang, 50);
     Harness h;
     h.consumeFirstUse();
     h.cap.setSpeech(&speech);
@@ -338,8 +338,7 @@ void TstCaptureTranscript::staleRecognizedDoesNotWriteTranscript()
 void TstCaptureTranscript::secondVoiceTakeWhileListeningDoesNotRetarget()
 {
     HangSpeechBackend hang;
-    SpeechController speech(&hang);
-    speech.setWatchdogTimeoutForTest(5000);
+    SpeechController speech(&hang, 5000);
     Harness h;
     h.consumeFirstUse();
     h.cap.setSpeech(&speech);

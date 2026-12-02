@@ -144,6 +144,39 @@ describe("the collections the shipped client names", () => {
     )
   })
 
+  it("authorizes trip_items writes with the migration's trip and scope (expected)", () => {
+    // 023 requires relation fields `trip` and `scope`. A writer that still
+    // filters `trip_id`, or that names the collection without reading a
+    // login from AssetLoginPool, is the unauthenticated POST this gate is for.
+    assert.ok(named.has("trip_items"), "no shipped source names trip_items")
+    const files = named.get("trip_items")
+    for (const file of files) {
+      const body = code(file)
+      assert.ok(body.includes('QStringLiteral("trip")'), file + " omits trip")
+      assert.ok(body.includes('QStringLiteral("scope")'), file + " omits scope")
+      assert.ok(body.includes("loginFor("), file + " does not read AssetLoginPool")
+      assert.ok(body.includes(".token("), file + " does not send the session token")
+      assert.equal(body.includes("trip_id"), false, file + " still names trip_id")
+      assert.equal(body.includes(":8091"), false, file + " names a live port")
+      assert.equal(body.includes("100.102.12.105"), false, file + " names a live host")
+      assert.equal(body.includes("PocketBase"), false, file + " names the server product")
+    }
+  })
+
+  it("verify-ui scans client qml and refuses a split URL unless the file is cited (expected)", () => {
+    const gate = readFileSync(join(ROOT, "tools/verify-ui.ps1"), "utf8")
+    assert.ok(gate.includes("client\\qml"), "verify-ui omits client\\qml")
+    assert.match(gate, /\$splitUrl/, "verify-ui has no split-URL pattern")
+    assert.match(gate, /https\?:/, "verify-ui split pattern does not match https:")
+    assert.ok(gate.includes("_ANDROID_OPENSSL_URL"), "openssl pin is not cited")
+    assert.ok(gate.includes("host\\DriveUploadTransport.cpp"), "Drive upload is not cited")
+    assert.ok(gate.includes("host\\DriveHttp.cpp"), "Drive http is not cited")
+    assert.ok(gate.includes("host\\DriveOAuth.cpp"), "Drive oauth is not cited")
+    assert.ok(gate.includes("host\\DriveOAuth.h"), "Drive oauth header is not cited")
+    assert.ok(gate.includes("host\\UpdateService.h"), "update feed file is not cited")
+    assert.ok(gate.includes("update feed"), "update feed allowlist has no reason")
+  })
+
   it("keeps the pack's state field and the schema's in step (expected)", () => {
     // The other half of the same defect: the collection can be right while the
     // field is the deleted one. The client writes exactly this field name.

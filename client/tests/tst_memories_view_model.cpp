@@ -14,6 +14,7 @@
 
 #include "capture/CaptureController.h"
 #include "capture/CaptureSources.h"
+#include "support/FakeCaptureSources.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakeFaceBackend.h"
 #include "fake/FakeFaceIndex.h"

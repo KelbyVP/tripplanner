@@ -45,6 +45,8 @@ tp_add_cpp_test(tst_device_register tst_device_register.cpp
 tp_add_cpp_test(tst_onboarding_vm tst_onboarding_vm.cpp
     LIBRARIES TripPlannerHost
     INCLUDES ${TP_HOST_FAKES})
+tp_add_cpp_test(tst_onboarding_production tst_onboarding_production.cpp
+    LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml)
 tp_add_cpp_test(tst_occasion_mapper tst_occasion_mapper.cpp
     LIBRARIES TripPlannerHost)
 tp_add_cpp_test(tst_occasion_descriptor tst_occasion_descriptor.cpp

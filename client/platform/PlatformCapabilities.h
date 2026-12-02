@@ -1,6 +1,7 @@
 #pragma once
 
-#include <QObject>
+#include "platform/ICapabilities.h"
+
 #include <QQmlEngine>
 #include <QString>
 
@@ -22,7 +23,7 @@ struct PlatformDefaults {
 PlatformDefaults capabilityDefaultsFor(const QString &osName);
 
 /// The QML singleton `Platform`.
-class PlatformCapabilities : public QObject
+class PlatformCapabilities : public ICapabilities
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(Platform)
@@ -47,18 +48,9 @@ public:
     /// This machine's platform name, as the defaults table reads it.
     static QString platformName();
 
-    bool hasCamera() const { return m_now.hasCamera; }
-    bool hasKeyboard() const { return m_now.hasKeyboard; }
-    bool ownsWholeScreen() const { return m_now.ownsWholeScreen; }
-
-    /// Test seams. Production never calls these: the defaults are the answer.
-    void setHasCameraForTest(bool value);
-    void setHasKeyboardForTest(bool value);
-    void setOwnsWholeScreenForTest(bool value);
-    void resetForTest();
-
-signals:
-    void capabilitiesChanged();
+    bool hasCamera() const override { return m_now.hasCamera; }
+    bool hasKeyboard() const override { return m_now.hasKeyboard; }
+    bool ownsWholeScreen() const override { return m_now.ownsWholeScreen; }
 
 private:
     PlatformDefaults m_now;

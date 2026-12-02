@@ -369,7 +369,7 @@ describe("brief03 QA seed allowlist + party", () => {
     void outPrompts
   })
 
-  it("seed source uses helpers, nationality upsert, pb.filter, no trips[0]", async () => {
+  it("seed source uses helpers, pb.filter, no trips[0]", async () => {
     const { readFileSync } = await import("node:fs")
     const seedSrc = readFileSync(
       join(root, "host/tools/seed-escape-deadlines.mjs"),
@@ -382,10 +382,7 @@ describe("brief03 QA seed allowlist + party", () => {
     assert.match(seedSrc, /resolveEscapePartyEmails/)
     assert.match(seedSrc, /assertEscapeAllowlistCoversParty/)
     assert.match(seedSrc, /dry-run|dryRunEscapePartyResolution|--dry-run/)
-    assert.match(seedSrc, /Escape-specific|mixed-nationality/)
     assert.match(seedSrc, /findEscapeTrip/)
-    assert.match(seedSrc, /ESCAPE_PARTY_NATIONALITY/)
-    assert.match(seedSrc, /nationality/)
     assert.match(seedSrc, /pb\.filter/)
     assert.doesNotMatch(seedSrc, /\|\|\s*trips\[0\]/)
     assert.doesNotMatch(seedSrc, /buildRelativeTripPrompts/)

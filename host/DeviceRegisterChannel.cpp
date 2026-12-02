@@ -3,18 +3,20 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSettings>
 #include <QUrl>
-#include <cstdlib>
 
 namespace {
 const QLatin1StringView kRegisterPath("/api/tp/register");
+
+QString messageFromBody(const QByteArray &body)
+{
+    const QJsonObject answer = QJsonDocument::fromJson(body).object();
+    return answer.value(QStringLiteral("message")).toString();
+}
 }
 
-DeviceRegisterChannel::DeviceRegisterChannel(IAssetTransport &transport,
-                                             std::function<void()> onRegistered)
+DeviceRegisterChannel::DeviceRegisterChannel(IAssetTransport &transport)
     : m_router(transport)
-    , m_onRegistered(std::move(onRegistered))
 {
 }
 
@@ -33,27 +35,35 @@ QString DeviceRegisterChannel::lastError() const
     return m_lastError;
 }
 
-void DeviceRegisterChannel::registerDevice(const QString &code, const QString &label, const QString &platform)
+void DeviceRegisterChannel::fail(const QString &error,
+                                 const std::function<void(const Registration &, const QString &)> &done)
+{
+    m_lastError = error;
+    if (done)
+        done(Registration(), error);
+}
+
+void DeviceRegisterChannel::registerDevice(const QString &inviteCode, const QString &label,
+                                           const QString &platform,
+                                           std::function<void(const Registration &, const QString &)> done)
 {
     if (m_inFlight)
         return;
 
     if (m_baseUrl.trimmed().isEmpty()) {
-        m_lastError = QStringLiteral("no server address");
+        fail(QStringLiteral("no server address"), done);
         return;
     }
 
-    QString actualCode = code.trimmed();
-    if (actualCode.isEmpty())
-        actualCode = QString::fromLocal8Bit(qgetenv("TP_INVITE_CODE")).trimmed();
-
+    const QString actualCode = inviteCode.trimmed();
     if (actualCode.isEmpty()) {
-        m_lastError = QStringLiteral("no invite code provided");
+        fail(QStringLiteral("no invite code provided"), done);
         return;
     }
 
     m_lastError.clear();
     m_inFlight = true;
+    m_done = std::move(done);
 
     QJsonObject body;
     body.insert(QStringLiteral("code"), actualCode);
@@ -65,36 +75,32 @@ void DeviceRegisterChannel::registerDevice(const QString &code, const QString &l
     QUrl url(m_baseUrl);
     url.setPath(QString(kRegisterPath));
     m_router.post(url, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact),
-                  [this](ArtworkReply reply) {
-                      finish(reply);
-                  });
+                  [this](ArtworkReply reply) { finish(reply); });
 }
 
 void DeviceRegisterChannel::finish(const ArtworkReply &reply)
 {
     m_inFlight = false;
 
+    Registration registration;
     if (reply.status != 200) {
-        m_lastError = reply.error.isEmpty()
+        QString detail = reply.error;
+        if (detail.isEmpty())
+            detail = messageFromBody(reply.body);
+        m_lastError = detail.isEmpty()
             ? QStringLiteral("the server answered %1").arg(reply.status)
-            : reply.error;
-        return;
+            : detail;
+    } else {
+        const QJsonObject answer = QJsonDocument::fromJson(reply.body).object();
+        registration.deviceId = answer.value(QStringLiteral("device")).toString();
+        registration.userId = answer.value(QStringLiteral("user")).toString();
+        if (registration.deviceId.isEmpty() || registration.userId.isEmpty()) {
+            registration = {};
+            m_lastError = QStringLiteral("invalid response format");
+        }
     }
 
-    const QJsonObject answer = QJsonDocument::fromJson(reply.body).object();
-    const QString deviceId = answer.value(QStringLiteral("device")).toString();
-    const QString userId = answer.value(QStringLiteral("user")).toString();
-
-    if (deviceId.isEmpty() || userId.isEmpty()) {
-        m_lastError = QStringLiteral("invalid response format");
-        return;
-    }
-
-    QSettings settings;
-    settings.setValue(QStringLiteral("tp_device_id"), deviceId);
-    settings.setValue(QStringLiteral("tp_user_id"), userId);
-    settings.sync();
-
-    if (m_onRegistered)
-        m_onRegistered();
+    auto done = std::move(m_done);
+    if (done)
+        done(registration, m_lastError);
 }

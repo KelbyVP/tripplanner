@@ -7,29 +7,38 @@
 
 class IAssetTransport;
 
-/// Registers this device with the server (TDD Phase 3.6 remainder - Slice 2).
+/// Ids from a successful device register. Empty when the call failed.
+struct Registration
+{
+    QString deviceId;
+    QString userId;
+};
+
+/// Posts an invite code to the device-register route.
 ///
-/// Sends a POST /api/tp/register with an invite code. On success (200), stores
-/// the resulting device id and user in QSettings, and fires the continuation.
-/// In-flight requests are skipped to avoid redundant fetches.
+/// The caller owns persistence and any environment lookup. This type does neither.
 class DeviceRegisterChannel
 {
 public:
-    DeviceRegisterChannel(IAssetTransport &transport, std::function<void()> onRegistered = nullptr);
+    explicit DeviceRegisterChannel(IAssetTransport &transport);
 
     void setBaseUrl(const QString &url);
 
-    /// If code is empty, reads from TP_INVITE_CODE environment variable.
-    void registerDevice(const QString &code, const QString &label, const QString &platform);
+    /// `inviteCode` is the only code this call sends. `done` runs when the
+    /// attempt finishes. A second call while one is in flight is ignored.
+    void registerDevice(const QString &inviteCode, const QString &label, const QString &platform,
+                        std::function<void(const Registration &, const QString &error)> done = {});
 
     bool inFlight() const;
     QString lastError() const;
 
 private:
+    void fail(const QString &error,
+              const std::function<void(const Registration &, const QString &)> &done);
     void finish(const ArtworkReply &reply);
 
     AssetReplyRouter m_router;
-    std::function<void()> m_onRegistered;
+    std::function<void(const Registration &, const QString &)> m_done;
     QString m_baseUrl;
     bool m_inFlight{false};
     QString m_lastError;

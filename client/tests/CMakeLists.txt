@@ -49,9 +49,11 @@ tp_add_cpp_test(tst_layout_service tst_layout_service.cpp
 tp_add_cpp_test(tst_device_identity tst_device_identity.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_platform_capabilities tst_platform_capabilities.cpp
-    LIBRARIES TripPlannerClient)
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_action_registry tst_action_registry.cpp
-    LIBRARIES TripPlannerClient)
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_frame_view_model tst_frame_view_model.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
@@ -97,6 +99,9 @@ tp_add_cpp_test(tst_day_shortlist_failclosed tst_day_shortlist_failclosed.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_capture_controller tst_capture_controller.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_qt_location_source tst_qt_location_source.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_capture_session tst_capture_session.cpp

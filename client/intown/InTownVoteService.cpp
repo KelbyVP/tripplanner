@@ -74,14 +74,11 @@ void InTownVoteService::projectHardConstraints(const QString &travelerId,
                                               const QHash<QString, QStringList> &cardTags,
                                               const TasteProfileService &tasteService)
 {
+    // hasHardConflict reads the profile file. One projection reads it once.
+    const TasteProfile profile = tasteService.loadProfile(travelerId);
     for (auto it = cardTags.constBegin(); it != cardTags.constEnd(); ++it) {
-        const QString &optionId = it.key();
-        const QStringList &tags = it.value();
-
-        if (tasteService.hasHardConflict(travelerId, tags)) {
-            // K41: Auto-upsert "cant" mark for hard conflict
-            setMark(optionId, QStringLiteral("cant"), 0);
-        }
+        if (profile.hasHardConflict(it.value()))
+            setMark(it.key(), QStringLiteral("cant"), 0);
     }
 }
 

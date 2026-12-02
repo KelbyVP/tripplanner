@@ -10,6 +10,7 @@
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { applyPbFilter } from "./artwork-request-lib.mjs"
 import { captionLib } from "./caption-hooks.mjs"
 import { getProvider } from "./caption-providers/index.mjs"
 import {
@@ -22,9 +23,28 @@ import {
 import { logQueueResult, runCli, runWorkerMain } from "./artwork-cli-bootstrap.mjs"
 
 const require = createRequire(import.meta.url)
-const resolve = require(join(dirname(fileURLToPath(import.meta.url)), "../pb_hooks/pipeline/resolve.js"))
+const hookRoot = join(dirname(fileURLToPath(import.meta.url)), "../pb_hooks")
+const resolve = require(join(hookRoot, "pipeline/resolve.js"))
+const descriptors = require(join(hookRoot, "pipeline/descriptors.js"))
 const dateIso = resolve.dateIso
 const asId = resolve.asId
+
+// A date key repeats on the next trip. Scope is the other wall.
+function partitionName() {
+  return descriptors.CAPTION_DESCRIPTOR.partitionField
+}
+
+function samePartitionAndScope(row, other) {
+  const field = partitionName()
+  return asId(other[field]) === asId(row[field]) && asId(other.scope) === asId(row.scope)
+}
+
+function captionScopeFilter(pb, row) {
+  const field = partitionName()
+  const params = { scope: asId(row && row.scope) }
+  params[field] = asId(row && row[field])
+  return applyPbFilter(pb, field + " = {:" + field + "} && scope = {:scope}", params)
+}
 
 async function loadSnapshot(pb, row) {
   const dayRow = await pb.collection("days").getOne(row.subject_id)
@@ -38,11 +58,14 @@ async function loadSnapshot(pb, row) {
       tripStart = ""
     }
   }
+  const field = partitionName()
   const siblings = await pb.collection("days").getFullList({
-    filter: tripId ? 'trip = "' + tripId + '"' : "",
+    filter: tripId
+      ? applyPbFilter(pb, field + " = {:" + field + "}", { [field]: tripId })
+      : "",
   })
   const occasions = await pb.collection("occasions").getFullList({
-    filter: 'day = "' + dayRow.id + '"',
+    filter: applyPbFilter(pb, "day = {:day}", { day: dayRow.id }),
   })
   const day = {
     id: dayRow.id,
@@ -77,14 +100,21 @@ async function loadSnapshot(pb, row) {
 }
 
 async function loadLedger(pb, row) {
-  const all = await pb.collection("captions").getFullList()
-  return all.filter((r) => r && r.subject_key !== row.subject_key && r.text)
+  const all = await pb.collection("captions").getFullList({
+    filter: captionScopeFilter(pb, row),
+  })
+  return all.filter(
+    (r) => r && samePartitionAndScope(row, r) && r.subject_key !== row.subject_key && r.text
+  )
 }
 
 async function supersedeOlder(pb, row) {
-  const all = await pb.collection("captions").getFullList()
+  const all = await pb.collection("captions").getFullList({
+    filter: captionScopeFilter(pb, row),
+  })
   for (const other of all) {
     if (!other || other.id === row.id) continue
+    if (!samePartitionAndScope(row, other)) continue
     if (other.subject_key !== row.subject_key) continue
     if (other.role && other.role !== row.role) continue
     if (other.status === "approved" || other.status === "published") {

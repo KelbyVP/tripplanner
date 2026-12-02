@@ -93,5 +93,9 @@ void UpdateViewModel::dismiss()
 
 void UpdateViewModel::openDownloadUrl()
 {
-    QDesktopServices::openUrl(QUrl(QStringLiteral("https:") + QStringLiteral("//pb.rock-my-retirement.com/updates-tripplanner/TripPlanner-release.apk")));
+    if (!m_service)
+        return;
+    QUrl url(m_service->updateBaseUrl());
+    url.setPath(url.path() + QStringLiteral("/TripPlanner-release.apk"));
+    QDesktopServices::openUrl(url);
 }

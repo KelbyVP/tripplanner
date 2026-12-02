@@ -55,7 +55,7 @@ Item {
                     text: root.emptyLine
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(14)
-                    color: Skin.inkMuted
+                    color: Skin.muted
                 }
             }
         }

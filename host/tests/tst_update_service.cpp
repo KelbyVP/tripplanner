@@ -190,6 +190,19 @@ void TstUpdateService::headerDoesNotHardcodeInstalledVersion()
     const QString text = QString::fromUtf8(header.readAll());
     QVERIFY(!text.contains(QStringLiteral("0.6.0")));
     QVERIFY(!text.contains(QStringLiteral("m_currentVersionCode{600}")));
+
+    // One literal. A split "https:" + "//..." is how this URL used to walk
+    // past the no-network grep, and the gate has to name the file and why.
+    QVERIFY(text.contains(QStringLiteral(
+        "https://pb.rock-my-retirement.com/updates-tripplanner")));
+    QVERIFY(!text.contains(QStringLiteral("QStringLiteral(\"https:\")")));
+
+    QFile gate(QStringLiteral(TP_REPO_ROOT "/tools/verify-ui.ps1"));
+    QVERIFY(gate.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString gateText = QString::fromUtf8(gate.readAll());
+    QVERIFY(gateText.contains(QStringLiteral("host\\UpdateService.h")));
+    QVERIFY(gateText.contains(QStringLiteral("_ANDROID_OPENSSL_URL")));
+    QVERIFY(gateText.contains(QStringLiteral("update feed")));
 }
 
 void TstUpdateService::appStampComesFromProjectVersion()

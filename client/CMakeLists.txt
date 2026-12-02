@@ -77,6 +77,7 @@ qt_add_library(TripPlannerClient STATIC
     screening/FileScreenMedia.cpp
     platform/PlatformServices.cpp
     platform/SleepCounters.cpp
+    platform/ICapabilities.h
     platform/PlatformCapabilities.cpp
     TripRepositorySignals.h
 )

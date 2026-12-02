@@ -18,7 +18,10 @@ class SpeechController : public ISpeechController
 
 public:
     explicit SpeechController(QObject *parent = nullptr);
-    explicit SpeechController(ISpeechBackend *backend, QObject *parent = nullptr);
+    /// timeoutMs is the no-result watchdog. Production leaves the default.
+    /// A test passes a short budget so it does not wait out the live timeout.
+    explicit SpeechController(ISpeechBackend *backend, int timeoutMs = 30000,
+                              QObject *parent = nullptr);
     ~SpeechController() override;
 
     bool available() const override;
@@ -34,9 +37,6 @@ public:
 
     /// Current owner token, empty when Free. Test / debug only.
     QString currentOwner() const { return m_ownerId; }
-
-    /// Test hook: shrinks the no-result watchdog so suites don't wait 30 s.
-    void setWatchdogTimeoutForTest(int ms);
 
 protected:
     /// Updates m_listening, arms/clears the watchdog, and emits

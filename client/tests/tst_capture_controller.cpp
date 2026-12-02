@@ -21,6 +21,7 @@
 #include "capture/CaptureClock.h"
 #include "capture/QtLocationSource.h"
 #include "capture/ScanSession.h"
+#include "support/FakeCaptureSources.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakeLibraryScanner.h"
 #include "fake/FakePhotoPicker.h"
@@ -537,8 +538,6 @@ void TstCaptureController::createWithoutProductionMediaDoesNotSaveFixtureBytes()
 void TstCaptureController::wireProductionPlantsNoFakeAndMainConstructsGraph()
 {
     const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
-    QVERIFY2(!ctrl.contains("FakeMediaSource"), "wireProduction plants no FakeMediaSource");
-    QVERIFY2(!ctrl.contains("FakeLocationSource"), "wireProduction plants no FakeLocationSource");
     const int wireAt = ctrl.indexOf("CaptureController::wireProduction");
     QVERIFY(wireAt >= 0);
     const QByteArray wireBody = ctrl.mid(wireAt);

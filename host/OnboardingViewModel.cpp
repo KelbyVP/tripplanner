@@ -1,122 +1,51 @@
 #include "OnboardingViewModel.h"
-#include "DeviceRegisterChannel.h"
-
-#include <QCoreApplication>
-#include <QSettings>
-
-#include <QStringList>
 
 #include "FixtureRepository.h"
+#include "InviteCode.h"
+#include "OnboardingService.h"
+
+#include <QCoreApplication>
+#include <QtEnvironmentVariables>
+#include <QPointer>
+#include <QSettings>
 #include <QVariantMap>
 
 namespace {
-
-QString normalized(const QString &raw)
-{
-    const QString trimmed = raw.trimmed().toLower();
-    QString result;
-    bool inSeparator = false;
-    for (const QChar ch : trimmed) {
-        if (ch.isLetterOrNumber()) {
-            result.append(ch);
-            inSeparator = false;
-        } else if (ch.isSpace() || ch == QLatin1Char('-') || ch == QLatin1Char(',') || ch == QLatin1Char('.') || ch == QLatin1Char('_') || ch == QLatin1Char('/') || ch == QLatin1Char('\\') || ch == QChar(0x00B7)) {
-            // Convert any whitespace, commas, dots, slashes, middle dots, or hyphens into a single hyphen delimiter
-            if (!result.isEmpty() && !inSeparator) {
-                result.append(QLatin1Char('-'));
-                inSeparator = true;
-            }
-        }
-        // Other stray characters (e.g. quotes, brackets) are discarded
-    }
-    // Trim trailing hyphen if any
-    while (result.endsWith(QLatin1Char('-')))
-        result.chop(1);
-    return result;
-}
-
-QString envCode()
-{
-    return QString::fromLocal8Bit(qgetenv("TP_INVITE_CODE")).trimmed();
-}
 
 bool hasWordUsed(const QString &error)
 {
     const QString lower = error.toLower();
     const QStringList words = lower.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     for (const QString &w : words) {
-        if (w == QLatin1String("used") || w.startsWith(QLatin1String("used,")) || w.startsWith(QLatin1String("used.")))
+        if (w == QLatin1String("used") || w.startsWith(QLatin1String("used,"))
+            || w.startsWith(QLatin1String("used.")))
             return true;
     }
     return false;
 }
 
-// Maps a DeviceRegisterChannel error to the app-spec §3.5 copy contract.
 QString translateError(const QString &error)
 {
     const QString e = error.trimmed();
     if (e.compare(QLatin1String("no invite code provided"), Qt::CaseInsensitive) == 0)
         return QStringLiteral("Enter all 4 words of your invite code.");
-    if (e.contains(QLatin1String("redeem"), Qt::CaseInsensitive)
-        || hasWordUsed(e))
+    if (e.contains(QLatin1String("redeem"), Qt::CaseInsensitive) || hasWordUsed(e))
         return QStringLiteral("That code was already used.");
     if (e.contains(QLatin1String("know"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("carries that code"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("invalid code"), Qt::CaseInsensitive))
         return QStringLiteral("We do not know that code. Check each word.");
-    // Default: any other failure (network unreachable, timeout, no address,
-    // empty server response) is an offline-style condition with a retry path.
     return QStringLiteral("No connection. Check Wi-Fi or cellular.");
 }
 
-bool settingsHaveCredentials()
-{
-    QSettings settings;
-    const QString deviceId = settings.value(QStringLiteral("tp_device_id")).toString();
-    const QString userId = settings.value(QStringLiteral("tp_user_id")).toString();
-    return !deviceId.isEmpty() && !userId.isEmpty();
-}
-
-#include "IAssetTransport.h"
-
-class NullAssetTransport : public IAssetTransport
-{
-public:
-    QString get(const QUrl &, const QString &) override { return {}; }
-    QString post(const QUrl &, const QString &, const QByteArray &) override {
-        return {};
-    }
-    QString patch(const QUrl &, const QString &, const QByteArray &) override { return {}; }
-    AssetTransportSignals *transportSignals() const override {
-        return const_cast<AssetTransportSignals *>(&m_signals);
-    }
-private:
-    AssetTransportSignals m_signals;
-};
-
 } // namespace
 
-OnboardingViewModel *OnboardingViewModel::instance()
-{
-    static NullAssetTransport nullTransport;
-    static DeviceRegisterChannel registerChannel(nullTransport);
-    static OnboardingViewModel vm(registerChannel);
-    return &vm;
-}
-
-OnboardingViewModel *OnboardingViewModel::create(QQmlEngine *, QJSEngine *)
-{
-    return instance();
-}
-
-OnboardingViewModel::OnboardingViewModel(DeviceRegisterChannel &channel, QObject *parent)
+OnboardingViewModel::OnboardingViewModel(OnboardingService &service, QObject *parent)
     : QObject(parent)
-    , m_channel(channel)
-    , m_deviceLabel(QString::fromLocal8Bit(qgetenv("TP_DEVICE_LABEL")))
+    , m_service(service)
+    , m_deviceLabel(qEnvironmentVariable("TP_DEVICE_LABEL"))
 {
-    m_isOnboarded = settingsHaveCredentials();
-    m_watchTimer.setInterval(10);
-    connect(&m_watchTimer, &QTimer::timeout, this, &OnboardingViewModel::pollCompletion);
+    m_isOnboarded = m_service.hasCredentials();
 }
 
 bool OnboardingViewModel::isOnboarded() const
@@ -128,6 +57,12 @@ QString OnboardingViewModel::currentTraveler() const
 {
     QSettings settings;
     return settings.value(QStringLiteral("display_name")).toString();
+}
+
+QString OnboardingViewModel::currentTravelerId() const
+{
+    QSettings settings;
+    return settings.value(QStringLiteral("tp_traveler_key")).toString().trimmed().toLower();
 }
 
 QVariantList OnboardingViewModel::availableTravelers() const
@@ -231,15 +166,15 @@ void OnboardingViewModel::setDeviceLabel(const QString &label)
 
 QString OnboardingViewModel::normalizeCode(const QString &raw)
 {
-    return normalized(raw);
+    return InviteCode::normalize(raw).text();
 }
 
 void OnboardingViewModel::redeemCode(const QString &code)
 {
-    if (m_inFlight || m_channel.inFlight())
+    if (m_inFlight)
         return;
 
-    const QString normalizedCode = normalized(code);
+    const QString normalizedCode = InviteCode::normalize(code).text();
     if (normalizedCode.isEmpty()) {
         m_errorMessage = QStringLiteral("Enter all 4 words of your invite code.");
         emit errorMessageChanged();
@@ -249,9 +184,15 @@ void OnboardingViewModel::redeemCode(const QString &code)
     m_lastCode = normalizedCode;
     m_errorMessage.clear();
     emit errorMessageChanged();
+    m_inFlight = true;
+    emit inFlightChanged();
 
-    m_channel.registerDevice(normalizedCode, m_deviceLabel, detectPlatform());
-    startWatch();
+    QPointer<OnboardingViewModel> self(this);
+    m_service.redeem(normalizedCode, m_deviceLabel, detectPlatform(),
+                     [self](const Registration &, const QString &error) {
+                         if (self)
+                             self->settle(error);
+                     });
 }
 
 void OnboardingViewModel::retry()
@@ -263,51 +204,26 @@ void OnboardingViewModel::retry()
 QString OnboardingViewModel::inviteFromArguments(const QStringList &args)
 {
     const QStringList effectiveArgs = args.isEmpty() ? QCoreApplication::arguments() : args;
-    for (int i = 0; i < effectiveArgs.size(); ++i) {
-        if (effectiveArgs.at(i) == QLatin1String("--invite")) {
-            if (i + 1 < effectiveArgs.size())
-                return effectiveArgs.at(i + 1).trimmed();
-            return QString();
-        }
-    }
-    return QString();
+    return InviteCode::fromArguments(effectiveArgs).text();
 }
 
 bool OnboardingViewModel::processHeadlessBootstrap(const QString &cliCode)
 {
-    QString code = cliCode.trimmed();
+    QString code = InviteCode::normalize(cliCode).text();
     if (code.isEmpty())
         code = inviteFromArguments();
     if (code.isEmpty())
-        code = envCode();
+        code = InviteCode::fromEnvironment().text();
     if (code.isEmpty())
         return false;
     redeemCode(code);
     return true;
 }
 
-void OnboardingViewModel::startWatch()
+void OnboardingViewModel::settle(const QString &error)
 {
-    m_inFlight = true;
-    emit inFlightChanged();
-    if (!m_channel.inFlight()) {
-        // Synchronous failure (no server address, empty code): settle now.
-        pollCompletion();
-        return;
-    }
-    if (!m_watchTimer.isActive())
-        m_watchTimer.start();
-}
-
-void OnboardingViewModel::pollCompletion()
-{
-    if (m_channel.inFlight())
-        return;
-    m_watchTimer.stop();
     m_inFlight = false;
     emit inFlightChanged();
-
-    const QString error = m_channel.lastError();
     if (error.isEmpty())
         handleRegistrationSuccess();
     else

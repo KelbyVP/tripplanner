@@ -74,7 +74,7 @@ Rectangle {
             id: heroText
             objectName: "envelopeTarget"
             text: root.targetText
-            font.family: Skin.fontDisplay
+            font.family: Skin.fontSerif
             font.pixelSize: Theme.sp(36)
             font.bold: true
             color: Skin.ink

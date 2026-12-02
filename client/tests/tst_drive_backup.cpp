@@ -133,6 +133,7 @@ private slots:
     void aDeclinedScopeReportsNoSpace();
     void refreshFreeWithoutAWireCachesUnknown();
     void startPassMarksAFileThatDoesNotFit();
+    void emptyPassUploadsRowsOfTheResolvedScope();
     void aSecondDrainSkipsWhatAlreadyUploaded();
     void drainWithoutAWireLeavesTheRowPending();
     void aRefusedSaveMarksTheReturnedRowsFailed();
@@ -717,6 +718,32 @@ void TstDriveBackup::declinedRowDoesNotDropTheNonDeclinedTarget()
     QVERIFY(reloaded.declined(QStringLiteral("scope_declined")));
     QCOMPARE(reloaded.targetFor(QStringLiteral("scope_kelby")).accountId,
              QStringLiteral("acct_kelby"));
+}
+
+void TstDriveBackup::emptyPassUploadsRowsOfTheResolvedScope()
+{
+    Harness h;
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_d"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("acct_d"),
+                                   QStringLiteral("folder_d"),
+                                   QLatin1String(kRawToken)));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_device"),
+                   QStringLiteral("scope_d"), 40));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("row_blank"),
+                   QString(), 40));
+
+    // An empty ask is the automatic pass. It resolves to the sole target.
+    // Rows stamped with that scope go up. A blank scope id is not that target.
+    h.backup.startPass(QString());
+
+    QCOMPARE(h.index.get(QStringLiteral("row_device")).backup,
+             QStringLiteral("uploaded"));
+    QCOMPARE(h.index.get(QStringLiteral("row_blank")).backup,
+             QStringLiteral("local_only"));
+    QCOMPARE(h.transport.puts.size(), 1);
+    QCOMPARE(h.transport.puts.at(0).rowId, QStringLiteral("row_device"));
+    QCOMPARE(h.transport.puts.at(0).scopeId, QStringLiteral("scope_d"));
 }
 
 QTEST_MAIN(TstDriveBackup)

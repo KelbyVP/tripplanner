@@ -144,9 +144,8 @@ void TstSpeechController::startWithoutOwnerEmitsError()
 
 void TstSpeechController::watchdogTimeoutClearsListeningKeepsOwner()
 {
-    TestableSpeechController controller;
+    TestableSpeechController controller(nullptr, 50);
     QVERIFY(controller.tryAcquire(QStringLiteral("capture")));
-    controller.setWatchdogTimeoutForTest(50);
     QSignalSpy errorSpy(&controller, &SpeechController::error);
 
     controller.setListening(true);

@@ -15,6 +15,21 @@ private slots:
     void testFourthUpIsRefusedK24();
     void testHardTagProjectionK41();
     void testJsonRoundtrip();
+    void testHardProjectionReadsTheProfileOnce();
+};
+
+class CountingTasteService : public TasteProfileService
+{
+public:
+    using TasteProfileService::TasteProfileService;
+
+    mutable int loads{0};
+
+    TasteProfile loadProfile(const QString &travelerId) const override
+    {
+        ++loads;
+        return TasteProfileService::loadProfile(travelerId);
+    }
 };
 
 void tst_intown_vote::testRankCyclingK24()
@@ -136,6 +151,37 @@ void tst_intown_vote::testJsonRoundtrip()
     QCOMPARE(loaded.getRankForOption(QStringLiteral("opt_s")), 0);
     QCOMPARE(loaded.getMarkTypeForOption(QStringLiteral("opt_n")), QStringLiteral("up"));
     QCOMPARE(loaded.getRankForOption(QStringLiteral("opt_n")), 2);
+}
+
+void tst_intown_vote::testHardProjectionReadsTheProfileOnce()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    CountingTasteService tasteService(tempDir.path());
+
+    TasteProfile profile;
+    profile.travelerId = QStringLiteral("traveler_jill");
+    profile.hardFood = QStringList{QStringLiteral("shellfish")};
+    profile.hardActivity = QStringList{QStringLiteral("boat")};
+    QVERIFY(tasteService.saveProfile(profile));
+    tasteService.loads = 0;
+
+    InTownVoteService votes;
+    QHash<QString, QStringList> candidateCards;
+    candidateCards.insert(QStringLiteral("card_fort"),
+                          QStringList{QStringLiteral("history"), QStringLiteral("walk")});
+    candidateCards.insert(QStringLiteral("card_oysters"),
+                          QStringList{QStringLiteral("lunch"), QStringLiteral("shellfish")});
+    candidateCards.insert(QStringLiteral("card_harbour_cruise"),
+                          QStringList{QStringLiteral("tour"), QStringLiteral("boat")});
+
+    votes.projectHardConstraints(QStringLiteral("traveler_jill"), candidateCards, tasteService);
+
+    QCOMPARE(tasteService.loads, 1);
+    QCOMPARE(votes.getMarkTypeForOption(QStringLiteral("card_oysters")), QStringLiteral("cant"));
+    QCOMPARE(votes.getMarkTypeForOption(QStringLiteral("card_harbour_cruise")),
+             QStringLiteral("cant"));
+    QCOMPARE(votes.getMarkTypeForOption(QStringLiteral("card_fort")), QStringLiteral("unmarked"));
 }
 
 QTEST_MAIN(tst_intown_vote)

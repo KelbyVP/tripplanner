@@ -199,8 +199,9 @@ int main(int argc, char *argv[])
     FrameViewModel::setCreateAttach(&ArtworkSession::attachTo);
     ScreeningViewModel::setCreateAttach(&ArtworkSession::attachTo);
 
-    qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", OnboardingViewModel::instance());
-    qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", OnboardingViewModel::instance());
+    OnboardingViewModel *onboarding = OnboardingViewModel::instance();
+    qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", onboarding);
+    qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", onboarding);
     qmlRegisterSingletonType<TripGateViewModel>("TripPlanner", 1, 0, "TripGate", &TripGateViewModel::create);
     qmlRegisterSingletonType<TripGateViewModel>("TripPlanner.Skin", 1, 0, "TripGate", &TripGateViewModel::create);
     qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Travel", 1, 0, "Travel", &TravelItemViewModel::create);
@@ -210,7 +211,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonType<UpdateViewModel>("TripPlanner", 1, 0, "Update", &UpdateViewModel::create);
     qmlRegisterSingletonType<UpdateViewModel>("TripPlanner.Skin", 1, 0, "Update", &UpdateViewModel::create);
 
-    OnboardingViewModel::instance()->processHeadlessBootstrap();
+    onboarding->processHeadlessBootstrap();
 
     const QStringList args = app.arguments();
 

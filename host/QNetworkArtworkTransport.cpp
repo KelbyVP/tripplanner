@@ -47,6 +47,11 @@ QString QNetworkArtworkTransport::patch(const QUrl &url, const QString &bearer,
     return exchange(QByteArrayLiteral("PATCH"), url, bearer, json);
 }
 
+QString QNetworkArtworkTransport::destroy(const QUrl &url, const QString &bearer)
+{
+    return exchange(QByteArrayLiteral("DELETE"), url, bearer, QByteArray());
+}
+
 QString QNetworkArtworkTransport::exchange(const QByteArray &verb, const QUrl &url,
                                            const QString &bearer,
                                            const QByteArray &json)

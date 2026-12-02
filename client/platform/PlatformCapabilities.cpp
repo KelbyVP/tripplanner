@@ -23,7 +23,7 @@ PlatformDefaults capabilityDefaultsFor(const QString &osName)
 }
 
 PlatformCapabilities::PlatformCapabilities(QObject *parent)
-    : QObject(parent)
+    : ICapabilities(parent)
     , m_now(capabilityDefaultsFor(platformName()))
 {
 }
@@ -44,40 +44,4 @@ PlatformCapabilities *PlatformCapabilities::create(QQmlEngine *, QJSEngine *)
 QString PlatformCapabilities::platformName()
 {
     return QSysInfo::productType();
-}
-
-void PlatformCapabilities::setHasCameraForTest(bool value)
-{
-    if (m_now.hasCamera == value)
-        return;
-    m_now.hasCamera = value;
-    emit capabilitiesChanged();
-}
-
-void PlatformCapabilities::setHasKeyboardForTest(bool value)
-{
-    if (m_now.hasKeyboard == value)
-        return;
-    m_now.hasKeyboard = value;
-    emit capabilitiesChanged();
-}
-
-void PlatformCapabilities::setOwnsWholeScreenForTest(bool value)
-{
-    if (m_now.ownsWholeScreen == value)
-        return;
-    m_now.ownsWholeScreen = value;
-    emit capabilitiesChanged();
-}
-
-void PlatformCapabilities::resetForTest()
-{
-    const PlatformDefaults defaults = capabilityDefaultsFor(platformName());
-    if (m_now.hasCamera == defaults.hasCamera
-        && m_now.hasKeyboard == defaults.hasKeyboard
-        && m_now.ownsWholeScreen == defaults.ownsWholeScreen) {
-        return;
-    }
-    m_now = defaults;
-    emit capabilitiesChanged();
 }

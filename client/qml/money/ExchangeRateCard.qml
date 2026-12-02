@@ -49,7 +49,7 @@ Rectangle {
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(12)
                 font.bold: true
-                color: Skin.inkMuted
+                color: Skin.muted
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
             }
@@ -59,7 +59,7 @@ Rectangle {
                 width: 24
                 height: 24
                 radius: 12
-                color: Skin.surface
+                color: Skin.kraft
                 border.color: Skin.rule
                 border.width: 1
                 anchors.right: parent.right
@@ -71,7 +71,7 @@ Rectangle {
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(12)
                     font.bold: true
-                    color: Skin.inkMuted
+                    color: Skin.muted
                 }
 
                 MouseArea {
@@ -89,7 +89,7 @@ Rectangle {
             width: parent.width
             implicitHeight: heroCol.implicitHeight + 16
             radius: 6
-            color: Skin.surface
+            color: Skin.kraft
             border.color: Skin.rule
             border.width: 1
 
@@ -119,7 +119,7 @@ Rectangle {
                     text: "Rate: 1 USD = 0.91 EUR · 0.80 GBP · 1.35 CAD"
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(11)
-                    color: Skin.inkMuted
+                    color: Skin.muted
                     horizontalAlignment: Text.AlignHCenter
                 }
             }
@@ -165,7 +165,7 @@ Rectangle {
                 width: 68
                 height: 32
                 radius: 4
-                color: Skin.surface
+                color: Skin.kraft
                 border.color: Skin.rule
                 border.width: 1
 
@@ -206,7 +206,7 @@ Rectangle {
             visible: root.showWhy
             implicitHeight: whyCalloutText.implicitHeight + 16
             radius: 6
-            color: Skin.surface
+            color: Skin.kraft
             border.color: Skin.rule
             border.width: 1
 
@@ -221,7 +221,7 @@ Rectangle {
                 text: "Offline baseline rates for planning. Verify live quotes before commercial exchanges."
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(11)
-                color: Skin.inkMuted
+                color: Skin.muted
                 wrapMode: Text.Wrap
             }
         }

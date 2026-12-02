@@ -6,6 +6,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+class QNetworkAccessManager;
 class TravelItemStore;
 
 class TravelItemViewModel : public QObject
@@ -95,11 +96,14 @@ signals:
     void flightLookupCompleted(bool success, const QVariantMap &result, const QString &error);
 
 private:
-    void doFallbackLookup(const QString &airline, const QString &flightNumber, const QString &date);
+    void finishLookup(bool success, const QVariantMap &result, const QString &error);
+    QString resolvedTravelerId() const;
 
     QString m_activeFilter{QStringLiteral("mine")}; // "mine" or "all"
     QString m_activeTravelerId;
     int m_revision{0};
     bool m_isLookingUpFlight{false};
     TravelItemStore *m_store{nullptr};
+    // Lives with this model. A lookup must not build its own manager.
+    QNetworkAccessManager *m_flightNam{nullptr};
 };

@@ -7,7 +7,7 @@
 
 #include "ActionCatalogue.h"
 #include "ActionRegistry.h"
-#include "platform/PlatformCapabilities.h"
+#include "fake/FakeCapabilities.h"
 
 class TstActionRegistry : public QObject
 {
@@ -28,10 +28,10 @@ namespace {
 
 /// A capability set this test owns, so nothing depends on the machine it runs
 /// on and neither case can be reached only on one platform.
-PlatformCapabilities *withKeyboard(bool hasKeyboard, QObject *parent)
+FakeCapabilities *withKeyboard(bool hasKeyboard, QObject *parent)
 {
-    auto *caps = new PlatformCapabilities(parent);
-    caps->setHasKeyboardForTest(hasKeyboard);
+    auto *caps = new FakeCapabilities(parent);
+    caps->setHasKeyboard(hasKeyboard);
     return caps;
 }
 
@@ -86,7 +86,7 @@ void TstActionRegistry::aCapabilityChangeRepaintsTheList()
     ActionRegistry registry(caps, nullptr);
     QSignalSpy spy(&registry, &ActionRegistry::actionsChanged);
     QVERIFY(registry.enabledActions().isEmpty());
-    caps->setHasKeyboardForTest(true);
+    caps->setHasKeyboard(true);
     QCOMPARE(spy.count(), 1);
     QVERIFY(!registry.enabledActions().isEmpty());
 }
