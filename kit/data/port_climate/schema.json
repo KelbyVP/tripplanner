@@ -1,0 +1,149 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "pack_version": {
+      "type": "string",
+      "minLength": 1,
+      "missing": "pack_version is missing"
+    },
+    "default": {
+      "type": "object",
+      "missing": "default band is missing",
+      "abort": true,
+      "properties": {
+        "temp_min_c": {
+          "type": "integer",
+          "minimum": -40,
+          "missing": "default temp_min_c is missing"
+        },
+        "temp_max_c": {
+          "type": "integer",
+          "minimum": -40,
+          "missing": "default temp_max_c is missing"
+        },
+        "rain_probability_pct": {
+          "type": "integer",
+          "minimum": 0,
+          "missing": "default rain_probability_pct is missing"
+        },
+        "wind_speed_kmh": {
+          "type": "integer",
+          "minimum": 0,
+          "missing": "default wind_speed_kmh is missing"
+        },
+        "advisory_text": {
+          "type": "string",
+          "minLength": 1,
+          "missing": "default advisory_text is missing"
+        }
+      }
+    },
+    "layering_rules": {
+      "type": "object",
+      "missing": "layering_rules is missing",
+      "abort": true,
+      "properties": {
+        "warm_high_at_most_c": {
+          "type": "integer",
+          "minimum": 0,
+          "missing": "warm_high_at_most_c is missing"
+        },
+        "warm_layers": {
+          "type": "array",
+          "minItems": 1,
+          "missing": "warm_layers is missing",
+          "empty": "warm_layers is empty",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "missing": "warm_layers holds an empty name"
+          }
+        },
+        "mild_layers": {
+          "type": "array",
+          "minItems": 1,
+          "missing": "mild_layers is missing",
+          "empty": "mild_layers is empty",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "missing": "mild_layers holds an empty name"
+          }
+        },
+        "rain_above_pct": {
+          "type": "integer",
+          "minimum": 0,
+          "missing": "rain_above_pct is missing"
+        },
+        "rain_layer": {
+          "type": "string",
+          "minLength": 1,
+          "missing": "rain_layer is missing"
+        },
+        "wind_above_kmh": {
+          "type": "integer",
+          "minimum": 0,
+          "missing": "wind_above_kmh is missing"
+        },
+        "wind_layer": {
+          "type": "string",
+          "minLength": 1,
+          "missing": "wind_layer is missing"
+        }
+      }
+    },
+    "ports": {
+      "type": "array",
+      "minItems": 1,
+      "missing": "ports is missing or empty",
+      "empty": "ports is empty",
+      "abort": true,
+      "items": {
+        "type": "object",
+        "missing": "port {index} is not an object",
+        "properties": {
+          "port_name": {
+            "type": "string",
+            "minLength": 1,
+            "missing": "port {index} has no port_name"
+          },
+          "aliases": {
+            "type": "array",
+            "missing": "port {index} aliases is missing",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "missing": "port {index} holds an empty alias"
+            }
+          },
+          "temp_min_c": {
+            "type": "integer",
+            "minimum": -40,
+            "missing": "port {index} temp_min_c is missing"
+          },
+          "temp_max_c": {
+            "type": "integer",
+            "minimum": -40,
+            "missing": "port {index} temp_max_c is missing"
+          },
+          "rain_probability_pct": {
+            "type": "integer",
+            "minimum": 0,
+            "missing": "port {index} rain_probability_pct is missing"
+          },
+          "wind_speed_kmh": {
+            "type": "integer",
+            "minimum": 0,
+            "missing": "port {index} wind_speed_kmh is missing"
+          },
+          "advisory_text": {
+            "type": "string",
+            "minLength": 1,
+            "missing": "port {index} advisory_text is missing"
+          }
+        }
+      }
+    }
+  }
+}
