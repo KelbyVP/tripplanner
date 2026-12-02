@@ -1,4 +1,5 @@
 #include "capture/LibraryScanner.h"
+#include "capture/LibraryAccessGate.h"
 
 #include "JsonFileStore.h"
 #include "capture/CaptureClock.h"
@@ -15,20 +16,6 @@ bool LibraryScanner::isFolderMode() const
 namespace {
 
 const qint64 k48hMs = 48LL * 3600LL * 1000LL;
-
-QString accessName(LibraryAccess a)
-{
-    if (a == LibraryAccess::Full || a == LibraryAccess::Legacy)
-        return QStringLiteral("full");
-    if (a == LibraryAccess::Partial)
-        return QStringLiteral("partial");
-    return QStringLiteral("denied");
-}
-
-bool canScan(LibraryAccess a)
-{
-    return a == LibraryAccess::Full || a == LibraryAccess::Legacy;
-}
 
 bool indexHasSha(CaptureIndex *index, const QString &sha)
 {
@@ -90,41 +77,6 @@ DayStamp stampFrom(const BindResult &bind, const MediaInstant &instant)
 }
 
 } // namespace
-
-/// W3, decided 2026-09-06 without a device. `MediaStore.getVersion()` was section 2's only
-/// guard, and a Google Photos purge deletes and re-inserts rows. Either the re-inserted rows
-/// get fresh generations, in which case the watermark already catches them, or the purge reset
-/// the counter, in which case every re-inserted row sits below the mark and is skipped in
-/// silence. The second condition costs one comparison on a path that runs once per pass, so it
-/// is added rather than measured -- a later real purge confirms it and does not unblock it.
-///
-/// The signature of a reset is that the library's own highest generation falls below the
-/// highest an earlier pass enumerated. Nothing else can produce that: an insert only raises the
-/// live maximum, and a plain delete of the newest rows lowers it too but costs only one bounded
-/// pass whose already-imported rows the sha check drops. The test is deliberately not "a row
-/// below the mark the index does not hold": K38 lets `enumerate()` return metadata with no
-/// bytes, so on the one platform this guard exists for there is no sha to test with, and a row
-/// declined by the traveler or lying outside the trip window would fire it on every open.
-bool generationCursorVoid(const GenerationCursorInput &in)
-{
-    if (!in.storedVersion.isEmpty() && in.liveVersion != in.storedVersion)
-        return true;
-    if (!in.generationPlatform || !in.sawRows || in.seenHighWater <= 0)
-        return false;
-    return in.liveMax < in.seenHighWater;
-}
-
-LibraryAccess resolveLibraryAccess(bool readMediaImages, bool readMediaVideo,
-                                   bool visualUserSelected, bool readExternalStorage)
-{
-    if (readMediaImages && readMediaVideo)
-        return LibraryAccess::Full;
-    if (visualUserSelected)
-        return LibraryAccess::Partial;
-    if (readExternalStorage)
-        return LibraryAccess::Legacy;
-    return LibraryAccess::Denied;
-}
 
 QByteArray LibraryScanner::loadBytes(const QString &key) const
 {
@@ -190,7 +142,7 @@ ScanGateResult LibraryScan::open()
     m_state->load();
     LibraryAccess live = m_scanner->access();
     gate.access = live;
-    if (!canScan(live)) {
+    if (!libraryCanScan(live)) {
         if (m_state->hasRefusedPrompt()) {
             gate.outcome = ScanOutcome::FallbackPicker;
             return gate;
@@ -199,15 +151,15 @@ ScanGateResult LibraryScan::open()
             gate.prompted = m_scanner->requestAccess();
             live = m_scanner->access();
             gate.access = live;
-            if (canScan(live)) {
+            if (libraryCanScan(live)) {
                 gate.outcome = ScanOutcome::Scanned;
             }
         }
-        if (!canScan(live)) {
+        if (!libraryCanScan(live)) {
             const QDateTime now = m_clock ? m_clock->utcNow()
                                          : QDateTime::currentDateTimeUtc();
             m_state->setPromptRefusedAt(now.toString(Qt::ISODate));
-            m_state->setAccessLevel(accessName(live));
+            m_state->setAccessLevel(libraryAccessName(live));
             m_state->save();
             gate.outcome = ScanOutcome::FallbackPicker;
             gate.toast = true;
@@ -219,7 +171,7 @@ ScanGateResult LibraryScan::open()
     gate.outcome = ScanOutcome::Scanned;
     if (m_trip.days.isEmpty())
         return gate;
-    m_state->setAccessLevel(accessName(live));
+    m_state->setAccessLevel(libraryAccessName(live));
     const QVector<LibraryItem> raw = m_scanner->enumerate();
     const bool windows = m_scanner->isFolderMode();
     GenerationCursorInput cursor;
