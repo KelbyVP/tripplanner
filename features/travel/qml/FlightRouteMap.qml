@@ -124,12 +124,10 @@ Rectangle {
             ctx.setLineDash([4, 4]);
 
             var pinY = height - 42;
-            var usableW = width - 64;
-            var stepX = usableW / (routeMap.stopCount - 1);
 
             for (var i = 0; i < routeMap.stopCount - 1; ++i) {
-                var x1 = 32 + i * stepX;
-                var x2 = 32 + (i + 1) * stepX;
+                var x1 = Travel.pinX(i, routeMap.stopCount, width);
+                var x2 = Travel.pinX(i + 1, routeMap.stopCount, width);
                 var midX = (x1 + x2) / 2;
                 var peakY = pinY - 32;
 
@@ -167,12 +165,7 @@ Rectangle {
                 required property var modelData
                 required property int index
 
-                readonly property real pinX: {
-                    if (routeMap.stopCount <= 1) return routeMap.width / 2;
-                    var usableW = routeMap.width - 64;
-                    var step = usableW / (routeMap.stopCount - 1);
-                    return 32 + index * step;
-                }
+                readonly property real pinX: Travel.pinX(index, routeMap.stopCount, routeMap.width)
 
                 x: pinX - width / 2
                 y: routeMap.height - 56

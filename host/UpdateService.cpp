@@ -1,35 +1,16 @@
 #include "UpdateService.h"
 
+#include "AppVersion.h"
+#include "UpdateDownloader.h"
+#include "UpdateFeed.h"
+
 #include <QCoreApplication>
-#include <QCryptographicHash>
-#include <QDir>
-#include <QFile>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QNetworkReply>
-#include <QNetworkRequest>
+#include <QUrl>
 
 #ifdef Q_OS_ANDROID
 #include <QJniObject>
 #include <QtCore/qcoreapplication_platform.h>
 #endif
-
-namespace {
-
-QVector<int> parseVersionSegments(const QString &ver)
-{
-    QVector<int> segs;
-    const QStringList parts = ver.split(QLatin1Char('.'));
-    for (const QString &part : parts) {
-        bool ok = false;
-        int val = part.toInt(&ok);
-        if (ok)
-            segs.append(val);
-    }
-    return segs;
-}
-
-} // namespace
 
 UpdateService *UpdateService::instance()
 {
@@ -59,33 +40,17 @@ void UpdateService::adoptInstalledIdentity()
 
 bool UpdateService::isNewerVersionCode(int remoteCode, int currentCode)
 {
-    return remoteCode > currentCode;
+    return AppVersion::isNewerVersionCode(remoteCode, currentCode);
 }
 
 bool UpdateService::isNewerVersion(const QString &remoteVer, const QString &currentVer)
 {
-    const QVector<int> r = parseVersionSegments(remoteVer);
-    const QVector<int> c = parseVersionSegments(currentVer);
-
-    const int count = qMax(r.size(), c.size());
-    for (int i = 0; i < count; ++i) {
-        int rVal = (i < r.size()) ? r.at(i) : 0;
-        int cVal = (i < c.size()) ? c.at(i) : 0;
-        if (rVal > cVal)
-            return true;
-        if (rVal < cVal)
-            return false;
-    }
-    return false;
+    return AppVersion::isNewerVersion(remoteVer, currentVer);
 }
 
 int UpdateService::versionCodeFrom(const QString &version)
 {
-    const QVector<int> segs = parseVersionSegments(version);
-    const int maj = segs.size() > 0 ? segs.at(0) : 0;
-    const int minv = segs.size() > 1 ? segs.at(1) : 0;
-    const int pat = segs.size() > 2 ? segs.at(2) : 0;
-    return maj * 10000 + minv * 100 + pat;
+    return AppVersion::versionCodeFrom(version);
 }
 
 bool UpdateService::isUpdateAvailable(const UpdateInfo &remote,
@@ -142,43 +107,19 @@ void UpdateService::checkForUpdate()
 
     qInfo() << "[UpdateService] Checking for updates at:" << url.toString() << "currentVersionCode:" << m_currentVersionCode;
 
-    QNetworkRequest req(url);
-    QNetworkReply *reply = m_nam.get(req);
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError) {
-            qWarning() << "[UpdateService] Check failed:" << reply->errorString();
-            emit checkFailed(reply->errorString());
+    m_http.get(url, [this](const QByteArray &body, const QString &error) {
+        if (!error.isEmpty()) {
+            qWarning() << "[UpdateService] Check failed:" << error;
+            emit checkFailed(error);
             return;
         }
 
-        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        if (!doc.isObject()) {
-            qWarning() << "[UpdateService] Invalid JSON in manifest";
-            emit checkFailed(QStringLiteral("Invalid JSON in manifest"));
-            return;
-        }
-
-        QJsonObject root = doc.object();
         UpdateInfo info;
-        info.version = root.value(QStringLiteral("version")).toString().trimmed();
-        info.versionCode = root.value(QStringLiteral("versionCode")).toInt(0);
-        info.releasedAt = root.value(QStringLiteral("releasedAt")).toString();
-        info.notes = root.value(QStringLiteral("notes")).toString();
-
-        QJsonObject platforms = root.value(QStringLiteral("platforms")).toObject();
-        QJsonObject androidObj = platforms.value(QStringLiteral("android-arm64")).toObject();
-        if (androidObj.isEmpty()) {
-            // Check direct apkUrl format as fallback
-            QString fallbackUrl = root.value(QStringLiteral("apkUrl")).toString();
-            if (!fallbackUrl.isEmpty()) {
-                info.androidArtifact.url = QUrl(fallbackUrl);
-            }
-        } else {
-            info.androidArtifact.url = QUrl(androidObj.value(QStringLiteral("url")).toString());
-            info.androidArtifact.sha256 = androidObj.value(QStringLiteral("sha256")).toString().trimmed().toLower();
-            info.androidArtifact.size = static_cast<qint64>(androidObj.value(QStringLiteral("size")).toDouble(0));
+        QString parseError;
+        if (!UpdateFeed::fromManifest(body, &info, &parseError)) {
+            qWarning() << "[UpdateService]" << parseError;
+            emit checkFailed(parseError.isEmpty() ? QStringLiteral("Invalid JSON in manifest") : parseError);
+            return;
         }
 
         const bool available = isUpdateAvailable(info, m_currentVersion, m_currentVersionCode);
@@ -192,67 +133,13 @@ void UpdateService::checkForUpdate()
 
 void UpdateService::downloadUpdate(const UpdateArtifact &artifact, const QString &targetPath)
 {
-    if (!artifact.url.isValid()) {
-        emit downloadFailed(QStringLiteral("Invalid download URL"));
-        return;
-    }
-
-    QDir().mkpath(QFileInfo(targetPath).dir().absolutePath());
-    const QString partPath = targetPath + QStringLiteral(".part");
-    QFile::remove(partPath);
-
-    QFile *file = new QFile(partPath);
-    if (!file->open(QIODevice::WriteOnly)) {
-        delete file;
-        emit downloadFailed(QStringLiteral("Cannot write to target file"));
-        return;
-    }
-
-    QNetworkRequest req(artifact.url);
-    QNetworkReply *reply = m_nam.get(req);
-
-    connect(reply, &QNetworkReply::readyRead, this, [file, reply]() {
-        file->write(reply->readAll());
-    });
-
-    connect(reply, &QNetworkReply::downloadProgress, this, [this](qint64 rcv, qint64 total) {
-        emit downloadProgress(rcv, total);
-    });
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply, file, targetPath, partPath, artifact]() {
-        reply->deleteLater();
-        file->flush();
-        file->close();
-        delete file;
-
-        if (reply->error() != QNetworkReply::NoError) {
-            QFile::remove(partPath);
-            emit downloadFailed(reply->errorString());
-            return;
-        }
-
-        if (!artifact.sha256.isEmpty()) {
-            QFile checkFile(partPath);
-            if (checkFile.open(QIODevice::ReadOnly)) {
-                QCryptographicHash hash(QCryptographicHash::Sha256);
-                if (hash.addData(&checkFile)) {
-                    QString actualHash = QString::fromLatin1(hash.result().toHex()).toLower();
-                    if (actualHash != artifact.sha256) {
-                        checkFile.close();
-                        QFile::remove(partPath);
-                        emit downloadFailed(QStringLiteral("SHA-256 checksum mismatch"));
-                        return;
-                    }
-                }
-            }
-        }
-
-        QFile::remove(targetPath);
-        if (!QFile::rename(partPath, targetPath)) {
-            emit downloadFailed(QStringLiteral("Failed to rename downloaded file"));
-            return;
-        }
-
-        emit downloadFinished(targetPath);
-    });
+    UpdateDownloader::save(
+        m_http, artifact, targetPath,
+        [this](qint64 received, qint64 total) { emit downloadProgress(received, total); },
+        [this](const QString &path, const QString &error) {
+            if (!error.isEmpty())
+                emit downloadFailed(error);
+            else
+                emit downloadFinished(path);
+        });
 }

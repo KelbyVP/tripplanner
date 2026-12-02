@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TravelItemForm.h"
+
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
@@ -7,6 +9,7 @@
 #include <QVariantMap>
 
 class QNetworkAccessManager;
+class TravelItemEditor;
 class TravelItemStore;
 
 class TravelItemViewModel : public QObject
@@ -22,6 +25,8 @@ class TravelItemViewModel : public QObject
     Q_PROPERTY(int revision READ revision NOTIFY itemsUpdated)
     Q_PROPERTY(QString lastSyncError READ lastSyncError NOTIFY lastSyncErrorChanged)
     Q_PROPERTY(bool isLookingUpFlight READ isLookingUpFlight NOTIFY isLookingUpFlightChanged)
+    Q_PROPERTY(TravelItemForm *form READ form CONSTANT)
+    Q_PROPERTY(TravelItemEditor *editor READ editor CONSTANT)
 
 public:
     explicit TravelItemViewModel(QObject *parent = nullptr);
@@ -44,6 +49,10 @@ public:
 
     Q_INVOKABLE QVariantList itemsForDate(const QString &date) const;
     Q_INVOKABLE QVariantMap itemById(const QString &id) const;
+    Q_INVOKABLE double pinX(int index, int stopCount, double width) const;
+
+    TravelItemForm *form() const { return m_form; }
+    TravelItemEditor *editor() const { return m_editor; }
 
     Q_INVOKABLE void lookupFlight(const QString &airline, const QString &flightNumber, const QString &date = QString());
 
@@ -104,6 +113,8 @@ private:
     int m_revision{0};
     bool m_isLookingUpFlight{false};
     TravelItemStore *m_store{nullptr};
+    TravelItemForm *m_form{nullptr};
+    TravelItemEditor *m_editor{nullptr};
     // Lives with this model. A lookup must not build its own manager.
     QNetworkAccessManager *m_flightNam{nullptr};
 };

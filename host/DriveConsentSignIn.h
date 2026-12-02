@@ -8,6 +8,11 @@
 
 class DriveUploadTransport;
 
+class DriveConsentSignIn;
+
+DriveConsentSignIn *driveConsentPending();
+void setDriveConsentPending(DriveConsentSignIn *signIn);
+
 /// How a consent page is opened. An empty `openPage` is production: desktop
 /// opens the URL and Android asks Play Services. A caller that supplies
 /// `openPage` gets that answer instead, on every platform, so a scripted

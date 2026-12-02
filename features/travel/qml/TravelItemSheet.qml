@@ -47,76 +47,50 @@ Popup {
         }
     }
 
+    function applyForm() {
+        var form = Travel.form
+        sheet.isCloning = form.cloning
+        sheet.editingId = form.editingId
+        sheet.itemDate = form.itemDate
+        sheet.itemType = form.itemType
+        sheet.selectedTraveler = form.selectedTraveler
+        sheet.flightLegs = form.flightLegs
+        sheet.showManualFlightDetails = form.showManualFlightDetails
+        airlineInput.text = form.airline
+        flightNoInput.text = form.flightNumber
+        depAirportInput.text = form.departureAirport
+        depTimeInput.text = form.departureTime
+        arrAirportInput.text = form.arrivalAirport
+        arrTimeInput.text = form.arrivalTime
+        seatInput.text = form.seat
+        confInput.text = form.confirmation
+        notesInput.text = form.notes
+        hotelNameInput.text = form.hotelName
+        hotelAddressInput.text = form.address
+        checkOutDateInput.text = form.endDate
+        hotelConfInput.text = form.confirmation
+    }
+
     function openForNew(date, type) {
-        sheet.isCloning = false
-        sheet.editingId = ""
-        sheet.itemDate = date
-        sheet.itemType = type ? type : "flight"
-        sheet.selectedTraveler = Travel.activeTravelerId ? Travel.activeTravelerId : "all"
-        sheet.flightLegs = []
-        sheet.showManualFlightDetails = false
-
-        airlineInput.text = ""
-        flightNoInput.text = ""
-        depAirportInput.text = ""
-        depTimeInput.text = ""
-        arrAirportInput.text = ""
-        arrTimeInput.text = ""
-        seatInput.text = ""
-        confInput.text = ""
-        notesInput.text = ""
-
-        hotelNameInput.text = ""
-        hotelAddressInput.text = ""
-        checkOutDateInput.text = ""
-        hotelConfInput.text = ""
-
+        Travel.form.beginNew(date, type, Travel.activeTravelerId)
+        applyForm()
         sheet.open()
     }
 
     function openForEdit(id) {
         var item = Travel.itemById(id)
         if (!item || !item.id) return
-
-        sheet.isCloning = false
-        sheet.editingId = item.id
-        sheet.itemDate = item.date
-        sheet.itemType = item.itemType
-        sheet.selectedTraveler = item.travelerId
-        sheet.flightLegs = item.legs ? item.legs : []
-        sheet.showManualFlightDetails = (sheet.flightLegs.length === 0)
-
-        airlineInput.text = item.airline ? item.airline : ""
-        flightNoInput.text = item.flightNumber ? item.flightNumber : ""
-        depAirportInput.text = item.departureAirport ? item.departureAirport : ""
-        depTimeInput.text = item.departureTime ? item.departureTime : ""
-        arrAirportInput.text = item.arrivalAirport ? item.arrivalAirport : ""
-        arrTimeInput.text = item.arrivalTime ? item.arrivalTime : ""
-        seatInput.text = item.seat ? item.seat : ""
-        confInput.text = item.confirmation ? item.confirmation : ""
-        notesInput.text = item.notes ? item.notes : ""
-
-        hotelNameInput.text = item.hotelName ? item.hotelName : ""
-        hotelAddressInput.text = item.address ? item.address : ""
-        checkOutDateInput.text = item.endDate ? item.endDate : ""
-        hotelConfInput.text = item.confirmation ? item.confirmation : ""
-
+        Travel.form.beginEdit(item)
+        applyForm()
         sheet.open()
     }
 
     function openForClone(id) {
-        openForEdit(id)
-        sheet.isCloning = true
-        sheet.editingId = "" // Clears ID so it saves as a new cloned item
-        
-        var current = sheet.selectedTraveler
-        if (current === "kelby") sheet.selectedTraveler = "jill"
-        else if (current === "jill") sheet.selectedTraveler = "kelby"
-        else if (current === "clint") sheet.selectedTraveler = "dawnell"
-        else if (current === "dawnell") sheet.selectedTraveler = "clint"
-        else sheet.selectedTraveler = "jill"
-
-        seatInput.text = "" // Prompts for new seat
+        var item = Travel.itemById(id)
+        if (!item || !item.id) return
+        Travel.form.beginClone(item)
+        applyForm()
+        sheet.open()
     }
 
     background: Rectangle {
@@ -615,46 +589,24 @@ Popup {
                     MouseArea {
                         anchors.fill: parent
                         onClicked: {
-                            if (sheet.itemType === "flight") {
-                                var finalLegs = sheet.flightLegs;
-                                if (!finalLegs || finalLegs.length === 0) {
-                                    finalLegs = [{
-                                        legIndex: 1,
-                                        airline: airlineInput.text,
-                                        flightNumber: flightNoInput.text,
-                                        departureAirport: depAirportInput.text,
-                                        departureCity: depAirportInput.text,
-                                        departureTime: depTimeInput.text,
-                                        arrivalAirport: arrAirportInput.text,
-                                        arrivalCity: arrAirportInput.text,
-                                        arrivalTime: arrTimeInput.text,
-                                        seat: seatInput.text
-                                    }];
-                                }
-                                Travel.saveFlightWithLegs(
-                                    sheet.editingId,
-                                    sheet.itemDate,
-                                    sheet.selectedTraveler,
-                                    airlineInput.text,
-                                    flightNoInput.text,
-                                    confInput.text,
-                                    seatInput.text,
-                                    notesInput.text,
-                                    finalLegs
-                                )
-                            } else {
-                                Travel.saveHotel(
-                                    sheet.editingId,
-                                    sheet.itemDate,
-                                    checkOutDateInput.text,
-                                    sheet.selectedTraveler,
-                                    hotelNameInput.text,
-                                    hotelAddressInput.text,
-                                    hotelConfInput.text,
-                                    "",
-                                    notesInput.text
-                                )
-                            }
+                            Travel.editor.save(
+                                sheet.itemType,
+                                sheet.editingId,
+                                sheet.itemDate,
+                                checkOutDateInput.text,
+                                sheet.selectedTraveler,
+                                airlineInput.text,
+                                flightNoInput.text,
+                                depAirportInput.text,
+                                depTimeInput.text,
+                                arrAirportInput.text,
+                                arrTimeInput.text,
+                                sheet.itemType === "flight" ? confInput.text : hotelConfInput.text,
+                                seatInput.text,
+                                notesInput.text,
+                                hotelNameInput.text,
+                                hotelAddressInput.text,
+                                sheet.flightLegs)
                             sheet.close()
                         }
                     }

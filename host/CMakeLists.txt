@@ -44,14 +44,26 @@ set(TP_NETWORK_SOURCES
     SyncWiring.cpp
     QNetworkArtworkTransport.cpp
     DriveHttp.cpp
+    DriveTokenVault.cpp
+    DriveReadWorker.cpp
     DriveUploadTransport.cpp
     DriveOAuth.cpp
+    AndroidDriveAuthorizer.cpp
+    DesktopDriveConsent.cpp
     DriveConsentSignIn.cpp
     BlockedQmlNetwork.cpp
     ${CMAKE_SOURCE_DIR}/features/travel/TravelItemViewModel.cpp
+    ${CMAKE_SOURCE_DIR}/features/travel/TravelItemForm.cpp
+    ${CMAKE_SOURCE_DIR}/features/travel/TravelItemEditor.cpp
+    ${CMAKE_SOURCE_DIR}/features/travel/TravelItemShareFormatter.cpp
+    ${CMAKE_SOURCE_DIR}/features/travel/TravelRoutePins.cpp
     TravelItemStore.cpp
     TravelItemsRemote.cpp
+    QNetworkHttpGet.cpp
+    UpdateFeed.cpp
+    UpdateDownloader.cpp
     UpdateService.cpp
+    AndroidPackageInstaller.cpp
     UpdateApplier.cpp
     ${CMAKE_SOURCE_DIR}/features/update/UpdateViewModel.cpp
     OnboardingProduction.cpp
