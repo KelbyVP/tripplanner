@@ -24,6 +24,7 @@
 #include "prepare/PrepareViewModel.h"
 #include "memories/MemoriesViewModel.h"
 #include "PortsViewModel.h"
+#include "SettingsModel.h"
 #include "SkinController.h"
 #include "TodayViewModel.h"
 #include "capture/AndroidLibraryScanner.h"
@@ -139,6 +140,7 @@ int AppServices::run(int argc, char *argv[])
     CaptureController::instance()->setSpeech(&speech);
     QtLocationSource productionLocation;
     CaptureController::instance()->setLocationSource(&productionLocation);
+    LeaveByViewModel::setProductionLocation(&productionLocation);
     AppPaths::resolve();
     const QString appData = AppPaths::appData();
     // Brief 15 W4 (K-7). The measurement the ladder was waiting for, taken by
@@ -215,6 +217,11 @@ int AppServices::run(int argc, char *argv[])
     onboarding->processHeadlessBootstrap();
 
     const LaunchOptions options = LaunchOptions::parse(app.arguments());
+    if (!options.demoState.isEmpty())
+        LeaveByViewModel::armDemoState(options.demoState);
+    if (options.hasDemoOffset)
+        LeaveByViewModel::armDemoOffset(options.demoOffsetMinutes);
+    SettingsModel::setLeaveByDemoHook(&LeaveByViewModel::onSettingsDemoPreview);
 
     // Gate-only: load the QML module (the ABI-sensitive import) and exit.
     if (options.smoke) {

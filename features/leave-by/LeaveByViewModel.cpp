@@ -16,18 +16,44 @@
 #include "FixtureRepository.h"
 #include "ITripRepository.h"
 #include "LeaveByWalkPack.h"
+#include "PortPack.h"
+#include "RouteMetricsService.h"
 #include "SkinController.h"
 #include "SkinSurface.h"
+#include "capture/LocationSource.h"
 #include "ui/Formats.h"
 #include "SyncChip.h"
 
 #include <QDir>
 #include <QLatin1Char>
 #include <QLatin1String>
+#include <QPointer>
 #include "AppPaths.h"
 #include <QtGlobal>
 
+#include <optional>
+
 namespace {
+
+struct DemoArm {
+    LocationSource *location = nullptr;
+    QString state;
+    bool armState = false;
+    bool armOffset = false;
+    int offset = 0;
+};
+
+DemoArm &demoArm()
+{
+    static DemoArm arm;
+    return arm;
+}
+
+QPointer<LeaveByViewModel> &productionLeaveBy()
+{
+    static QPointer<LeaveByViewModel> viewModel;
+    return viewModel;
+}
 
 /// Every field a bind paints except the two clocks, which carry their own
 /// signal so a tick does not repaint the page.
@@ -114,6 +140,7 @@ LeaveByViewModel::LeaveByViewModel(QObject *parent)
         refreshGroupRows();
         emit borderColorChanged();
     });
+    m_location = demoArm().location;
     updateTick();
 }
 
@@ -136,6 +163,7 @@ LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
 {
     StartupClock::instance().mark(QStringLiteral("leaveby_create"));
     auto *viewModel = qmlFreshInstance<LeaveByViewModel>(nullptr);
+    productionLeaveBy() = viewModel;
     // K4. The composition root names the one place last-good leave-by
     // snapshots live, the same writable location every other cache on this
     // client already uses. The ViewModel itself decides nothing about it.
@@ -160,6 +188,7 @@ void LeaveByViewModel::setTripRepository(ITripRepository *repo)
                              this, &LeaveByViewModel::notifyAll);
     }
     notifyAll();
+    applyArmedDemo();
 }
 
 void LeaveByViewModel::setCacheRoot(const QString &root)
@@ -197,12 +226,13 @@ LeaveBySnapshot LeaveByViewModel::compute()
 void LeaveByViewModel::recompute()
 {
     const LeaveBySnapshot before = m_snapshot;
+    const QString liveBefore = liveDistanceComparison();
     m_snapshot = compute();
     m_subRows.setRows(m_snapshot.rows);
     if (before.clockLine != m_snapshot.clockLine
         || before.deviceClockLine != m_snapshot.deviceClockLine)
         emit clockLineChanged();
-    if (paintedFieldsDiffer(before, m_snapshot))
+    if (paintedFieldsDiffer(before, m_snapshot) || liveBefore != liveDistanceComparison())
         emit fixtureChanged();
     if (before.slackMin != m_snapshot.slackMin || before.ladder != m_snapshot.ladder)
         notifyAlertProperties();
@@ -346,6 +376,12 @@ QString LeaveByViewModel::locationTitle() const
 
 QString LeaveByViewModel::locationMeta() const
 {
+    // LeaveByEngine still writes the curated sentence. A device fix plus a
+    // port coordinate replaces it for this paint; look-lock and a missing
+    // fix leave that sentence where it is.
+    const QString live = liveDistanceComparison();
+    if (!live.isEmpty())
+        return live;
     return m_snapshot.locationMeta;
 }
 
@@ -622,4 +658,86 @@ void LeaveByViewModel::setDemoState(const QString &state)
     else
         return;
     setDemoOffsetMinutes(m_snapshot.slackMin - target);
+}
+
+void LeaveByViewModel::clearDemo()
+{
+    if (!m_demoActive && m_demoOffsetMinutes == 0)
+        return;
+    m_demoActive = false;
+    m_demoOffsetMinutes = 0;
+    emit demoOffsetMinutesChanged();
+    notifyAlertProperties();
+}
+
+void LeaveByViewModel::setProductionLocation(LocationSource *location)
+{
+    demoArm().location = location;
+    if (LeaveByViewModel *viewModel = productionLeaveBy())
+        viewModel->m_location = location;
+}
+
+void LeaveByViewModel::armDemoState(const QString &state)
+{
+    if (state != QLatin1String("ok") && state != QLatin1String("warn")
+        && state != QLatin1String("alert"))
+        return;
+    DemoArm &arm = demoArm();
+    arm.state = state;
+    arm.armState = true;
+}
+
+void LeaveByViewModel::armDemoOffset(int minutes)
+{
+    DemoArm &arm = demoArm();
+    arm.offset = minutes;
+    arm.armOffset = true;
+}
+
+void LeaveByViewModel::onSettingsDemoPreview(const QString &state)
+{
+    if (state != QLatin1String("ok") && state != QLatin1String("warn")
+        && state != QLatin1String("alert"))
+        return;
+    armDemoState(state);
+    // The preview band replaces a launch minute offset.
+    demoArm().armOffset = false;
+    if (LeaveByViewModel *viewModel = productionLeaveBy())
+        viewModel->setDemoState(state);
+}
+
+void LeaveByViewModel::applyArmedDemo()
+{
+    const DemoArm &arm = demoArm();
+    if (!arm.armState && !arm.armOffset)
+        return;
+    if (arm.armState)
+        setDemoState(arm.state);
+    if (arm.armOffset)
+        setDemoOffsetMinutes(arm.offset);
+}
+
+QString LeaveByViewModel::liveDistanceComparison() const
+{
+    // Coordinates come from kit/data/port_coordinates/packs/2026.09.1.json
+    // through PortPack. LeaveByWalkPack::shipped() stays the only reader of
+    // the curated walk manifest, and LeaveByEngine keeps its travel sentence.
+    if (AppMode::lookLock())
+        return {};
+    if (!m_location)
+        return {};
+    const std::optional<CaptureCoords> fix = m_location->coords();
+    if (!fix)
+        return {};
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    if (!day || day->portName.isEmpty())
+        return {};
+    const std::optional<PortCoord> port = PortPack::coordFor(day->portName);
+    if (!port)
+        return {};
+    const double km = RouteMetricsService::haversineDistance(
+        fix->lat, fix->lon, port->lat, port->lon);
+    return RouteMetricsService::formatTravelComparison(
+        RouteMetricsService::estimateWalkDuration(km), km,
+        RouteMetricsService::estimateTaxiDuration(km));
 }

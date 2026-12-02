@@ -74,6 +74,12 @@ public:
     Q_INVOKABLE void setCategorySkin(const QString &categoryId, const QString &skinId);
     Q_INVOKABLE void resetMap();
 
+    /// A settings preview of the leave-by band (ok, warn, alert). The client
+    /// does not know Leave-by. AppServices registers the callback.
+    using LeaveByDemoHook = void (*)(const QString &state);
+    static void setLeaveByDemoHook(LeaveByDemoHook hook);
+    Q_INVOKABLE void previewLeaveByDemo(const QString &state);
+
 signals:
     void categoriesChanged();
 

@@ -6,6 +6,16 @@
 #include <QQmlEngine>
 #include "AppPaths.h"
 
+namespace {
+
+SettingsModel::LeaveByDemoHook &demoHook()
+{
+    static SettingsModel::LeaveByDemoHook hook = nullptr;
+    return hook;
+}
+
+} // namespace
+
 SettingsModel::SettingsModel(QObject *parent)
     : QObject(parent)
     // An empty root does no I/O. Production injects the store root once, in
@@ -81,4 +91,16 @@ void SettingsModel::resetMap()
 {
     m_map.reset();
     emit categoriesChanged();
+}
+
+void SettingsModel::setLeaveByDemoHook(LeaveByDemoHook hook)
+{
+    demoHook() = hook;
+}
+
+void SettingsModel::previewLeaveByDemo(const QString &state)
+{
+    const LeaveByDemoHook hook = demoHook();
+    if (hook)
+        hook(state);
 }

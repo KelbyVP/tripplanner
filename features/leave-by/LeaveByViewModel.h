@@ -20,6 +20,7 @@
 #include <QVector>
 
 class ITripRepository;
+class LocationSource;
 
 /// app-spec 6.2's subtraction column, as a list model.
 ///
@@ -247,6 +248,20 @@ public:
     int demoOffsetMinutes() const { return m_demoOffsetMinutes; }
     void setDemoOffsetMinutes(int minutes);
     void setDemoState(const QString &state);
+    void clearDemo();
+
+    /// Device GNSS. Empty until AppServices names the production source.
+    static void setProductionLocation(LocationSource *location);
+    /// Launch flags. Applied when a repository is attached. A minute offset
+    /// is applied after the band, so both flags land on the offset.
+    static void armDemoState(const QString &state);
+    static void armDemoOffset(int minutes);
+    /// Settings preview. Same band as --demo-state. The client holds the hook.
+    static void onSettingsDemoPreview(const QString &state);
+
+    /// Great-circle walk and taxi. Empty with no fix, with no port
+    /// coordinate, and while AppMode::lookLock() is on.
+    QString liveDistanceComparison() const;
 
     /// Copies both instants from `clock` and recomputes. `nullptr` returns the
     /// reads to `systemClock()`.
@@ -291,9 +306,11 @@ private:
     /// K25's table, read off the repository rather than decided here: this
     /// class knows the wordings, and the repository knows what happened.
     void applyShareOutcome(const QString &outcome);
+    void applyArmedDemo();
 
     ITripRepository *m_repo{nullptr};
     LeaveByGroupVM m_group;
+    LocationSource *m_location{nullptr};
     QString m_shareRefusal;
     SubtractionRowModel m_subRows;
     QTimer m_tick;
