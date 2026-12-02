@@ -8,7 +8,13 @@
  */
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import {
+  activePackVersion,
+  loadPackSchema,
+  makeTwin,
+  runTwinIfMain,
+  validateAgainstSchema,
+} from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 import { createRequire } from "node:module"
 
@@ -31,12 +37,11 @@ function dayKinds() {
   return requireHook(path.join(root, "host", "pb_hooks", "vocabulary_pack.js")).day_kinds
 }
 
+const SCHEMA = loadPackSchema(path.join(root, "kit", "data", "caption_voice"))
+
 export function validatePack(pack) {
+  if (!pack || typeof pack !== "object") return validateAgainstSchema(pack, SCHEMA)
   const issues = []
-  if (!pack || typeof pack !== "object") {
-    issues.push("missing pack")
-    return { ok: false, issues }
-  }
   if (!pack.voice || typeof pack.voice !== "object") {
     issues.push("voice table is missing")
   }

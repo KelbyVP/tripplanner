@@ -1,0 +1,80 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "rule": {
+      "type": "string",
+      "trim": true,
+      "minLength": 1,
+      "missing": "the pack does not state the rule it applies"
+    },
+    "syncs": {
+      "type": "array",
+      "missing": "syncs is missing",
+      "items": {
+        "type": "object",
+        "missing": "syncs[{index}] is not an object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "trim": true,
+            "minLength": 1,
+            "missing": "syncs[{index}] has no name",
+            "abort": true
+          },
+          "natural_key": {
+            "type": "array",
+            "minItems": 1,
+            "missing": "{name} declares no natural key",
+            "uniqueItems": "{name} names {value} twice in its natural key",
+            "items": {
+              "type": "string",
+              "trim": true,
+              "minLength": 1,
+              "missing": "{name} has a natural-key field with no name"
+            }
+          },
+          "tombstones": {
+            "type": "boolean",
+            "missing": "{name} must say whether a delete leaves a tombstone"
+          },
+          "policy": {
+            "type": "string",
+            "enum": ["preserve-every-version", "remote-envelope-wins"],
+            "missing": "{name} policy must be one of preserve-every-version, remote-envelope-wins",
+            "enumMessage": "{name} policy must be one of preserve-every-version, remote-envelope-wins"
+          },
+          "basis": {
+            "type": "string",
+            "trim": true,
+            "minLength": 1,
+            "missing": "{name} does not say what asserts its natural key"
+          }
+        }
+      }
+    },
+    "not_yet": {
+      "type": "array",
+      "missing": "not_yet is missing",
+      "items": {
+        "type": "object",
+        "missing": "not_yet[{index}] is not an object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "trim": true,
+            "minLength": 1,
+            "missing": "not_yet[{index}] has no name",
+            "abort": true
+          },
+          "reason": {
+            "type": "string",
+            "trim": true,
+            "minLength": 1,
+            "missing": "{name} is held back with no reason"
+          }
+        }
+      }
+    }
+  }
+}

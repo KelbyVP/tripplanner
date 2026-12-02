@@ -8,7 +8,13 @@
  */
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import {
+  activePackVersion,
+  loadPackSchema,
+  makeTwin,
+  runTwinIfMain,
+  validateAgainstSchema,
+} from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -212,12 +218,11 @@ function checkSharedTerms(issues, methods) {
   }
 }
 
+const SCHEMA = loadPackSchema(path.join(root, "kit", "data", "walk_methods"))
+
 export function validatePack(pack) {
+  if (!pack || typeof pack !== "object") return validateAgainstSchema(pack, SCHEMA)
   const issues = []
-  if (!pack || typeof pack !== "object") {
-    issues.push("missing pack")
-    return { ok: false, issues }
-  }
   if (!wholeMinutes(pack.prompt_version)) {
     issues.push("prompt_version is missing")
   }

@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "pack_version": { "type": "string", "minLength": 1, "missing": "pack_version is missing" },
+    "default_band": { "type": "object", "missing": "default_band is missing" },
+    "by_date": { "type": "object", "missing": "by_date is missing" }
+  }
+}

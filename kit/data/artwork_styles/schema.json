@@ -1,0 +1,94 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "styles": {
+      "type": "object",
+      "missing": "styles table is empty",
+      "minProperties": 1,
+      "empty": "styles table is empty",
+      "map": {
+        "type": "object",
+        "emptyIfNotObject": true,
+        "properties": {
+          "medium": { "type": "present", "missing": "style {key} missing medium" },
+          "palette": { "type": "present", "missing": "style {key} missing palette" },
+          "line": { "type": "present", "missing": "style {key} missing line" },
+          "composition": { "type": "present", "missing": "style {key} missing composition" }
+        }
+      }
+    },
+    "roles": {
+      "optional": true,
+      "type": "object",
+      "map": {
+        "type": "object",
+        "emptyIfNotObject": true,
+        "properties": {
+          "render": {
+            "type": "array",
+            "minItems": 2,
+            "missing": "role {key} missing render"
+          },
+          "deliver": {
+            "type": "array",
+            "minItems": 2,
+            "missing": "role {key} missing deliver"
+          }
+        }
+      }
+    },
+    "fact_phrases": {
+      "type": "object",
+      "missing": "fact_phrases table is missing",
+      "properties": {
+        "place_name": { "type": "object", "missing": "fact_phrases missing place_name", "emptyIfNotObject": true, "properties": { "mode": { "type": "string", "enum": ["value", "empty", "map", "wrap"], "missing": "fact_phrases place_name unknown mode (missing)", "enumMessage": "fact_phrases place_name unknown mode {value}" } } },
+        "country": { "type": "object", "missing": "fact_phrases missing country", "emptyIfNotObject": true, "properties": { "mode": { "type": "string", "enum": ["value", "empty", "map", "wrap"], "missing": "fact_phrases country unknown mode (missing)", "enumMessage": "fact_phrases country unknown mode {value}" } } },
+        "name": { "type": "object", "missing": "fact_phrases missing name", "emptyIfNotObject": true, "properties": { "mode": { "type": "string", "enum": ["value", "empty", "map", "wrap"], "missing": "fact_phrases name unknown mode (missing)", "enumMessage": "fact_phrases name unknown mode {value}" } } },
+        "label": { "type": "object", "missing": "fact_phrases missing label", "emptyIfNotObject": true, "properties": { "mode": { "type": "string", "enum": ["value", "empty", "map", "wrap"], "missing": "fact_phrases label unknown mode (missing)", "enumMessage": "fact_phrases label unknown mode {value}" } } },
+        "dress_code": { "type": "object", "missing": "fact_phrases missing dress_code", "emptyIfNotObject": true, "properties": { "mode": { "type": "string", "enum": ["value", "empty", "map", "wrap"], "missing": "fact_phrases dress_code unknown mode (missing)", "enumMessage": "fact_phrases dress_code unknown mode {value}" } } },
+        "date": { "type": "object", "missing": "fact_phrases missing date", "emptyIfNotObject": true, "properties": { "mode": { "type": "string", "enum": ["value", "empty", "map", "wrap"], "missing": "fact_phrases date unknown mode (missing)", "enumMessage": "fact_phrases date unknown mode {value}" } } },
+        "kind": { "type": "object", "missing": "fact_phrases missing kind", "emptyIfNotObject": true, "properties": { "mode": { "type": "string", "enum": ["value", "empty", "map", "wrap"], "missing": "fact_phrases kind unknown mode (missing)", "enumMessage": "fact_phrases kind unknown mode {value}" } } },
+        "exposure": { "type": "object", "missing": "fact_phrases missing exposure", "emptyIfNotObject": true, "properties": { "mode": { "type": "string", "enum": ["value", "empty", "map", "wrap"], "missing": "fact_phrases exposure unknown mode (missing)", "enumMessage": "fact_phrases exposure unknown mode {value}" } } }
+      },
+      "map": {
+        "type": "object",
+        "emptyIfNotObject": true,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["value", "empty", "map", "wrap"],
+            "missing": "fact_phrases {key} unknown mode (missing)",
+            "enumMessage": "fact_phrases {key} unknown mode {value}"
+          }
+        }
+      }
+    },
+    "providers": {
+      "optional": true,
+      "type": "object",
+      "map": {
+        "type": "object",
+        "emptyIfNotObject": true,
+        "properties": {
+          "license": {
+            "type": "string",
+            "minLength": 1,
+            "missing": "provider {key} missing license",
+            "patternNot": "^<.*>$",
+            "patternNotMessage": "provider {key} license looks like a placeholder",
+            "enum": [
+              "CreativeML-OpenRAIL-M",
+              "OpenRAIL++-M",
+              "Apache-2.0",
+              "MIT",
+              "CC-BY-4.0",
+              "CC0-1.0"
+            ],
+            "enumMessage": "provider {key} license not allowed: {value}"
+          }
+        }
+      }
+    }
+  }
+}

@@ -15,8 +15,13 @@
  *   node host/tools/sync-synced-collections.mjs --write
  */
 import path from "node:path"
-import { fileURLToPath } from "node:url"
-import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import {
+  activePackVersion,
+  loadPackSchema,
+  makeTwin,
+  runTwinIfMain,
+  validateAgainstSchema,
+} from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const root = repoRoot()
@@ -24,93 +29,21 @@ const PACK_VERSION = activePackVersion(
   path.join(root, "kit", "data", "sync_collections", "packs")
 )
 
-/**
- * The two policies TDD 6.9 names, spelled as `kvp::sync::conflictPolicyName`
- * spells them. The client turns these strings into ConflictPolicyKind, so a
- * third word here would be a policy no build can resolve.
- */
-const POLICIES = {
-  "preserve-every-version": true,
-  "remote-envelope-wins": true,
-}
+const SCHEMA = loadPackSchema(path.join(root, "kit", "data", "sync_collections"))
 
-function nonEmptyString(value) {
-  return typeof value === "string" && value.trim().length > 0
-}
-
-function checkSyncRow(issues, row, index) {
-  const where = "syncs[" + index + "]"
-  if (!row || typeof row !== "object") {
-    issues.push(where + " is not an object")
-    return null
-  }
-  const name = row.name
-  if (!nonEmptyString(name)) {
-    issues.push(where + " has no name")
-    return null
-  }
-  if (!Array.isArray(row.natural_key) || row.natural_key.length === 0) {
-    // The library refuses this too. Refusing it here as well means the pack
-    // cannot ship a row that every client would then drop on the floor.
-    issues.push(name + " declares no natural key")
-  } else {
-    const seen = {}
-    for (const field of row.natural_key) {
-      if (!nonEmptyString(field)) {
-        issues.push(name + " has a natural-key field with no name")
-        continue
-      }
-      if (seen[field]) issues.push(name + " names " + field + " twice in its natural key")
-      seen[field] = true
-    }
-  }
-  if (typeof row.tombstones !== "boolean") {
-    issues.push(name + " must say whether a delete leaves a tombstone")
-  }
-  if (!POLICIES[row.policy]) {
-    issues.push(name + " policy must be one of " + Object.keys(POLICIES).join(", "))
-  }
-  // The basis is the whole point of the rule at the top of the pack: a natural
-  // key with no server-side basis is this file inventing one.
-  if (!nonEmptyString(row.basis)) {
-    issues.push(name + " does not say what asserts its natural key")
-  }
-  return name
-}
-
-function checkNotYetRow(issues, row, index) {
-  const where = "not_yet[" + index + "]"
-  if (!row || typeof row !== "object") {
-    issues.push(where + " is not an object")
-    return null
-  }
-  if (!nonEmptyString(row.name)) {
-    issues.push(where + " has no name")
-    return null
-  }
-  if (!nonEmptyString(row.reason)) {
-    issues.push(row.name + " is held back with no reason")
-  }
-  return row.name
+function rowName(row) {
+  return row && typeof row.name === "string" && row.name.trim() ? row.name.trim() : ""
 }
 
 export function validatePack(pack) {
-  const issues = []
-  if (!nonEmptyString(pack.rule)) {
-    issues.push("the pack does not state the rule it applies")
-  }
+  const structural = validateAgainstSchema(pack, SCHEMA)
+  if (!pack || typeof pack !== "object") return structural
+  const issues = structural.issues.slice()
   const seen = {}
-  const lists = [
-    ["syncs", pack.syncs, checkSyncRow],
-    ["not_yet", pack.not_yet, checkNotYetRow],
-  ]
-  for (const [key, list, check] of lists) {
-    if (!Array.isArray(list)) {
-      issues.push(key + " is missing")
-      continue
-    }
-    for (let i = 0; i < list.length; i++) {
-      const name = check(issues, list[i], i)
+  for (const list of [pack.syncs, pack.not_yet]) {
+    if (!Array.isArray(list)) continue
+    for (const row of list) {
+      const name = rowName(row)
       if (!name) continue
       // One answer per collection. A name in both lists is two answers, and the
       // fail-closed one would lose to whichever list a reader looked at first.

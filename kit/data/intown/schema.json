@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "pack_version": { "type": "string", "minLength": 1, "missing": "pack_version is missing" },
+    "interview": { "type": "object", "missing": "interview is missing" }
+  }
+}

@@ -8,7 +8,13 @@
  */
 import path from "node:path"
 import { createRequire } from "node:module"
-import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import {
+  activePackVersion,
+  loadPackSchema,
+  makeTwin,
+  runTwinIfMain,
+  validateAgainstSchema,
+} from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const root = repoRoot()
@@ -75,12 +81,11 @@ function checkTemplate(issues, vocab, dayKind, draft, seenIds, seenKeys) {
   seenKeys.add(key)
 }
 
+const SCHEMA = loadPackSchema(path.join(root, "kit", "data", "timeline"))
+
 export function validatePack(pack) {
+  if (!pack || typeof pack !== "object") return validateAgainstSchema(pack, SCHEMA)
   const issues = []
-  if (!pack || typeof pack !== "object") {
-    issues.push("missing pack")
-    return { ok: false, issues }
-  }
   const vocab = vocabulary()
   const table = pack.occasion_templates
   if (!table || typeof table !== "object") {
