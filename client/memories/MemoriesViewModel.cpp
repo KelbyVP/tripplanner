@@ -1,4 +1,5 @@
 #include "memories/MemoriesViewModel.h"
+#include "ui/QmlSingleton.h"
 #include "capture/LocationSource.h"
 
 #include "ITripRepository.h"
@@ -159,15 +160,13 @@ MemoriesViewModel::MemoriesViewModel(QObject *parent, const IClock &clock)
 
 MemoriesViewModel *MemoriesViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    static MemoriesViewModel *instance = nullptr;
-    if (!instance) {
-        instance = new MemoriesViewModel(nullptr);
+    return qmlSingleton<MemoriesViewModel>(engine, [] {
+        auto *instance = new MemoriesViewModel(nullptr);
         instance->setScreening(g_productionScreening);
         if (g_createAttach)
             g_createAttach(instance);
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+        return instance;
+    });
 }
 
 void MemoriesViewModel::setCreateAttach(CreateAttach fn)

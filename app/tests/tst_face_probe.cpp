@@ -458,7 +458,7 @@ void TstFaceProbe::heavyBackendsWaitForTheShownWindow()
     // thread after it. engine.load(url) is the point where the root window
     // exists, so every heavy constructor text must sit below it.
     const QByteArray main = readFile(
-        QDir(clientRoot()).filePath(QStringLiteral("app/main.cpp")));
+        QDir(clientRoot()).filePath(QStringLiteral("app/AppServices.cpp")));
     QVERIFY2(!main.isEmpty(), "app/main.cpp is missing");
     const int loadAt = main.indexOf("engine.load(url)");
     QVERIFY2(loadAt >= 0, "engine.load(url) is missing");

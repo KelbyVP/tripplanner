@@ -153,8 +153,8 @@ void TstLinkBoundary::networkSourcesHoldTransportAndSession()
     QVERIFY2(!sources.isEmpty(), "set(TP_NETWORK_SOURCES) is missing");
     QVERIFY2(sources.contains("QNetworkArtworkTransport.cpp"),
              "QNetworkArtworkTransport.cpp is not in TP_NETWORK_SOURCES");
-    QVERIFY2(sources.contains("ArtworkSession.cpp"),
-             "ArtworkSession.cpp is not in TP_NETWORK_SOURCES");
+    QVERIFY2(sources.contains("ServerSession.cpp"),
+             "ServerSession.cpp is not in TP_NETWORK_SOURCES");
 }
 
 void TstLinkBoundary::coreSourcesOmitTransportAndSession()
@@ -164,13 +164,13 @@ void TstLinkBoundary::coreSourcesOmitTransportAndSession()
     QVERIFY2(!sources.isEmpty(), "set(TP_SOURCES) is missing");
     QVERIFY2(!sources.contains("QNetworkArtworkTransport.cpp"),
              "QNetworkArtworkTransport.cpp must not join TP_SOURCES");
-    QVERIFY2(!sources.contains("ArtworkSession.cpp"),
-             "ArtworkSession.cpp must not join TP_SOURCES");
+    QVERIFY2(!sources.contains("ServerSession.cpp"),
+             "ServerSession.cpp must not join TP_SOURCES");
 }
 
 void TstLinkBoundary::appWiresSessionAndKillSwitch()
 {
-    QFile f(QDir(clientRoot()).filePath(QStringLiteral("app/main.cpp")));
+    QFile f(QDir(clientRoot()).filePath(QStringLiteral("app/AppServices.cpp")));
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QByteArray src = f.readAll();
     QVERIFY2(src.contains("TodayViewModel::setCreateAttach(&ArtworkSession::attachTo)"),

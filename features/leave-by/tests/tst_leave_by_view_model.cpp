@@ -1312,15 +1312,11 @@ void TstLeaveByViewModel::theViewModelHoldsNoChannelNoFileAndNoSettings()
         QVERIFY2(!header.contains(banned), qPrintable(banned));
         QVERIFY2(!body.contains(banned), qPrintable(banned));
     }
-    // The blanket ban on the token "environment" is gone the same way the
-    // blanket ban on "Cache" went, and for the same reason: Brief 14 K11 makes
-    // "is this build pointed at a server" a paint decision, and answering it
-    // anywhere else would mean a second authority on it - TodayViewModel
-    // already reads exactly this variable for exactly this question. Deleting
-    // the guard would have been the wrong answer, so it is tighter now instead
-    // of absent: one read, of one name, and no other variable at all.
-    QCOMPARE(body.count(QStringLiteral("qEnvironmentVariable")), 1);
-    QCOMPARE(body.count(QStringLiteral("qEnvironmentVariable(\"TP_URL\")")), 1);
+    // Brief 14 K11 makes "is this build pointed at a server" a paint decision.
+    // AppConfig is the one reader. This file asks it and does not read the
+    // environment itself.
+    QCOMPARE(body.count(QStringLiteral("qEnvironmentVariable")), 0);
+    QCOMPARE(body.count(QStringLiteral("AppConfig::fromEnvironment().hasUrl()")), 1);
     QVERIFY(!header.contains(QStringLiteral("qEnvironmentVariable")));
     // Exactly one cache, on an injected root. A second one, or a root this
     // class chose for itself, is the shape 6.4.7 exists to stop.

@@ -1,4 +1,5 @@
 #include "money_view_model.h"
+#include "ui/QmlSingleton.h"
 
 #include "PackReader.h"
 #include "TripRepositorySignals.h"
@@ -116,15 +117,12 @@ MoneyViewModel::MoneyViewModel(ITripRepository *repo, QObject *parent)
 
 MoneyViewModel *MoneyViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    static MoneyViewModel *instance = nullptr;
-    if (!instance) {
-        instance = new MoneyViewModel(engine);
-        if (g_moneyAttach) {
+    return qmlSingleton<MoneyViewModel>(engine, [engine] {
+        auto *instance = new MoneyViewModel(engine);
+        if (g_moneyAttach)
             g_moneyAttach(instance);
-        }
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+        return instance;
+    });
 }
 
 void MoneyViewModel::setCreateAttach(CreateAttach fn)

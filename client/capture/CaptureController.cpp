@@ -1,4 +1,6 @@
 #include "capture/CaptureController.h"
+
+#include "AppConfig.h"
 #include "capture/CaptureSources.h"
 
 #include "StartupClock.h"
@@ -382,10 +384,10 @@ void CaptureController::wireProduction()
 
 void CaptureController::drain()
 {
-    const QByteArray email = qgetenv("TP_MEMORIES_EMAIL");
-    if (email.isEmpty()
-        || email == QByteArrayLiteral("artwork-client@tripplanner.local")
-        || !qgetenv("TP_ARTWORK_EMAIL").isEmpty())
+    const AppConfig config = AppConfig::fromEnvironment();
+    if (config.memoriesEmail.isEmpty()
+        || config.memoriesEmail == QLatin1String("artwork-client@tripplanner.local")
+        || !config.artworkEmail.isEmpty())
         return;
 }
 

@@ -1,4 +1,5 @@
 #include "CurrencyConverterService.h"
+#include "ui/QmlSingleton.h"
 
 #include "PackReader.h"
 
@@ -67,14 +68,9 @@ CurrencyConverterService::CurrencyConverterService(QObject *parent)
 {
 }
 
-CurrencyConverterService *CurrencyConverterService::create(QQmlEngine *, QJSEngine *)
+CurrencyConverterService *CurrencyConverterService::create(QQmlEngine *engine, QJSEngine *)
 {
-    static CurrencyConverterService *instance = nullptr;
-    if (!instance) {
-        instance = new CurrencyConverterService();
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+    return qmlSingleton<CurrencyConverterService>(engine, [] { return new CurrencyConverterService(); });
 }
 
 double CurrencyConverterService::convert(double amount, const QString &fromCurrency, const QString &toCurrency) const

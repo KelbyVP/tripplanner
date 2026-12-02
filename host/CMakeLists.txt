@@ -37,7 +37,7 @@ target_link_libraries(TripPlannerHost PUBLIC TripPlannerClient TripPlannerKit Qt
 tp_forbid_network(TripPlannerHost)
 
 set(TP_NETWORK_SOURCES
-    ArtworkSession.cpp
+    ServerSession.cpp
     QNetworkArtworkTransport.cpp
     DriveHttp.cpp
     DriveUploadTransport.cpp

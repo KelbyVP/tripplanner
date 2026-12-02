@@ -1,4 +1,5 @@
 #include "SkinController.h"
+#include "ui/QmlSingleton.h"
 
 #include "StartupClock.h"
 #include "SemanticPalette.h"
@@ -27,12 +28,10 @@ SkinController *SkinController::instance()
     return skin;
 }
 
-SkinController *SkinController::create(QQmlEngine *, QJSEngine *)
+SkinController *SkinController::create(QQmlEngine *engine, QJSEngine *)
 {
     StartupClock::instance().mark(QStringLiteral("skin_create"));
-    SkinController *skin = instance();
-    QQmlEngine::setObjectOwnership(skin, QQmlEngine::CppOwnership);
-    return skin;
+    return qmlSingleton<SkinController>(engine, [] { return SkinController::instance(); });
 }
 
 void SkinController::markStartup(const QString &name) const

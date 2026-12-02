@@ -1,4 +1,5 @@
 #include "screening/ScreeningViewModel.h"
+#include "ui/QmlSingleton.h"
 
 #include "screening/MetadataScreenRule.h"
 #include "screening/VideoSampler.h"
@@ -77,22 +78,20 @@ ScreeningViewModel::ScreeningViewModel(QObject *parent)
 {
 }
 
-ScreeningViewModel *ScreeningViewModel::create(QQmlEngine *, QJSEngine *)
+ScreeningViewModel *ScreeningViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
     // One instance for every engine, on C++ ownership, matching Ports, Pack and
     // Memories. A fresh model per engine would hand a second gallery its own
     // override set, and an override the traveler took in one would not be known
     // to the other.
-    static ScreeningViewModel *instance = nullptr;
-    if (!instance) {
-        instance = new ScreeningViewModel(nullptr);
+    return qmlSingleton<ScreeningViewModel>(engine, [] {
+        auto *instance = new ScreeningViewModel(nullptr);
         instance->setService(g_productionService);
         instance->setMedia(g_productionMedia);
         if (g_createAttach)
             g_createAttach(instance);
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+        return instance;
+    });
 }
 
 void ScreeningViewModel::setCreateAttach(CreateAttach fn)

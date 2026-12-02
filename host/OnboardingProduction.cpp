@@ -1,9 +1,9 @@
+#include "AppConfig.h"
+#include "ui/QmlSingleton.h"
 #include "DeviceRegisterChannel.h"
 #include "OnboardingService.h"
 #include "OnboardingViewModel.h"
 #include "QNetworkArtworkTransport.h"
-
-#include <QtEnvironmentVariables>
 
 namespace {
 
@@ -37,11 +37,11 @@ ProductionStack *stack()
 OnboardingViewModel *OnboardingViewModel::instance()
 {
     ProductionStack *live = stack();
-    live->channel.setBaseUrl(qEnvironmentVariable("TP_URL").trimmed());
+    live->channel.setBaseUrl(AppConfig::fromEnvironment().url);
     return &live->viewModel;
 }
 
-OnboardingViewModel *OnboardingViewModel::create(QQmlEngine *, QJSEngine *)
+OnboardingViewModel *OnboardingViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    return instance();
+    return qmlSingleton<OnboardingViewModel>(engine, [] { return OnboardingViewModel::instance(); });
 }

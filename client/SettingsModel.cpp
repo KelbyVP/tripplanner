@@ -1,4 +1,5 @@
 #include "SettingsModel.h"
+#include "ui/QmlSingleton.h"
 
 #include "SkinCatalogue.h"
 
@@ -26,11 +27,9 @@ SettingsModel *SettingsModel::instance()
     return settings;
 }
 
-SettingsModel *SettingsModel::create(QQmlEngine *, QJSEngine *)
+SettingsModel *SettingsModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    SettingsModel *settings = instance();
-    QQmlEngine::setObjectOwnership(settings, QQmlEngine::CppOwnership);
-    return settings;
+    return qmlSingleton<SettingsModel>(engine, [] { return SettingsModel::instance(); });
 }
 
 QString SettingsModel::labelFor(const QString &categoryId) const

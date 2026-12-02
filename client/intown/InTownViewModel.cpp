@@ -1,4 +1,5 @@
 #include "InTownViewModel.h"
+#include "ui/QmlSingleton.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,11 +27,9 @@ InTownViewModel *InTownViewModel::instance()
     return s_instance;
 }
 
-InTownViewModel *InTownViewModel::create(QQmlEngine *engine, QJSEngine *scriptEngine)
+InTownViewModel *InTownViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    Q_UNUSED(engine);
-    Q_UNUSED(scriptEngine);
-    return instance();
+    return qmlSingleton<InTownViewModel>(engine, [] { return InTownViewModel::instance(); });
 }
 
 void InTownViewModel::setPlaceName(const QString &name)

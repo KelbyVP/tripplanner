@@ -1,4 +1,7 @@
 #include "TravelItemViewModel.h"
+#include "ui/QmlSingleton.h"
+
+#include "AppConfig.h"
 
 #include "TravelItemStore.h"
 #include "OnboardingViewModel.h"
@@ -118,13 +121,9 @@ void TravelItemViewModel::setStore(TravelItemStore *store)
     emit itemsUpdated();
 }
 
-TravelItemViewModel *TravelItemViewModel::create(QQmlEngine *, QJSEngine *)
+TravelItemViewModel *TravelItemViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    static TravelItemViewModel *s_instance = nullptr;
-    if (!s_instance) {
-        s_instance = new TravelItemViewModel();
-    }
-    return s_instance;
+    return qmlSingleton<TravelItemViewModel>(engine, [] { return new TravelItemViewModel(); });
 }
 
 void TravelItemViewModel::setActiveFilter(const QString &filter)
@@ -214,7 +213,7 @@ void TravelItemViewModel::lookupFlight(const QString &airline, const QString &fl
         return;
     }
 
-    const QString endpointUrl = qEnvironmentVariable("TP_FLEET_DOOR_URL").trimmed();
+    const QString endpointUrl = AppConfig::fromEnvironment().fleetDoorUrl;
     if (endpointUrl.isEmpty()) {
         // No host is configured, so this call must not open a socket or invent a route.
         finishLookup(false, {}, QStringLiteral("Flight lookup is offline."));

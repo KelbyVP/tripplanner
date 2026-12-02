@@ -1,4 +1,5 @@
 #include "TripGateViewModel.h"
+#include "ui/QmlSingleton.h"
 
 #include "RecordId.h"
 
@@ -99,11 +100,9 @@ TripGateViewModel *TripGateViewModel::instance()
     return &vm;
 }
 
-TripGateViewModel *TripGateViewModel::create(QQmlEngine *, QJSEngine *)
+TripGateViewModel *TripGateViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    TripGateViewModel *vm = instance();
-    QQmlEngine::setObjectOwnership(vm, QQmlEngine::CppOwnership);
-    return vm;
+    return qmlSingleton<TripGateViewModel>(engine, [] { return TripGateViewModel::instance(); });
 }
 
 void TripGateViewModel::setStore(TripCatalogStore *store)

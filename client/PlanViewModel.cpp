@@ -1,4 +1,5 @@
 #include "PlanViewModel.h"
+#include "ui/QmlSingleton.h"
 
 #include "TripGateViewModel.h"
 #include "RecordId.h"
@@ -127,16 +128,14 @@ PlanViewModel::PlanViewModel(SegmentCatalogStore *segments, QObject *parent)
     reloadSegments();
 }
 
-PlanViewModel *PlanViewModel::create(QQmlEngine *, QJSEngine *)
+PlanViewModel *PlanViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    static PlanViewModel *instance = nullptr;
-    if (!instance) {
-        instance = new PlanViewModel();
+    return qmlSingleton<PlanViewModel>(engine, [] {
+        auto *instance = new PlanViewModel();
         if (g_attach)
             g_attach(instance);
-        QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    }
-    return instance;
+        return instance;
+    });
 }
 
 void PlanViewModel::setCreateAttach(CreateAttach fn)

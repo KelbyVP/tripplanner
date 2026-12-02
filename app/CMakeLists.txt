@@ -129,7 +129,7 @@ qt_add_qml_module(TripPlannerMemoryOverlays
         qml/components/ReviewTray.qml
 )
 
-qt_add_executable(TripPlannerApp main.cpp)
+qt_add_executable(TripPlannerApp main.cpp AppServices.cpp)
 target_compile_definitions(TripPlannerApp PRIVATE TP_APP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(TripPlannerApp PRIVATE
     TripPlannerCore TripPlannerCoreplugin

@@ -538,7 +538,7 @@ void TstSleepProbe::theProbeIsSampledAtStartupAndOnResume()
     // tst_qt_capture_sources pins the production media source. A probe nothing
     // calls records nothing, and the gate would stay shut forever with every
     // test in this file green.
-    const QByteArray main = readRepo(QStringLiteral("app/main.cpp"));
+    const QByteArray main = readRepo(QStringLiteral("app/AppServices.cpp"));
     QVERIFY(!main.isEmpty());
     QVERIFY2(main.contains("SleepProbe"), "startup must build the probe");
     QVERIFY2(main.contains("osSleepCounters"), "it must read the real counters");

@@ -1,4 +1,5 @@
 #include "PortsViewModel.h"
+#include "ui/QmlSingleton.h"
 
 #include "AshoreWindow.h"
 
@@ -120,19 +121,17 @@ PortsViewModel::PortsViewModel(QObject *parent)
 {
 }
 
-PortsViewModel *PortsViewModel::create(QQmlEngine *, QJSEngine *)
+PortsViewModel *PortsViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
     // One instance for every engine, on C++ ownership, matching Pack and Memories. A fresh
     // model per engine re-attached itself to the shared session and left the engine free to
-    // collect an object ArtworkSession still pointed at.
-    static PortsViewModel *instance = nullptr;
-    if (!instance) {
-        instance = new PortsViewModel(nullptr);
+    // collect an object the session still pointed at.
+    return qmlSingleton<PortsViewModel>(engine, [] {
+        auto *instance = new PortsViewModel(nullptr);
         if (g_createAttach)
             g_createAttach(instance);
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+        return instance;
+    });
 }
 
 void PortsViewModel::setTripRepository(ITripRepository *repo)

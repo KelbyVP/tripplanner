@@ -1,5 +1,6 @@
-#include "ArtworkSession.h"
+#include "ServerSession.h"
 
+#include "AppConfig.h"
 #include "AssetChannel.h"
 #include "AssetLoginPool.h"
 #include "ArtworkPipelineLog.h"
@@ -84,12 +85,12 @@ void (*g_willDestroy)(ArtworkSession *) = nullptr;
 
 } // namespace
 
-void ArtworkSession::setWillDestroyHook(void (*hook)(ArtworkSession *))
+void ServerSession::setWillDestroyHook(void (*hook)(ServerSession *))
 {
     g_willDestroy = hook;
 }
 
-ArtworkSession::ArtworkSession(QObject *parent)
+ServerSession::ServerSession(QObject *parent)
     : QObject(parent)
     , m_impl(new Impl)
 {
@@ -102,7 +103,7 @@ ArtworkSession::ArtworkSession(QObject *parent)
     }
 }
 
-ArtworkSession::~ArtworkSession()
+ServerSession::~ServerSession()
 {
     // Brief 14 K26. The repository lives in m_impl, so any Leave-by reading it
     // has to be moved off before the delete below. A QObject::destroyed
@@ -117,12 +118,12 @@ ArtworkSession::~ArtworkSession()
 
 void ArtworkSession::configureFromEnvironment()
 {
-    const QString url = qEnvironmentVariable("TP_URL").trimmed();
-    const QString envEmail = qEnvironmentVariable("TP_ARTWORK_EMAIL").trimmed();
-    const QString email = envEmail.isEmpty()
+    const AppConfig config = AppConfig::fromEnvironment();
+    const QString url = config.url;
+    const QString email = config.artworkEmail.isEmpty()
         ? QStringLiteral("artwork-client@tripplanner.local")
-        : envEmail;
-    const QString password = qEnvironmentVariable("TP_ARTWORK_PASSWORD");
+        : config.artworkEmail;
+    const QString password = config.artworkPassword;
     const QString appData =
         AppPaths::appData();
 
@@ -149,8 +150,8 @@ void ArtworkSession::configureFromEnvironment()
 
     // Brief 17 K4. Packing is a separate identity. Never copy TP_ARTWORK_EMAIL,
     // and artwork-client is a hard deny that leaves packing idle with no disk.
-    const QString packingEmail = qEnvironmentVariable("TP_PACKING_EMAIL").trimmed();
-    const QString packingPassword = qEnvironmentVariable("TP_PACKING_PASSWORD");
+    const QString packingEmail = config.packingEmail;
+    const QString packingPassword = config.packingPassword;
     m_impl->packing.setBaseUrl(url);
     m_impl->packing.setCacheRoot(appData + QLatin1StringView("/packing/"));
     const bool packingDenied = packingEmail.isEmpty()
@@ -161,10 +162,10 @@ void ArtworkSession::configureFromEnvironment()
         m_impl->packing.setEmail(packingEmail);
         m_impl->packing.setPassword(packingPassword);
     }
-    m_impl->packing.setTripId(qEnvironmentVariable("TP_TRIP_ID").trimmed());
+    m_impl->packing.setTripId(config.tripId);
 
-    const QString memoriesEmail = qEnvironmentVariable("TP_MEMORIES_EMAIL").trimmed();
-    const QString memoriesPassword = qEnvironmentVariable("TP_MEMORIES_PASSWORD");
+    const QString memoriesEmail = config.memoriesEmail;
+    const QString memoriesPassword = config.memoriesPassword;
     m_impl->memories.setBaseUrl(url);
     m_impl->memories.setCacheRoot(appData + QLatin1StringView("/memories/"));
     const bool memoriesDenied = memoriesEmail.isEmpty()
@@ -178,11 +179,9 @@ void ArtworkSession::configureFromEnvironment()
 
     // K17: the trip pick and the voyage date are env only. No production URL,
     // trip id, or reservation is compiled in, and K8 forbids the device clock.
-    m_impl->identity.setTripId(qEnvironmentVariable("TP_TRIP_ID").trimmed());
-    m_impl->identity.setReservation(
-        qEnvironmentVariable("TP_TRIP_RESERVATION").trimmed());
-    m_impl->identity.setLiveDateOverride(DayIdentityProject::parsePbDate(
-        qEnvironmentVariable("TP_LIVE_DATE").trimmed()));
+    m_impl->identity.setTripId(config.tripId);
+    m_impl->identity.setReservation(config.reservation);
+    m_impl->identity.setLiveDateOverride(DayIdentityProject::parsePbDate(config.liveDate));
     // Trip item creates copy scope off this channel, the calendar the session
     // already loaded. The store does not open a second one.
     TravelItemStore::followIdentity(&m_impl->identity);

@@ -1,5 +1,8 @@
 #include "LeaveByViewModel.h"
 
+#include "AppConfig.h"
+#include "ui/QmlSingleton.h"
+
 #include "CheckinVerb.h"
 #include "platform/INotifierPlatform.h"
 #include "StartupClock.h"
@@ -225,7 +228,7 @@ void LeaveByViewModel::setCreateAttach(CreateAttach fn)
 LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
 {
     StartupClock::instance().mark(QStringLiteral("leaveby_create"));
-    auto *viewModel = new LeaveByViewModel(nullptr);
+    auto *viewModel = qmlFreshInstance<LeaveByViewModel>(nullptr);
     // K4. The composition root names the one place last-good leave-by
     // snapshots live, the same writable location every other cache on this
     // client already uses. The ViewModel itself decides nothing about it.
@@ -376,7 +379,7 @@ void LeaveByViewModel::updateTick()
 
 bool LeaveByViewModel::configuredForAServer() const
 {
-    return !qEnvironmentVariable("TP_URL").trimmed().isEmpty();
+    return AppConfig::fromEnvironment().hasUrl();
 }
 
 void LeaveByViewModel::refreshGroupRows()

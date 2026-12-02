@@ -1,4 +1,5 @@
 #include "DestinationModel.h"
+#include "ui/QmlSingleton.h"
 
 #include "StartupClock.h"
 
@@ -34,17 +35,13 @@ DestinationModel::DestinationModel(QObject *parent)
 {
 }
 
-DestinationModel *DestinationModel::create(QQmlEngine *, QJSEngine *)
+DestinationModel *DestinationModel::create(QQmlEngine *engine, QJSEngine *)
 {
     StartupClock::instance().mark(QStringLiteral("dest_create"));
     // One instance for every engine, on C++ ownership. The table is stateless,
     // but a per-engine instance would still be a second object answering one
     // question, and the shortcut set and the nav bar must agree.
-    static DestinationModel *instance = nullptr;
-    if (!instance)
-        instance = new DestinationModel(nullptr);
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+    return qmlSingleton<DestinationModel>(engine, [] { return new DestinationModel(nullptr); });
 }
 
 QVariantList DestinationModel::tabs() const

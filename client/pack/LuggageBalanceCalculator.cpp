@@ -1,4 +1,5 @@
 #include "LuggageBalanceCalculator.h"
+#include "ui/QmlSingleton.h"
 
 namespace TripPlanner {
 
@@ -12,12 +13,9 @@ LuggageBalanceCalculator::LuggageBalanceCalculator(QObject *parent)
 
 LuggageBalanceCalculator *LuggageBalanceCalculator::create(QQmlEngine *engine, QJSEngine *)
 {
-    static LuggageBalanceCalculator *instance = nullptr;
-    if (!instance) {
-        instance = new LuggageBalanceCalculator(engine);
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+    return qmlSingleton<LuggageBalanceCalculator>(engine, [engine] {
+        return new LuggageBalanceCalculator(engine);
+    });
 }
 
 void LuggageBalanceCalculator::addBag(const QString &bagId, const QString &label, double limitKg, double tareWeightKg)
