@@ -23,6 +23,7 @@ void ContestedSheetModel::load(const QString &collection, const QJsonObject &row
     m_collection = collection;
     m_row = row;
     m_conflicts = conflicts;
+    emit contestedFieldsChanged();
 }
 
 QStringList ContestedSheetModel::contestedFields() const
@@ -67,23 +68,32 @@ QVariantList ContestedSheetModel::versions(const QString &field) const
     return out;
 }
 
+bool ContestedSheetModel::propose(const QString &field, const QVariant &value)
+{
+    return propose(field, QJsonValue::fromVariant(value));
+}
+
 bool ContestedSheetModel::propose(const QString &field, const QJsonValue &value)
 {
     m_refusal.clear();
     if (!m_queue) {
         m_refusal = QStringLiteral("no write queue, so a proposal cannot be sent");
+        emit lastRefusalChanged();
         return false;
     }
     if (!contestedFields().contains(field)) {
         m_refusal = QStringLiteral("%1 is not contested on this row").arg(field);
+        emit lastRefusalChanged();
         return false;
     }
     const FieldWrite write = WriteProject::writeFor(m_collection, m_row, field, value);
     const QString id = m_queue->enqueue(write);
     if (id.isEmpty()) {
         m_refusal = m_queue->lastRefusal();
+        emit lastRefusalChanged();
         return false;
     }
+    emit lastRefusalChanged();
     return true;
 }
 
