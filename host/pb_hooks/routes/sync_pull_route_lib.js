@@ -17,7 +17,32 @@ function getSyncPull(e) {
   for (var i = 0; i < names.length; i++) {
     out.push(pullCollection(e.app, userId, names[i]))
   }
+  // conflicts stays out of the synced set, so a client still cannot push one.
+  // The sheet reads the open rows on this same pull.
+  out.push(pullOpenConflicts(e.app, userId))
   return e.json(200, { collections: out })
+}
+
+/**
+ * Open conflicts rows for this caller.
+ *
+ * The pack holds conflicts out of the synced set: the push route writes them
+ * as the outcome of a merge, and a device that pushed one would be arguing
+ * its own case. The read is the row's own list rule, the same mayPull the
+ * other collections use. A row whose resolution is already written is not
+ * open, so it is left out of the answer.
+ */
+function pullOpenConflicts(app, userId) {
+  var rows = app.findRecordsByFilter("conflicts", "", "", 500, 0, {})
+  var out = []
+  for (var i = 0; i < rows.length; i++) {
+    var record = rows[i]
+    if (String(record.get("resolution") || "").trim()) continue
+    var scopeId = scopeLib.asId(record.get("scope"))
+    if (!mayPull("conflicts", callerFacts(app, userId, record, scopeId))) continue
+    out.push(pullRow(app, "conflicts", record))
+  }
+  return { collection: "conflicts", rows: out }
 }
 
 /** One collection's readable rows, in the route's answer shape. */

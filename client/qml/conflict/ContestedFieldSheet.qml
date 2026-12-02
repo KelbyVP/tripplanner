@@ -24,9 +24,10 @@ Popup {
     required property var model
 
     width: 360
-    height: Math.min(520, contentHeight)
+    height: Math.min(520, bodyHeight)
 
-    property int contentHeight: column.implicitHeight + 2 * column.anchors.margins
+    // The popup's own contentHeight stays the control's. This is the column.
+    property int bodyHeight: column.implicitHeight + 2 * column.anchors.margins
 
     background: Rectangle {
         color: Skin.card
@@ -58,8 +59,9 @@ Popup {
 
         Repeater {
             model: sheet.model ? sheet.model.contestedFields : []
+            delegate: Rectangle {
+                required property string modelData
 
-            Rectangle {
                 width: column.width
                 height: inner.implicitHeight + 16
                 color: Skin.kraft
@@ -84,6 +86,8 @@ Popup {
                     Repeater {
                         model: sheet.model.versions(modelData)
                         delegate: Row {
+                            required property var modelData
+
                             spacing: 8
                             Text {
                                 text: qsTr("%1 · %2").arg(modelData.by, modelData.at)

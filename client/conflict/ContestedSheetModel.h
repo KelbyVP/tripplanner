@@ -32,9 +32,14 @@ public:
 
     Q_PROPERTY(QStringList contestedFields READ contestedFields NOTIFY contestedFieldsChanged)
     Q_PROPERTY(QString lastRefusal READ lastRefusal NOTIFY lastRefusalChanged)
+    Q_PROPERTY(bool hasContest READ hasContest NOTIFY hasContestChanged)
 
     /// Not owned; must outlive this. A null queue refuses every proposal.
     void setWriteQueue(WriteQueue *queue);
+
+    /// The one sheet the app paints. Sync wiring finds it here. Not owned.
+    static void install(ContestedSheetModel *model);
+    static ContestedSheetModel *installed();
 
     /// Load one synced row and the conflict rows that contest its fields.
     /// `row` carries `id`, `rev` and `contested_fields`; `conflicts` are the
@@ -43,6 +48,13 @@ public:
 
     /// The fields the server marked contested on this row (§6.9 `contested_fields`).
     QStringList contestedFields() const;
+
+    /// True when the loaded row has at least one contested field.
+    bool hasContest() const;
+
+    /// One landed pull answer, `{collection, rows: [{uuid, rev, values}]}`.
+    /// Open conflict rows and the contested entity they name become the sheet.
+    void takePull(const QJsonArray &collections);
 
     /// The side-by-side versions for one contested field. Each entry is a map
     /// of `{ field, by, at, value }` — the author and time the versions carry,
@@ -64,6 +76,9 @@ public:
 signals:
     void contestedFieldsChanged();
     void lastRefusalChanged();
+    void hasContestChanged();
+    /// A proposal was queued. `collection` is the entity the write belongs to.
+    void proposalQueued(const QString &collection);
 
 private:
     WriteQueue *m_queue{nullptr};

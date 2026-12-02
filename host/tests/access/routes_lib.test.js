@@ -1000,15 +1000,72 @@ describe("GET /api/tp/sync/pull", () => {
     )
   })
 
-  it("answers every collection the pack lists and nothing else (expected)", () => {
+  it("answers every collection the pack lists, plus open conflicts (expected)", () => {
     const app = seedForPull()
     const out = pull(app, "kelby")
     assert.equal(out.status, 200)
     assert.deepEqual(
       out.payload.collections.map((line) => line.collection).sort(),
-      syncedPack.syncs.map((row) => row.name).sort()
+      syncedPack.syncs
+        .map((row) => row.name)
+        .concat(["conflicts"])
+        .sort()
     )
     assert.equal(out.payload.collections.find((l) => l.collection === "days"), undefined)
+    assert.deepEqual(rowsOf(out, "conflicts"), [])
+  })
+
+  it("pulls an open conflict the list rule admits and drops a settled one (expected)", () => {
+    const app = makeApp({
+      scopes: [
+        {
+          id: "scopeA",
+          members: ["kelby", "jill", "amy"],
+          editors: ["kelby"],
+          owners: ["kelby"],
+        },
+      ],
+      packing_plans: [
+        {
+          id: "plan1",
+          scope: "scopeA",
+          rev: 4,
+          contested_fields: ["note"],
+        },
+      ],
+      conflicts: [
+        {
+          id: "c_open",
+          scope: "scopeA",
+          entity_ref: "packing_plans/plan1",
+          field: "note",
+          resolution: "",
+          participants: ["amy"],
+          versions: [{ field: "note", by: "amy", at: "t", value: "a" }],
+        },
+        {
+          id: "c_settled",
+          scope: "scopeA",
+          entity_ref: "packing_plans/plan1",
+          field: "note",
+          resolution: "settled by kelby at rev 4",
+          participants: ["kelby"],
+          versions: [],
+        },
+      ],
+    })
+    const amy = rowsOf(pull(app, "amy"), "conflicts")
+    assert.deepEqual(
+      amy.map((row) => row.uuid),
+      ["c_open"]
+    )
+    assert.equal(amy[0].values.field, "note")
+    assert.equal(amy[0].values.resolution, "")
+    assert.deepEqual(rowsOf(pull(app, "jill"), "conflicts"), [])
+    assert.deepEqual(
+      rowsOf(pull(app, "kelby"), "conflicts").map((row) => row.uuid),
+      ["c_open"]
+    )
   })
 
   it("gates every row on its own template, not on membership (expected)", () => {
