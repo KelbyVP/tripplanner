@@ -9,13 +9,15 @@
 import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
-import { makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
 import { DAY_DEFS } from "../tests/fixtures/reference-trip-data.js"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = repoRoot()
-const PACK_VERSION = "2026.08.1"
+const PACK_VERSION = activePackVersion(
+  path.join(root, "kit", "data", "caption_facts", "packs")
+)
 const require = createRequire(import.meta.url)
 
 const ESCAPE_DATES = DAY_DEFS.map((d) => d.date)

@@ -6,8 +6,18 @@
  */
 var hashLib = require("./hash_lib.js")
 var dayKindLib = require("./day_kind_lib.js")
+var ident = require("./ident_lib.js")
+var factsLib = require("./shared/subject_facts_lib.js")
+var lifecycle = require("./shared/lifecycle_lib.js")
+var descriptors = require("./pipeline/descriptors.js")
 
-var ACTIVE_CAPTION_PACK_VERSION = "2026.08.1"
+var ACTIVE_CAPTION_PACK_VERSION = require("./caption_voice_pack.js").pack_version
+var isEmptyValue = factsLib.isEmptyValue
+var nonEmpty = factsLib.nonEmpty
+var subjectFacts = factsLib.subjectFacts
+var seasonFromDate = factsLib.seasonFromDate
+var slugPart = ident.slugPart
+var subjectKey = ident.subjectKey
 
 function loadVoice(packOverride) {
   return packOverride || require("./caption_voice_pack.js")
@@ -17,24 +27,9 @@ function loadClimate() {
   return require("./packing_climate_pack.js")
 }
 
-var LEGAL_TRANSITIONS = {
-  requested: { generating: true, failed: true },
-  generating: { review: true, approved: true, failed: true, requested: true },
-  review: { approved: true, rejected: true, requested: true },
-  approved: { published: true, superseded: true },
-  published: { superseded: true },
-}
+var LEGAL_TRANSITIONS = lifecycle.transitionsFor(descriptors.CAPTION_DESCRIPTOR)
 
-var PROVENANCE_FIELDS = [
-  "prompt",
-  "prompt_hash",
-  "prompt_version",
-  "voice_version",
-  "provider_id",
-  "model_id",
-  "seed",
-  "params_json",
-]
+var PROVENANCE_FIELDS = lifecycle.provenanceFields(descriptors.CAPTION_DESCRIPTOR)
 
 var LIVE_LEDGER_STATUS = {
   requested: true,
@@ -50,58 +45,18 @@ var stableStringify = hashLib.stableStringify
 var sha256WithBackend = hashLib.sha256WithBackend
 var sha256Hex = hashLib.sha256Hex
 
-function isEmptyValue(v) {
-  return v == null || v === ""
-}
-
-function nonEmpty(s) {
-  return s != null && String(s) !== ""
-}
-
 function stripAccents(value) {
   var s = String(value == null ? "" : value).toLowerCase()
   if (s.normalize) s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   return s
 }
 
-function slugPart(value) {
-  if (value == null) return ""
-  var s = stripAccents(value)
-  s = s.replace(/[^a-z0-9]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "")
-  return s
-}
-
-function subjectFacts(collection, row, spec) {
-  if (!row || !spec || !Array.isArray(spec.facts)) return []
-  var out = []
-  for (var i = 0; i < spec.facts.length; i++) {
-    var name = spec.facts[i]
-    var value = row[name]
-    if (isEmptyValue(value)) continue
-    out.push({ name: name, value: value })
-  }
-  return out
-}
-
-function subjectKey(collection, row, spec) {
-  var fields = (spec && spec.subjectKey) || []
-  var parts = []
-  for (var i = 0; i < fields.length; i++) {
-    parts.push(slugPart(row && row[fields[i]]))
-  }
-  return String(collection || "") + ":" + parts.join("/")
-}
-
 /**
  * The voice slot for a day kind (C43).
  *
- * The four-name list this replaced was the cruise itinerary written out, and
- * every other kind fell through to "port" - so a road trip's driving day was
- * captioned with the port slot's instruction, "one sensory or activity fact.
- * Not the place name. Not 'ashore in'." The voice pack now declares a slot for
- * every day kind the vocabulary has, `sync-caption-voice.mjs` refuses a pack
- * that leaves one out, and `default_slot` is the fail-closed answer for a kind
- * no column can hold.
+ * The voice pack declares a slot for every day kind the vocabulary has.
+ * sync-caption-voice.mjs refuses a pack that leaves one out, and
+ * default_slot is the answer for a kind no column can hold.
  */
 function slotOf(kind, packOverride) {
   var voice = loadVoice(packOverride)
@@ -117,18 +72,6 @@ function captionDayIndex(tripStart, date) {
   var b = Date.parse(String(date).slice(0, 10) + "T00:00:00Z")
   if (!isFinite(a) || !isFinite(b)) return 0
   return Math.round((b - a) / 86400000) + 1
-}
-
-function seasonFromDate(date) {
-  var raw = String(date || "")
-  var m = Number(raw.slice(5, 7))
-  if (!isFinite(m) || m < 1) return ""
-  if (m === 9 || m === 10) return "early autumn light"
-  if (m === 11) return "late autumn light"
-  if (m === 12 || m === 1 || m === 2) return "winter light"
-  if (m === 3 || m === 4 || m === 5) return "spring light"
-  if (m === 6 || m === 7 || m === 8) return "summer light"
-  return ""
 }
 
 function climateWords(band) {

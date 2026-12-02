@@ -7,6 +7,7 @@
  * Partial re-run is safe (requestTrip skip). Does not run the worker.
  * Does not approve rows. Does not write client assets.
  */
+import { createRequire } from "node:module"
 import { connectAdmin } from "./lib/pb-connect.mjs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -20,11 +21,8 @@ import {
 const EMAIL = process.env.TP_ADMIN_EMAIL
 const PASS = process.env.TP_ADMIN_PASSWORD
 
-function asId(value) {
-  if (!value) return ""
-  if (typeof value === "string") return value
-  return value.id || ""
-}
+const require = createRequire(import.meta.url)
+const asId = require("../pb_hooks/shared/ids_lib.js").asSeedId
 
 async function main() {
   if (!EMAIL || !PASS) {

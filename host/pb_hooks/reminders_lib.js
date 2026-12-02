@@ -5,7 +5,7 @@
  *
  * Also loaded by Node tests via createRequire.
  *
- * Date helpers here are the single pure source of truth for day math.
+ * Day math lives in shared/date_lib.js. The names below are those functions.
  */
 
 /**
@@ -22,37 +22,12 @@ var DEFAULT_WATCH = require("./vocabulary_pack.js").default_watch
 
 var taskPolicy = require("./task_policy_lib.js")
 var packLib = require("./pack_lib.js")
-
-function parseUTC(iso) {
-  if (!iso || typeof iso !== "string") return null
-  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
-  if (!m) return null
-  var y = Number(m[1])
-  var mo = Number(m[2]) - 1
-  var d = Number(m[3])
-  var dt = new Date(Date.UTC(y, mo, d))
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo || dt.getUTCDate() !== d) {
-    return null
-  }
-  return dt
-}
-
-function formatUTC(dt) {
-  var y = dt.getUTCFullYear()
-  var m = String(dt.getUTCMonth() + 1)
-  if (m.length < 2) m = "0" + m
-  var d = String(dt.getUTCDate())
-  if (d.length < 2) d = "0" + d
-  return y + "-" + m + "-" + d
-}
-
-function addDays(iso, days) {
-  var dt = parseUTC(iso)
-  if (!dt) return null
-  if (typeof days !== "number" || !isFinite(days)) return null
-  dt.setUTCDate(dt.getUTCDate() + Math.trunc(days))
-  return formatUTC(dt)
-}
+var dates = require("./shared/date_lib.js")
+var ids = require("./shared/ids_lib.js")
+var parseUTC = dates.parseUTC
+var formatUTC = dates.formatUTC
+var addDays = dates.addDays
+var asId = ids.asId
 
 // TDD step 2b.3 (gap S18): this was byte-identical to entry_rules_lib's copy.
 var cmpDate = packLib.cmpDate
@@ -94,13 +69,6 @@ function uniqueNums(arr) {
   }
   out.sort(function (a, b) { return b - a })
   return out
-}
-
-function asId(v) {
-  if (!v) return ""
-  if (typeof v === "string") return v
-  if (v.id) return String(v.id)
-  return ""
 }
 
 /**

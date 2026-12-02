@@ -10,15 +10,11 @@
  * No app, no clock, no console.
  */
 
+var ids = require("../shared/ids_lib.js")
+var asId = ids.asId
+
 /** Always projected, whatever the subject type is. */
 var BASE_FIELDS = ["id", "kind", "scope", "created_by"]
-
-function asId(val) {
-  if (!val) return ""
-  if (typeof val === "string") return val
-  if (val.id) return String(val.id)
-  return ""
-}
 
 /**
  * Read one field off a PocketBase Record or a plain object. A Record that

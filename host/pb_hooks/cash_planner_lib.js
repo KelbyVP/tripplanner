@@ -10,10 +10,10 @@ var reminders = require("./reminders_lib.js")
 var packLib = require("./pack_lib.js")
 var dayKindLib = require("./day_kind_lib.js")
 
-var ACTIVE_CASH_PACK_VERSION = "2026.08.1"
+var ACTIVE_CASH_PACK_VERSION = packModule.pack_version
 
 /** `tasks.detail` column width. One number, three libraries (gap S18). */
-var DETAIL_LIMIT = 1000
+var DETAIL_LIMIT = require("./shared/text_lib.js").DETAIL_LIMIT
 var asId = reminders.asId
 
 var KNOWN_COUNTRY_KEYS = [

@@ -19,7 +19,7 @@ function loadLib() {
   return loadHook("reminders_lib.js")
 }
 
-function asId(v) {
+var asId = function (v) {
   return loadLib().asId(v)
 }
 
@@ -109,19 +109,8 @@ function shouldStampDocumentOnConfirm(concernKey) {
   return loadHook("task_policy_lib.js").stampsDocumentOnConfirm(concernKey)
 }
 
-function asIdList(val) {
-  if (!val) return []
-  if (!Array.isArray(val)) {
-    if (typeof val === "string") return val ? [val] : []
-    if (val.id) return [String(val.id)]
-    return []
-  }
-  var out = []
-  for (var i = 0; i < val.length; i++) {
-    var id = asId(val[i])
-    if (id) out.push(id)
-  }
-  return out
+var asIdList = function (val) {
+  return require("./shared/ids_lib.js").asIdList(val)
 }
 
 /**

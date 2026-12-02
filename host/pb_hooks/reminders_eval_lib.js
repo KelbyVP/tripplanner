@@ -11,9 +11,7 @@ var cashLib = require("./cash_planner_lib.js")
 var bundle = require("./prompt_bundle_lib.js")
 var packLib = require("./pack_lib.js")
 
-function asId(v) {
-  return rem.asId(v)
-}
+var asId = rem.asId
 
 function sliceDay(val) {
   return val ? String(val).slice(0, 10) : ""

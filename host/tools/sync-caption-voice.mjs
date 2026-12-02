@@ -8,13 +8,15 @@
  */
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
+import { activePackVersion, makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 import { createRequire } from "node:module"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = repoRoot()
-const PACK_VERSION = "2026.08.1"
+const PACK_VERSION = activePackVersion(
+  path.join(root, "kit", "data", "caption_voice", "packs")
+)
 
 const requireHook = createRequire(import.meta.url)
 

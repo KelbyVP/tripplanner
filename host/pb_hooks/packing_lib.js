@@ -10,7 +10,7 @@ var stages = require("./packing_stages.js")
 var packLib = require("./pack_lib.js")
 
 /** `tasks.detail` column width. One number, three libraries (gap S18). */
-var DETAIL_LIMIT = 1000
+var DETAIL_LIMIT = require("./shared/text_lib.js").DETAIL_LIMIT
 
 function mapIdList(list, keyToIdMap, values, errors, loc) {
   var out = []

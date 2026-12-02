@@ -23,23 +23,9 @@
 
 var SHA256 = /^[0-9a-f]{64}$/i
 
-function asId(value) {
-  if (!value) return ""
-  if (typeof value === "string") return value
-  if (typeof value === "object" && value.id) return String(value.id)
-  return ""
-}
-
-function asIdList(value) {
-  if (!value) return []
-  var raw = Array.isArray(value) ? value : [value]
-  var out = []
-  for (var i = 0; i < raw.length; i++) {
-    var id = asId(raw[i])
-    if (id) out.push(id)
-  }
-  return out
-}
+var ids = require("./shared/ids_lib.js")
+var asId = ids.asId
+var asIdList = ids.asIdList
 
 /**
  * Does this artwork row depend on someone's likeness?

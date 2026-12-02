@@ -421,6 +421,7 @@ try {
     "host/tests/docs/phase4_capture.test.js",
     "host/tests/schema/comparator_fields.test.js",
     "host/tests/schema/hook_entry_shape.test.js",
+    "host/tests/schema/shared_hooks.test.js",
     "host/tests/schema/vocabulary_twin.test.js",
     "host/tests/schema/day_kind_flags.test.js",
     "host/tests/schema/schema_vocabulary.test.js",

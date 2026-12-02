@@ -59,12 +59,8 @@ const SPEC = catalog.WALK_OF.days
 
 export { parseSubjectFlag, resolveCreatedBy, escapeFilterValue, applyPbFilter }
 
-function asId(value) {
-  if (value == null) return ""
-  if (typeof value === "string") return value
-  if (typeof value === "object" && value.id) return String(value.id)
-  return String(value)
-}
+const ids = require(join(root, "host/pb_hooks/shared/ids_lib.js"))
+const asId = ids.asWalkId
 
 export function parseWalkFlags(argv) {
   const flags = { limit: null }

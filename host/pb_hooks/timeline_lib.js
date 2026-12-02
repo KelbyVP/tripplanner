@@ -42,9 +42,7 @@ function pad2(n) {
   return n < 10 ? "0" + n : String(n)
 }
 
-function asId(v) {
-  return cash.asId(v)
-}
+var asId = cash.asId
 
 function addDaysISO(iso, delta) {
   var p = String(iso).slice(0, 10).split("-")

@@ -12,23 +12,9 @@
  * hook-side app.save() runs them too (C1). Checks must not need the new row id.
  */
 
-function asId(val) {
-  if (!val) return ""
-  if (typeof val === "string") return val
-  if (val.id) return String(val.id)
-  return ""
-}
-
-function asIdList(val) {
-  if (!val) return []
-  var list = Array.isArray(val) ? val : [val]
-  var out = []
-  for (var i = 0; i < list.length; i++) {
-    var id = asId(list[i])
-    if (id) out.push(id)
-  }
-  return out
-}
+var ids = require("./shared/ids_lib.js")
+var asId = ids.asId
+var asIdList = ids.asIdList
 
 function userInMembers(app, scopeId, userId) {
   if (!scopeId || !userId) return false

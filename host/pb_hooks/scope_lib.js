@@ -30,30 +30,14 @@
  *
  * Each kernel function has exactly one call site, in denorm.pb.js's model
  * hooks, so nothing runs twice on an HTTP write.
+ *
+ * asId and asIdList live in shared/ids_lib.js. A bare id is still a
+ * one-element list, and an object is never String()'d into "[object Object]".
  */
 
-function asIdList(val) {
-  if (!val) return []
-  // PocketBase accepts a bare id for a multi-relation field. Treat a string, or
-  // a record-like object, as a one-element list; returning [] here previously
-  // read "owners":"u1" as empty and rejected the write as removing the last
-  // owner. Anything else stays [] rather than becoming "[object Object]", which
-  // would pass the non-empty owners check and fail later as a relation error.
-  if (!Array.isArray(val)) {
-    if (typeof val === "string") val = [val]
-    else if (val.id) val = [val]
-    else return []
-  }
-  var out = []
-  for (var i = 0; i < val.length; i++) {
-    var v = val[i]
-    if (!v) continue
-    if (typeof v === "string") out.push(v)
-    else if (v.id) out.push(String(v.id))
-    // Never String(v): that becomes "[object Object]" and looks like an id.
-  }
-  return out
-}
+var ids = require("./shared/ids_lib.js")
+var asIdList = ids.asIdList
+var asId = ids.asId
 
 function unique(ids) {
   var seen = {}
@@ -82,14 +66,6 @@ function isSuperuser(e) {
   } catch (err) {
     return false
   }
-}
-
-function asId(val) {
-  if (!val) return ""
-  if (typeof val === "string") return val
-  if (val.id) return String(val.id)
-  // Never String(val): that becomes "[object Object]".
-  return ""
 }
 
 /**

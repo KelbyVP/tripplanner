@@ -11,6 +11,7 @@ var covers = require("./packing_covers.js")
 var validate = require("./packing_validate.js")
 var ncl = require("./packing_ncl_stub.js")
 var packLib = require("./pack_lib.js")
+var asId = require("./shared/ids_lib.js").asCoercedId
 
 var ACTIVE_PACKING_ENGINE_VERSION = "2026.08.1"
 
@@ -42,15 +43,6 @@ var NEUTRAL_COLORS = ["navy", "grey", "black", "white", "khaki", "blue"]
 // check reads it, and this file pulls the whole recommender in behind it.
 var CANDIDATE_STATES = { owned: true, packed: true, worn: true }
 
-function asId(v) {
-  if (v == null) return ""
-  if (typeof v === "string") return v
-  if (typeof v === "object") {
-    if (v.id != null) return String(v.id)
-    return ""
-  }
-  return String(v)
-}
 
 function occasionNaturalKey(occ, day) {
   var date = String((day && day.date) || "").slice(0, 10)
