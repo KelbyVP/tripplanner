@@ -90,10 +90,14 @@ void TstMemoriesReview::trashOpenBindsTrashItems()
     QFile screen(QStringLiteral(TP_REPO_ROOT)
                  + QStringLiteral("/client/qml/MemoriesScreen.qml"));
     QVERIFY(screen.open(QIODevice::ReadOnly));
-    const QByteArray qml = screen.readAll();
+    const QByteArray screenQml = screen.readAll();
+    QFile detail(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/qml/MemoriesDetailRegion.qml"));
+    QVERIFY(detail.open(QIODevice::ReadOnly));
+    const QByteArray qml = detail.readAll();
     QVERIFY2(qml.contains("Memories.trashItems"),
              "when trashOpen the list must bind trashItems, not items");
-    QVERIFY2(qml.contains("Memories.closeTrash()"),
+    QVERIFY2(screenQml.contains("Memories.closeTrash()"),
              "closeTrash must be reachable from QML");
 }
 

@@ -8,6 +8,15 @@
 #include "faces/FaceIndex.h"
 #include "memories/BannerPolicy.h"
 #include "memories/VoyageStatsService.h"
+#include "memories/MemoriesListVM.h"
+#include "memories/MemoryDetailVM.h"
+#include "memories/MemoryOverlayState.h"
+#include "memories/PeopleVM.h"
+#include "memories/ReviewTrayVM.h"
+#include "memories/VoyageStatsVM.h"
+#include "memories/MemoriesBackupVM.h"
+#include "memories/ShareGate.h"
+#include "memories/MemoriesCopy.h"
 
 #include <QAbstractListModel>
 #include <QDate>
@@ -406,17 +415,25 @@ signals:
     void driveChanged();
 
 private:
-    void rebuild();
-    void rebuildTray();
-    void updateVoyageStats();
-    void paintSelection(const CaptureRecord &row);
-    QString kindLabelOf(const QString &kind) const;
-    QString durationLineOf(int durationMs, const QString &kind) const;
-    QString fileUrlOf(const CaptureRecord &row) const;
-    QString posterUrlOf(const CaptureRecord &row) const;
-    QString leaveLineOf(const QString &trashAfter) const;
-    QString whereLine(const CaptureRecord &rec) const;
-    QString safeFileUrl(const QString &url) const;
+    friend class MemoriesListVM;
+    friend class MemoryDetailVM;
+    friend class MemoryOverlayState;
+    friend class PeopleVM;
+    friend class ReviewTrayVM;
+    friend class VoyageStatsVM;
+    friend class MemoriesBackupVM;
+    friend class ShareGate;
+    friend class MemoriesCopy;
+
+    MemoriesListVM m_list;
+    MemoryDetailVM m_detail;
+    MemoryOverlayState m_overlay;
+    PeopleVM m_people;
+    ReviewTrayVM m_review;
+    VoyageStatsVM m_voyage;
+    MemoriesBackupVM m_backup;
+    ShareGate m_share;
+    MemoriesCopy m_copy;
 
     CaptureIndex *m_index{nullptr};
     FaceIndex *m_faces{nullptr};

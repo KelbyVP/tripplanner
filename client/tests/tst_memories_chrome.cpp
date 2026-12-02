@@ -230,6 +230,14 @@ void TstMemoriesChrome::memoriesScreenPaintsTheNewLayout()
     QVERIFY(screen.open(QIODevice::ReadOnly));
     const QByteArray bytes = screen.readAll();
     const QString src = QString::fromUtf8(bytes);
+    QFile listFile(QStringLiteral(TP_REPO_ROOT)
+                   + QStringLiteral("/client/qml/MemoriesListRegion.qml"));
+    QVERIFY(listFile.open(QIODevice::ReadOnly));
+    const QString listSrc = QString::fromUtf8(listFile.readAll());
+    QFile detailFile(QStringLiteral(TP_REPO_ROOT)
+                     + QStringLiteral("/client/qml/MemoriesDetailRegion.qml"));
+    QVERIFY(detailFile.open(QIODevice::ReadOnly));
+    const QString detailSrc = QString::fromUtf8(detailFile.readAll());
 
     // 4. The upper "Pictures live only in this app" line is gone from the
     // page, and no sentence took its place.
@@ -239,21 +247,22 @@ void TstMemoriesChrome::memoriesScreenPaintsTheNewLayout()
     // 5. Day headers are one line (about 32px), not a 64px band, and the can
     // is a 44px target at the end of the first day line, drawn with the
     // colour-blind-safe vermilion, opening the bin. Not the word Trash.
-    QVERIFY2(src.contains(QLatin1String("row.isHeader ? 32 : row.tile")),
+    QVERIFY2(listSrc.contains(QLatin1String("row.isHeader ? 32 : row.tile")),
              "a day header is a 32px line");
-    QVERIFY2(!src.contains(QLatin1String("row.isHeader ? 64")),
+    QVERIFY2(!listSrc.contains(QLatin1String("row.isHeader ? 64"))
+                 && !src.contains(QLatin1String("row.isHeader ? 64")),
              "the 64px day band is gone");
-    const int dayTitle = src.indexOf(QLatin1String("objectName: \"memoriesDayTitle\""));
-    const int shareDay = src.indexOf(QLatin1String("objectName: \"memoriesShareDay\""));
+    const int dayTitle = listSrc.indexOf(QLatin1String("objectName: \"memoriesDayTitle\""));
+    const int shareDay = listSrc.indexOf(QLatin1String("objectName: \"memoriesShareDay\""));
     // Search from the day title: the empty library carries its own
     // loader-gated can (review finding 2) earlier in the source; this pin
     // holds the day-line can.
-    const int can = src.indexOf(QLatin1String("objectName: \"memoriesCan\""), dayTitle);
+    const int can = listSrc.indexOf(QLatin1String("objectName: \"memoriesCan\""), dayTitle);
     QVERIFY(dayTitle > 0);
     QVERIFY(shareDay > dayTitle);
     QVERIFY2(can > dayTitle && can < shareDay,
              "the can sits on the first day line, between the title and Share");
-    const QString canBlock = src.mid(can, shareDay - can);
+    const QString canBlock = listSrc.mid(can, shareDay - can);
     QVERIFY2(canBlock.contains(QLatin1String("row.index === 0")),
              "the can is the first day line's control, not every day's");
     QVERIFY2(canBlock.contains(QLatin1String("width: 44"))
@@ -279,11 +288,13 @@ void TstMemoriesChrome::memoriesScreenPaintsTheNewLayout()
     QVERIFY(offer > 0 && toast > offer);
     QVERIFY2(!src.mid(offer, toast - offer).contains(QLatin1String("anchors.bottom")),
              "the Drive offer is not bottom-anchored");
-    const int list = src.indexOf(QLatin1String("objectName: \"memoriesList\""));
-    const int trashList = src.indexOf(QLatin1String("objectName: \"memoriesTrashList\""));
+    const int list = src.indexOf(QLatin1String("MemoriesListRegion"));
+    const int trashList = src.indexOf(QLatin1String("MemoriesDetailRegion"));
     QVERIFY(list > 0 && trashList > list);
     QVERIFY2(src.mid(list, trashList - list).contains(QLatin1String("driveOffer.height")),
              "the photo list's bottom clears the Drive block");
+    QVERIFY(listSrc.contains(QLatin1String("objectName: \"memoriesList\"")));
+    QVERIFY(detailSrc.contains(QLatin1String("objectName: \"memoriesTrashList\"")));
     const int actions = src.indexOf(QLatin1String("objectName: \"memoriesDriveActions\""));
     const int notNow = src.indexOf(QLatin1String("objectName: \"memoriesNotNow\""));
     QVERIFY(actions > 0 && notNow > actions);

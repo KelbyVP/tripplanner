@@ -1078,33 +1078,37 @@ void TstMemoriesViewModel::memoriesScreenPaintsThumbnailsNotKindWords()
                  + QStringLiteral("/client/qml/MemoriesScreen.qml"));
     QVERIFY(screen.open(QIODevice::ReadOnly));
     const QByteArray qml = screen.readAll();
-    QVERIFY2(qml.contains("objectName: \"memoriesRowThumb\""),
+    QFile listFile(QStringLiteral(TP_REPO_ROOT)
+                   + QStringLiteral("/client/qml/MemoriesListRegion.qml"));
+    QVERIFY(listFile.open(QIODevice::ReadOnly));
+    const QByteArray listQml = listFile.readAll();
+    QVERIFY2(listQml.contains("objectName: \"memoriesRowThumb\""),
              "every list row needs a thumbnail, not the word Photo");
-    const int tapAt = qml.indexOf("objectName: \"memoriesThumbTap\"");
+    const int tapAt = listQml.indexOf("objectName: \"memoriesThumbTap\"");
     QVERIFY2(tapAt >= 0, "the thumbnail must be a named, tappable control");
-    QVERIFY2(qml.mid(tapAt, 800).contains("Memories.select(row.id)"),
+    QVERIFY2(listQml.mid(tapAt, 800).contains("Memories.select(row.id)"),
              "tapping the photo thumbnail must open that photo");
     // The video tile opens the detail exactly like a photo: its branch must
     // select the row, and the grid keeps no inline player to play into.
-    const QString tapBody = QString::fromUtf8(qml.mid(tapAt, 800));
+    const QString tapBody = QString::fromUtf8(listQml.mid(tapAt, 800));
     const int videoBranchAt = tapBody.indexOf("if (row.kind === \"video\")");
     QVERIFY2(videoBranchAt >= 0,
              "the thumbnail tap must still branch on the video kind");
     QVERIFY2(tapBody.mid(videoBranchAt, 120).contains("Memories.select(row.id)"),
              "tapping a video thumbnail must open that video in the detail");
-    QVERIFY2(!qml.contains("tileVideo.play"),
+    QVERIFY2(!listQml.contains("tileVideo.play"),
              "a video tile must not play inside the grid");
-    QVERIFY2(qml.contains("objectName: \"memoriesGrid\""),
+    QVERIFY2(listQml.contains("objectName: \"memoriesGrid\""),
              "the library is a grid of tiles");
-    QVERIFY2(!qml.contains("row.whenLine"),
+    QVERIFY2(!listQml.contains("row.whenLine"),
              "a tile does not spend a line on the time");
-    QVERIFY2(!qml.contains("row.placeLine"),
+    QVERIFY2(!listQml.contains("row.placeLine"),
              "a tile does not spend a line on the place");
     QVERIFY2(qml.contains("Memories.takePhotoLabel"),
              "take photo must not reuse the filter word");
     QVERIFY2(qml.contains("Memories.libraryLabel"),
              "the filter row is named with the libraryLabel bind");
-    QVERIFY2(!qml.contains("shareDayBlockedLine"),
+    QVERIFY2(!listQml.contains("shareDayBlockedLine"),
              "the grid must not explain screening");
 }
 
