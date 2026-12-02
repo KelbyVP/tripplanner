@@ -451,6 +451,7 @@ try {
     "host/tests/schema/contested_wire.test.js",
     "host/tests/schema/port_emergency_sheet.test.js",
     "host/tests/schema/occasion_filter_wire.test.js",
+    "host/tests/schema/leaveby_demo_wire.test.js",
     "host/tests/schema/rule_exports_called.test.js",
     "host/tests/pipeline/contract.test.js",
     "host/tests/pipeline/resolve.test.js",

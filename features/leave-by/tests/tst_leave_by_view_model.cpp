@@ -1444,6 +1444,7 @@ void TstLeaveByViewModel::demoAndClockApiAreNotQml()
     QCOMPARE(meta->indexOfProperty("borderState"), -1);
     QCOMPARE(meta->indexOfProperty("demoOffsetMinutes"), -1);
     QCOMPARE(meta->indexOfMethod("setDemoState(QString)"), -1);
+    QCOMPARE(meta->indexOfMethod("clearDemo()"), -1);
     // The clock seam is C++ only for the same reason the demo lever is: QML
     // must not be able to move the clock the whole screen is timed against.
     QCOMPARE(meta->indexOfMethod("setClocksForTest(QDateTime,QDateTime)"), -1);

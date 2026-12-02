@@ -8,7 +8,10 @@
 #include "capture/CaptureStorage.h"
 #include "capture/ScanState.h"
 #include "capture/DayBinder.h"
+#include "store/CaptureIndexImport.h"
+#include "store/DeviceStore.h"
 
+#include <QDebug>
 #include <QDir>
 #include <QQmlEngine>
 #include "AppPaths.h"
@@ -342,6 +345,10 @@ void CaptureController::wireProduction()
     setAppStatePath(QDir(root).filePath(QStringLiteral("app_state.json")));
     const QString captures = QDir(root).filePath(QStringLiteral("captures"));
     setMediaRoot(captures);
+    DeviceStore ledger(QDir(root).filePath(QStringLiteral("store")));
+    const auto imported = importCaptureIndex(QDir(captures).filePath(QStringLiteral("index.json")), ledger.records());
+    if (!imported.ok() && imported.error().code != kvp::ErrorCode::FileMissing)
+        qWarning("capture index import: %s", qUtf8Printable(imported.error().message));
     setPlatform(platformServices());
     static FileCaptureIndex idx(captures, *platformServices());
     static SystemClockSource clock;
