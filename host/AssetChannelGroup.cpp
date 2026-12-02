@@ -1,4 +1,5 @@
 #include "AssetChannel.h"
+#include "GroupChannel.h"
 
 #include "AssetChannelDetail.h"
 #include "ReplyJson.h"
@@ -16,87 +17,87 @@ using namespace tpchannel;
 // rule that every one of those stops the ones after it.
 // ---------------------------------------------------------------------------
 
-void AssetChannel::setGroupIds(const QString &tripId, const QString &dayId,
+void GroupChannel::setGroupIds(const QString &tripId, const QString &dayId,
                                const QString &scope)
 {
-    m_groupTripId = tripId.trimmed();
-    m_groupDayId = dayId.trimmed();
-    m_groupScope = scope.trimmed();
+    m_owner->m_groupTripId = tripId.trimmed();
+    m_owner->m_groupDayId = dayId.trimmed();
+    m_owner->m_groupScope = scope.trimmed();
 }
 
-void AssetChannel::setGroupDate(const QDate &date)
+void GroupChannel::setGroupDate(const QDate &date)
 {
-    m_groupDate = date;
+    m_owner->m_groupDate = date;
 }
 
-bool AssetChannel::groupIdsResolved() const
+bool GroupChannel::groupIdsResolved() const
 {
-    return !m_groupTripId.isEmpty() && !m_groupDayId.isEmpty() && !m_groupScope.isEmpty();
+    return !m_owner->m_groupTripId.isEmpty() && !m_owner->m_groupDayId.isEmpty() && !m_owner->m_groupScope.isEmpty();
 }
 
-QString AssetChannel::groupActorState() const
+QString GroupChannel::groupActorState() const
 {
-    return m_groupActor.isEmpty() ? kUnknown : m_groupActor;
+    return m_owner->m_groupActor.isEmpty() ? kUnknown : m_owner->m_groupActor;
 }
 
-bool AssetChannel::groupIsConfigured() const
+bool GroupChannel::groupIsConfigured() const
 {
-    if (!m_descriptor.group.listUrl)
+    if (!m_owner->m_descriptor.group.listUrl)
         return false;
-    return !m_baseUrl.isEmpty() && !m_password.isEmpty();
+    return !m_owner->m_baseUrl.isEmpty() && !m_owner->m_password.isEmpty();
 }
 
-bool AssetChannel::groupCanRun() const
+bool GroupChannel::groupCanRun() const
 {
     if (!groupIsConfigured())
         return false;
-    if (!m_descriptor.group.actorAllowed(m_email))
+    if (!m_owner->m_descriptor.group.actorAllowed(m_owner->m_email))
         return false;
-    return m_groupActor != kDenied;
+    return m_owner->m_groupActor != kDenied;
 }
 
-GroupFeed AssetChannel::groupFeed() const
+GroupFeed GroupChannel::groupFeed() const
 {
     GroupFeed feed;
-    feed.listedKnown = m_groupListedKnown;
-    feed.listed = m_groupListed;
-    feed.selfUserId = m_userId;
-    feed.items.reserve(m_groupItems.size());
-    for (const QJsonValue &value : m_groupItems)
+    feed.listedKnown = m_owner->m_groupListedKnown;
+    feed.listed = m_owner->m_groupListed;
+    feed.selfUserId = m_owner->m_userId;
+    feed.items.reserve(m_owner->m_groupItems.size());
+    for (const QJsonValue &value : m_owner->m_groupItems)
         feed.items.append(value.toObject());
     return feed;
 }
 
-QString AssetChannel::shareOutcome() const
+QString GroupChannel::shareOutcome() const
 {
-    return m_groupShareOutcome;
+    return m_owner->m_groupShareOutcome;
 }
 
-QString AssetChannel::setShareOutcome(const QString &outcome)
+QString GroupChannel::setShareOutcome(const QString &outcome)
 {
-    m_groupShareOutcome = outcome;
+    m_owner->m_groupShareOutcome = outcome;
     return outcome;
 }
 
-void AssetChannel::ensureGroup()
+void GroupChannel::ensureGroup()
 {
-    if (!m_descriptor.group.listUrl)
+    if (!m_owner->m_descriptor.group.listUrl)
         return; // artwork, caption, day identity and occasions carry no group
-    if (m_baseUrl.isEmpty() || m_password.isEmpty())
+    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty())
         return; // K11: an unconfigured build reaches no host and opens no store
-    if (!m_descriptor.group.actorAllowed(m_email)) {
+    if (!m_owner->m_descriptor.group.actorAllowed(m_owner->m_email)) {
         // K16 step 1. The verdict is read off the login, so the service account
         // costs no request at all - not even the probe.
-        m_groupActor = kDenied;
+        m_owner->m_groupActor = kDenied;
         return;
     }
-    if (m_groupActor == kDenied)
+    if (m_owner->m_groupActor == kDenied)
         return; // K16: a login with no travelers row is not re-probed
-    if (m_groupInFlight || m_groupAttempted)
+    if (m_owner->m_groupInFlight || m_owner->m_groupAttempted)
         return; // the 15 s tick owns the re-list; a repaint is not a request
-    m_groupInFlight = true;
-    m_groupAttempted = true;
-    authenticateThen(false, [this](bool ok) {
+    m_owner->m_groupInFlight = true;
+    m_owner->m_groupAttempted = true;
+    m_owner->authenticateThen(false, [this](bool ok) {
         if (!ok) {
             finishGroup();
             return;
@@ -121,38 +122,38 @@ void AssetChannel::ensureGroup()
     });
 }
 
-void AssetChannel::refreshGroup()
+void GroupChannel::refreshGroup()
 {
-    if (!m_descriptor.group.listUrl)
+    if (!m_owner->m_descriptor.group.listUrl)
         return;
-    if (m_groupInFlight)
+    if (m_owner->m_groupInFlight)
         return; // one pass at a time; a tick never stacks a second request
-    m_groupAttempted = false;
+    m_owner->m_groupAttempted = false;
     ensureGroup();
 }
 
-void AssetChannel::loadGroupLastGood()
+void GroupChannel::loadGroupLastGood()
 {
-    if (m_groupLoaded || m_userId.isEmpty())
+    if (m_owner->m_groupLoaded || m_owner->m_userId.isEmpty())
         return;
-    m_groupLoaded = true;
+    m_owner->m_groupLoaded = true;
     bool listed = false;
     QJsonArray items;
-    if (!m_descriptor.group.cacheRead(m_cacheRoot, m_userId, &listed, &items))
+    if (!m_owner->m_descriptor.group.cacheRead(m_owner->m_cacheRoot, m_owner->m_userId, &listed, &items))
         return;
-    m_groupListed = listed;
-    m_groupListedKnown = true;
-    m_groupItems = items;
+    m_owner->m_groupListed = listed;
+    m_owner->m_groupListedKnown = true;
+    m_owner->m_groupItems = items;
 }
 
-void AssetChannel::probeTravelerThen(std::function<void(bool)> done)
+void GroupChannel::probeTravelerThen(std::function<void(bool)> done)
 {
-    if (m_groupActor == kAllowed) {
+    if (m_owner->m_groupActor == kAllowed) {
         done(true);
         return;
     }
-    const QUrl url = m_descriptor.group.travelerProbeUrl(QUrl(m_baseUrl), m_userId);
-    m_router.get(url, m_token, [this, done](const ArtworkReply &reply) {
+    const QUrl url = m_owner->m_descriptor.group.travelerProbeUrl(QUrl(m_owner->m_baseUrl), m_owner->m_userId);
+    m_owner->m_router.get(url, m_owner->m_token, [this, done](const ArtworkReply &reply) {
         if (reply.status != 200) {
             // Unreachable is not denied. The verdict stays unknown so the next
             // tick asks again, rather than silencing the card for the voyage.
@@ -160,12 +161,12 @@ void AssetChannel::probeTravelerThen(std::function<void(bool)> done)
             return;
         }
         const bool hasRow = !itemsOf(reply).isEmpty();
-        m_groupActor = hasRow ? kAllowed : kDenied;
+        m_owner->m_groupActor = hasRow ? kAllowed : kDenied;
         done(hasRow);
     });
 }
 
-void AssetChannel::resolveGroupIdsThen(std::function<void(bool)> done)
+void GroupChannel::resolveGroupIdsThen(std::function<void(bool)> done)
 {
     if (groupIdsResolved()) {
         // K25. The Brief 10 snapshot answered already; asking again would be a
@@ -174,13 +175,13 @@ void AssetChannel::resolveGroupIdsThen(std::function<void(bool)> done)
         done(true);
         return;
     }
-    if (!m_groupDate.isValid()) {
+    if (!m_owner->m_groupDate.isValid()) {
         done(false);
         return;
     }
-    const QUrl url = m_descriptor.group.dayByDateUrl(
-        QUrl(m_baseUrl), m_groupDate.toString(QStringLiteral("yyyy-MM-dd")));
-    m_router.get(url, m_token, [this, done](const ArtworkReply &reply) {
+    const QUrl url = m_owner->m_descriptor.group.dayByDateUrl(
+        QUrl(m_owner->m_baseUrl), m_owner->m_groupDate.toString(QStringLiteral("yyyy-MM-dd")));
+    m_owner->m_router.get(url, m_owner->m_token, [this, done](const ArtworkReply &reply) {
         if (reply.status != 200) {
             done(false);
             return;
@@ -194,31 +195,31 @@ void AssetChannel::resolveGroupIdsThen(std::function<void(bool)> done)
         // from another trip then yields a server 400 rather than a row filed
         // across a trip boundary.
         const QJsonObject day = items.at(0).toObject();
-        m_groupDayId = day.value(QStringLiteral("id")).toString();
-        m_groupTripId = day.value(QStringLiteral("trip")).toString();
-        m_groupScope = day.value(QStringLiteral("scope")).toString();
+        m_owner->m_groupDayId = day.value(QStringLiteral("id")).toString();
+        m_owner->m_groupTripId = day.value(QStringLiteral("trip")).toString();
+        m_owner->m_groupScope = day.value(QStringLiteral("scope")).toString();
         done(groupIdsResolved());
     });
 }
 
-void AssetChannel::sendPendingCheckinThen(std::function<void()> done)
+void GroupChannel::sendPendingCheckinThen(std::function<void()> done)
 {
     QJsonObject body;
-    if (!m_descriptor.group.pendingRead(m_cacheRoot, m_email, &body)) {
+    if (!m_owner->m_descriptor.group.pendingRead(m_owner->m_cacheRoot, m_owner->m_email, &body)) {
         done();
         return;
     }
     // The ids may have been resolved after the tap was recorded, so the body is
     // stamped with the ones in hand now rather than with the ones it was
     // written with - a queued tap that waited for a day id still lands on it.
-    body.insert(QStringLiteral("trip"), m_groupTripId);
-    body.insert(QStringLiteral("day"), m_groupDayId);
-    body.insert(QStringLiteral("scope"), m_groupScope);
-    const QUrl url = m_descriptor.group.createUrl(QUrl(m_baseUrl));
-    m_router.post(url, m_token, QJsonDocument(body).toJson(QJsonDocument::Compact),
+    body.insert(QStringLiteral("trip"), m_owner->m_groupTripId);
+    body.insert(QStringLiteral("day"), m_owner->m_groupDayId);
+    body.insert(QStringLiteral("scope"), m_owner->m_groupScope);
+    const QUrl url = m_owner->m_descriptor.group.createUrl(QUrl(m_owner->m_baseUrl));
+    m_owner->m_router.post(url, m_owner->m_token, QJsonDocument(body).toJson(QJsonDocument::Compact),
                   [this, done](const ArtworkReply &reply) {
                       if (reply.status == 200 || reply.status == 201) {
-                          m_descriptor.group.pendingClear(m_cacheRoot, m_email);
+                          m_owner->m_descriptor.group.pendingClear(m_owner->m_cacheRoot, m_owner->m_email);
                           setShareOutcome(kShareSent);
                       } else if (reply.status == 0) {
                           // Still no signal. The tap keeps its place in the one
@@ -228,17 +229,17 @@ void AssetChannel::sendPendingCheckinThen(std::function<void()> done)
                           // A 400 is the server saying this row is not legal.
                           // Retrying it every fifteen seconds for the rest of
                           // the voyage would be a loop, not a recovery.
-                          m_descriptor.group.pendingClear(m_cacheRoot, m_email);
+                          m_owner->m_descriptor.group.pendingClear(m_owner->m_cacheRoot, m_owner->m_email);
                           setShareOutcome(kShareRefused);
                       }
                       done();
                   });
 }
 
-void AssetChannel::listGroup()
+void GroupChannel::listGroup()
 {
-    const QUrl url = m_descriptor.group.listUrl(QUrl(m_baseUrl), m_groupTripId);
-    m_router.get(url, m_token, [this](const ArtworkReply &reply) {
+    const QUrl url = m_owner->m_descriptor.group.listUrl(QUrl(m_owner->m_baseUrl), m_owner->m_groupTripId);
+    m_owner->m_router.get(url, m_owner->m_token, [this](const ArtworkReply &reply) {
         if (reply.status != 200) {
             // The painted rows and the store are untouched: a failed list is
             // not the server saying nobody has shared.
@@ -248,34 +249,44 @@ void AssetChannel::listGroup()
         // A 200 with no items is an ANSWER - nobody has shared - so `listed`
         // becomes true and the rows go with it. That is what stops the two
         // authored fixture names from coming back on a configured build.
-        m_groupItems = itemsOf(reply);
-        m_groupListed = true;
-        m_groupListedKnown = true;
-        m_descriptor.group.cacheWrite(m_cacheRoot, m_userId, true, m_groupItems);
+        m_owner->m_groupItems = itemsOf(reply);
+        m_owner->m_groupListed = true;
+        m_owner->m_groupListedKnown = true;
+        m_owner->m_descriptor.group.cacheWrite(m_owner->m_cacheRoot, m_owner->m_userId, true, m_owner->m_groupItems);
         finishGroup();
     });
 }
 
-void AssetChannel::finishGroup()
+void GroupChannel::finishGroup()
 {
-    m_groupInFlight = false;
-    notifyChanged();
+    m_owner->m_groupInFlight = false;
+    m_owner->notifyChanged();
 }
 
-QString AssetChannel::shareCheckin(const QString &status, bool hasSlack, int slackMinutes)
+QString GroupChannel::shareCheckin(const QString &status, bool hasSlack, int slackMinutes)
 {
-    if (!m_descriptor.group.createUrl || m_baseUrl.isEmpty() || m_password.isEmpty())
+    if (!m_owner->m_descriptor.group.createUrl || m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty())
         return setShareOutcome(kShareOff);
-    if (!m_descriptor.group.actorAllowed(m_email) || m_groupActor == kDenied)
+    if (!m_owner->m_descriptor.group.actorAllowed(m_owner->m_email) || m_owner->m_groupActor == kDenied)
         return setShareOutcome(kDenied);
     if (!groupIdsResolved())
         return setShareOutcome(kShareNoDay);
-    const QJsonObject body = m_descriptor.group.createBody(
-        status, hasSlack, slackMinutes, m_groupTripId, m_groupDayId, m_groupScope);
+    const QJsonObject body = m_owner->m_descriptor.group.createBody(
+        status, hasSlack, slackMinutes, m_owner->m_groupTripId, m_owner->m_groupDayId, m_owner->m_groupScope);
     // K6. The tap records; the tick sends. Three taps with no signal are one
     // append carrying the newest verb, not three appends of a mind being
     // changed - and a tap that posted here would send the FIRST of them.
-    m_descriptor.group.pendingWrite(m_cacheRoot, m_email, body);
+    m_owner->m_descriptor.group.pendingWrite(m_owner->m_cacheRoot, m_owner->m_email, body);
     return setShareOutcome(kShareQueued);
 }
 
+void AssetChannel::setGroupIds(const QString &tripId, const QString &dayId, const QString &scope) { m_groupChannel.setGroupIds(tripId, dayId, scope); }
+void AssetChannel::setGroupDate(const QDate &date) { m_groupChannel.setGroupDate(date); }
+void AssetChannel::ensureGroup() { m_groupChannel.ensureGroup(); }
+void AssetChannel::refreshGroup() { m_groupChannel.refreshGroup(); }
+GroupFeed AssetChannel::groupFeed() const { return m_groupChannel.groupFeed(); }
+QString AssetChannel::groupActorState() const { return m_groupChannel.groupActorState(); }
+bool AssetChannel::groupIsConfigured() const { return m_groupChannel.groupIsConfigured(); }
+bool AssetChannel::groupCanRun() const { return m_groupChannel.groupCanRun(); }
+QString AssetChannel::shareCheckin(const QString &status, bool hasSlack, int slackMinutes) { return m_groupChannel.shareCheckin(status, hasSlack, slackMinutes); }
+QString AssetChannel::shareOutcome() const { return m_groupChannel.shareOutcome(); }

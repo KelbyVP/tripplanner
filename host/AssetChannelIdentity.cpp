@@ -1,4 +1,5 @@
 #include "AssetChannel.h"
+#include "DayIdentityChannel.h"
 
 #include "AssetChannelDetail.h"
 #include "ReplyJson.h"
@@ -14,39 +15,39 @@ using namespace tpchannel;
 // holds no knowledge of trips or days beyond what those slots supply.
 // ---------------------------------------------------------------------------
 
-void AssetChannel::setTripId(const QString &id)
+void DayIdentityChannel::setTripId(const QString &id)
 {
-    m_tripId = id.trimmed();
+    m_owner->m_tripId = id.trimmed();
 }
 
-void AssetChannel::setReservation(const QString &reservation)
+void DayIdentityChannel::setReservation(const QString &reservation)
 {
-    m_reservation = reservation.trimmed();
+    m_owner->m_reservation = reservation.trimmed();
 }
 
-void AssetChannel::setLiveDateOverride(const QDate &date)
+void DayIdentityChannel::setLiveDateOverride(const QDate &date)
 {
-    m_liveDateOverride = date;
+    m_owner->m_liveDateOverride = date;
 }
 
-QString AssetChannel::identityState() const
+QString DayIdentityChannel::identityState() const
 {
-    return m_identityState.isEmpty() ? kIdle : m_identityState;
+    return m_owner->m_identityState.isEmpty() ? kIdle : m_owner->m_identityState;
 }
 
-QString AssetChannel::identityLastError() const
+QString DayIdentityChannel::identityLastError() const
 {
-    return m_identityError;
+    return m_owner->m_identityError;
 }
 
-const DayIdentitySnapshot &AssetChannel::identitySnapshot() const
+const DayIdentitySnapshot &DayIdentityChannel::identitySnapshot() const
 {
-    return m_identity;
+    return m_owner->m_identity;
 }
 
-bool AssetChannel::identityIsLastGood() const
+bool DayIdentityChannel::identityIsLastGood() const
 {
-    return m_identityFromCache;
+    return m_owner->m_identityFromCache;
 }
 
 /// All-or-nothing. The identity path is gated on `listUrl` alone below, which
@@ -62,85 +63,85 @@ bool AssetChannel::identityIsLastGood() const
 /// named below. A hand-written census with no such pin is exactly what
 /// `descriptorIsAValueNotAChannelClass` was when K-12 landed - it still listed
 /// seven.
-bool AssetChannel::identityOpsComplete() const
+bool DayIdentityChannel::identityOpsComplete() const
 {
-    const AssetIdentityOps &ops = m_descriptor.identity;
+    const AssetIdentityOps &ops = m_owner->m_descriptor.identity;
     static_assert(sizeof(AssetIdentityOps) == 8 * sizeof(void (*)()),
                   "AssetIdentityOps gained or lost a slot: name it here too");
     return ops.tripByIdUrl && ops.tripListUrl && ops.listUrl && ops.segmentListUrl
         && ops.pickTrip && ops.projectAll && ops.cacheRead && ops.cacheWrite;
 }
 
-void AssetChannel::ensureIdentity()
+void DayIdentityChannel::ensureIdentity()
 {
-    if (!m_descriptor.identity.listUrl)
+    if (!m_owner->m_descriptor.identity.listUrl)
         return; // artwork and caption carry no calendar
     if (!identityOpsComplete()) {
         finishIdentity(kFailed, QStringLiteral("identity ops incomplete"));
         return;
     }
-    if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
-        m_identityState = kIdle; // K6: an idle process never reads the file
+    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty()) {
+        m_owner->m_identityState = kIdle; // K6: an idle process never reads the file
         return;
     }
-    if (m_identityState == kReady && !m_identity.days.isEmpty())
+    if (m_owner->m_identityState == kReady && !m_owner->m_identity.days.isEmpty())
         return; // K25 ready skip: a pager swipe starts no request
     startIdentity();
 }
 
-void AssetChannel::refresh()
+void DayIdentityChannel::refresh()
 {
-    if (!m_descriptor.identity.listUrl)
+    if (!m_owner->m_descriptor.identity.listUrl)
         return;
     if (!identityOpsComplete()) {
         finishIdentity(kFailed, QStringLiteral("identity ops incomplete"));
         return;
     }
-    if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
-        m_identityState = kIdle;
+    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty()) {
+        m_owner->m_identityState = kIdle;
         return;
     }
     startIdentity();
 }
 
-void AssetChannel::startIdentity()
+void DayIdentityChannel::startIdentity()
 {
-    if (m_identityInFlight)
+    if (m_owner->m_identityInFlight)
         return; // a second refresh while one is in flight is dropped
-    m_identityInFlight = true;
-    m_identityTrip = QJsonObject();
-    m_identityItems = QJsonArray();
-    m_identitySegments = QJsonArray();
+    m_owner->m_identityInFlight = true;
+    m_owner->m_identityTrip = QJsonObject();
+    m_owner->m_identityItems = QJsonArray();
+    m_owner->m_identitySegments = QJsonArray();
     loadIdentityLastGood(); // the cache paints before any request is made
-    m_identityState = kChecking;
-    notifyChanged();
-    authenticateThen(false, [this](bool ok) {
+    m_owner->m_identityState = kChecking;
+    m_owner->notifyChanged();
+    m_owner->authenticateThen(false, [this](bool ok) {
         if (!ok) {
-            finishIdentity(m_authOutcome, QStringLiteral("login failed"));
+            finishIdentity(m_owner->m_authOutcome, QStringLiteral("login failed"));
             return;
         }
         resolveIdentityTrip();
     });
 }
 
-void AssetChannel::loadIdentityLastGood()
+void DayIdentityChannel::loadIdentityLastGood()
 {
-    if (!m_identity.days.isEmpty())
+    if (!m_owner->m_identity.days.isEmpty())
         return; // memory already paints a calendar; do not re-read the file
     DayIdentitySnapshot cached;
-    if (!m_descriptor.identity.cacheRead(m_cacheRoot, &cached))
+    if (!m_owner->m_descriptor.identity.cacheRead(m_owner->m_cacheRoot, &cached))
         return;
-    if (m_liveDateOverride.isValid())
-        cached.liveDate = m_liveDateOverride; // K8: the override still wins
-    m_identity = cached;
-    m_identityFromCache = true;
+    if (m_owner->m_liveDateOverride.isValid())
+        cached.liveDate = m_owner->m_liveDateOverride; // K8: the override still wins
+    m_owner->m_identity = cached;
+    m_owner->m_identityFromCache = true;
 }
 
-void AssetChannel::resolveIdentityTrip()
+void DayIdentityChannel::resolveIdentityTrip()
 {
-    const QUrl base(m_baseUrl);
-    if (!m_tripId.isEmpty()) {
-        m_router.get(m_descriptor.identity.tripByIdUrl(base, m_tripId), m_token,
+    const QUrl base(m_owner->m_baseUrl);
+    if (!m_owner->m_tripId.isEmpty()) {
+        m_owner->m_router.get(m_owner->m_descriptor.identity.tripByIdUrl(base, m_owner->m_tripId), m_owner->m_token,
                      [this](const ArtworkReply &reply) {
                          const QJsonObject record = objectOf(reply);
                          if (reply.status != 200
@@ -150,34 +151,34 @@ void AssetChannel::resolveIdentityTrip()
                                             QStringLiteral("trip lookup failed"));
                              return;
                          }
-                         m_identityTrip = record;
+                         m_owner->m_identityTrip = record;
                          listIdentityDays(1);
                      });
         return;
     }
-    m_router.get(m_descriptor.identity.tripListUrl(base), m_token,
+    m_owner->m_router.get(m_owner->m_descriptor.identity.tripListUrl(base), m_owner->m_token,
                  [this](const ArtworkReply &reply) {
                      if (reply.status != 200) {
                          finishIdentity(reply.status == 0 ? kOffline : kFailed,
                                         QStringLiteral("trip lookup failed"));
                          return;
                      }
-                     const QJsonObject picked = m_descriptor.identity.pickTrip(
-                         itemsOf(reply), m_reservation);
+                     const QJsonObject picked = m_owner->m_descriptor.identity.pickTrip(
+                         itemsOf(reply), m_owner->m_reservation);
                      if (picked.isEmpty()) {
                          finishIdentity(kFailed, QStringLiteral("no trip"));
                          return;
                      }
-                     m_identityTrip = picked;
+                     m_owner->m_identityTrip = picked;
                      listIdentityDays(1);
                  });
 }
 
-void AssetChannel::listIdentityDays(int page)
+void DayIdentityChannel::listIdentityDays(int page)
 {
-    const QUrl url = m_descriptor.identity.listUrl(
-        QUrl(m_baseUrl), m_identityTrip.value(QStringLiteral("id")).toString(), page);
-    m_router.get(url, m_token, [this, page](const ArtworkReply &reply) {
+    const QUrl url = m_owner->m_descriptor.identity.listUrl(
+        QUrl(m_owner->m_baseUrl), m_owner->m_identityTrip.value(QStringLiteral("id")).toString(), page);
+    m_owner->m_router.get(url, m_owner->m_token, [this, page](const ArtworkReply &reply) {
         if (reply.status != 200) {
             finishIdentity(reply.status == 0 ? kOffline : kFailed,
                            QStringLiteral("day list failed"));
@@ -193,7 +194,7 @@ void AssetChannel::listIdentityDays(int page)
             return;
         }
         for (const QJsonValue &item : items)
-            m_identityItems.append(item);
+            m_owner->m_identityItems.append(item);
         if (page < totalPages) {
             listIdentityDays(page + 1);
             return;
@@ -207,11 +208,11 @@ void AssetChannel::listIdentityDays(int page)
 /// "no segments" would resolve every vehicle name to empty and then write that
 /// over a good last-good file, which is the blanking `applyIdentity`'s
 /// empty-days guard exists to stop.
-void AssetChannel::listIdentitySegments(int page)
+void DayIdentityChannel::listIdentitySegments(int page)
 {
-    const QUrl url = m_descriptor.identity.segmentListUrl(
-        QUrl(m_baseUrl), m_identityTrip.value(QStringLiteral("id")).toString(), page);
-    m_router.get(url, m_token, [this, page](const ArtworkReply &reply) {
+    const QUrl url = m_owner->m_descriptor.identity.segmentListUrl(
+        QUrl(m_owner->m_baseUrl), m_owner->m_identityTrip.value(QStringLiteral("id")).toString(), page);
+    m_owner->m_router.get(url, m_owner->m_token, [this, page](const ArtworkReply &reply) {
         if (reply.status != 200) {
             finishIdentity(reply.status == 0 ? kOffline : kFailed,
                            QStringLiteral("segment list failed"));
@@ -228,7 +229,7 @@ void AssetChannel::listIdentitySegments(int page)
             return;
         }
         for (const QJsonValue &item : items)
-            m_identitySegments.append(item);
+            m_owner->m_identitySegments.append(item);
         if (page < totalPages) {
             listIdentitySegments(page + 1);
             return;
@@ -237,31 +238,41 @@ void AssetChannel::listIdentitySegments(int page)
     });
 }
 
-void AssetChannel::applyIdentity()
+void DayIdentityChannel::applyIdentity()
 {
-    const DayIdentitySnapshot next = m_descriptor.identity.projectAll(
-        m_identityTrip, m_identityItems, m_identitySegments, m_liveDateOverride);
+    const DayIdentitySnapshot next = m_owner->m_descriptor.identity.projectAll(
+        m_owner->m_identityTrip, m_owner->m_identityItems, m_owner->m_identitySegments, m_owner->m_liveDateOverride);
     if (next.days.isEmpty()) {
         // A 200 that carries no usable day never overwrites last-good (K5).
         finishIdentity(kFailed, QStringLiteral("empty days"));
         return;
     }
-    m_identity = next;
-    m_identityFromCache = false;
-    m_descriptor.identity.cacheWrite(m_cacheRoot, next);
+    m_owner->m_identity = next;
+    m_owner->m_identityFromCache = false;
+    m_owner->m_descriptor.identity.cacheWrite(m_owner->m_cacheRoot, next);
     finishIdentity(kReady, QString());
 }
 
-void AssetChannel::finishIdentity(const QString &state, const QString &error)
+void DayIdentityChannel::finishIdentity(const QString &state, const QString &error)
 {
-    m_identityInFlight = false;
-    m_identityTrip = QJsonObject();
-    m_identityItems = QJsonArray();
-    m_identitySegments = QJsonArray();
-    m_identityState = state;
-    m_identityError = error;
-    logStep(QStringLiteral("day-identity"),
-            state + QLatin1Char(' ') + QString::number(m_identity.days.size()));
-    notifyChanged();
+    m_owner->m_identityInFlight = false;
+    m_owner->m_identityTrip = QJsonObject();
+    m_owner->m_identityItems = QJsonArray();
+    m_owner->m_identitySegments = QJsonArray();
+    m_owner->m_identityState = state;
+    m_owner->m_identityError = error;
+    m_owner->logStep(QStringLiteral("day-identity"),
+            state + QLatin1Char(' ') + QString::number(m_owner->m_identity.days.size()));
+    m_owner->notifyChanged();
 }
 
+
+void AssetChannel::setTripId(const QString &id) { m_dayIdentity.setTripId(id); }
+void AssetChannel::setReservation(const QString &reservation) { m_dayIdentity.setReservation(reservation); }
+void AssetChannel::setLiveDateOverride(const QDate &date) { m_dayIdentity.setLiveDateOverride(date); }
+void AssetChannel::ensureIdentity() { m_dayIdentity.ensureIdentity(); }
+void AssetChannel::refresh() { m_dayIdentity.refresh(); }
+QString AssetChannel::identityState() const { return m_dayIdentity.identityState(); }
+QString AssetChannel::identityLastError() const { return m_dayIdentity.identityLastError(); }
+const DayIdentitySnapshot &AssetChannel::identitySnapshot() const { return m_dayIdentity.identitySnapshot(); }
+bool AssetChannel::identityIsLastGood() const { return m_dayIdentity.identityIsLastGood(); }

@@ -1,6 +1,11 @@
 #pragma once
 
+#include "DayIdentityChannel.h"
+#include "GroupChannel.h"
 #include "IClock.h"
+#include "MemoriesChannel.h"
+#include "OccasionChannel.h"
+#include "PackChannel.h"
 #include "ArtworkEnsure.h"
 #include "ArtworkJobQueue.h"
 #include "AssetDescriptor.h"
@@ -25,11 +30,6 @@
 #include <QVector>
 #include <functional>
 #include <memory>
-
-struct MemoryFetch {
-    CaptureRecord record;
-    QByteArray bytes;
-};
 
 class IPipelineLog;
 
@@ -374,56 +374,17 @@ private:
     int m_pollElapsedMs{0};
 
     void notifyChanged();
-    void startIdentity();
-    /// Every slot the identity path will call, present. See the .cpp.
-    bool identityOpsComplete() const;
-    void loadIdentityLastGood();
-    void resolveIdentityTrip();
-    void listIdentityDays(int page);
-    void listIdentitySegments(int page);
-    void applyIdentity();
-    void finishIdentity(const QString &state, const QString &error);
-    QString occasionDateKey() const;
-    void loadOccasionLastGood();
-    /// True when this process listed that date less than one refresh interval
-    /// ago, so the store already holds the server's current answer for it.
-    bool occasionListIsFresh(const QString &dateKey) const;
-    /// K24's interval, read off the descriptor rather than typed twice.
-    int occasionRefreshMs() const;
-    void listOccasions(const QString &dateKey, const QString &dayId);
-    bool occasionRequestIsStale(const QString &dateKey, const QString &dayId);
-    /// One place writes the store and stamps the date as freshly listed, so the
-    /// visible list and the prefetch walk cannot record it differently.
-    void storeOccasionList(const QString &dateKey, const QString &dayId,
-                           const QJsonArray &items);
-    void logOccasions(const QString &state) const;
-    void finishOccasions(const QString &state, const QString &error);
-    /// K23. Read once per process, after auth: the store is keyed by the user
-    /// id, and nothing knows that id until the login has come back.
-    void loadGroupLastGood();
-    /// K16 step 2, run once. A verdict already reached is not re-probed, so a
-    /// denied login costs one request for the life of the process.
-    void probeTravelerThen(std::function<void(bool)> done);
-    /// K25. Snapshot ids first; the caption-style day list only if they are not
-    /// all in hand. `false` means there is nothing legal to file against.
-    void resolveGroupIdsThen(std::function<void(bool)> done);
-    /// K6. Sends the one pending create, if there is one, before the list runs,
-    /// so the feed the traveler sees already contains the tap they just made.
-    void sendPendingCheckinThen(std::function<void()> done);
-    void listGroup();
-    bool groupIdsResolved() const;
-    QString setShareOutcome(const QString &outcome);
-    void finishGroup();
-    void loadPackLastGood();
-    void listPackScopes();
-    void listPackPlans();
-    void applyPackLive(const QJsonArray &plans);
-    void persistPackLastGood();
-    void finishPack(const QString &state, const QString &error);
-    QJsonObject packCacheDoc() const;
-    void listMemories(int page);
-    void downloadMemoryFiles();
-    void finishMemories(const QString &state, const QString &error);
+    friend class DayIdentityChannel;
+    friend class OccasionChannel;
+    friend class GroupChannel;
+    friend class PackChannel;
+    friend class MemoriesChannel;
+    DayIdentityChannel m_dayIdentity{*this};
+    OccasionChannel m_occasions{*this};
+    GroupChannel m_groupChannel{*this};
+    PackChannel m_packChannel{*this};
+    MemoriesChannel m_memories{*this};
+
     void logStep(const QString &step, const QString &detail = QString()) const;
     void resetPipeline();
     void pump();

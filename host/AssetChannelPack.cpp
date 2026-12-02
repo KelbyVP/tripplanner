@@ -1,4 +1,5 @@
 #include "AssetChannel.h"
+#include "PackChannel.h"
 
 #include "ReplyJson.h"
 #include "TravelerId.h"
@@ -35,59 +36,59 @@ QString travelerUserIdOfPlan(const QJsonObject &plan)
 
 } // namespace
 
-QString AssetChannel::packState() const
+QString PackChannel::packState() const
 {
-    return m_packState;
+    return m_owner->m_packState;
 }
 
-QString AssetChannel::packLastError() const
+QString PackChannel::packLastError() const
 {
-    return m_packError;
+    return m_owner->m_packError;
 }
 
-QJsonArray AssetChannel::packPlans() const
+QJsonArray PackChannel::packPlans() const
 {
-    return m_packPlans;
+    return m_owner->m_packPlans;
 }
 
-QJsonObject AssetChannel::packItemStates() const
+QJsonObject PackChannel::packItemStates() const
 {
     // D-1. `packing_plans.item_states` on the plan on screen. Derived rather
     // than cached, because the map is per plan now: a cached copy would keep
     // the previous traveler's answers until the next fetch landed.
-    if (!m_descriptor.pack.statesOf)
+    if (!m_owner->m_descriptor.pack.statesOf)
         return {};
-    return m_descriptor.pack.statesOf(selectedPackPlan());
+    return m_owner->m_descriptor.pack.statesOf(selectedPackPlan());
 }
 
-QString AssetChannel::packTravelerId() const
+QString PackChannel::packTravelerId() const
 {
-    return m_packTravelerId;
+    return m_owner->m_packTravelerId;
 }
 
-bool AssetChannel::packCanEdit() const
+bool PackChannel::packCanEdit() const
 {
-    return m_packCanEdit;
+    return m_owner->m_packCanEdit;
 }
 
-bool AssetChannel::packCanRead() const
+bool PackChannel::packCanRead() const
 {
-    return m_packCanRead;
+    return m_owner->m_packCanRead;
 }
 
-QJsonObject AssetChannel::selectedPackPlan() const
+QJsonObject PackChannel::selectedPackPlan() const
 {
-    for (const QJsonValue &value : m_packPlans) {
+    for (const QJsonValue &value : m_owner->m_packPlans) {
         const QJsonObject plan = value.toObject();
-        if (travelerIdOf(plan) == m_packTravelerId)
+        if (travelerIdOf(plan) == m_owner->m_packTravelerId)
             return plan;
     }
-    if (m_packPlans.isEmpty())
+    if (m_owner->m_packPlans.isEmpty())
         return {};
-    return m_packPlans.at(0).toObject();
+    return m_owner->m_packPlans.at(0).toObject();
 }
 
-QStringList AssetChannel::packIncludeIds() const
+QStringList PackChannel::packIncludeIds() const
 {
     QStringList ids;
     const QJsonArray lines = selectedPackPlan().value(QStringLiteral("lines")).toArray();
@@ -103,84 +104,84 @@ QStringList AssetChannel::packIncludeIds() const
     return ids;
 }
 
-QJsonObject AssetChannel::packCacheDoc() const
+QJsonObject PackChannel::packCacheDoc() const
 {
     QJsonObject doc;
-    doc.insert(QStringLiteral("packingEmail"), m_email);
-    doc.insert(QStringLiteral("tripId"), m_tripId);
-    doc.insert(QStringLiteral("selectedTravelerId"), m_packTravelerId);
+    doc.insert(QStringLiteral("packingEmail"), m_owner->m_email);
+    doc.insert(QStringLiteral("tripId"), m_owner->m_tripId);
+    doc.insert(QStringLiteral("selectedTravelerId"), m_owner->m_packTravelerId);
     // No item states and no pending list: the states ride on the plans, and
     // what this device still owes the server lives in the offline queue, which
     // is durable in its own right rather than a field of this cache.
-    doc.insert(QStringLiteral("plans"), m_packPlans);
+    doc.insert(QStringLiteral("plans"), m_owner->m_packPlans);
     return doc;
 }
 
-void AssetChannel::persistPackLastGood()
+void PackChannel::persistPackLastGood()
 {
-    if (!m_descriptor.pack.cacheWrite)
+    if (!m_owner->m_descriptor.pack.cacheWrite)
         return;
-    for (const QJsonValue &val : m_packPlans) {
+    for (const QJsonValue &val : m_owner->m_packPlans) {
         const QJsonObject plan = val.toObject();
         if (!plan.contains(QStringLiteral("rev")) || !plan.value(QStringLiteral("rev")).isDouble())
             return;
         if (!plan.contains(QStringLiteral("item_states")))
             return;
     }
-    m_descriptor.pack.cacheWrite(m_cacheRoot, m_email, packCacheDoc());
+    m_owner->m_descriptor.pack.cacheWrite(m_owner->m_cacheRoot, m_owner->m_email, packCacheDoc());
 }
 
-void AssetChannel::loadPackLastGood()
+void PackChannel::loadPackLastGood()
 {
-    if (m_packLoaded || !m_descriptor.pack.cacheRead)
+    if (m_owner->m_packLoaded || !m_owner->m_descriptor.pack.cacheRead)
         return;
-    m_packLoaded = true;
+    m_owner->m_packLoaded = true;
     QJsonObject doc;
-    if (!m_descriptor.pack.cacheRead(m_cacheRoot, m_email, m_tripId, &doc))
+    if (!m_owner->m_descriptor.pack.cacheRead(m_owner->m_cacheRoot, m_owner->m_email, m_owner->m_tripId, &doc))
         return;
-    m_packPlans = doc.value(QStringLiteral("plans")).toArray();
-    m_packTravelerId = doc.value(QStringLiteral("selectedTravelerId")).toString();
-    m_packCanRead = true;
-    if (!m_packPlans.isEmpty())
-        m_packState = kPackReady;
+    m_owner->m_packPlans = doc.value(QStringLiteral("plans")).toArray();
+    m_owner->m_packTravelerId = doc.value(QStringLiteral("selectedTravelerId")).toString();
+    m_owner->m_packCanRead = true;
+    if (!m_owner->m_packPlans.isEmpty())
+        m_owner->m_packState = kPackReady;
 }
 
-void AssetChannel::finishPack(const QString &state, const QString &error)
+void PackChannel::finishPack(const QString &state, const QString &error)
 {
-    m_packInFlight = false;
-    m_packState = state;
-    m_packError = error;
+    m_owner->m_packInFlight = false;
+    m_owner->m_packState = state;
+    m_owner->m_packError = error;
     if (state == kPackIdle) {
-        m_packCanEdit = false;
-        m_packCanRead = false;
+        m_owner->m_packCanEdit = false;
+        m_owner->m_packCanRead = false;
     }
-    notifyChanged();
+    m_owner->notifyChanged();
 }
 
-void AssetChannel::ensurePack()
+void PackChannel::ensurePack()
 {
-    if (!m_descriptor.pack.plansUrl)
+    if (!m_owner->m_descriptor.pack.plansUrl)
         return;
-    if (m_baseUrl.isEmpty() || m_tripId.isEmpty() || m_password.isEmpty()
-        || !m_descriptor.pack.emailAllowed || !m_descriptor.pack.emailAllowed(m_email)) {
-        m_packPlans = QJsonArray();
-        m_packTravelerId.clear();
-        m_packCanEdit = false;
-        m_packCanRead = false;
+    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_tripId.isEmpty() || m_owner->m_password.isEmpty()
+        || !m_owner->m_descriptor.pack.emailAllowed || !m_owner->m_descriptor.pack.emailAllowed(m_owner->m_email)) {
+        m_owner->m_packPlans = QJsonArray();
+        m_owner->m_packTravelerId.clear();
+        m_owner->m_packCanEdit = false;
+        m_owner->m_packCanRead = false;
         finishPack(kPackIdle, {});
         return;
     }
     loadPackLastGood();
-    notifyChanged();
-    if (m_packInFlight)
+    m_owner->notifyChanged();
+    if (m_owner->m_packInFlight)
         return;
-    m_packInFlight = true;
-    if (m_packPlans.isEmpty())
-        m_packState = kPackChecking;
-    notifyChanged();
-    authenticateThen(false, [this](bool ok) {
+    m_owner->m_packInFlight = true;
+    if (m_owner->m_packPlans.isEmpty())
+        m_owner->m_packState = kPackChecking;
+    m_owner->notifyChanged();
+    m_owner->authenticateThen(false, [this](bool ok) {
         if (!ok) {
-            const QString state = m_authOutcome == kPackOffline ? kPackOffline : kPackFailed;
+            const QString state = m_owner->m_authOutcome == kPackOffline ? kPackOffline : kPackFailed;
             finishPack(state, QStringLiteral("login failed"));
             return;
         }
@@ -188,9 +189,9 @@ void AssetChannel::ensurePack()
     });
 }
 
-void AssetChannel::listPackScopes()
+void PackChannel::listPackScopes()
 {
-    m_router.get(m_descriptor.pack.scopesUrl(QUrl(m_baseUrl)), m_token,
+    m_owner->m_router.get(m_owner->m_descriptor.pack.scopesUrl(QUrl(m_owner->m_baseUrl)), m_owner->m_token,
                  [this](const ArtworkReply &reply) {
                      if (reply.status == 0) {
                          finishPack(kPackOffline, reply.error);
@@ -205,22 +206,22 @@ void AssetChannel::listPackScopes()
                          return;
                      }
                      const QJsonArray scopes = itemsOf(reply);
-                     if (!m_descriptor.pack.isWardrobeMember(scopes, m_userId)) {
-                         m_packPlans = QJsonArray();
-                         m_packCanEdit = false;
-                         m_packCanRead = false;
+                     if (!m_owner->m_descriptor.pack.isWardrobeMember(scopes, m_owner->m_userId)) {
+                         m_owner->m_packPlans = QJsonArray();
+                         m_owner->m_packCanEdit = false;
+                         m_owner->m_packCanRead = false;
                          finishPack(kPackIdle, {});
                          return;
                      }
-                     m_packCanRead = true;
-                     m_packCanEdit = m_descriptor.pack.isWardrobeEditor(scopes, m_userId);
+                     m_owner->m_packCanRead = true;
+                     m_owner->m_packCanEdit = m_owner->m_descriptor.pack.isWardrobeEditor(scopes, m_owner->m_userId);
                      listPackPlans();
                  });
 }
 
-void AssetChannel::listPackPlans()
+void PackChannel::listPackPlans()
 {
-    m_router.get(m_descriptor.pack.plansUrl(QUrl(m_baseUrl), m_tripId), m_token,
+    m_owner->m_router.get(m_owner->m_descriptor.pack.plansUrl(QUrl(m_owner->m_baseUrl), m_owner->m_tripId), m_owner->m_token,
                  [this](const ArtworkReply &reply) {
                      if (reply.status == 0) {
                          finishPack(kPackOffline, reply.error);
@@ -231,9 +232,9 @@ void AssetChannel::listPackPlans()
                          return;
                      }
                      if (reply.status == 404) {
-                         m_packPlans = QJsonArray();
-                         if (m_descriptor.pack.cacheClearTrip)
-                             m_descriptor.pack.cacheClearTrip(m_cacheRoot, m_email, m_tripId);
+                         m_owner->m_packPlans = QJsonArray();
+                         if (m_owner->m_descriptor.pack.cacheClearTrip)
+                             m_owner->m_descriptor.pack.cacheClearTrip(m_owner->m_cacheRoot, m_owner->m_email, m_owner->m_tripId);
                          finishPack(kPackEmpty, {});
                          return;
                      }
@@ -242,43 +243,43 @@ void AssetChannel::listPackPlans()
                          return;
                      }
                      const QJsonArray visible =
-                         m_descriptor.pack.visiblePlans(itemsOf(reply));
+                         m_owner->m_descriptor.pack.visiblePlans(itemsOf(reply));
                      if (visible.isEmpty()) {
-                         m_packPlans = QJsonArray();
-                         if (m_descriptor.pack.cacheClearTrip)
-                             m_descriptor.pack.cacheClearTrip(m_cacheRoot, m_email, m_tripId);
+                         m_owner->m_packPlans = QJsonArray();
+                         if (m_owner->m_descriptor.pack.cacheClearTrip)
+                             m_owner->m_descriptor.pack.cacheClearTrip(m_owner->m_cacheRoot, m_owner->m_email, m_owner->m_tripId);
                          finishPack(kPackEmpty, {});
                          return;
                      }
-                     m_packPlans = visible;
+                     m_owner->m_packPlans = visible;
                      bool travelerOk = false;
-                     for (const QJsonValue &value : m_packPlans) {
-                         if (travelerIdOf(value.toObject()) == m_packTravelerId
-                             && !m_packTravelerId.isEmpty()) {
+                     for (const QJsonValue &value : m_owner->m_packPlans) {
+                         if (travelerIdOf(value.toObject()) == m_owner->m_packTravelerId
+                             && !m_owner->m_packTravelerId.isEmpty()) {
                              travelerOk = true;
                              break;
                          }
                      }
                      if (!travelerOk) {
                          QString match;
-                         for (const QJsonValue &value : m_packPlans) {
+                         for (const QJsonValue &value : m_owner->m_packPlans) {
                              const QJsonObject plan = value.toObject();
-                             if (travelerUserIdOfPlan(plan) == m_userId) {
+                             if (travelerUserIdOfPlan(plan) == m_owner->m_userId) {
                                  match = travelerIdOf(plan);
                                  break;
                              }
                          }
                          if (match.isEmpty())
-                             match = travelerIdOf(m_packPlans.at(0).toObject());
-                         m_packTravelerId = match;
+                             match = travelerIdOf(m_owner->m_packPlans.at(0).toObject());
+                         m_owner->m_packTravelerId = match;
                      }
-                     applyPackLive(m_packPlans);
+                     applyPackLive(m_owner->m_packPlans);
                  });
 }
 
-void AssetChannel::applyPackLive(const QJsonArray &plans)
+void PackChannel::applyPackLive(const QJsonArray &plans)
 {
-    m_packPlans = plans;
+    m_owner->m_packPlans = plans;
     persistPackLastGood();
     const QJsonObject plan = selectedPackPlan();
     const QJsonArray lines = plan.value(QStringLiteral("lines")).toArray();
@@ -289,23 +290,36 @@ void AssetChannel::applyPackLive(const QJsonArray &plans)
         finishPack(kPackReady, {});
 }
 
-void AssetChannel::setPackTravelerId(const QString &travelerId)
+void PackChannel::setPackTravelerId(const QString &travelerId)
 {
-    if (travelerId == m_packTravelerId)
+    if (travelerId == m_owner->m_packTravelerId)
         return;
-    m_packTravelerId = travelerId;
+    m_owner->m_packTravelerId = travelerId;
     persistPackLastGood();
-    notifyChanged();
-    if (m_packCanRead)
+    m_owner->notifyChanged();
+    if (m_owner->m_packCanRead)
         ensurePack();
 }
 
-QJsonObject AssetChannel::packTapStates(const QJsonObject &states, const QString &itemId,
+QJsonObject PackChannel::packTapStates(const QJsonObject &states, const QString &itemId,
                                         bool packed) const
 {
-    if (!m_packCanEdit || !m_descriptor.pack.tapStates)
+    if (!m_owner->m_packCanEdit || !m_owner->m_descriptor.pack.tapStates)
         return {};
-    if (!m_descriptor.pack.emailAllowed || !m_descriptor.pack.emailAllowed(m_email))
+    if (!m_owner->m_descriptor.pack.emailAllowed || !m_owner->m_descriptor.pack.emailAllowed(m_owner->m_email))
         return {};
-    return m_descriptor.pack.tapStates(states, packIncludeIds(), itemId, packed);
+    return m_owner->m_descriptor.pack.tapStates(states, packIncludeIds(), itemId, packed);
 }
+
+void AssetChannel::ensurePack() { m_packChannel.ensurePack(); }
+QString AssetChannel::packState() const { return m_packChannel.packState(); }
+QString AssetChannel::packLastError() const { return m_packChannel.packLastError(); }
+QJsonArray AssetChannel::packPlans() const { return m_packChannel.packPlans(); }
+QJsonObject AssetChannel::packItemStates() const { return m_packChannel.packItemStates(); }
+QString AssetChannel::packTravelerId() const { return m_packChannel.packTravelerId(); }
+void AssetChannel::setPackTravelerId(const QString &travelerId) { m_packChannel.setPackTravelerId(travelerId); }
+bool AssetChannel::packCanEdit() const { return m_packChannel.packCanEdit(); }
+bool AssetChannel::packCanRead() const { return m_packChannel.packCanRead(); }
+QJsonObject AssetChannel::selectedPackPlan() const { return m_packChannel.selectedPackPlan(); }
+QStringList AssetChannel::packIncludeIds() const { return m_packChannel.packIncludeIds(); }
+QJsonObject AssetChannel::packTapStates(const QJsonObject &states, const QString &itemId, bool packed) const { return m_packChannel.packTapStates(states, itemId, packed); }
