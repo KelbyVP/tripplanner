@@ -20,13 +20,25 @@ const DAYS_SPEC = catalog.CAPTION_OF.days
 import { generate as ollamaGenerate } from "./caption-providers/ollama-local.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 import {
+  captionManifestPath,
   planCaptionExport,
+  publishCaptionPlan,
   readExistingManifest,
-  writeManifest,
   sha256Text,
 } from "./export-caption-bundle-lib.mjs"
 
 const root = repoRoot()
+
+/** A write into the shipped bundle is the exporter's job. */
+export function clientAssetWrite(dest, rootDir = root) {
+  if (!dest) return { ok: false, error: "refusing a write under client/assets" }
+  const abs = path.resolve(dest)
+  const banned = path.resolve(rootDir, "client", "assets")
+  if (abs === banned || abs.startsWith(banned + path.sep)) {
+    return { ok: false, error: "refusing a write under client/assets" }
+  }
+  return { ok: true }
+}
 
 const TRIP_START = "2026-09-26"
 const ATTEMPT_CAP = 24
@@ -154,6 +166,10 @@ function reviewRows(rows) {
 
 export async function generateEscapeCaptions(opts) {
   const options = opts || {}
+  if (options.write) {
+    const allowed = clientAssetWrite(options.destPath, root)
+    if (!allowed.ok) return { ok: false, error: allowed.error, rows: [], failed: [] }
+  }
   const generateDayFn =
     options.generateDay ||
     ((day, fixture, ledger) =>
@@ -200,9 +216,7 @@ export async function generateEscapeCaptions(opts) {
   if (!reviewed.ok) {
     return { ok: false, error: reviewed.issues.join("; "), rows, failed: [] }
   }
-  const dest =
-    options.destPath ||
-    path.join(root, "client", "assets", "captions", "captions_manifest.json")
+  const dest = options.destPath || captionManifestPath(root)
   const existing = readExistingManifest(dest)
   const plan = planCaptionExport({
     approved: rows,
@@ -213,7 +227,7 @@ export async function generateEscapeCaptions(opts) {
   if (!plan.ok) {
     return { ok: false, error: (plan.issues || []).join("; "), rows, failed: [], plan }
   }
-  if (options.write) writeManifest(dest, plan)
+  if (options.write) publishCaptionPlan({ destPath: dest, plan })
   return { ok: true, rows, plan, failed: [] }
 }
 
@@ -239,10 +253,12 @@ export async function main(argv = process.argv, generateFn = generateEscapeCapti
       last = result
     }
     if (write) {
-      const dest =
-        io.destPath ||
-        path.join(root, "client", "assets", "captions", "captions_manifest.json")
-      writeManifest(dest, last.plan)
+      const allowed = clientAssetWrite(io.destPath, root)
+      if (!allowed.ok) {
+        console.error("FAIL generate-escape-captions: " + allowed.error)
+        process.exit(1)
+      }
+      publishCaptionPlan({ destPath: io.destPath, plan: last.plan })
     }
     console.log(
       "ok " + last.rows.length + (write ? "  wrote " + last.plan.bundle_version : "  dry-run")

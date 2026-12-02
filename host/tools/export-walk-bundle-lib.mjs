@@ -40,10 +40,10 @@ import { repoRoot } from "./lib/repo-root.mjs"
 import {
   nextBundleVersion,
   pickPublishSet as assetPickPublishSet,
+  readJsonObject,
+  runExport as runBundleExport,
   writeJsonAtomic,
 } from "./asset-export-lib.mjs"
-import { andScope } from "./lib/export-of.mjs"
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = repoRoot()
 
@@ -206,13 +206,7 @@ export function planWalkExport({
  * only means there is no suffix to increment.
  */
 export function readExistingManifest(destPath) {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(destPath, "utf8"))
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
-    return { by_port: {} }
-  } catch (err) {
-    return { by_port: {} }
-  }
+  return readJsonObject(destPath, { by_port: {} })
 }
 
 /**
@@ -251,40 +245,21 @@ export async function runExport({
   scope,
 }) {
   const dest = destPath || DEST
-  const walks = pb.collection("walks")
-  // Scoped since TDD step 2.6 (gap C17a). See export-of.mjs for why.
-  const published = await walks.getFullList({
-    filter: andScope('status = "published"', scope),
-  })
-  const approved = await walks.getFullList({
-    filter: andScope('status = "approved"', scope),
-  })
-  const plan = planWalkExport({
-    scope,
-    approved,
-    published,
-    existingManifest: readExistingManifest(dest),
-    todayUtc,
-    method,
-  })
-  if (!plan.ok) return plan
-  if (!dryRun) {
-    writeManifest(dest, plan, fsImpl || fs)
-    for (const row of plan.publish) {
-      if (row.status === "approved") await walks.update(row.id, { status: "published" })
-    }
-    for (const row of plan.supersede) {
-      if (row.status === "approved" || row.status === "published") {
-        await walks.update(row.id, { status: "superseded" })
-      }
-    }
-  }
-  return {
-    ok: true,
-    published: plan.publish.filter((r) => r.status === "approved").length,
-    superseded: plan.supersede.length,
-    by_port: plan.by_port,
-    bundle_version: plan.bundle_version,
-    dryRun: !!dryRun,
-  }
+  return runBundleExport(
+    {
+      collection: "walks",
+      readManifest: readExistingManifest,
+      plan: (input) => planWalkExport({ ...input, method }),
+      writer: (destPath, plan, c) => writeManifest(destPath, plan, c.fsImpl || fs),
+      summarize: (plan, c) => ({
+        ok: true,
+        published: plan.publish.filter((r) => r.status === "approved").length,
+        superseded: plan.supersede.length,
+        by_port: plan.by_port,
+        bundle_version: plan.bundle_version,
+        dryRun: !!c.dryRun,
+      }),
+    },
+    { pb, destPath: dest, dryRun, todayUtc, scope, fsImpl, method }
+  )
 }

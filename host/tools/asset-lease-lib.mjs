@@ -26,6 +26,11 @@ export const TERMINAL = {
   published: true,
 }
 
+/** Caption and walk also refuse to overwrite a person's `approved`. */
+export function withTerminal(extra) {
+  return Object.assign({}, TERMINAL, extra || {})
+}
+
 export function newLeaseToken() {
   return crypto.randomBytes(16).toString("hex")
 }

@@ -4,8 +4,6 @@
  */
 import { requestArtwork } from "./artwork-request-lib.mjs"
 
-const LIVE_DUP = /live artwork already exists/
-
 export function formatSeedArtworkLog(counts) {
   const created = counts && counts.created
   const skipped = counts && counts.skipped
@@ -40,7 +38,7 @@ export async function seedTripArtwork(pb, opts) {
     }
   }
   const error = String(result.error || "request failed")
-  if (LIVE_DUP.test(error)) {
+  if (result.code === "LIVE_DUPLICATE") {
     return {
       ok: true,
       created: 0,

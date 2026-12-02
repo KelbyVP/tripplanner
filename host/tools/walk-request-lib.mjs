@@ -173,11 +173,13 @@ function coalesceContext(trip, subjectKey) {
 }
 
 export function decideWalkRequest(rows, trip, subjectKey) {
-  return coalesce.decide(
-    thinRows(rows),
-    DESCRIPTOR.coalescePolicy,
-    coalesceContext(trip, subjectKey)
-  )
+  return coalesce.requestAsset(DESCRIPTOR, {
+    rows: thinRows(rows),
+    subjectKey,
+    role: DESCRIPTOR.role,
+    partition: trip || "",
+    factsHash: "",
+  }).decision
 }
 
 /**

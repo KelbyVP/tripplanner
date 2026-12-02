@@ -817,6 +817,14 @@ describe("request/review pure cores", () => {
         ok: false,
         error: "live artwork already exists for days:canada/halifax / postcard",
       }),
+      false
+    )
+    assert.equal(
+      isLiveDuplicateError({
+        ok: false,
+        code: "LIVE_DUPLICATE",
+        error: "live artwork already exists for days:canada/halifax / postcard",
+      }),
       true
     )
   })

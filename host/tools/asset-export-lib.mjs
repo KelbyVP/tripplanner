@@ -14,6 +14,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { byRecency } from "./lib/row-order.mjs"
+import { andScope } from "./lib/export-of.mjs"
 
 /**
  * Newest row per `subject_key|role` wins; the rest are superseded.
@@ -61,9 +62,67 @@ export function nextBundleVersion(existing, todayUtc) {
 }
 
 /**
+ * Read one manifest file. A missing, unreadable, or non-object file is
+ * `empty`, which the caller chooses: captions want `{entries:{}}`, walks
+ * want `{by_port:{}}`.
+ */
+export function readJsonObject(destPath, empty) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(destPath, "utf8"))
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
+    return empty
+  } catch (err) {
+    return empty
+  }
+}
+
+/**
  * Write JSON so a reader never sees a partial file: make the directory, write
  * a sibling tmp, then rename. `fsImpl` is the seam the tests record.
  */
+async function markExported(col, plan) {
+  for (const row of plan.publish) {
+    if (row.status === "approved") await col.update(row.id, { status: "published" })
+  }
+  for (const row of plan.supersede) {
+    if (row.status === "approved" || row.status === "published") {
+      await col.update(row.id, { status: "superseded" })
+    }
+  }
+}
+
+/**
+ * Fetch the two status sets, plan, and on a real run hand the plan to
+ * `descriptor.writer` before the status updates. Artwork keeps its own
+ * exporter: it converts image bytes and the writer is not a manifest write.
+ */
+export async function runExport(descriptor, ctx) {
+  const d = descriptor
+  const c = ctx
+  const col = c.pb.collection(d.collection)
+  const published = await col.getFullList({
+    filter: andScope('status = "published"', c.scope),
+  })
+  const approved = await col.getFullList({
+    filter: andScope('status = "approved"', c.scope),
+  })
+  const existing = d.readManifest(c.destPath)
+  const plan = await d.plan({
+    scope: c.scope,
+    published,
+    approved,
+    existingManifest: existing,
+    todayUtc: c.todayUtc,
+    method: c.method,
+  })
+  if (plan.ok === false) return plan
+  if (!c.dryRun) {
+    await d.writer(c.destPath, plan, c)
+    await markExported(col, plan)
+  }
+  return d.summarize(plan, c)
+}
+
 export function writeJsonAtomic(destPath, body, fsImpl = fs) {
   const dest = String(destPath)
   const tmp = dest + ".tmp"

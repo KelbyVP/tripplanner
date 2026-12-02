@@ -24,7 +24,9 @@ import {
   reclaimExpired,
   runQueue,
   shouldContinueLoop,
+  withTerminal,
 } from "./asset-lease-lib.mjs"
+import { parseAssetWorkerFlags } from "./lib/args.mjs"
 
 /**
  * The claim protocol is not caption's to hold either. These were byte-for-byte
@@ -45,41 +47,18 @@ export {
  * decision the worker must not overwrite, whereas the artwork worker itself
  * writes `approved` at the end of a successful render.
  */
-const TERMINAL = {
-  rejected: true,
-  failed: true,
-  superseded: true,
-  published: true,
-  approved: true,
-}
+const TERMINAL = withTerminal({ approved: true })
 
 export function parseCaptionWorkerFlags(argv) {
-  const flags = {
-    maxCaptions: 1,
+  return parseAssetWorkerFlags(argv, {
+    maxKey: "maxCaptions",
+    maxFlag: "--max-captions",
+    maxDefault: 1,
     providerId: "ollama-local",
-    leaseMinutes: 10,
-    intervalSeconds: 0,
-    hold: false,
-  }
-  const args = Array.isArray(argv) ? argv : []
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--max-captions") flags.maxCaptions = Number(args[++i])
-    else if (args[i] === "--provider") flags.providerId = args[++i]
-    else if (args[i] === "--lease-minutes") flags.leaseMinutes = Number(args[++i])
-    else if (args[i] === "--interval-seconds") {
-      flags.intervalSeconds = Number(args[++i])
-    } else if (args[i] === "--hold") flags.hold = true
-  }
-  if (!Number.isFinite(flags.maxCaptions) || flags.maxCaptions < 1) {
-    flags.maxCaptions = 1
-  }
-  if (!Number.isFinite(flags.leaseMinutes) || flags.leaseMinutes < 1) {
-    flags.leaseMinutes = 10
-  }
-  if (!Number.isFinite(flags.intervalSeconds) || flags.intervalSeconds < 0) {
-    flags.intervalSeconds = 0
-  }
-  return flags
+    leaseDefault: 10,
+    hold: true,
+    clamp: true,
+  })
 }
 
 /**
@@ -200,6 +179,23 @@ async function restampFromSnapshot({
  */
 export async function generateLoop(opts) {
   const o = opts || {}
+  if (!o.row || !o.provider || typeof o.provider.generate !== "function") {
+    return { ok: false, error: "generateLoop missing provider" }
+  }
+  if (!o.started) o.started = Date.now()
+  while (true) {
+    const step = await generateOne(o)
+    if (step && step.continue) continue
+    return step
+  }
+}
+
+/**
+ * One provider attempt. The loop owns the retry. A `continue` result asks
+ * for another attempt on the same row.
+ */
+export async function generateOne(opts) {
+  const o = opts
   const row = o.row
   const provider = o.provider
   const updateRow = o.updateRow
@@ -213,168 +209,163 @@ export async function generateLoop(opts) {
   const hold = !!o.hold
   const started = o.started || Date.now()
 
-  if (!row || !provider || typeof provider.generate !== "function") {
-    return { ok: false, error: "generateLoop missing provider" }
+  const current = typeof getRow === "function" ? await getRow(row.id) : row
+  if (!current || current.status !== "generating") {
+    log.push({ id: row.id, result: "skipped" })
+    return { ok: true, result: "skipped" }
+  }
+  Object.assign(row, current)
+  const attempt = Number(row.attempt)
+  const attemptN = Number.isFinite(attempt) && attempt >= 1 ? attempt : 1
+  row.attempt = attemptN
+  if (attemptN > 5) {
+    await failRow(
+      updateRow,
+      row,
+      "uniqueness exhausted",
+      log,
+      getRow,
+      { attempt: attemptN }
+    )
+    return { ok: true, result: "failed" }
   }
 
-  while (true) {
-    const current = typeof getRow === "function" ? await getRow(row.id) : row
-    if (!current || current.status !== "generating") {
-      log.push({ id: row.id, result: "skipped" })
-      return { ok: true, result: "skipped" }
-    }
-    Object.assign(row, current)
-    const attempt = Number(row.attempt)
-    const attemptN = Number.isFinite(attempt) && attempt >= 1 ? attempt : 1
-    row.attempt = attemptN
-    if (attemptN > 5) {
-      await failRow(
-        updateRow,
-        row,
-        "uniqueness exhausted",
-        log,
-        getRow,
-        { attempt: attemptN }
-      )
+  const snapshot =
+    typeof loadSnapshot === "function"
+      ? await loadSnapshot(row)
+      : { facts_hash: row.facts_hash, context: {}, day: {} }
+  const ledger = typeof loadLedger === "function" ? await loadLedger(row) : []
+  if (snapshot && snapshot.facts_hash && snapshot.facts_hash !== row.facts_hash) {
+    const stamped = await restampFromSnapshot({
+      row,
+      snapshot,
+      ledger,
+      updateRow,
+      captionLib: lib,
+      voice,
+      catalog,
+    })
+    if (!stamped.ok) {
+      await failRow(updateRow, row, stamped.error, log, getRow)
       return { ok: true, result: "failed" }
     }
-
-    const snapshot =
-      typeof loadSnapshot === "function"
-        ? await loadSnapshot(row)
-        : { facts_hash: row.facts_hash, context: {}, day: {} }
-    const ledger = typeof loadLedger === "function" ? await loadLedger(row) : []
-    if (snapshot && snapshot.facts_hash && snapshot.facts_hash !== row.facts_hash) {
-      const stamped = await restampFromSnapshot({
-        row,
-        snapshot,
-        ledger,
-        updateRow,
-        captionLib: lib,
-        voice,
-        catalog,
-      })
-      if (!stamped.ok) {
-        await failRow(updateRow, row, stamped.error, log, getRow)
-        return { ok: true, result: "failed" }
-      }
-    }
-
-    const params = parseParamsJson(row)
-    let rawText = ""
-    let modelId = provider.id || "fake"
-    let resultParams = params
-    try {
-      const result = await provider.generate({
-        prompt: row.prompt,
-        seed: row.seed,
-        max_tokens: params.max_tokens || 24,
-        stop: params.stop || ["\n"],
-        params,
-      })
-      const check = classifyProviderResult(result)
-      if (!check.ok) {
-        throw new Error(check.error)
-      }
-      rawText = check.text
-      if (result.model_id) modelId = result.model_id
-      if (result.params) resultParams = result.params
-    } catch (err) {
-      const msg = String(err && err.message ? err.message : err)
-      const fails = (Number(row.provider_fails) || 0) + 1
-      row.provider_fails = fails
-      if (fails >= 3) {
-        await failRow(updateRow, row, msg, log, getRow, {
-          provider_fails: fails,
-          seed: row.seed,
-        })
-        return { ok: true, result: "failed" }
-      }
-      await updateRow(row.id, {
-        provider_fails: fails,
-        error: msg,
-        seed: row.seed,
-      })
-      continue
-    }
-
-    const gated = lib.uniquenessCheck(
-      rawText,
-      ledger,
-      {
-        voice,
-        placeTokens: (snapshot && snapshot.context && snapshot.context.place_tokens) || [],
-      },
-      row.subject_key
-    )
-    if (!gated.ok) {
-      const nextAttempt = attemptN + 1
-      const nextSeed = lib.seedFor(
-        row.subject_key,
-        row.role,
-        row.prompt_hash,
-        nextAttempt
-      )
-      await updateRow(row.id, {
-        attempt: nextAttempt,
-        seed: nextSeed,
-        error: gated.reasons.join(", "),
-        uniqueness_score: gated.uniqueness_score,
-        text_raw: rawText,
-      })
-      row.attempt = nextAttempt
-      row.seed = nextSeed
-      continue
-    }
-
-    const again =
-      typeof loadSnapshot === "function"
-        ? await loadSnapshot(row)
-        : snapshot
-    if (again && again.facts_hash && again.facts_hash !== row.facts_hash) {
-      const stamped = await restampFromSnapshot({
-        row,
-        snapshot: again,
-        ledger,
-        updateRow,
-        captionLib: lib,
-        voice,
-        catalog,
-      })
-      if (!stamped.ok) {
-        await failRow(updateRow, row, stamped.error, log, getRow)
-        return { ok: true, result: "failed" }
-      }
-      continue
-    }
-
-    const status = hold ? "review" : "approved"
-    const textHash = lib.sha256Hex(gated.text)
-    await updateRow(row.id, {
-      status,
-      text: gated.text,
-      text_raw: rawText,
-      text_hash: textHash,
-      ngrams_json: JSON.stringify(lib.wordNgrams(gated.text, 3)),
-      uniqueness_score: gated.uniqueness_score,
-      provider_id: provider.id || "fake",
-      model_id: modelId,
-      params_json: JSON.stringify(resultParams),
-      error: "",
-      lease_expires: "",
-      lease_token: "",
-    })
-    if (status === "approved" && typeof o.supersedeOlder === "function") {
-      await o.supersedeOlder(row)
-    }
-    log.push({
-      id: row.id,
-      subject_key: row.subject_key,
-      result: status,
-      seconds: Math.round((Date.now() - started) / 1000),
-    })
-    return { ok: true, result: status }
   }
+
+  const params = parseParamsJson(row)
+  let rawText = ""
+  let modelId = provider.id || "fake"
+  let resultParams = params
+  try {
+    const result = await provider.generate({
+      prompt: row.prompt,
+      seed: row.seed,
+      max_tokens: params.max_tokens || 24,
+      stop: params.stop || ["\n"],
+      params,
+    })
+    const check = classifyProviderResult(result)
+    if (!check.ok) {
+      throw new Error(check.error)
+    }
+    rawText = check.text
+    if (result.model_id) modelId = result.model_id
+    if (result.params) resultParams = result.params
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err)
+    const fails = (Number(row.provider_fails) || 0) + 1
+    row.provider_fails = fails
+    if (fails >= 3) {
+      await failRow(updateRow, row, msg, log, getRow, {
+        provider_fails: fails,
+        seed: row.seed,
+      })
+      return { ok: true, result: "failed" }
+    }
+    await updateRow(row.id, {
+      provider_fails: fails,
+      error: msg,
+      seed: row.seed,
+    })
+    return { continue: true }
+  }
+
+  const gated = lib.uniquenessCheck(
+    rawText,
+    ledger,
+    {
+      voice,
+      placeTokens: (snapshot && snapshot.context && snapshot.context.place_tokens) || [],
+    },
+    row.subject_key
+  )
+  if (!gated.ok) {
+    const nextAttempt = attemptN + 1
+    const nextSeed = lib.seedFor(
+      row.subject_key,
+      row.role,
+      row.prompt_hash,
+      nextAttempt
+    )
+    await updateRow(row.id, {
+      attempt: nextAttempt,
+      seed: nextSeed,
+      error: gated.reasons.join(", "),
+      uniqueness_score: gated.uniqueness_score,
+      text_raw: rawText,
+    })
+    row.attempt = nextAttempt
+    row.seed = nextSeed
+    return { continue: true }
+  }
+
+  const again =
+    typeof loadSnapshot === "function"
+      ? await loadSnapshot(row)
+      : snapshot
+  if (again && again.facts_hash && again.facts_hash !== row.facts_hash) {
+    const stamped = await restampFromSnapshot({
+      row,
+      snapshot: again,
+      ledger,
+      updateRow,
+      captionLib: lib,
+      voice,
+      catalog,
+    })
+    if (!stamped.ok) {
+      await failRow(updateRow, row, stamped.error, log, getRow)
+      return { ok: true, result: "failed" }
+    }
+    return { continue: true }
+  }
+
+  const status = hold ? "review" : "approved"
+  const textHash = lib.sha256Hex(gated.text)
+  await updateRow(row.id, {
+    status,
+    text: gated.text,
+    text_raw: rawText,
+    text_hash: textHash,
+    ngrams_json: JSON.stringify(lib.wordNgrams(gated.text, 3)),
+    uniqueness_score: gated.uniqueness_score,
+    provider_id: provider.id || "fake",
+    model_id: modelId,
+    params_json: JSON.stringify(resultParams),
+    error: "",
+    lease_expires: "",
+    lease_token: "",
+  })
+  if (status === "approved" && typeof o.supersedeOlder === "function") {
+    await o.supersedeOlder(row)
+  }
+  log.push({
+    id: row.id,
+    subject_key: row.subject_key,
+    result: status,
+    seconds: Math.round((Date.now() - started) / 1000),
+  })
+  return { ok: true, result: status }
+
 }
 
 export async function processQueue({

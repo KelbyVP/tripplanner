@@ -42,7 +42,9 @@ import {
   runQueue,
   shouldContinueLoop,
   storedStatus,
+  withTerminal,
 } from "./asset-lease-lib.mjs"
+import { parseAssetWorkerFlags } from "./lib/args.mjs"
 
 export { canLease, claimableFilter, parseParamsJson, reclaimExpired, shouldContinueLoop }
 
@@ -53,44 +55,19 @@ const SPEC = catalog.WALK_OF.days
  * never `approved`, so an approved walk is always a person's decision, and a
  * worker that overwrote one would silently replace a reviewed number.
  */
-export const TERMINAL = {
-  rejected: true,
-  failed: true,
-  superseded: true,
-  published: true,
-  approved: true,
-}
+export const TERMINAL = withTerminal({ approved: true })
 
 export function parseWalkWorkerFlags(argv) {
-  const flags = {
-    maxWalks: 1,
-    // The SOURCE OF TRUTH, not the fake and not the retired model. A bare run
-    // used to default to ollama-local, so a re-request answered by
-    // `node host/tools/walk-worker.mjs --max-walks 9` filled all nine rows with
-    // seed-dependent LLM minutes - the 2.7x swing the geodesic method exists
-    // to retire - while walk-providers/index.mjs claimed nothing selects
-    // ollama-local unless a person types it. Now nothing does.
+  // providerId geodesic is the source of truth. A bare run used to default to
+  // ollama-local, so a re-request filled the rows with seed-dependent minutes.
+  return parseAssetWorkerFlags(argv, {
+    maxKey: "maxWalks",
+    maxFlag: "--max-walks",
+    maxDefault: 1,
     providerId: "geodesic",
-    leaseMinutes: 20,
-    intervalSeconds: 0,
-  }
-  const args = Array.isArray(argv) ? argv : []
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--max-walks") flags.maxWalks = Number(args[++i])
-    else if (args[i] === "--provider") flags.providerId = args[++i]
-    else if (args[i] === "--lease-minutes") flags.leaseMinutes = Number(args[++i])
-    else if (args[i] === "--interval-seconds") {
-      flags.intervalSeconds = Number(args[++i])
-    }
-  }
-  if (!Number.isFinite(flags.maxWalks) || flags.maxWalks < 1) flags.maxWalks = 1
-  if (!Number.isFinite(flags.leaseMinutes) || flags.leaseMinutes < 1) {
-    flags.leaseMinutes = 20
-  }
-  if (!Number.isFinite(flags.intervalSeconds) || flags.intervalSeconds < 0) {
-    flags.intervalSeconds = 0
-  }
-  return flags
+    leaseDefault: 20,
+    clamp: true,
+  })
 }
 
 /**

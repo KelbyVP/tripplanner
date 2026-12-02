@@ -136,4 +136,33 @@ describe("restamp-and-supersede is the caption policy (K25)", () => {
     assert.throws(() => coalesce.decide([], "whatever", artworkCtx()), /unknown coalescePolicy/)
     assert.throws(() => coalesce.decide([], undefined, undefined), /unknown coalescePolicy/)
   })
+
+  it("requestAsset names a skip-if-live hit LIVE_DUPLICATE (expected)", () => {
+    const live = row({ id: "art1", status: "published" })
+    const hit = coalesce.requestAsset(ARTWORK_DESCRIPTOR, {
+      rows: [live],
+      subjectKey: KEY,
+      role: "postcard",
+    })
+    assert.equal(hit.ok, false)
+    assert.equal(hit.code, "LIVE_DUPLICATE")
+    assert.equal(hit.id, "art1")
+    assert.equal(hit.subject_key, KEY)
+    const open = coalesce.requestAsset(ARTWORK_DESCRIPTOR, {
+      rows: [],
+      subjectKey: KEY,
+      role: "postcard",
+    })
+    assert.equal(open.ok, true)
+    assert.equal(open.code, "create")
+    const sameFacts = coalesce.requestAsset(CAPTION_DESCRIPTOR, {
+      rows: [row({ status: "approved", facts_hash: "h1", role: "hero" })],
+      subjectKey: KEY,
+      role: "hero",
+      factsHash: "h1",
+    })
+    assert.equal(sameFacts.ok, true)
+    assert.equal(sameFacts.code, "noop")
+    assert.notEqual(sameFacts.code, "LIVE_DUPLICATE")
+  })
 })
