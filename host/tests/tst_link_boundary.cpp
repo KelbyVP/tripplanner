@@ -173,8 +173,8 @@ void TstLinkBoundary::appWiresSessionAndKillSwitch()
     QFile f(QDir(clientRoot()).filePath(QStringLiteral("app/AppServices.cpp")));
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QByteArray src = f.readAll();
-    QVERIFY2(src.contains("TodayViewModel::setCreateAttach(&ArtworkSession::attachTo)"),
-             "App must attach ArtworkSession before QML create()");
+    QVERIFY2(src.contains("SessionInstall::arm(&ServerSession::attachInstalled)"),
+             "App must attach the session before QML create()");
     QVERIFY2(src.contains("installBlockedQmlNetwork"),
              "App must install the QML network kill switch");
 }

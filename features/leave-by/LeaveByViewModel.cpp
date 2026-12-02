@@ -2,6 +2,7 @@
 
 #include "AppConfig.h"
 #include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "CheckinVerb.h"
 #include "platform/INotifierPlatform.h"
@@ -205,8 +206,6 @@ LeaveByViewModel::LeaveByViewModel(QObject *parent)
 
 namespace {
 
-LeaveByViewModel::CreateAttach g_createAttach = nullptr;
-
 /// Brief 14 K25's table, by name. shareRefusalLines() is still the one place
 /// the five wordings are spelled; this is what stops a caller reading one of
 /// them out with a bare number, which is unreadable at the call site and is
@@ -219,11 +218,6 @@ QString refusalLine(ShareRefusal row)
 }
 
 } // namespace
-
-void LeaveByViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_createAttach = fn;
-}
 
 LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
 {
@@ -238,8 +232,7 @@ LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
     // The hook then hands over the one live repository if one already exists,
     // or remembers this Leave-by until it does.
     viewModel->setTripRepository(FixtureRepository::instance());
-    if (g_createAttach)
-        g_createAttach(viewModel);
+    SessionInstall::fire(viewModel);
     return viewModel;
 }
 

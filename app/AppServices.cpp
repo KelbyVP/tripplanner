@@ -1,5 +1,7 @@
 #include "AppServices.h"
 #include "LaunchOptions.h"
+#include "platform/WinFolderDialog.h"
+#include "ui/SessionInstall.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -56,46 +58,26 @@
 #include "capture/AndroidPhotoPicker.h"
 #endif
 
-#ifdef Q_OS_WIN
-#include <shlobj.h>
-#include <shobjidl.h>
-#endif
+struct AppServices::Late {
+    std::unique_ptr<SleepProbe> sleepProbe;
+    std::unique_ptr<QtScreenMedia> screenMedia;
+    std::unique_ptr<FolderPhotoPicker> folderPicker;
+    std::unique_ptr<OnnxFaceBackend> onnx;
+    std::unique_ptr<FaceIndex> faces;
+    std::unique_ptr<OcecEyeBackend> ocec;
+    std::unique_ptr<EyeState> eye;
+    std::unique_ptr<OnnxScreenBackend> screenBackend;
+    std::unique_ptr<Tier0Screen> tier0;
+    std::unique_ptr<ScreeningService> screening;
+    std::unique_ptr<AndroidLibraryScanner> libraryScanner;
+};
 
-namespace {
-
-QString nativeWinFolderPick()
+AppServices::AppServices()
+    : m_late(std::make_unique<Late>())
 {
-#ifdef Q_OS_WIN
-    IFileOpenDialog *dlg = nullptr;
-    const HRESULT created = CoCreateInstance(CLSID_FileOpenDialog, nullptr,
-                                             CLSCTX_INPROC_SERVER,
-                                             IID_PPV_ARGS(&dlg));
-    if (FAILED(created) || !dlg)
-        return {};
-    DWORD opts = 0;
-    dlg->GetOptions(&opts);
-    dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-    QString folder;
-    if (SUCCEEDED(dlg->Show(nullptr))) {
-        IShellItem *item = nullptr;
-        if (SUCCEEDED(dlg->GetResult(&item)) && item) {
-            PWSTR path = nullptr;
-            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
-                folder = QString::fromWCharArray(path);
-                CoTaskMemFree(path);
-            }
-            item->Release();
-        }
-    }
-    dlg->Release();
-    return folder;
-#else
-    return {};
-#endif
 }
 
-} // namespace
-
+AppServices::~AppServices() = default;
 
 int AppServices::run(int argc, char *argv[])
 {
@@ -170,13 +152,13 @@ int AppServices::run(int argc, char *argv[])
     //
     // Until this machine sleeps the record shows nought, R1, R2 and R5 stay
     // off, and the ladder answers R3, R4 and R6 exactly as it does today.
-    static SleepProbe sleepProbe(appData + QStringLiteral("/clocks"),
-                                 osSleepCounters(), *platformServices());
-    sleepProbe.sample(systemClock().utcNow().toMSecsSinceEpoch());
+    m_late->sleepProbe = std::make_unique<SleepProbe>(appData + QStringLiteral("/clocks"),
+                                                       osSleepCounters(), *platformServices());
+    m_late->sleepProbe->sample(systemClock().utcNow().toMSecsSinceEpoch());
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app,
-                     [](Qt::ApplicationState state) {
+                     [this](Qt::ApplicationState state) {
                          if (state == Qt::ApplicationActive)
-                             sleepProbe.sample(systemClock().utcNow().toMSecsSinceEpoch());
+                             m_late->sleepProbe->sample(systemClock().utcNow().toMSecsSinceEpoch());
                      });
 
     // Brief 19 PR 6, K9. The decoding source. The read-only source PR 5 shipped
@@ -184,26 +166,19 @@ int AppServices::run(int argc, char *argv[])
     // in the tree decoded video and is not the product now that something does.
     // Its class is deliberately not named here: tst_qt_capture_sources pins this
     // choice with a plain string search, the way tst_models pins the backend.
-    static QtScreenMedia screenMedia;
+    m_late->screenMedia = std::make_unique<QtScreenMedia>();
 #ifdef Q_OS_ANDROID
-    static AndroidPhotoPicker androidPicker;
-    CaptureController::instance()->setPicker(&androidPicker);
+    auto *androidPicker = new AndroidPhotoPicker(&app);
+    CaptureController::instance()->setPicker(androidPicker);
 #else
-    static FolderPhotoPicker folderPicker;
-    folderPicker.setSelectFolder(&nativeWinFolderPick);
-    CaptureController::instance()->setPicker(&folderPicker);
+    m_late->folderPicker = std::make_unique<FolderPhotoPicker>();
+    m_late->folderPicker->setSelectFolder(&nativeWinFolderPick);
+    CaptureController::instance()->setPicker(m_late->folderPicker.get());
 #endif
 
     // Brief 14 K26. Both singletons offer themselves to the same cross-attach,
     // so whichever QML builds first, one session and one repository serve both.
-    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
-    LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
-    PortsViewModel::setCreateAttach(&ArtworkSession::attachTo);
-    PackViewModel::setCreateAttach(&ArtworkSession::attachTo);
-    PrepareViewModel::setCreateAttach(&ArtworkSession::attachTo);
-    MemoriesViewModel::setCreateAttach(&ArtworkSession::attachTo);
-    FrameViewModel::setCreateAttach(&ArtworkSession::attachTo);
-    ScreeningViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    SessionInstall::arm(&ServerSession::attachInstalled);
 
     OnboardingViewModel *onboarding = OnboardingViewModel::instance();
     qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", onboarding);
@@ -312,13 +287,13 @@ int AppServices::run(int argc, char *argv[])
     // heavy construction to a pool thread, and the finished objects are wired
     // on the GUI thread. Nothing before the engine.load above may construct
     // any of them; the pool lambda owns them from then on.
-    QTimer::singleShot(0, &app, []() {
-        QThreadPool::globalInstance()->start([]() {
+    QTimer::singleShot(0, &app, [this]() {
+        QThreadPool::globalInstance()->start([this]() {
             const QString appData = AppPaths::appData();
-            static OnnxFaceBackend onnx;
-            static FaceIndex faces(appData, QStringLiteral("personal"));
-            static OcecEyeBackend ocec;
-            static EyeState eye;
+            m_late->onnx = std::make_unique<OnnxFaceBackend>();
+            m_late->faces = std::make_unique<FaceIndex>(appData, QStringLiteral("personal"));
+            m_late->ocec = std::make_unique<OcecEyeBackend>();
+            m_late->eye = std::make_unique<EyeState>();
             // Brief 19, the screening composition root.
             //
             // On a clean clone with no ONNX Runtime and no weights,
@@ -334,31 +309,32 @@ int AppServices::run(int argc, char *argv[])
             // "no unmatched face" for every still and quietly switch the
             // category off, which is the one direction this brief must never
             // drift in - see IScreenFaceOracle.h.
-            static OnnxScreenBackend screenBackend;
-            if (!screenBackend.ready()) {
+            m_late->screenBackend = std::make_unique<OnnxScreenBackend>();
+            if (!m_late->screenBackend->ready()) {
                 qInfo("Screening unavailable: %s",
-                      qUtf8Printable(screenBackend.refuseReason()));
+                      qUtf8Printable(m_late->screenBackend->refuseReason()));
             }
-            static Tier0Screen tier0;
-            static ScreeningService screening(screenBackend);
+            m_late->tier0 = std::make_unique<Tier0Screen>();
+            m_late->screening = std::make_unique<ScreeningService>(*m_late->screenBackend);
             // The eye is the one built above for the capture path, passed by
             // pointer. A second OcecEyeBackend would load the same model twice
             // and let the two halves of the app disagree about the same frame.
-            QMetaObject::invokeMethod(QCoreApplication::instance(), []() {
-                faces.setDetector(&onnx);
-                faces.setEmbedder(&onnx);
-                CaptureController::instance()->setFaceIndex(&faces);
-                eye.setDetector(&onnx);
-                eye.setClassifier(&ocec);
-                CaptureController::instance()->setEye(&eye);
-                tier0.setEyeState(&eye);
-                static AndroidLibraryScanner libraryScanner;
-                CaptureController::instance()->setScanner(&libraryScanner);
-                ScreeningViewModel::setProductionParts(&screening, &screenMedia);
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [this]() {
+                m_late->faces->setDetector(m_late->onnx.get());
+                m_late->faces->setEmbedder(m_late->onnx.get());
+                CaptureController::instance()->setFaceIndex(m_late->faces.get());
+                m_late->eye->setDetector(m_late->onnx.get());
+                m_late->eye->setClassifier(m_late->ocec.get());
+                CaptureController::instance()->setEye(m_late->eye.get());
+                m_late->tier0->setEyeState(m_late->eye.get());
+                m_late->libraryScanner = std::make_unique<AndroidLibraryScanner>();
+                CaptureController::instance()->setScanner(m_late->libraryScanner.get());
+                ScreeningViewModel::setProductionParts(m_late->screening.get(),
+                                                       m_late->screenMedia.get());
                 // Brief 19 PR 6, K4. The share control and the gallery it opens
                 // read the same service. Two services would let the control
                 // claim a readiness the page then contradicts.
-                MemoriesViewModel::setProductionScreening(&screening);
+                MemoriesViewModel::setProductionScreening(m_late->screening.get());
             }, Qt::QueuedConnection);
         });
     });

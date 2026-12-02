@@ -1,5 +1,6 @@
 #include "PortsViewModel.h"
 #include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "AshoreWindow.h"
 
@@ -11,7 +12,6 @@
 
 namespace {
 
-PortsViewModel::CreateAttach g_createAttach = nullptr;
 
 const QChar kMiddleDot(0x00B7);
 
@@ -110,11 +110,6 @@ QHash<int, QByteArray> PortRowModel::roleNames() const
     };
 }
 
-void PortsViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_createAttach = fn;
-}
-
 PortsViewModel::PortsViewModel(QObject *parent)
     : QObject(parent)
     , m_ports(this)
@@ -128,8 +123,7 @@ PortsViewModel *PortsViewModel::create(QQmlEngine *engine, QJSEngine *)
     // collect an object the session still pointed at.
     return qmlSingleton<PortsViewModel>(engine, [] {
         auto *instance = new PortsViewModel(nullptr);
-        if (g_createAttach)
-            g_createAttach(instance);
+        SessionInstall::fire(instance);
         return instance;
     });
 }

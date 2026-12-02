@@ -1,12 +1,12 @@
 #include "FrameViewModel.h"
 #include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "ChannelState.h"
 #include "SyncChip.h"
 
 namespace {
 
-FrameViewModel::CreateAttach g_createAttach = nullptr;
 
 bool sameRow(const FrameChromeRow &a, const FrameChromeRow &b)
 {
@@ -23,11 +23,6 @@ FrameViewModel::FrameViewModel(QObject *parent)
 {
 }
 
-void FrameViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_createAttach = fn;
-}
-
 FrameViewModel *FrameViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
     // One instance for every engine, on C++ ownership, matching Ports, Pack and
@@ -35,8 +30,7 @@ FrameViewModel *FrameViewModel::create(QQmlEngine *engine, QJSEngine *)
     // second answer to the same question.
     return qmlSingleton<FrameViewModel>(engine, [] {
         auto *instance = new FrameViewModel(nullptr);
-        if (g_createAttach)
-            g_createAttach(instance);
+        SessionInstall::fire(instance);
         return instance;
     });
 }

@@ -1,5 +1,6 @@
 #include "PrepareViewModel.h"
 #include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "EntryRulesEvaluator.h"
 #include "TripRepositorySignals.h"
@@ -100,7 +101,6 @@ void PortListModel::setPorts(const QStringList &names, const QStringList &countr
 }
 
 namespace {
-PrepareViewModel::CreateAttach g_prepareAttach = nullptr;
 }
 
 PrepareViewModel::PrepareViewModel(QObject *parent)
@@ -133,16 +133,11 @@ PrepareViewModel *PrepareViewModel::create(QQmlEngine *engine, QJSEngine *)
     // delete the instance and leave the cached pointer dangling.
     return qmlSingleton<PrepareViewModel>(engine, [] {
         auto *instance = new PrepareViewModel(static_cast<QObject *>(nullptr));
-        if (g_prepareAttach)
-            g_prepareAttach(instance);
+        SessionInstall::fire(instance);
         return instance;
     });
 }
 
-void PrepareViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_prepareAttach = fn;
-}
 
 void PrepareViewModel::setTripRepository(ITripRepository *repo)
 {

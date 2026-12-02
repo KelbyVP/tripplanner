@@ -13,6 +13,7 @@
 //        move; every other path paints the engine's answer, because a fixture
 //        display string on a live path is the drift ashoreRange() prevents.
 #include "TpNoModalDialogs.h"
+#include "ui/SessionInstall.h"
 #include "TpWriteFile.h"
 #include "TpPropertySweep.h"
 
@@ -372,7 +373,7 @@ void TstLeaveByViewModel::cleanup()
     SkinController::instance()->setSkin(QStringLiteral("programme"));
     // Seam M. Both attach hooks are process statics, so a case that sets one
     // would otherwise decide what the next case measures.
-    LeaveByViewModel::setCreateAttach(nullptr);
+    SessionInstall::clear();
 }
 
 // ---------------------------------------------------------------- Seam I ----
@@ -1665,7 +1666,7 @@ static ITripRepository *processFixture()
 
 void TstLeaveByViewModel::createWithNoAttachHookServesTheFixture()
 {
-    LeaveByViewModel::setCreateAttach(nullptr);
+    SessionInstall::clear();
     QQmlEngine engine;
     LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
     QVERIFY(leaveBy);

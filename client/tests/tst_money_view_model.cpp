@@ -1,4 +1,5 @@
 #include <QtTest>
+#include "ui/SessionInstall.h"
 #include <QDate>
 #include <QFile>
 #include <QJsonArray>
@@ -182,10 +183,7 @@ void TstMoneyViewModel::testBreakdownKeysAndPortDays()
 
 void TstMoneyViewModel::testSingletonCreateAndSetRepo()
 {
-    bool hookCalled = false;
-    MoneyViewModel::setCreateAttach([](MoneyViewModel *) {
-        // test hook
-    });
+    SessionInstall::clear();
 
     MoneyViewModel *vm = MoneyViewModel::create(nullptr, nullptr);
     QVERIFY(vm != nullptr);

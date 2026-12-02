@@ -95,9 +95,6 @@ public:
 
     static ScreeningViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
-    using CreateAttach = void (*)(ScreeningViewModel *);
-    static void setCreateAttach(CreateAttach fn);
-
     /// The parts the production composition root owns: the service (backend
     /// plus Tier 0) and the decode seam. Installed once in `app/main.cpp` and
     /// applied by `create`, matching CaptureController::setProductionMedia.

@@ -5,6 +5,7 @@
 // name, because a QML test changes the skin and SkinController persists that
 // choice, and it hands the persistent frame the design fixture.
 #include "TpNoModalDialogs.h"
+#include "ui/SessionInstall.h"
 #include "FixtureRepository.h"
 #include "Fonts.h"
 #include "FrameViewModel.h"
@@ -47,8 +48,9 @@ public slots:
         // directly - the same repository ArtworkSession::attachTo resolves to
         // when there is no session. That production path is driven by
         // tst_session_attach, not from here.
-        FrameViewModel::setCreateAttach([](FrameViewModel *frame) {
-            frame->setTripRepository(FixtureRepository::instance());
+        SessionInstall::arm([](QObject *object) {
+            if (auto *frame = qobject_cast<FrameViewModel *>(object))
+                frame->setTripRepository(FixtureRepository::instance());
         });
     }
 };

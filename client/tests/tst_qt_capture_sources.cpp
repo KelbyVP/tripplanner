@@ -631,7 +631,7 @@ void TstQtCaptureSources::screenMediaIsOnTheAppTargetAndNotOnTheClientLibrary()
     // FileScreenMedia in main.cpp every clip is held back forever, which is safe
     // and is not the product.
     const QByteArray main = readRepo(QStringLiteral("app/AppServices.cpp"));
-    QVERIFY(main.contains("static QtScreenMedia screenMedia;"));
+    QVERIFY(main.contains("make_unique<QtScreenMedia>"));
     QVERIFY2(!main.contains("FileScreenMedia"),
              "the app root installs the decoding source");
 }

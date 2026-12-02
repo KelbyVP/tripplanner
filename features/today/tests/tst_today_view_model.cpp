@@ -1,5 +1,6 @@
 // TodayViewModel: the fixture-to-Today seam.
 #include "TpNoModalDialogs.h"
+#include "ui/SessionInstall.h"
 #include "TpSegmentScript.h"
 #include "TpWriteFile.h"
 #include "TpPropertySweep.h"
@@ -260,7 +261,7 @@ void TstTodayViewModel::init()
     qunsetenv("TP_URL");
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_ARTWORK_EMAIL");
-    TodayViewModel::setCreateAttach(nullptr);
+    SessionInstall::clear();
     QVERIFY(m_fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 }
 

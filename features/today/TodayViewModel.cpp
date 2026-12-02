@@ -3,6 +3,7 @@
 #include "AppConfig.h"
 #include "StartupClock.h"
 #include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "SemanticPalette.h"
 #include "AssetChannel.h"
@@ -174,17 +175,6 @@ TodayViewModel::TodayViewModel(QObject *parent)
             &m_occasions, &OccasionModel::refreshColors);
 }
 
-namespace {
-
-TodayViewModel::CreateAttach g_createAttach = nullptr;
-
-} // namespace
-
-void TodayViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_createAttach = fn;
-}
-
 TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
 {
     StartupClock::instance().mark(QStringLiteral("today_create"));
@@ -193,10 +183,8 @@ TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
     StartupClock::instance().mark(QStringLiteral("fixture_ready"));
     viewModel->setTripRepository(repo);
     StartupClock::instance().mark(QStringLiteral("repo_bound"));
-    static DayEventStore dayEvents;
-    viewModel->setDayEventStore(&dayEvents);
-    if (g_createAttach)
-        g_createAttach(viewModel);
+    viewModel->setDayEventStore(new DayEventStore(viewModel));
+    SessionInstall::fire(viewModel);
     StartupClock::instance().mark(QStringLiteral("today_created"));
     return viewModel;
 }

@@ -1,6 +1,7 @@
 // Brief 16. PortsViewModel: empty plate, land-day filter, last-good vs live,
 // tap, and the ashore window. The repository is the only data seam.
 #include "TpNoModalDialogs.h"
+#include "ui/SessionInstall.h"
 
 #include <QtTest>
 #include <QDate>
@@ -72,9 +73,10 @@ QVector<DayRow> escapeDays()
 
 int g_attachCalls = 0;
 
-void markAttach(PortsViewModel *)
+void markAttach(QObject *object)
 {
-    ++g_attachCalls;
+    if (qobject_cast<PortsViewModel *>(object))
+        ++g_attachCalls;
 }
 
 QString roleString(const QAbstractItemModel *model, int row, const char *roleName)
@@ -123,7 +125,7 @@ void TstPortsViewModel::emptyPlateHasThreeWordsAndNoRows()
 
 void TstPortsViewModel::createWithoutAttachStaysEmpty()
 {
-    PortsViewModel::setCreateAttach(nullptr);
+    SessionInstall::clear();
     PortsViewModel *ports = PortsViewModel::create(nullptr, nullptr);
     QVERIFY(ports);
     QVERIFY(ports->isEmpty());
@@ -138,7 +140,7 @@ void TstPortsViewModel::createWithoutAttachStaysEmpty()
 void TstPortsViewModel::createCallsAttachOnce()
 {
     g_attachCalls = 0;
-    PortsViewModel::setCreateAttach(&markAttach);
+    SessionInstall::arm(&markAttach);
     QQmlEngine engine;
     PortsViewModel *first = PortsViewModel::create(&engine, nullptr);
     QVERIFY(first);
@@ -147,7 +149,7 @@ void TstPortsViewModel::createCallsAttachOnce()
     QCOMPARE(second, first);
     QCOMPARE(g_attachCalls, 1);
     QCOMPARE(QQmlEngine::objectOwnership(first), QQmlEngine::CppOwnership);
-    PortsViewModel::setCreateAttach(nullptr);
+    SessionInstall::clear();
 }
 
 void TstPortsViewModel::setRowsFiltersSeventeenToEleven()

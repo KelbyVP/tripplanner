@@ -1,5 +1,6 @@
 #include "screening/ScreeningViewModel.h"
 #include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "screening/MetadataScreenRule.h"
 #include "screening/VideoSampler.h"
@@ -10,7 +11,6 @@
 
 namespace {
 
-ScreeningViewModel::CreateAttach g_createAttach = nullptr;
 ScreeningService *g_productionService = nullptr;
 const IScreenMediaSource *g_productionMedia = nullptr;
 
@@ -88,16 +88,11 @@ ScreeningViewModel *ScreeningViewModel::create(QQmlEngine *engine, QJSEngine *)
         auto *instance = new ScreeningViewModel(nullptr);
         instance->setService(g_productionService);
         instance->setMedia(g_productionMedia);
-        if (g_createAttach)
-            g_createAttach(instance);
+        SessionInstall::fire(instance);
         return instance;
     });
 }
 
-void ScreeningViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_createAttach = fn;
-}
 
 void ScreeningViewModel::setProductionParts(ScreeningService *service,
                                             const IScreenMediaSource *media)

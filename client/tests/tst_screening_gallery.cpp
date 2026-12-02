@@ -6,6 +6,7 @@
 // installed, ready() is false, every item is held back and Proposed is empty.
 // That case is not an afterthought here - it is the first thing tested.
 #include "TpNoModalDialogs.h"
+#include "ui/SessionInstall.h"
 
 #include <QtTest>
 #include <QAbstractItemModel>
@@ -178,9 +179,10 @@ QVariant roleAt(QAbstractItemModel *model, int row, const QByteArray &role)
 
 int g_attachCalls = 0;
 
-void markAttach(ScreeningViewModel *)
+void markAttach(QObject *object)
 {
-    ++g_attachCalls;
+    if (qobject_cast<ScreeningViewModel *>(object))
+        ++g_attachCalls;
 }
 
 /// The whole rig a gallery test needs, so no case has to build it by hand.
@@ -214,18 +216,18 @@ struct Rig {
 void TstScreeningGallery::createCallsAttachOnce()
 {
     g_attachCalls = 0;
-    ScreeningViewModel::setCreateAttach(&markAttach);
+    SessionInstall::arm(&markAttach);
     ScreeningViewModel *first = ScreeningViewModel::create(nullptr, nullptr);
     ScreeningViewModel *second = ScreeningViewModel::create(nullptr, nullptr);
     QVERIFY(first);
     QCOMPARE(first, second);
     QCOMPARE(g_attachCalls, 1);
-    ScreeningViewModel::setCreateAttach(nullptr);
+    SessionInstall::clear();
 }
 
 void TstScreeningGallery::createWithoutAttachStaysEmpty()
 {
-    ScreeningViewModel::setCreateAttach(nullptr);
+    SessionInstall::clear();
     ScreeningViewModel *vm = ScreeningViewModel::create(nullptr, nullptr);
     QVERIFY(vm);
     vm->screenAll();

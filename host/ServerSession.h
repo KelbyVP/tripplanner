@@ -56,6 +56,9 @@ public:
     /// nothing else - no channel, no repository, no session state - so this
     /// overload keeps no pointer and needs no willDestroy hook.
     static void attachTo(ScreeningViewModel *viewModel);
+    /// One entry for the create-time install hook. Dispatches on the
+    /// concrete screen. Screening is included here and is not ISessionAware.
+    static void attachInstalled(QObject *object);
     static void setWillDestroyHook(void (*hook)(ServerSession *));
     /// Runs the Memories index wire that was held off the first frame.
     static void releaseAfterFirstFrame();

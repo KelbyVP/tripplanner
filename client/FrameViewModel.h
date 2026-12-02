@@ -51,9 +51,6 @@ public:
 
     static FrameViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
-    using CreateAttach = void (*)(FrameViewModel *);
-    static void setCreateAttach(CreateAttach fn);
-
     /// Non-owning. The only data seam. Null leaves an empty frame.
     void setTripRepository(ITripRepository *repo);
     ITripRepository *tripRepository() const { return m_trips; }

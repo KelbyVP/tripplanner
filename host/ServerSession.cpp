@@ -2,6 +2,8 @@
 
 #include "AppConfig.h"
 #include "AssetChannel.h"
+#include "ChannelIdentityPolicy.h"
+#include "SyncWiring.h"
 #include "AssetLoginPool.h"
 #include "ArtworkPipelineLog.h"
 #include "CheckinDescriptor.h"
@@ -142,40 +144,20 @@ void ArtworkSession::configureFromEnvironment()
         {&m_impl->group, QLatin1StringView("/group/")},
     };
     for (const WiredChannel &row : wired) {
-        row.channel->setBaseUrl(url);
-        row.channel->setEmail(email);
-        row.channel->setPassword(password);
-        row.channel->setCacheRoot(appData + row.cacheSubdir);
+        ChannelIdentityPolicy::applyShared(row.channel, url, email, password,
+                                           appData + row.cacheSubdir);
     }
 
     // Brief 17 K4. Packing is a separate identity. Never copy TP_ARTWORK_EMAIL,
     // and artwork-client is a hard deny that leaves packing idle with no disk.
-    const QString packingEmail = config.packingEmail;
-    const QString packingPassword = config.packingPassword;
-    m_impl->packing.setBaseUrl(url);
-    m_impl->packing.setCacheRoot(appData + QLatin1StringView("/packing/"));
-    const bool packingDenied = packingEmail.isEmpty()
-        || packingEmail.compare(QLatin1String("artwork-client@tripplanner.local"),
-                                Qt::CaseInsensitive)
-            == 0;
-    if (!packingDenied) {
-        m_impl->packing.setEmail(packingEmail);
-        m_impl->packing.setPassword(packingPassword);
-    }
+    ChannelIdentityPolicy::applySeparate(&m_impl->packing, url, config.packingEmail,
+                                         config.packingPassword,
+                                         appData + QLatin1StringView("/packing/"));
     m_impl->packing.setTripId(config.tripId);
 
-    const QString memoriesEmail = config.memoriesEmail;
-    const QString memoriesPassword = config.memoriesPassword;
-    m_impl->memories.setBaseUrl(url);
-    m_impl->memories.setCacheRoot(appData + QLatin1StringView("/memories/"));
-    const bool memoriesDenied = memoriesEmail.isEmpty()
-        || memoriesEmail.compare(QLatin1String("artwork-client@tripplanner.local"),
-                                   Qt::CaseInsensitive)
-            == 0;
-    if (!memoriesDenied) {
-        m_impl->memories.setEmail(memoriesEmail);
-        m_impl->memories.setPassword(memoriesPassword);
-    }
+    ChannelIdentityPolicy::applySeparate(&m_impl->memories, url, config.memoriesEmail,
+                                         config.memoriesPassword,
+                                         appData + QLatin1StringView("/memories/"));
 
     // K17: the trip pick and the voyage date are env only. No production URL,
     // trip id, or reservation is compiled in, and K8 forbids the device clock.
@@ -201,16 +183,11 @@ void ArtworkSession::configureFromEnvironment()
                            platformServices()->deviceId());
     m_impl->push.emplace(m_impl->transport,
                          [this] { return m_impl->packing.token(); });
-    m_impl->push->setBaseUrl(url);
-    m_impl->push->setQueue(&*m_impl->writes);
-    m_impl->repository.setWriteQueue(&*m_impl->writes);
-    m_impl->repository.setWritePush(&*m_impl->push);
     m_impl->pull.emplace(m_impl->transport,
                          [this] { return m_impl->packing.token(); },
                          &m_impl->packing);
-    m_impl->pull->setBaseUrl(url);
-    m_impl->repository.setWritePull(&*m_impl->pull);
-    m_impl->pull->pull();
+    SyncWiring::bind(m_impl->transport, m_impl->packing, *m_impl->writeStore, *m_impl->writes,
+                     *m_impl->push, *m_impl->pull, m_impl->repository, url);
 
     m_impl->pipelineLog.setPath(ArtworkPipelineLog::defaultPath());
 }

@@ -323,7 +323,7 @@ void TstModels::theProductionRootInstallsTheRealBackend()
     // screening, with no further edit to main.cpp.
     const QString root = readText(QStringLiteral("app/AppServices.cpp"));
     QVERIFY(!root.isEmpty());
-    QVERIFY(root.contains(QStringLiteral("static OnnxScreenBackend screenBackend;")));
+    QVERIFY(root.contains(QStringLiteral("make_unique<OnnxScreenBackend>")));
     // Not "no `static NullScreenBackend`" - a plain string with no escape hatch
     // is the stronger gate, and it is why the comment above that line in
     // main.cpp says "the null backend" rather than naming the class.
