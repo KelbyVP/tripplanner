@@ -1,6 +1,7 @@
 #include "PortEmergencyViewModel.h"
 
 #include "PortPack.h"
+#include "ui/QmlSingleton.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -35,6 +36,13 @@ QString countryForPort(const QString &portName)
 PortEmergencyViewModel::PortEmergencyViewModel(QObject *parent)
     : QObject(parent)
 {
+}
+
+PortEmergencyViewModel *PortEmergencyViewModel::create(QQmlEngine *engine, QJSEngine *)
+{
+    return qmlSingleton<PortEmergencyViewModel>(engine, [] {
+        return new PortEmergencyViewModel(nullptr);
+    });
 }
 
 void PortEmergencyViewModel::selectPort(const QString &portName)
