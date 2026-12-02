@@ -104,6 +104,64 @@ function Invoke-Native([scriptblock]$Body) {
 Write-Host "TripPlanner client verify-ui (Briefs 06, 08, 09, and 10)"
 Write-Host "Qt kit: $QtPrefix"
 
+# C++ duplication gate. jscpd reads bodies, so a copy behind a rename still
+# fails. Scope is the C++ this gate owns: kit, client, features, app, and the
+# host channel sources at the top of host/. The server gate keeps its own
+# jscpd paths (host/pb_hooks and host/tools) and this step does not change them.
+# kit/vendor is third-party source this repository does not author. A repeated
+# shape there is the upstream project, not a copy introduced here.
+$cppDupMinLines = 20
+$cppDupThreshold = 0
+$cppDupIgnore = @(
+    # Vendored. sync and the drift gate already own kit/vendor. A repeated
+    # shape inside an upstream tree is data this repository did not write.
+    "**/kit/vendor/**"
+)
+$cppDupPaths = @("kit", "client", "features", "app")
+$hostCpp = Get-ChildItem -Path (Join-Path $RepoRoot "host") -File |
+    Where-Object { $_.Extension -in @(".h", ".cpp") }
+foreach ($f in $hostCpp) { $cppDupPaths += ("host/" + $f.Name) }
+$cppDupExe = Join-Path $RepoRoot "node_modules\.bin\jscpd.cmd"
+if (-not (Test-Path $cppDupExe)) {
+    Write-Fail "jscpd missing at $cppDupExe - run npm install (it is a devDependency)"
+}
+$cppDupOut = Join-Path $env:TEMP "tp-verify-ui-jscpd-out.txt"
+$cppDupErr = Join-Path $env:TEMP "tp-verify-ui-jscpd-err.txt"
+$script:TempFiles += @($cppDupOut, $cppDupErr)
+$cppDupArgs = @(
+    "--format", "cpp",
+    "--min-lines", "$cppDupMinLines",
+    "--threshold", "$cppDupThreshold",
+    "--reporters", "console",
+    "--no-colors",
+    "--no-tips",
+    "--ignore", ($cppDupIgnore -join ","),
+    "--pattern", "**/*.{h,hpp,cpp,cc,cxx}"
+) + $cppDupPaths
+$cppDupProc = Start-Process -FilePath $cppDupExe `
+    -ArgumentList $cppDupArgs `
+    -WorkingDirectory $RepoRoot `
+    -RedirectStandardOutput $cppDupOut -RedirectStandardError $cppDupErr `
+    -PassThru -NoNewWindow -Wait
+$cppDupText = ""
+if (Test-Path $cppDupOut) { $cppDupText = Get-Content $cppDupOut -Raw }
+if (Test-Path $cppDupErr) { $cppDupText += "`n" + (Get-Content $cppDupErr -Raw) }
+$cppDupClones = $null
+if ($cppDupText -match '(?m)^Found\s+(\d+)\s+clones\.') { $cppDupClones = [int]$Matches[1] }
+if ($cppDupProc.ExitCode -ne 0) {
+    Write-Host $cppDupText
+    Write-Fail ("duplicated C++: jscpd --format cpp --min-lines {0} --threshold {1}" -f `
+        $cppDupMinLines, $cppDupThreshold)
+}
+if ($null -eq $cppDupClones) {
+    Write-Host $cppDupText
+    Write-Fail "could not parse the C++ jscpd clone count (fail closed)"
+}
+if ($cppDupClones -ne 0) {
+    Write-Host $cppDupText
+    Write-Fail ("jscpd found {0} C++ clones at --min-lines {1}" -f $cppDupClones, $cppDupMinLines)
+}
+
 # 1) No-network greps. Host channel C++ and tst_artwork_channel may use QNetwork.
 # QML and all other C++ stay off the network (Brief 06b K7, K20).
 # client\qml is a QML root the app and features scans do not cover.

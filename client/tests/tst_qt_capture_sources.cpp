@@ -11,16 +11,11 @@
 
 #include "capture/QtMediaSource.h"
 #include "capture/QtScreenMedia.h"
+#include "support/RepoBytes.h"
 
 namespace {
 
-QByteArray readRepo(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
-}
+using tptest::readRepo;
 
 QString mediaPath()
 {

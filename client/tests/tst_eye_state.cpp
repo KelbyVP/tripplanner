@@ -13,8 +13,11 @@
 #include "capture/FrameScore.h"
 #include "fake/FakeEyeClassifier.h"
 #include "fake/FakeFaceBackend.h"
+#include "support/RepoBytes.h"
 
 namespace {
+
+using tptest::readRepo;
 
 // Named plainly, in one place. The file name is not a secret this source keeps from its own
 // guard: ctest is kept off the model structurally, by TP_HAS_ORT, which only TripPlannerApp
@@ -50,14 +53,6 @@ QByteArray pngOf(int w, int h)
     QImage img(w, h, QImage::Format_RGB32);
     img.fill(Qt::blue);
     return encoded(img, "PNG");
-}
-
-QByteArray readRepo(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
 }
 
 } // namespace

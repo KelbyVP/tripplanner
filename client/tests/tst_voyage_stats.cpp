@@ -1,5 +1,6 @@
 #include <QtTest>
 #include "memories/VoyageStatsService.h"
+#include "support/EscapeDays.h"
 
 class TstVoyageStats : public QObject
 {
@@ -13,6 +14,11 @@ private slots:
 };
 
 namespace {
+QVector<DayRow> escapeDays()
+{
+    return tptest::escapeDays();
+}
+
 DayRow makeDay(const QDate &date, const QString &kind, const QString &portName, const QString &country)
 {
     DayRow row;
@@ -23,28 +29,6 @@ DayRow makeDay(const QDate &date, const QString &kind, const QString &portName, 
     return row;
 }
 
-QVector<DayRow> escapeDays()
-{
-    return {
-        makeDay(QDate(2026, 9, 26), QStringLiteral("embark"), QStringLiteral("New York"), QStringLiteral("USA")),
-        makeDay(QDate(2026, 9, 27), QStringLiteral("sea"), QStringLiteral("Atlantic"), QString()),
-        makeDay(QDate(2026, 9, 28), QStringLiteral("port"), QStringLiteral("Halifax"), QStringLiteral("Canada")),
-        makeDay(QDate(2026, 9, 29), QStringLiteral("port"), QStringLiteral("Sydney NS"), QStringLiteral("Canada")),
-        makeDay(QDate(2026, 9, 30), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
-        makeDay(QDate(2026, 10, 1), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
-        makeDay(QDate(2026, 10, 2), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
-        makeDay(QDate(2026, 10, 3), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
-        makeDay(QDate(2026, 10, 4), QStringLiteral("port"), QStringLiteral("Ponta Delgada"), QStringLiteral("Portugal")),
-        makeDay(QDate(2026, 10, 5), QStringLiteral("sea"), QString(), QString()),
-        makeDay(QDate(2026, 10, 6), QStringLiteral("port"), QStringLiteral("Madeira"), QStringLiteral("Portugal")),
-        makeDay(QDate(2026, 10, 7), QStringLiteral("port"), QStringLiteral("Gibraltar"), QStringLiteral("UK territory")),
-        makeDay(QDate(2026, 10, 8), QStringLiteral("port"), QStringLiteral("Motril"), QStringLiteral("Spain")),
-        makeDay(QDate(2026, 10, 9), QStringLiteral("port"), QStringLiteral("Melilla"), QStringLiteral("Spain")),
-        makeDay(QDate(2026, 10, 10), QStringLiteral("port"), QStringLiteral("Ibiza"), QStringLiteral("Spain")),
-        makeDay(QDate(2026, 10, 11), QStringLiteral("port"), QStringLiteral("Palma de Mallorca"), QStringLiteral("Spain")),
-        makeDay(QDate(2026, 10, 12), QStringLiteral("disembark"), QStringLiteral("Barcelona"), QStringLiteral("Spain")),
-    };
-}
 } // namespace
 
 void TstVoyageStats::testEmptyDays()

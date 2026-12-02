@@ -26,19 +26,14 @@
 
 #include "fake/FakeMonotonicClock.h"
 #include "fake/FakeSleepCounters.h"
+#include "support/RepoBytes.h"
 
 namespace {
 
+using tptest::readRepo;
+
 const qint64 kEightHours = 8 * 3600 * 1000;
 const qint64 kNow = 1'791'668'400'000;
-
-QByteArray readRepo(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
-}
 
 SleepEvidence evidence(qint64 divergenceMs)
 {

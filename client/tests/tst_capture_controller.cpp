@@ -27,20 +27,19 @@
 #include "fake/FakeLibraryScanner.h"
 #include "fake/FakePhotoPicker.h"
 #include "fake/FakePlatformServices.h"
+#include "support/RepoBytes.h"
+#include "support/CaptureHarness.h"
 
 namespace {
+
+using tptest::Harness;
+
+using tptest::readRaw;
+using tptest::readRepo;
 
 const QByteArray kVoice = QByteArrayLiteral("VOICE");
 const QByteArray kPhoto = QByteArrayLiteral("PHOTO");
 const QByteArray kVideo = QByteArrayLiteral("VIDEO");
-
-QByteArray readRaw(const QString &path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return file.readAll();
-}
 
 QJsonObject readJson(const QString &path)
 {
@@ -64,47 +63,6 @@ QString sourceBlob(const QString &relative)
         return {};
     return QString::fromUtf8(file.readAll());
 }
-
-QByteArray readRepo(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
-}
-
-struct Harness {
-    QTemporaryDir tmp;
-    FakePlatformServices platform;
-    FakeCaptureIndex index;
-    FakeMediaSource media;
-    FakeClockSource clock;
-    FakeLocationSource location;
-    FakeStorageSource storage;
-    CaptureController cap{nullptr};
-
-    Harness()
-    {
-        cap.setIndex(&index);
-        cap.setPlatform(&platform);
-        cap.setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
-        index.root = QDir(tmp.path()).filePath(QStringLiteral("captures"));
-        cap.setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
-        cap.setSources(&media, &clock, &location, &storage);
-        DayIdentityRow day;
-        day.date = QDate(2026, 9, 28);
-        day.id = QStringLiteral("day_02");
-        day.portName = QStringLiteral("Halifax");
-        day.segmentTimeOffsetMin = 0;
-        cap.setDayStamp(dayStampFrom(&day));
-    }
-
-    QString mediaFileFor(const CaptureRecord &row) const
-    {
-        return QDir(QDir(tmp.path()).filePath(QStringLiteral("captures")))
-            .filePath(row.path);
-    }
-};
 
 } // namespace
 

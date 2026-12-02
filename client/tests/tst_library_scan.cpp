@@ -31,8 +31,31 @@
 #include "fake/FakeFaceBackend.h"
 #include "fake/FakeLibraryScanner.h"
 #include "fake/FakePlatformServices.h"
+#include "support/ByteWriters.h"
+#include "support/RepoBytes.h"
+#include "support/LibraryFixture.h"
 
 namespace {
+
+using tptest::photoItem;
+using tptest::utc;
+using tptest::appendNeedsDayVideos;
+using tptest::binderTrip;
+inline TripWindow trip() { return binderTrip(); }
+
+using tptest::readRaw;
+using tptest::readRepo;
+
+using tptest::put16le;
+using tptest::put32le;
+using tptest::put16be;
+using tptest::put32be;
+using tptest::box;
+using tptest::mvhd;
+using tptest::mp4WithMvhd;
+using tptest::kUnixTo1904;
+using tptest::wrapApp1;
+using tptest::exifPayload;
 
 QByteArray jpegFill(const QColor &color, int w, int h, const QByteArray &salt = {})
 {
@@ -47,64 +70,6 @@ QByteArray jpegFill(const QColor &color, int w, int h, const QByteArray &salt = 
     return bytes;
 }
 
-void put16le(QByteArray &out, quint16 v)
-{
-    out.append(char(v & 0xFF));
-    out.append(char((v >> 8) & 0xFF));
-}
-
-void put32le(QByteArray &out, quint32 v)
-{
-    out.append(char(v & 0xFF));
-    out.append(char((v >> 8) & 0xFF));
-    out.append(char((v >> 16) & 0xFF));
-    out.append(char((v >> 24) & 0xFF));
-}
-
-void put16be(QByteArray &out, quint16 v)
-{
-    out.append(char((v >> 8) & 0xFF));
-    out.append(char(v & 0xFF));
-}
-
-void put32be(QByteArray &out, quint32 v)
-{
-    out.append(char((v >> 24) & 0xFF));
-    out.append(char((v >> 16) & 0xFF));
-    out.append(char((v >> 8) & 0xFF));
-    out.append(char(v & 0xFF));
-}
-
-QByteArray box(const char *type, const QByteArray &payload)
-{
-    QByteArray out;
-    put32be(out, quint32(8 + payload.size()));
-    out.append(type, 4);
-    out.append(payload);
-    return out;
-}
-
-QByteArray mvhd(quint32 creation1904)
-{
-    QByteArray body;
-    body.append(char(0));
-    body.append(char(0));
-    body.append(char(0));
-    body.append(char(0));
-    put32be(body, creation1904);
-    put32be(body, creation1904);
-    put32be(body, 1000);
-    put32be(body, 1000);
-    return box("mvhd", body);
-}
-
-const quint32 kUnixTo1904 = 2082844800u;
-
-QByteArray mp4WithMvhd(const QDateTime &utc)
-{
-    const quint32 creation = quint32(utc.toSecsSinceEpoch() + kUnixTo1904);
-    return box("ftyp", QByteArray("isomisom")) + box("moov", mvhd(creation));
-}
 
 QByteArray jpegExif(const QString &dateTimeOriginal, const QString &offset)
 {
@@ -153,82 +118,13 @@ QByteArray jpegExif(const QString &dateTimeOriginal, const QString &offset)
     tiff.append(dtBytes);
     tiff.append(offBytes);
 
-    QByteArray payload;
-    payload.append("Exif");
-    payload.append(char(0));
-    payload.append(char(0));
-    payload.append(tiff);
-
-    QByteArray jpeg;
-    jpeg.append(char(0xFF));
-    jpeg.append(char(0xD8));
-    jpeg.append(char(0xFF));
-    jpeg.append(char(0xE1));
-    put16be(jpeg, quint16(payload.size() + 2));
-    jpeg.append(payload);
-    jpeg.append(char(0xFF));
-    jpeg.append(char(0xD9));
-    return jpeg;
+    return wrapApp1(exifPayload(tiff));
 }
 
 QString shaHex(const QByteArray &bytes)
 {
     return QString::fromLatin1(
         QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-}
-
-QByteArray readRaw(const QString &path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return file.readAll();
-}
-
-QByteArray readRepo(const QString &relative)
-{
-    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return file.readAll();
-}
-
-LibraryItem photoItem(const QString &key, qint64 generation, const QDateTime &mtime,
-                      const QByteArray &bytes)
-{
-    LibraryItem item;
-    item.key = key;
-    item.filename = key + QStringLiteral(".jpg");
-    item.mime = QStringLiteral("image/jpeg");
-    item.kind = QStringLiteral("photo");
-    item.bytes = bytes;
-    item.thumbnail = bytes;
-    item.bytesSize = bytes.size();
-    item.generationAdded = generation;
-    item.dateAddedMs = mtime.toMSecsSinceEpoch();
-    item.mtime = mtime;
-    item.relativePath = item.filename;
-    return item;
-}
-
-TripWindow trip()
-{
-    TripWindow w;
-    w.start = QDate(2026, 9, 26);
-    w.end = QDate(2026, 10, 12);
-    for (QDate d = w.start.addDays(-1); d <= w.end.addDays(2); d = d.addDays(1)) {
-        BinderDay day;
-        day.date = d;
-        day.id = d.toString(Qt::ISODate);
-        day.shipOffsetMin = 0;
-        w.days.append(day);
-    }
-    return w;
-}
-
-QDateTime utc(int month, int day, int h = 15)
-{
-    return QDateTime(QDate(2026, month, day), QTime(h, 0, 0), QTimeZone::UTC);
 }
 
 struct Harness {
@@ -1374,24 +1270,11 @@ void TstLibraryScan::rankFillsShortlistOnEveryNeedsDayOffer()
 {
     Harness h;
     h.scanner.live = LibraryAccess::Full;
-    LibraryItem a;
-    a.key = QStringLiteral("v4a");
-    a.filename = QStringLiteral("v4a.mp4");
-    a.mime = QStringLiteral("video/mp4");
-    a.kind = QStringLiteral("video");
-    a.isVideo = true;
-    a.bytes = QByteArrayLiteral("notmp4a");
-    a.thumbnail = jpegFill(Qt::red, 16, 16, "v4a");
-    a.dateTakenMs = utc(9, 28).toMSecsSinceEpoch();
-    a.generationAdded = 4;
-    LibraryItem b = a;
-    b.key = QStringLiteral("v4b");
-    b.filename = QStringLiteral("v4b.mp4");
-    b.bytes = QByteArrayLiteral("notmp4b");
-    b.thumbnail = jpegFill(Qt::blue, 16, 16, "v4b");
-    b.dateTakenMs = utc(10, 8).toMSecsSinceEpoch();
-    b.generationAdded = 5;
-    h.scanner.all << a << b;
+    appendNeedsDayVideos(h.scanner.all,
+                         jpegFill(Qt::red, 16, 16, "v4a"),
+                         jpegFill(Qt::blue, 16, 16, "v4b"),
+                         utc(9, 28).toMSecsSinceEpoch(),
+                         utc(10, 8).toMSecsSinceEpoch());
     h.cap.setScanner(&h.scanner);
     h.cap.setScanState(&h.state);
     h.cap.setTripWindow(trip());
