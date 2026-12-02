@@ -1,6 +1,10 @@
 {
   "pack_version": "2026.08.1",
   "observed_on": "2026-08-12",
+  "reason_line": {
+    "max_words": 15,
+    "prompt": "Pack 2026.08.1. Synthesize one reason of at most 15 words for why this option fits the traveler. Use only the pack facts and the traveler tags. Do not invent hours, coordinates, or costs."
+  },
   "interview": {
     "interest_tags": [
       "town",
