@@ -155,9 +155,9 @@ Column {
             anchors.fill: parent
             hoverEnabled: true
             ToolTip.visible: containsMouse || pressed
-            ToolTip.text: Chrome.statusLine.indexOf("\u26A0") !== -1
+            ToolTip.text: Chrome.syncFault === Chrome.FailedSyncFault
                 ? qsTr("Sync failed: Unable to reach server. Showing cached data.")
-                : (Chrome.statusLine.indexOf("\u26C5") !== -1
+                : (Chrome.syncFault === Chrome.OfflineSyncFault
                     ? qsTr("Offline: Showing cached data.")
                     : Chrome.statusLine)
             ToolTip.delay: 300

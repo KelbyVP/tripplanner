@@ -33,6 +33,7 @@ void TstUpdateApplier::desktopApplyPackageFailsClosed()
     QString err;
     QVERIFY(!UpdateApplier::applyPackage(QStringLiteral("/tmp/fake.apk"), &err));
     QVERIFY(err.contains(QStringLiteral("Android")));
+    QVERIFY(!UpdateApplier::applyPackage(QStringLiteral("/tmp/fake.apk"), nullptr));
 #endif
 }
 

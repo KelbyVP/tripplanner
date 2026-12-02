@@ -1,5 +1,7 @@
 #include "SyncChip.h"
 
+#include "ChannelState.h"
+
 #include <QChar>
 #include <QLatin1Char>
 #include <QLatin1String>
@@ -36,10 +38,9 @@ QString glyphFor(SyncState state)
 /// ignore the chip on the day it matters.
 SyncState diaryState(const QString &name)
 {
-    if (name == QLatin1String("offline"))
-        return SyncState::Offline;
-    if (name == QLatin1String("failed"))
-        return SyncState::Failed;
+    const SyncState parsed = ChannelState::fromString(name);
+    if (parsed == SyncState::Offline || parsed == SyncState::Failed)
+        return parsed;
     return SyncState::Ready;
 }
 

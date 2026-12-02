@@ -1,5 +1,6 @@
 #include "GroupLine.h"
 
+#include "CheckinVerb.h"
 #include "SlackLadder.h"
 
 #include <QHash>
@@ -59,12 +60,17 @@ bool hasSlackOn(const QJsonObject &row)
 /// be reporting a guess.
 QString templateFor(const QString &status)
 {
-    if (status == QLatin1String("heading_back"))
+    switch (checkinVerbFromString(status)) {
+    case CheckinVerb::HeadingBack:
         return kHeadingBack;
-    if (status == QLatin1String("at_pier"))
+    case CheckinVerb::AtPier:
         return kAtPier;
-    if (status == QLatin1String("still_out"))
+    case CheckinVerb::StillOut:
         return kStillOut;
+    case CheckinVerb::Stopped:
+    case CheckinVerb::Unknown:
+        break;
+    }
     return QString();
 }
 

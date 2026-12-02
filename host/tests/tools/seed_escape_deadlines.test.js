@@ -94,6 +94,18 @@ describe("escape deadline seed nationality", () => {
     assert.deepEqual(plainDocsForDeadlines(null), [])
   })
 
+  it("skips a blank needed id and a missing needed list", () => {
+    const stored = {
+      id: "travK",
+      user: "userK",
+      scope: "scopeD",
+      nationality: "   ",
+    }
+    const plain = plainTravelersForPlanner([stored], [""])
+    assert.equal(plain[0].nationality, undefined)
+    assert.deepEqual(plainTravelersForPlanner([], undefined), [])
+  })
+
   it("reads nationality from a record get()", () => {
     const stored = {
       id: "travK",

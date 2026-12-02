@@ -262,6 +262,9 @@ describe("checkin_lib holds no database call (invariant I4)", () => {
   it("calls nothing on `app` (expected)", () => {
     assert.doesNotMatch(src, /\bapp\s*\./)
     assert.doesNotMatch(src, /\$app\b/)
-    assert.doesNotMatch(src, /require\(/)
+    // The status list is the vocabulary pack. That require is data, not a
+    // database, and it is the only require this file may hold.
+    const requires = src.match(/require\([^)]*\)/g) || []
+    assert.deepEqual(requires, ['require("./vocabulary_pack.js")'])
   })
 })

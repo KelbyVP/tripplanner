@@ -28,11 +28,18 @@ function dayRow(extra = {}) {
 
 function memoryPb(captions, extra = {}) {
   const day = extra.day || dayRow()
-  const tripId = typeof day.trip === "string" ? day.trip : day.trip.id
+  const tripId = day.trip && typeof day.trip === "object" ? day.trip.id : day.trip || ""
+  const tripStart = Object.prototype.hasOwnProperty.call(extra, "tripStart")
+    ? extra.tripStart
+    : "2026-09-26"
+  const tripRecord =
+    extra.omitTrip || !tripId
+      ? null
+      : { id: tripId, start: tripStart, scope: "scopeA" }
   const tables = {
     captions: new Map(captions.map((r) => [r.id, { ...r }])),
     days: new Map([[day.id, { ...day }]]),
-    trips: new Map([[tripId, { id: tripId, start: "2026-09-26", scope: "scopeA" }]]),
+    trips: new Map(tripRecord ? [[tripId, tripRecord]] : []),
     occasions: new Map((extra.occasions || []).map((r) => [r.id, { ...r }])),
   }
   const lists = []
@@ -44,7 +51,9 @@ function memoryPb(captions, extra = {}) {
         async getFullList(opts) {
           const filter = opts && opts.filter ? String(opts.filter) : ""
           lists.push({ collection: name, filter })
-          return [...map.values()].map((r) => ({ ...r }))
+          const rows = [...map.values()].map((r) => ({ ...r }))
+          if (extra.nullCaption && name === "captions") rows.push(null)
+          return rows
         },
         async getOne(id) {
           const row = map.get(id)
@@ -184,6 +193,97 @@ describe("caption supersede and ledger stay in one trip and one scope", () => {
     assert.equal(stored("new").status, "failed")
     assert.match(stored("new").error, /uniqueness|jaccard|bigram/)
     assert.equal(stored("peer").status, "approved")
+  })
+})
+
+describe("caption snapshot edges", () => {
+  it("approves when the day has no trip and occasions omit a label", async () => {
+    const day = dayRow({ trip: "" })
+    const { pb, stored } = memoryPb(
+      [requestedCaption("new", { trip: "", scope: "scopeA" })],
+      {
+        day,
+        occasions: [
+          { id: "o1", label: "Sail", kind: "meal", start: "12:00" },
+          { id: "o2", kind: "transit", start: "16:00" },
+        ],
+      }
+    )
+    await pass(pb)
+    assert.equal(stored("new").status, "approved", stored("new").error)
+  })
+
+  it("approves when the trip row is missing", async () => {
+    const day = dayRow({ trip: "gone" })
+    const { pb, stored } = memoryPb(
+      [requestedCaption("new", { trip: "gone", scope: "scopeA" })],
+      { day, omitTrip: true }
+    )
+    await pass(pb)
+    assert.equal(stored("new").status, "approved", stored("new").error)
+  })
+
+  it("approves when the trip start is blank", async () => {
+    const day = dayRow()
+    const { pb, stored } = memoryPb(
+      [requestedCaption("new", { trip: "tripA", scope: "scopeA" })],
+      { day, tripStart: "" }
+    )
+    await pass(pb)
+    assert.equal(stored("new").status, "approved", stored("new").error)
+  })
+
+  it("supersedes a published same-key row and skips a null and a review row", async () => {
+    const fresh = requestedCaption("new", {
+      trip: "tripA",
+      scope: "scopeA",
+      subject_key: "days:2026-09-28",
+      role: "hero",
+    })
+    const { pb, stored } = memoryPb(
+      [
+        fresh,
+        requestedCaption("publishedSame", {
+          status: "published",
+          text: "Night came in early.",
+          trip: "tripA",
+          scope: "scopeA",
+          subject_key: "days:2026-09-28",
+          role: "",
+        }),
+        requestedCaption("reviewSame", {
+          status: "review",
+          text: "Still in review.",
+          trip: "tripA",
+          scope: "scopeA",
+          subject_key: "days:2026-09-28",
+          role: "hero",
+        }),
+        requestedCaption("otherDay", {
+          status: "approved",
+          text: "A different day entirely.",
+          trip: "tripA",
+          scope: "scopeA",
+          subject_key: "days:2026-09-01",
+          role: "hero",
+        }),
+        requestedCaption("blankText", {
+          status: "approved",
+          text: "",
+          trip: "tripA",
+          scope: "scopeA",
+          subject_key: "days:2026-09-02",
+          role: "hero",
+        }),
+      ],
+      { nullCaption: true }
+    )
+    await pass(pb)
+    assert.equal(stored("new").status, "approved", stored("new").error)
+    assert.equal(stored("publishedSame").status, "superseded")
+    assert.equal(stored("reviewSame").status, "review")
+    assert.equal(stored("otherDay").status, "approved")
+    assert.equal(stored("blankText").status, "approved")
   })
 })
 

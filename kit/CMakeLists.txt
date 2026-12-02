@@ -2,6 +2,8 @@ qt_add_library(TripPlannerKit STATIC
     TimeDomain.cpp
     SlackLadder.cpp
     SyncChip.cpp
+    ChannelState.cpp
+    CheckinVerb.cpp
     SkinCatalogue.cpp
     SemanticPalette.cpp
     DayIdentityProject.cpp

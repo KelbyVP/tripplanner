@@ -32,6 +32,10 @@ class FrameViewModel : public QObject
     QML_NAMED_ELEMENT(Chrome)
     QML_SINGLETON
 
+public:
+    enum SyncFault { NoSyncFault, OfflineSyncFault, FailedSyncFault };
+    Q_ENUM(SyncFault)
+
     Q_PROPERTY(QString tripLine READ tripLine NOTIFY frameChanged)
     Q_PROPERTY(bool tripIsButton READ tripIsButton NOTIFY frameChanged)
     Q_PROPERTY(QString scopeLabel READ scopeLabel NOTIFY scopeLabelChanged)
@@ -39,6 +43,7 @@ class FrameViewModel : public QObject
     Q_PROPERTY(QString badgeText READ badgeText NOTIFY frameChanged)
     Q_PROPERTY(QString statusLine READ statusLine NOTIFY frameChanged)
     Q_PROPERTY(bool statusVisible READ statusVisible NOTIFY frameChanged)
+    Q_PROPERTY(SyncFault syncFault READ syncFault NOTIFY frameChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -65,6 +70,7 @@ public:
     QString badgeText() const { return m_row.badgeText; }
     QString statusLine() const { return m_row.statusLine; }
     bool statusVisible() const { return m_row.statusVisible; }
+    SyncFault syncFault() const;
 
     Q_INVOKABLE void refresh();
 

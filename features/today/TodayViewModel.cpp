@@ -17,6 +17,7 @@
 #include "LastDateStore.h"
 #include "SkinController.h"
 #include "TripGateViewModel.h"
+#include "ChannelState.h"
 #include "SyncChip.h"
 
 #include <QDebug>
@@ -621,6 +622,21 @@ QString TodayViewModel::syncChip() const
     // strip from the same repository state without a second copy of the rule.
     return SyncChip::compose(m_repo->state(), m_repo->occasionState(),
                              m_repo->pending().size());
+}
+
+TodayViewModel::SyncFault TodayViewModel::syncFault() const
+{
+    if (!m_repo)
+        return NoSyncFault;
+    switch (ChannelState::faultFor(m_repo->state(), m_repo->occasionState())) {
+    case ChannelState::FailedSyncFault:
+        return FailedSyncFault;
+    case ChannelState::OfflineSyncFault:
+        return OfflineSyncFault;
+    case ChannelState::NoSyncFault:
+        break;
+    }
+    return NoSyncFault;
 }
 
 QString TodayViewModel::journalLine() const

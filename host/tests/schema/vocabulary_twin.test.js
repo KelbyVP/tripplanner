@@ -38,6 +38,7 @@ const SELECT_OF = {
   document_kinds: ["documents", "kind"],
   task_states: ["tasks", "state"],
   task_statuses: ["tasks", "status"],
+  checkin_statuses: ["checkins", "status"],
 }
 
 const { specs } = deriveCollectionFields()
@@ -93,6 +94,15 @@ describe("vocabulary pack vs migrations (S25)", () => {
 
   it("fails loudly when a mapped column is absent (error)", () => {
     assert.throws(() => selectValues("days", "no_such_field"))
+  })
+
+  it("check-in verbs match the C++ list in order (expected)", () => {
+    const cpp = readFileSync(join(root, "kit/CheckinVerb.cpp"), "utf8")
+    const names = []
+    for (const match of cpp.matchAll(/QStringLiteral\("([a-z_]+)"\)/g)) {
+      if (names.indexOf(match[1]) < 0) names.push(match[1])
+    }
+    assert.deepEqual(names, pack.checkin_statuses)
   })
 })
 

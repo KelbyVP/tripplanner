@@ -46,6 +46,7 @@ private slots:
     void translationUnitOmitsNetworkManager();
     void channelHoldsTheTransport();
     void defaultReplyIsStatusZero();
+    void defaultDestroyReturnsNoRequest();
 };
 
 void TstArtworkTransport::initTestCase()
@@ -470,6 +471,21 @@ void TstArtworkTransport::defaultReplyIsStatusZero()
     QCOMPARE(reply.status, 0);
     QVERIFY(reply.body.isEmpty());
     QVERIFY(reply.error.isEmpty());
+}
+
+void TstArtworkTransport::defaultDestroyReturnsNoRequest()
+{
+    class BareTransport : public IAssetTransport
+    {
+    public:
+        QString get(const QUrl &, const QString &) override { return {}; }
+        QString post(const QUrl &, const QString &, const QByteArray &) override { return {}; }
+        QString patch(const QUrl &, const QString &, const QByteArray &) override { return {}; }
+        AssetTransportSignals *transportSignals() const override { return nullptr; }
+    };
+
+    BareTransport bare;
+    QCOMPARE(bare.destroy(QUrl(), QString()), QString());
 }
 
 QTEST_MAIN(TstArtworkTransport)

@@ -1,5 +1,6 @@
 #include "FrameViewModel.h"
 
+#include "ChannelState.h"
 #include "SyncChip.h"
 
 namespace {
@@ -69,6 +70,21 @@ void FrameViewModel::setUnreadCount(int count)
 void FrameViewModel::refresh()
 {
     applySnapshot();
+}
+
+FrameViewModel::SyncFault FrameViewModel::syncFault() const
+{
+    if (!m_trips)
+        return NoSyncFault;
+    switch (ChannelState::faultFor(m_trips->state(), m_trips->occasionState())) {
+    case ChannelState::FailedSyncFault:
+        return FailedSyncFault;
+    case ChannelState::OfflineSyncFault:
+        return OfflineSyncFault;
+    case ChannelState::NoSyncFault:
+        break;
+    }
+    return NoSyncFault;
 }
 
 void FrameViewModel::applySnapshot()

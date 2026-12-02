@@ -15,6 +15,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QVector>
 
@@ -120,6 +121,7 @@ class LeaveByViewModel : public QObject
     Q_PROPERTY(QString locationMeta READ locationMeta NOTIFY fixtureChanged)
     Q_PROPERTY(QString slackLine READ slackLine NOTIFY fixtureChanged)
     Q_PROPERTY(QString positionLabel READ positionLabel NOTIFY fixtureChanged)
+    Q_PROPERTY(bool hasPosition READ hasPosition NOTIFY fixtureChanged)
     Q_PROPERTY(QString groupTitle READ groupTitle NOTIFY fixtureChanged)
     Q_PROPERTY(double journeyProgress READ journeyProgress NOTIFY fixtureChanged)
     Q_PROPERTY(QAbstractItemModel *groupRows READ groupRows NOTIFY fixtureChanged)
@@ -136,6 +138,7 @@ class LeaveByViewModel : public QObject
     Q_PROPERTY(QString shareAtPierLabel READ shareAtPierLabel CONSTANT)
     Q_PROPERTY(QString shareStillOutLabel READ shareStillOutLabel CONSTANT)
     Q_PROPERTY(QString shareStopLabel READ shareStopLabel CONSTANT)
+    Q_PROPERTY(QStringList checkinVerbs READ checkinVerbs CONSTANT)
     // K25. A tap never does nothing. Silent at rest, so it costs no at-rest
     // word; it carries its own signal because a refusal moves nothing else.
     Q_PROPERTY(QString shareRefusalLine READ shareRefusalLine NOTIFY shareRefusalLineChanged)
@@ -152,6 +155,7 @@ class LeaveByViewModel : public QObject
     // painted state, not a log line: a traveller who believes an alarm will
     // fire, and gets none, is worse off than one who never expected it.
     Q_PROPERTY(QString alarmState READ alarmState NOTIFY fixtureChanged)
+    Q_PROPERTY(bool alarmPermissionDenied READ alarmPermissionDenied NOTIFY fixtureChanged)
     Q_PROPERTY(QAbstractItemModel *subtractionRows READ subtractionRows NOTIFY fixtureChanged)
 
     // K8. The clock moves once a second and the rest of the screen does not, so
@@ -209,6 +213,7 @@ public:
     QString locationMeta() const;
     QString slackLine() const;
     QString positionLabel() const;
+    bool hasPosition() const;
     QString groupTitle() const;
     double journeyProgress() const;
     QAbstractItemModel *groupRows() const;
@@ -225,6 +230,7 @@ public:
     QString shareAtPierLabel() const;
     QString shareStillOutLabel() const;
     QString shareStopLabel() const;
+    QStringList checkinVerbs() const;
     QString shareRefusalLine() const;
 
     /// K25's whole table, in K11's order of appearance, so one test can read
@@ -260,6 +266,7 @@ public:
     /// CHROME_BUDGET measures 23 of 23: one `text: "..."` fails the gate at 24.
     QString subtractionLabel() const;
     QString alarmState() const;
+    bool alarmPermissionDenied() const;
     QAbstractItemModel *subtractionRows() const;
 
     /// K12, K13. Device-local terms of the formula. They default to the pack's

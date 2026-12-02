@@ -140,6 +140,12 @@ module.exports = {
     "done",
     "skipped"
   ],
+  "checkin_statuses": [
+    "still_out",
+    "heading_back",
+    "at_pier",
+    "stopped"
+  ],
   "task_state_status": {
     "open": "open",
     "due": "open",

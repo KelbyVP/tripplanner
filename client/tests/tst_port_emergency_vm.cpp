@@ -27,6 +27,7 @@ private slots:
         QCOMPARE(vm.agencyName(), QStringLiteral("BCN Port Agency"));
         QCOMPARE(vm.localEmergencyNumber(), QStringLiteral("112"));
         QCOMPARE(vm.phone(), QStringLiteral("+34 93 442 33 44"));
+        QCOMPARE(vm.emergencyPhone(), QStringLiteral("+34 93 442 33 44"));
         QCOMPARE(vm.address(), QStringLiteral("Moll Adossat, Barcelona"));
         QCOMPARE(portSpy.count(), 1);
 

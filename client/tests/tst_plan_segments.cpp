@@ -20,6 +20,7 @@ private slots:
     void jsonRoundTripKeepsOperator();
     void saveSegmentRejectsInvalid();
     void setStoragePathReloads();
+    void updatingASegmentAndAMissDoNotRewrite();
 };
 
 void TstPlanSegments::cruiseWritesSailSegmentOnce()
@@ -193,6 +194,33 @@ void TstPlanSegments::setStoragePathReloads()
 
     reader.setStoragePath(dirA.filePath(QStringLiteral("segments.json")));
     QCOMPARE(reader.segments().size(), 1);
+}
+
+void TstPlanSegments::updatingASegmentAndAMissDoNotRewrite()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("segments.json"));
+
+    SegmentCatalogStore store;
+    store.setStoragePath(path);
+    store.setStoragePath(path);
+    store.clear();
+
+    SegmentCatalogEntry seg;
+    seg.id = QStringLiteral("seg-1");
+    seg.tripId = QStringLiteral("escape-2026");
+    seg.kind = QStringLiteral("flight");
+    seg.operatorName = QStringLiteral("Delta");
+    store.saveSegment(seg);
+
+    seg.operatorName = QStringLiteral("United");
+    store.saveSegment(seg);
+    QCOMPARE(store.segments().size(), 1);
+    QCOMPARE(store.segments().first().operatorName, QStringLiteral("United"));
+
+    store.removeSegment(QStringLiteral("missing"));
+    QCOMPARE(store.segments().size(), 1);
 }
 
 QTEST_MAIN(TstPlanSegments)

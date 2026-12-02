@@ -243,6 +243,8 @@ void TstSkinCategoryMap::theSettingsModelPublishesTheMap()
     QCOMPARE(changed.count(), 1);
     model.resetMap();
     QCOMPARE(changed.count(), 2);
+    model.setCategorySkin(QStringLiteral("no-such-category"), QStringLiteral("deck"));
+    QCOMPARE(changed.count(), 2);
     bool restored = false;
     for (const QVariant &row : model.categories()) {
         const QVariantMap entry = row.toMap();

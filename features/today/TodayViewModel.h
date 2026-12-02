@@ -58,10 +58,15 @@ class TodayViewModel : public QObject
     QML_NAMED_ELEMENT(Today)
     QML_SINGLETON
 
+public:
+    enum SyncFault { NoSyncFault, OfflineSyncFault, FailedSyncFault };
+    Q_ENUM(SyncFault)
+
     Q_PROPERTY(QString dateLabel READ dateLabel NOTIFY dateLabelChanged)
     Q_PROPERTY(QString currentDateIso READ currentDateIso NOTIFY journalChanged)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner NOTIFY fixtureChanged)
     Q_PROPERTY(QString syncChip READ syncChip NOTIFY syncChanged)
+    Q_PROPERTY(SyncFault syncFault READ syncFault NOTIFY syncChanged)
     Q_PROPERTY(QString journalLine READ journalLine NOTIFY journalChanged)
     Q_PROPERTY(QString stampPlace READ stampPlace NOTIFY journalChanged)
     Q_PROPERTY(QString stampRegion READ stampRegion NOTIFY journalChanged)
@@ -132,6 +137,7 @@ public:
     /// app-spec 5.2 chip. Empty while the day is live, idle, or still checking;
     /// a glyph once the repository is serving rows it could not refresh (K5).
     QString syncChip() const;
+    SyncFault syncFault() const;
     QString journalLine() const;
     QString stampPlace() const;
     QString stampRegion() const;

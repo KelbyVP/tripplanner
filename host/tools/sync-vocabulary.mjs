@@ -25,6 +25,7 @@ const ENUM_KEYS = [
   "document_kinds",
   "task_states",
   "task_statuses",
+  "checkin_statuses",
 ]
 
 /** The three flags a `day_kind_flags` row must carry (product-spec.md 3.1). */

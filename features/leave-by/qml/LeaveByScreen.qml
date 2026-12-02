@@ -112,7 +112,7 @@ Item {
 
                     Text {
                         text: LeaveBy.positionLabel
-                        visible: LeaveBy.positionLabel !== "" && LeaveBy.positionLabel !== "No fix"
+                        visible: LeaveBy.hasPosition
                         color: Skin.muted
                         font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(11)
@@ -264,7 +264,7 @@ Item {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: LeaveBy.alarmState
-                            visible: LeaveBy.alarmState === "off-no-permission"
+                            visible: LeaveBy.alarmPermissionDenied
                             color: Skin.penRed
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(11)
