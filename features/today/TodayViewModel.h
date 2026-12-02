@@ -87,6 +87,7 @@ public:
     /// usually carries no port name, but the crossing label is a name too;
     /// pair it with isLandDay before opening anything.
     Q_PROPERTY(QString portName READ portName NOTIFY journalChanged)
+    Q_PROPERTY(QString clockChangeAdvisory READ clockChangeAdvisory NOTIFY journalChanged)
     Q_PROPERTY(QAbstractItemModel *occasions READ occasions NOTIFY occasionsChanged)
     Q_PROPERTY(int selectedOccasion READ selectedOccasion WRITE setSelectedOccasion
                    NOTIFY selectedOccasionChanged)
@@ -150,6 +151,7 @@ public:
     bool hasAshoreRange() const;
     bool isLandDay() const;
     QString portName() const;
+    QString clockChangeAdvisory() const;
 
     QAbstractItemModel *occasions() const;
     int selectedOccasion() const { return m_selectedOccasion; }

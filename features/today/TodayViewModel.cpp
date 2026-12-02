@@ -1,5 +1,8 @@
 #include "TodayViewModel.h"
 
+#include "AppConfig.h"
+#include "AppMode.h"
+#include "ShipClockHorizonService.h"
 #include "StartupClock.h"
 #include "ui/QmlSingleton.h"
 #include "ui/SessionInstall.h"
@@ -485,6 +488,16 @@ bool TodayViewModel::isLandDay() const
 QString TodayViewModel::portName() const
 {
     return visiblePortName();
+}
+
+QString TodayViewModel::clockChangeAdvisory() const
+{
+    if (!m_repo)
+        return {};
+    const ClockChangeAdvisory adv = ShipClockHorizonService::checkTonight(*m_repo);
+    if (adv.deltaMinutes == 0 || AppMode::lookLock())
+        return {};
+    return adv.message;
 }
 
 QAbstractItemModel *TodayViewModel::occasions() const

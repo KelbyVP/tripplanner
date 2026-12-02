@@ -149,6 +149,14 @@ Item {
                             font.pixelSize: Theme.sp(12)
                             font.weight: Font.DemiBold
                         }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: text !== ""
+                            text: LeaveBy.clockChangeAdvisory
+                            color: Skin.muted
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(12)
+                        }
 
                         Rectangle {
                             width: 1

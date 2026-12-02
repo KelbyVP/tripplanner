@@ -3,6 +3,8 @@
 #include "LeaveByService.h"
 
 #include "AppConfig.h"
+#include "AppMode.h"
+#include "ShipClockHorizonService.h"
 #include "ui/QmlSingleton.h"
 #include "ui/SessionInstall.h"
 
@@ -320,6 +322,16 @@ QString LeaveByViewModel::leaveByMeta() const
 QString LeaveByViewModel::clockLine() const
 {
     return m_snapshot.clockLine;
+}
+
+QString LeaveByViewModel::clockChangeAdvisory() const
+{
+    if (!m_repo)
+        return {};
+    const ClockChangeAdvisory adv = ShipClockHorizonService::checkTonight(*m_repo);
+    if (adv.deltaMinutes == 0 || AppMode::lookLock())
+        return {};
+    return adv.message;
 }
 
 QString LeaveByViewModel::deviceClockLine() const

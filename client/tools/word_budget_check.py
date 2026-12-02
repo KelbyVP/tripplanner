@@ -73,6 +73,7 @@ CHROME = {
     # app-spec 5.2 sync strip. Absent at rest, so it adds no at-rest word; it is
     # listed here so a rename fails this gate instead of painting an unknown bind.
     "Today.syncChip",
+    "Today.clockChangeAdvisory",
     # The tooltip chooses a sentence from the fault enum. The bind is the
     # comparison, not a painted word, so it adds nothing to the chrome count.
     "Today.syncFault",
@@ -83,6 +84,7 @@ CHROME = {
     "Today.eventTitlePlaceholder",
     "Today.eventNotePlaceholder",
     "LeaveBy.clockLine",
+    "LeaveBy.clockChangeAdvisory",
     "LeaveBy.positionLabel",
     "LeaveBy.leaveBy",
     "LeaveBy.leaveByMeta",

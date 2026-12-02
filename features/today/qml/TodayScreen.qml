@@ -221,6 +221,15 @@ Item {
                         font.weight: Font.Bold
                         elide: Text.ElideRight
                     }
+                    Text {
+                        anchors.left: dateText.left
+                        anchors.top: dateText.bottom
+                        visible: text !== ""
+                        text: Today.clockChangeAdvisory
+                        color: Skin.muted
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(12)
+                    }
                     MouseArea {
                         id: nextDayCue
                         objectName: "nextDayCue"

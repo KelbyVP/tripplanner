@@ -131,6 +131,7 @@ class LeaveByViewModel : public QObject
     // it carries its own signal: a tick must not repaint the page. The phone
     // clock at the foot moves on the same beat, so it rides the same signal.
     Q_PROPERTY(QString clockLine READ clockLine NOTIFY clockLineChanged)
+    Q_PROPERTY(QString clockChangeAdvisory READ clockChangeAdvisory NOTIFY fixtureChanged)
     Q_PROPERTY(QString deviceClockLine READ deviceClockLine NOTIFY clockLineChanged)
 
     Q_PROPERTY(QString liveLine READ liveLine CONSTANT)
@@ -174,6 +175,7 @@ public:
     bool hasLeaveBy() const;
     QString leaveByMeta() const;
     QString clockLine() const;
+    QString clockChangeAdvisory() const;
     QString locationTitle() const;
     QString locationMeta() const;
     QString slackLine() const;
