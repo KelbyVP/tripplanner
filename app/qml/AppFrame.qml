@@ -269,6 +269,30 @@ Item {
                 }
             }
 
+            // Loaded only while a pulled row is contested. The path is the
+            // sheet file; the words it paints stay in that file.
+            Loader {
+                id: contestedLoader
+                anchors.fill: parent
+                z: 16
+                active: Contested.hasContest
+                onActiveChanged: contestedLoader.openContested()
+                Component.onCompleted: contestedLoader.openContested()
+                function openContested() {
+                    if (!contestedLoader.active) {
+                        contestedLoader.source = ""
+                        return
+                    }
+                    contestedLoader.setSource(
+                                "qrc:/qt/qml/TripPlanner/Overlays/qml/conflict/ContestedFieldSheet.qml",
+                                { "model": Contested })
+                }
+                onLoaded: {
+                    if (item)
+                        item.open()
+                }
+            }
+
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 0

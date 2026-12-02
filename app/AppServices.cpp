@@ -8,6 +8,7 @@
 #include <QCoreApplication>
 
 #include "ArtworkSession.h"
+#include "conflict/ContestedSheetModel.h"
 #include "DestinationCatalogue.h"
 #include "DestinationModel.h"
 #include "BlockedQmlNetwork.h"
@@ -184,6 +185,12 @@ int AppServices::run(int argc, char *argv[])
     OnboardingViewModel *onboarding = OnboardingViewModel::instance();
     qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", onboarding);
     qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", onboarding);
+    // The session's WriteQueue does not exist until configureFromEnvironment.
+    // SyncWiring::bind attaches it with setWriteQueue. This is the one model.
+    auto *contestedSheet = new ContestedSheetModel(&app);
+    QQmlEngine::setObjectOwnership(contestedSheet, QQmlEngine::CppOwnership);
+    ContestedSheetModel::install(contestedSheet);
+    qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Contested", contestedSheet);
     qmlRegisterSingletonType<TripGateViewModel>("TripPlanner", 1, 0, "TripGate", &TripGateViewModel::create);
     qmlRegisterSingletonType<TripGateViewModel>("TripPlanner.Skin", 1, 0, "TripGate", &TripGateViewModel::create);
     qmlRegisterUncreatableType<TravelItemEditor>("TripPlanner.Travel", 1, 0, "TravelItemEditor",

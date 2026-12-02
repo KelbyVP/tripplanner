@@ -4,6 +4,7 @@
 #include "AssetChannel.h"
 #include "ChannelIdentityPolicy.h"
 #include "SyncWiring.h"
+#include "conflict/ContestedSheetModel.h"
 #include "AssetLoginPool.h"
 #include "ArtworkPipelineLog.h"
 #include "CheckinDescriptor.h"
@@ -188,6 +189,16 @@ void ArtworkSession::configureFromEnvironment()
                          &m_impl->packing);
     SyncWiring::bind(m_impl->transport, m_impl->packing, *m_impl->writeStore, *m_impl->writes,
                      *m_impl->push, *m_impl->pull, m_impl->repository, url);
+
+    // The push channel lives here. A proposal queued by the sheet flushes it.
+    // configureFromEnvironment can run again and replace the channel, so the
+    // previous connection is dropped before the new one captures this object.
+    if (ContestedSheetModel *sheet = ContestedSheetModel::installed()) {
+        QObject::disconnect(sheet, &ContestedSheetModel::proposalQueued, this, nullptr);
+        SyncPushChannel *m_push = &(*m_impl->push);
+        QObject::connect(sheet, &ContestedSheetModel::proposalQueued, this,
+                         [m_push](const QString &) { m_push->flush(); });
+    }
 
     m_impl->pipelineLog.setPath(ArtworkPipelineLog::defaultPath());
 }
