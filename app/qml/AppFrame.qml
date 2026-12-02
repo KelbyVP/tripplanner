@@ -377,7 +377,7 @@ Item {
                     }
                 }
 
-                JillBottomNav {
+                BottomNav {
                     objectName: "bottomNav"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 64

@@ -66,7 +66,7 @@ qt_add_qml_module(TripPlannerCore
         qml/main.qml
         qml/AppFrame.qml
         qml/MemoriesHost.qml
-        qml/components/JillBottomNav.qml
+        qml/components/BottomNav.qml
         qml/components/PersistentFrame.qml
         qml/components/NavIcon.qml
         qml/components/ReviewBanner.qml

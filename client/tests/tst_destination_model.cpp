@@ -33,7 +33,7 @@ void TstDestinationModel::tabsProjectEveryColumnQmlReads()
     const QVariantList tabs = model.tabs();
     QCOMPARE(tabs.size(), DestinationCatalogue::tabs().size());
     const QVariantMap first = tabs.first().toMap();
-    // JillBottomNav reads id and label; AppFrame reads page.
+    // BottomNav reads id and label; AppFrame reads page.
     QCOMPARE(first.value(QStringLiteral("id")).toString(), QStringLiteral("today"));
     QCOMPARE(first.value(QStringLiteral("label")).toString(), QStringLiteral("Today"));
     QCOMPARE(first.value(QStringLiteral("page")).toString(), QStringLiteral("today"));
