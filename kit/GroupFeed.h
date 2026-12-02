@@ -20,6 +20,20 @@ struct GroupLineRow {
     QString sortName;
 };
 
+/// One check-in after the PocketBase wire row has been read. GroupLine paints
+/// these and does not read the JSON itself.
+struct CheckinFact {
+    QString author;
+    QString id;
+    QDateTime created;
+    QString status;
+    QString displayName;
+    bool hasSlack{false};
+    int slackMinutes{0};
+};
+
+QVector<CheckinFact> checkinsFromWire(const QVector<QJsonObject> &rows);
+
 /// What a group feed hands the painter (Brief 14 K23).
 ///
 /// Exactly the cache's own shape - a `listed` flag and the raw rows - and

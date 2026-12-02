@@ -96,10 +96,8 @@ TripHeader parseTripHeader(const QJsonObject &object, const TripHeader &fallback
     return header;
 }
 
-TripData parseTripData(const QJsonObject &object, const TripData &fallback)
+void readScalarFields(TripData &data, const QJsonObject &object, const TripData &fallback)
 {
-    TripData data = fallback;
-
     data.label = str(object, "label", fallback.label);
     data.shipShortName = str(object, "shipShortName", fallback.shipShortName);
     data.dayCount = integer(object, "dayCount", fallback.dayCount);
@@ -133,7 +131,10 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
     const QDate date = QDate::fromString(str(object, "date", QString()), Qt::ISODate);
     if (date.isValid())
         data.date = date;
+}
 
+void readOccasions(TripData &data, const QJsonObject &object)
+{
     QJsonArray occasions;
     if (readableArray(object, "occasions", &occasions)) {
         data.occasions.clear();
@@ -158,7 +159,10 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
             data.occasions.push_back(occasion);
         }
     }
+}
 
+void readGroupRows(TripData &data, const QJsonObject &object)
+{
     QJsonArray group;
     if (readableArray(object, "groupRows", &group)) {
         data.groupRows.clear();
@@ -169,7 +173,14 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
             data.groupRows.push_back(GroupRow{field(objectRow, "dot"), field(objectRow, "line")});
         }
     }
+}
 
+TripData parseTripData(const QJsonObject &object, const TripData &fallback)
+{
+    TripData data = fallback;
+    readScalarFields(data, object, fallback);
+    readOccasions(data, object);
+    readGroupRows(data, object);
     return data;
 }
 

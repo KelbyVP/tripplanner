@@ -186,31 +186,10 @@ bool hasAnyUp(const QString &optionId,
     return false;
 }
 
-InTownWindowPlan buildPlanForParties(const PlaceWindow &window,
-                                    const QVector<InTownOption> &options,
-                                    const QVector<InTownVoteInfo> &votes,
-                                    const QVector<QStringList> &parties,
-                                    double townLat,
-                                    double townLon)
+QVector<ScoredOption> scoreOutings(const QVector<InTownOption> &options,
+                                   const QStringList &party,
+                                   const QVector<InTownVoteInfo> &votes)
 {
-    InTownWindowPlan plan;
-    plan.windowId = window.id;
-    plan.isSplit = (parties.size() > 1);
-
-    for (const auto &day : window.days) {
-        InTownDayPlan dp;
-        dp.date = day.date;
-        plan.days.append(dp);
-    }
-
-    QVector<InTownOption> diningOptions;
-    for (const auto &opt : options) {
-        if (opt.kind == QStringLiteral("dining")) {
-            diningOptions.append(opt);
-        }
-    }
-
-    for (const auto &party : parties) {
         // 1. Score outings for this party
         QVector<ScoredOption> scoredOutings;
         for (const auto &opt : options) {
@@ -228,6 +207,17 @@ InTownWindowPlan buildPlanForParties(const PlaceWindow &window,
             return a.option.id < b.option.id;
         });
 
+    return scoredOutings;
+}
+
+void placeOutings(InTownWindowPlan &plan,
+                  const PlaceWindow &window,
+                  const QStringList &party,
+                  const QVector<ScoredOption> &scoredOutings,
+                  const QVector<InTownOption> &options,
+                  double townLat,
+                  double townLon)
+{
         // 2. Place outings across days for this party with K46 energy spread
         QSet<QString> placedOptionIds;
         for (const auto &so : scoredOutings) {
@@ -315,6 +305,16 @@ InTownWindowPlan buildPlanForParties(const PlaceWindow &window,
             }
         }
 
+}
+
+void placeDining(InTownWindowPlan &plan,
+                 const QStringList &party,
+                 const QVector<InTownOption> &diningOptions,
+                 const QVector<InTownOption> &options,
+                 const QVector<InTownVoteInfo> &votes,
+                 double townLat,
+                 double townLon)
+{
         // 3. Place dining for this party (K17 step 3, K42)
         for (int dIdx = 0; dIdx < plan.days.size(); ++dIdx) {
             auto &dp = plan.days[dIdx];
@@ -366,6 +366,40 @@ InTownWindowPlan buildPlanForParties(const PlaceWindow &window,
                 plan.totalScore += bestLunchScore;
             }
         }
+}
+
+void seedDays(InTownWindowPlan &plan, const PlaceWindow &window)
+{
+    for (const auto &day : window.days) {
+        InTownDayPlan dp;
+        dp.date = day.date;
+        plan.days.append(dp);
+    }
+}
+
+InTownWindowPlan buildPlanForParties(const PlaceWindow &window,
+                                    const QVector<InTownOption> &options,
+                                    const QVector<InTownVoteInfo> &votes,
+                                    const QVector<QStringList> &parties,
+                                    double townLat,
+                                    double townLon)
+{
+    InTownWindowPlan plan;
+    plan.windowId = window.id;
+    plan.isSplit = (parties.size() > 1);
+    seedDays(plan, window);
+
+    QVector<InTownOption> diningOptions;
+    for (const auto &opt : options) {
+        if (opt.kind == QStringLiteral("dining")) {
+            diningOptions.append(opt);
+        }
+    }
+
+    for (const auto &party : parties) {
+        const QVector<ScoredOption> scoredOutings = scoreOutings(options, party, votes);
+        placeOutings(plan, window, party, scoredOutings, options, townLat, townLon);
+        placeDining(plan, party, diningOptions, options, votes, townLat, townLon);
     }
 
     return plan;

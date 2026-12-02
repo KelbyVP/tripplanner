@@ -319,30 +319,8 @@ QSet<QDate> scheduledJumpNights(const TripWindow &trip)
     return out;
 }
 
-DayShortlist rankNeedsDay(const ShortlistInput &in)
+DayShortlist ledgerRung(const ShortlistInput &in)
 {
-    if (in.item.selfDating && in.item.utcMs.has_value()) {
-        const BindResult b = mapUtc(*in.item.utcMs, in.trip);
-        if (missingBoundary(b))
-            return failClosed(kMissingOffset, {}, false);
-        if (!b.dayDate.isEmpty() && !b.needsDay) {
-            ShortlistChip chip;
-            chip.dayDate = b.dayDate;
-            chip.dayId = b.dayId;
-            chip.weight = 1;
-            DayShortlist o = fromChips({chip}, QStringLiteral("R0"), false, false, {}, {});
-            o.estimateMarker = false;
-            o.anchorsRead = false;
-            return o;
-        }
-        return failClosed(kNoZone, {}, false);
-    }
-
-    if (const auto lib = libraryOrder(in))
-        return *lib;
-    if (const auto gps = gpsSession(in))
-        return *gps;
-
     const qint64 instant = in.item.utcMs.value_or(in.item.wallMs);
     int li = -1;
     int ri = -1;
@@ -468,4 +446,31 @@ DayShortlist rankNeedsDay(const ShortlistInput &in)
     if (!chips.isEmpty())
         return emitRung(QStringLiteral("R4"));
     return failClosed(reason, spanDays, true);
+}
+
+DayShortlist rankNeedsDay(const ShortlistInput &in)
+{
+    if (in.item.selfDating && in.item.utcMs.has_value()) {
+        const BindResult b = mapUtc(*in.item.utcMs, in.trip);
+        if (missingBoundary(b))
+            return failClosed(kMissingOffset, {}, false);
+        if (!b.dayDate.isEmpty() && !b.needsDay) {
+            ShortlistChip chip;
+            chip.dayDate = b.dayDate;
+            chip.dayId = b.dayId;
+            chip.weight = 1;
+            DayShortlist o = fromChips({chip}, QStringLiteral("R0"), false, false, {}, {});
+            o.estimateMarker = false;
+            o.anchorsRead = false;
+            return o;
+        }
+        return failClosed(kNoZone, {}, false);
+    }
+
+    if (const auto lib = libraryOrder(in))
+        return *lib;
+    if (const auto gps = gpsSession(in))
+        return *gps;
+
+    return ledgerRung(in);
 }

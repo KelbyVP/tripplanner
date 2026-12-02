@@ -165,11 +165,8 @@ InterviewQuestion InTownInterviewSession::questionById(int id) const
     return InterviewQuestion();
 }
 
-TasteProfile InTownInterviewSession::buildProfile() const
+void InTownInterviewSession::applyInterestTags(TasteProfile &profile) const
 {
-    TasteProfile profile;
-    profile.travelerId = m_travelerId;
-
     // Q1 chips -> interest_tags.
     QStringList interests = validatedChips(1, m_pack.interestTags);
 
@@ -203,7 +200,10 @@ TasteProfile InTownInterviewSession::buildProfile() const
             ordered.append(tag);
     }
     profile.interestTags = ordered;
+}
 
+void InTownInterviewSession::applyFoodTags(TasteProfile &profile) const
+{
     // Q3 mobility: love it -> high, a bit -> moderate, keep it short -> low.
     const InterviewQuestion q3 = questionById(3);
     const QString walk = chosenLabel(3);
@@ -234,7 +234,10 @@ TasteProfile InTownInterviewSession::buildProfile() const
         if (!profile.hardActivity.contains(tag))
             appendUnique(profile.softActivity, tag);
     }
+}
 
+void InTownInterviewSession::applyLimits(TasteProfile &profile) const
+{
     // Q10: max_walk_min 5-40, default 20 (T4 only).
     const InterviewQuestion q10 = questionById(10);
     const QJsonValue walkValue = m_answers.value(10);
@@ -252,7 +255,15 @@ TasteProfile InTownInterviewSession::buildProfile() const
     // Q13/Q14 stay on the T4 row only (K4).
     profile.pairWith = chosenLabel(13);
     profile.notes = chosenLabel(14);
+}
 
+TasteProfile InTownInterviewSession::buildProfile() const
+{
+    TasteProfile profile;
+    profile.travelerId = m_travelerId;
+    applyInterestTags(profile);
+    applyFoodTags(profile);
+    applyLimits(profile);
     return profile;
 }
 
