@@ -3,6 +3,8 @@ find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 qt_add_library(TripPlannerMediaQt STATIC
     QtMediaSource.cpp
     QtScreenMedia.cpp
+    JpegExif.cpp
+    CameraPermissions.cpp
 )
 target_include_directories(TripPlannerMediaQt PUBLIC
     ${CMAKE_SOURCE_DIR}/client

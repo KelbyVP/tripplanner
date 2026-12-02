@@ -1501,6 +1501,8 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "features\today\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "features\leave-by\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture-qt\QtMediaSource.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\capture-qt\JpegExif.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\capture-qt\CameraPermissions.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture-qt\QtScreenMedia.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\vision-onnx\OnnxFaceBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\vision-onnx\OrtSession.cpp"),
@@ -1586,6 +1588,8 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # main.cpp defines main(), so no test binary can link it.
 # FaceProbe.cpp is the device-only arm64 probe; no ctest binary can link it.
 # QtMediaSource.cpp is the Multimedia wrapper; hardware lines are not a ctest path.
+# JpegExif.cpp and CameraPermissions.cpp are the same class of file: the JPEG
+# writer and the Android consent calls are not a ctest path.
 # QtScreenMedia.cpp is the Brief 19 clip decoder, the same class of file: a real
 # decode needs a real video file and a decoder on the machine, and neither is a
 # ctest path. What CAN be executed is executed - client/tests/tst_qt_capture_sources.cpp
@@ -1616,6 +1620,8 @@ foreach ($d in $SrcDirs) {
         if ($_.Name -ieq "main.cpp") { return }
         if ($_.Name -ieq "FaceProbe.cpp") { return }
         if ($_.Name -ieq "QtMediaSource.cpp") { return }
+        if ($_.Name -ieq "JpegExif.cpp") { return }
+        if ($_.Name -ieq "CameraPermissions.cpp") { return }
         if ($_.Name -ieq "QtScreenMedia.cpp") { return }
         if ($_.Name -ieq "OnnxFaceBackend.cpp") { return }
         if ($_.Name -ieq "OrtSession.cpp") { return }

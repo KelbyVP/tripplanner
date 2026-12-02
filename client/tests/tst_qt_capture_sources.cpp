@@ -155,8 +155,13 @@ void TstQtCaptureSources::videoStillDoesNotStealRecorderPayload()
              "photo still errors must not finish an empty take");
     QVERIFY2(cpp.contains("requestStillRescue()"),
              "photo still errors/empty encode must re-request via requestStillRescue");
-    QVERIFY2(cpp.contains("convertToFormat(QImage::Format_RGB32)"),
+    const QByteArray jpeg = readRepo(QStringLiteral("client/capture-qt/JpegExif.cpp"));
+    QVERIFY2(jpeg.contains("convertToFormat(QImage::Format_RGB32)"),
              "JPEG encode must convert Android YUV/RGBA frames to RGB32");
+    QVERIFY2(jpeg.contains("setQuality(92)"),
+             "stills are JPEG quality 92");
+    QVERIFY2(jpeg.contains("0x0112"),
+             "the writer stamps EXIF Orientation");
 }
 
 void TstQtCaptureSources::verifyUiExemptsExactMediaSourceFile()
@@ -276,10 +281,11 @@ void TstQtCaptureSources::photoSourcePinsJpegOrientationNoClockExif()
 {
     const QByteArray cpp = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.cpp"));
     const QByteArray hdr = readRepo(QStringLiteral("client/capture-qt/QtMediaSource.h"));
+    const QByteArray jpeg = readRepo(QStringLiteral("client/capture-qt/JpegExif.cpp"));
     QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
-    QVERIFY2(cpp.contains("92"), "JPEG quality must be 92");
-    QVERIFY2(cpp.contains("0x0112"), "must write EXIF Orientation tag 0x0112");
-    QVERIFY2(cpp.contains("0xE1"), "must write JPEG APP1 marker");
+    QVERIFY2(jpeg.contains("setQuality(92)"), "JPEG quality must be 92");
+    QVERIFY2(jpeg.contains("0x0112"), "must write EXIF Orientation tag 0x0112");
+    QVERIFY2(jpeg.contains("0xE1"), "must write JPEG APP1 marker");
     QVERIFY2(!cpp.contains("OffsetTimeOriginal"),
              "must not write OffsetTimeOriginal");
     QVERIFY2(!cpp.contains("processEvents"), "captureStill must not pump events");
