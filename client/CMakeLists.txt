@@ -4,6 +4,7 @@ enable_language(C)
 
 qt_add_library(TripPlannerClient STATIC
     PortAgentDirectory.cpp
+    PortPack.cpp
     JsonFileStore.cpp
     FixtureRepository.cpp
     FixtureTrip.cpp
@@ -139,6 +140,20 @@ set_source_files_properties(${TP_ENTRY_RULES}
 qt_add_resources(TripPlannerClient "entryrules"
     PREFIX "/qt/qml/TripPlanner"
     FILES ${TP_ENTRY_RULES})
+
+set(TP_PORT_COORDINATES "${CMAKE_SOURCE_DIR}/kit/data/port_coordinates/packs/2026.09.1.json")
+set_source_files_properties(${TP_PORT_COORDINATES}
+    PROPERTIES QT_RESOURCE_ALIAS "kit/data/port_coordinates/packs/2026.09.1.json")
+qt_add_resources(TripPlannerClient "portcoordinates"
+    PREFIX "/qt/qml/TripPlanner"
+    FILES ${TP_PORT_COORDINATES})
+
+set(TP_PORT_PHRASES "${CMAKE_SOURCE_DIR}/kit/data/port_phrases/packs/2026.09.1.json")
+set_source_files_properties(${TP_PORT_PHRASES}
+    PROPERTIES QT_RESOURCE_ALIAS "kit/data/port_phrases/packs/2026.09.1.json")
+qt_add_resources(TripPlannerClient "portphrases"
+    PREFIX "/qt/qml/TripPlanner"
+    FILES ${TP_PORT_PHRASES})
 
 qt_add_library(TripPlannerPorts STATIC
     PortsViewModel.cpp

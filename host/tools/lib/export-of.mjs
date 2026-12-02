@@ -163,6 +163,8 @@ export const EXPORT_OF = {
   "sync-screen-panels.mjs": { scope: "never", why: "pack JSON to JS twin" },
   "sync-port-climate.mjs": { scope: "never", why: "pack JSON to JS twin" },
   "sync-currency-rates.mjs": { scope: "never", why: "pack JSON to JS twin" },
+  "sync-port-coordinates.mjs": { scope: "never", why: "pack JSON to JS twin" },
+  "sync-port-phrases.mjs": { scope: "never", why: "pack JSON to JS twin" },
   "sync-synced-collections.mjs": { scope: "never", why: "pack JSON to JS twin" },
 }
 
