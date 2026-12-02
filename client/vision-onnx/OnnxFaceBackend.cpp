@@ -1,4 +1,6 @@
 #include "vision-onnx/OnnxFaceBackend.h"
+#include "vision-onnx/YunetDetector.h"
+#include "vision-onnx/SfaceEmbedder.h"
 #include "faces/YunetDecode.h"
 #include "vision-onnx/OrtRuntime.h"
 #include "vision-onnx/OrtSession.h"
@@ -188,10 +190,38 @@ OnnxFaceBackend::OnnxFaceBackend(const QString &modelDir)
 {
 }
 
-QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
+YunetDetector::YunetDetector(const QString &modelPath)
+    : m_model(modelPath)
+{
+}
+
+bool YunetDetector::ready() const
 {
 #ifdef TP_HAS_ORT
-    std::shared_ptr<Ort::Session> yunet = OrtRuntime::instance().sessionFor(m_yunet);
+    return static_cast<bool>(OrtRuntime::instance().sessionFor(m_model));
+#else
+    return false;
+#endif
+}
+
+SfaceEmbedder::SfaceEmbedder(const QString &modelPath)
+    : m_model(modelPath)
+{
+}
+
+bool SfaceEmbedder::ready() const
+{
+#ifdef TP_HAS_ORT
+    return static_cast<bool>(OrtRuntime::instance().sessionFor(m_model));
+#else
+    return false;
+#endif
+}
+
+QVector<DetectedFace> YunetDetector::detect(const QByteArray &image) const
+{
+#ifdef TP_HAS_ORT
+    std::shared_ptr<Ort::Session> yunet = OrtRuntime::instance().sessionFor(m_model);
     if (!yunet)
         return {};
     const QImage src = decodeImage(image);
@@ -249,10 +279,10 @@ QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
 #endif
 }
 
-QVector<float> OnnxFaceBackend::embed(const QByteArray &image, const DetectedFace &face)
+QVector<float> SfaceEmbedder::embed(const QByteArray &image, const DetectedFace &face) const
 {
 #ifdef TP_HAS_ORT
-    std::shared_ptr<Ort::Session> sface = OrtRuntime::instance().sessionFor(m_sface);
+    std::shared_ptr<Ort::Session> sface = OrtRuntime::instance().sessionFor(m_model);
     if (!sface)
         return {};
     const QImage src = decodeImage(image);
@@ -299,4 +329,14 @@ QVector<float> OnnxFaceBackend::embed(const QByteArray &image, const DetectedFac
     Q_UNUSED(face);
     return {};
 #endif
+}
+
+QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
+{
+    return YunetDetector(m_yunet).detect(image);
+}
+
+QVector<float> OnnxFaceBackend::embed(const QByteArray &image, const DetectedFace &face)
+{
+    return SfaceEmbedder(m_sface).embed(image, face);
 }
