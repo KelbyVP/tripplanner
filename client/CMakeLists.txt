@@ -157,6 +157,8 @@ tp_forbid_network(TripPlannerCaptureCore)
 qt_add_library(TripPlannerSkin STATIC
     SkinController.cpp
     AppMode.cpp
+    SkinPreferences.cpp
+    ui/Formats.cpp
     SkinCategoryMap.cpp
     SettingsModel.cpp
     DestinationModel.cpp
@@ -293,6 +295,7 @@ tp_forbid_network(TripPlannerPrepare)
 
 qt_add_library(TripPlannerPack STATIC
     PackViewModel.cpp
+    PackRowsBuilder.cpp
     pack/LuggageBalanceCalculator.cpp
     pack/PortClimateAdvisoryService.cpp
 )

@@ -13,6 +13,8 @@
 #include "ITripRepository.h"
 #include "LeaveByWalkPack.h"
 #include "SkinController.h"
+#include "SkinSurface.h"
+#include "ui/Formats.h"
 #include "SyncChip.h"
 
 #include <QDir>
@@ -63,16 +65,6 @@ void applyLookLock(LeaveBySnapshot &out, const TripData &trip)
     out.deviceClockLine.clear();
 }
 
-/// The guard both list models below open data() with: an index belonging to
-/// another model, or to no row of this one, answers with nothing. One body, so
-/// a second typed row list cannot be added with a weaker guard.
-bool rowIsAddressable(const QModelIndex &index, const QAbstractListModel *model,
-                      int count)
-{
-    return index.isValid() && index.model() == model
-        && index.row() >= 0 && index.row() < count;
-}
-
 /// Every field a bind paints except the two clocks, which carry their own
 /// signal so a tick does not repaint the page.
 bool paintedFieldsDiffer(const LeaveBySnapshot &a, const LeaveBySnapshot &b)
@@ -114,7 +106,7 @@ int GroupRowModel::rowCount(const QModelIndex &parent) const
 
 QVariant GroupRowModel::data(const QModelIndex &index, int role) const
 {
-    if (!rowIsAddressable(index, this, m_rows.size()))
+    if (!Formats::rowIsAddressable(index, this, m_rows.size()))
         return QVariant();
     const GroupRowView &row = m_rows.at(index.row());
     switch (role) {
@@ -161,7 +153,7 @@ int SubtractionRowModel::rowCount(const QModelIndex &parent) const
 
 QVariant SubtractionRowModel::data(const QModelIndex &index, int role) const
 {
-    if (!rowIsAddressable(index, this, m_rows.size()))
+    if (!Formats::rowIsAddressable(index, this, m_rows.size()))
         return QVariant();
     const SubtractionRow &row = m_rows.at(index.row());
     switch (role) {
@@ -197,7 +189,7 @@ LeaveByViewModel::LeaveByViewModel(QObject *parent)
 {
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &LeaveByViewModel::recompute);
-    connect(SkinController::instance(), &SkinController::skinChanged, this, [this] {
+    connect(skinSurface(), &SkinController::skinChanged, this, [this] {
         refreshGroupRows();
         emit borderColorChanged();
     });
@@ -380,7 +372,7 @@ void LeaveByViewModel::refreshGroupRows()
     // Brief 14 K11, top to bottom. Every rung is a reason to paint less, and
     // the fixture rows sit on the one rung where an authored name is honest.
     QVector<GroupRowView> rows;
-    const SkinTokens &tokens = SkinController::instance()->tokens();
+    const SkinTokens &tokens = skinSurface()->tokens();
     const auto push = [&rows, &tokens](const QString &line, const QString &dot) {
         const bool behind = dot == QLatin1String("warn") || dot == QLatin1String("alert");
         rows.push_back({line, behind,
@@ -758,7 +750,7 @@ QColor LeaveByViewModel::borderColor() const
 {
     // TDD 01 6.4.10, gap S6. The ladder word is this ViewModel's answer;
     // what colour that word takes belongs to the palette, not here.
-    return SemanticPalette::colorFor(SkinController::instance()->tokens(),
+    return SemanticPalette::colorFor(skinSurface()->tokens(),
                                      borderState());
 }
 

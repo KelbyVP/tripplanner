@@ -19,6 +19,8 @@
 #include "ITripRepository.h"
 #include "LastDateStore.h"
 #include "SkinController.h"
+#include "SkinSurface.h"
+#include "ui/Formats.h"
 #include "TripGateViewModel.h"
 #include "ChannelState.h"
 #include "RecordId.h"
@@ -113,7 +115,7 @@ QVariant OccasionModel::data(const QModelIndex &index, int role) const
     const Occasion *occasion = at(index.row());
     if (!occasion)
         return QVariant();
-    const SkinTokens &tokens = SkinController::instance()->tokens();
+    const SkinTokens &tokens = skinSurface()->tokens();
     switch (role) {
     case TimeRole:
         return occasion->time;
@@ -171,7 +173,7 @@ TodayViewModel::TodayViewModel(QObject *parent)
 {
     m_pollTimer.setSingleShot(true);
     connect(&m_pollTimer, &QTimer::timeout, this, &TodayViewModel::onPollTimeout);
-    connect(SkinController::instance(), &SkinController::skinChanged,
+    connect(skinSurface(), &SkinController::skinChanged,
             &m_occasions, &OccasionModel::refreshColors);
 }
 
@@ -786,13 +788,7 @@ bool TodayViewModel::hasAshoreRange() const
 bool TodayViewModel::isLandDay() const
 {
     const DayRow *day = visibleDayRow();
-    if (!day || !day->date.isValid())
-        return false;
-    if (day->portName.trimmed().isEmpty())
-        return false;
-    return day->kind == QLatin1String("port")
-        || day->kind == QLatin1String("embark")
-        || day->kind == QLatin1String("disembark");
+    return day && Formats::isLandDay(*day);
 }
 
 QString TodayViewModel::portName() const

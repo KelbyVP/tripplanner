@@ -1,4 +1,5 @@
 #include "PortsViewModel.h"
+#include "ui/Formats.h"
 #include "ui/QmlSingleton.h"
 #include "ui/SessionInstall.h"
 
@@ -14,24 +15,6 @@ namespace {
 
 
 const QChar kMiddleDot(0x00B7);
-
-bool rowIsAddressable(const QModelIndex &index, const QAbstractListModel *model,
-                      int count)
-{
-    return index.isValid() && index.model() == model
-        && index.row() >= 0 && index.row() < count;
-}
-
-bool isLandDay(const DayRow &d)
-{
-    if (!d.date.isValid())
-        return false;
-    if (d.portName.trimmed().isEmpty())
-        return false;
-    return d.kind == QLatin1String("port")
-        || d.kind == QLatin1String("embark")
-        || d.kind == QLatin1String("disembark");
-}
 
 QString formatDateLine(const DayRow &d)
 {
@@ -80,7 +63,7 @@ int PortRowModel::rowCount(const QModelIndex &parent) const
 
 QVariant PortRowModel::data(const QModelIndex &index, int role) const
 {
-    if (!rowIsAddressable(index, this, m_rows.size()))
+    if (!Formats::rowIsAddressable(index, this, m_rows.size()))
         return QVariant();
     const PortRowView &row = m_rows.at(index.row());
     switch (role) {
@@ -192,7 +175,7 @@ void PortsViewModel::applyRows(const QVector<DayRow> &rows)
     QVector<DayRow> land;
     land.reserve(rows.size());
     for (const DayRow &row : rows) {
-        if (isLandDay(row))
+        if (Formats::isLandDay(row))
             land.append(row);
     }
     std::sort(land.begin(), land.end(), [](const DayRow &a, const DayRow &b) {
