@@ -104,7 +104,7 @@ void TstMemoriesReview::trashOpenBindsTrashItems()
 void TstMemoriesReview::restoreActsOnATrashRow()
 {
     QFile detail(QStringLiteral(TP_REPO_ROOT)
-                 + QStringLiteral("/app/qml/components/MemoryDetail.qml"));
+                 + QStringLiteral("/client/qml/MemoryDetail.qml"));
     QVERIFY(detail.open(QIODevice::ReadOnly));
     const QByteArray qml = detail.readAll();
     const int at = qml.indexOf("Memories.restoreLabel");
@@ -125,7 +125,7 @@ void TstMemoriesReview::detailPaintsSelectedSourceOrPoster()
     // on the detail's own Video surface - a video file is never loaded into
     // the photo Image.
     QFile detail(QStringLiteral(TP_REPO_ROOT)
-                 + QStringLiteral("/app/qml/components/MemoryDetail.qml"));
+                 + QStringLiteral("/client/qml/MemoryDetail.qml"));
     QVERIFY(detail.open(QIODevice::ReadOnly));
     const QByteArray qml = detail.readAll();
     QVERIFY2(qml.contains("Image"), "MemoryDetail must paint media with Image");

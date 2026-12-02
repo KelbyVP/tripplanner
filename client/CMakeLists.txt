@@ -168,6 +168,7 @@ qt_add_library(TripPlannerSkin STATIC
     ActionRegistry.cpp
     CurrencyConverterService.cpp
     FrameViewModel.cpp
+    ui/NavigationState.cpp
     TripGateViewModel.cpp
     AboutViewModel.cpp
     IActiveTrip.cpp
@@ -529,6 +530,8 @@ set_source_files_properties(qml/MemoriesDetailRegion.qml
     PROPERTIES QT_RESOURCE_ALIAS MemoriesDetailRegion.qml)
 set_source_files_properties(qml/MemoriesPeopleRegion.qml
     PROPERTIES QT_RESOURCE_ALIAS MemoriesPeopleRegion.qml)
+set_source_files_properties(qml/MemoryDetail.qml
+    PROPERTIES QT_RESOURCE_ALIAS MemoryDetail.qml)
 qt_add_qml_module(TripPlannerMemoriesUi
     URI TripPlanner.MemoriesUi
     VERSION 1.0
@@ -542,6 +545,7 @@ qt_add_qml_module(TripPlannerMemoriesUi
         qml/MemoriesListRegion.qml
         qml/MemoriesDetailRegion.qml
         qml/MemoriesPeopleRegion.qml
+        qml/MemoryDetail.qml
 )
 
 qt_add_qml_module(TripPlannerScreening

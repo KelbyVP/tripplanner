@@ -127,7 +127,6 @@ qt_add_qml_module(TripPlannerMemoryOverlays
         TripPlanner.Skin
         TripPlanner.Memories
     QML_FILES
-        qml/components/MemoryDetail.qml
         qml/components/PersonSearch.qml
         qml/components/ReviewTray.qml
 )
