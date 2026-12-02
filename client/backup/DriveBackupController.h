@@ -1,5 +1,6 @@
 #pragma once
 
+#include "backup/DriveTargetStore.h"
 #include "capture/CaptureIndex.h"
 #include "capture/DriveSignIn.h"
 #include "capture/DriveTransport.h"
@@ -141,7 +142,7 @@ private:
     CaptureIndex *m_index;
     DriveTransport *m_transport{nullptr};
     kvp::auth::ISecretStore &m_secrets;
-    QString m_root;
+    DriveTargetStore m_store;
     QHash<QString, DriveBackupTarget> m_targets;
     QSet<QString> m_declined;
     QHash<QString, qint64> m_freeCache;

@@ -109,7 +109,10 @@ tp_forbid_network(TripPlannerScreeningCore)
 
 qt_add_library(TripPlannerCaptureCore STATIC
     capture/CaptureIndex.cpp
-    capture/DriveBackupController.cpp
+    capture/CaptureRecordCodec.cpp
+    backup/DriveBackupController.cpp
+    backup/DriveTargetStore.cpp
+    backup/DriveUploadEngine.cpp
     capture/CaptureHash.cpp
     capture/CaptureClock.cpp
     capture/ClockAnchor.cpp

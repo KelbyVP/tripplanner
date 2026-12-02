@@ -1,7 +1,7 @@
 #pragma once
 
 #include "capture/CaptureIndex.h"
-#include "capture/DriveBackupController.h"
+#include "backup/DriveBackupController.h"
 #include "capture/DriveSignIn.h"
 #include "capture/LibraryScanner.h"
 #include "faces/EnrollmentPhoto.h"

@@ -27,12 +27,12 @@
       "capture-qt": ["capture", "screening", "media"],
       "vision-onnx": ["faces", "screening", "media"],
       "speech": [],
-      "memories": ["capture", "faces", "screening", "platform", "media"],
+      "memories": ["capture", "faces", "screening", "platform", "media", "backup"],
       "money": [],
       "pack": [],
       "prepare": [],
       "intown": [],
-      "backup": ["media", "platform"]
+      "backup": ["media", "platform", "capture"]
     },
     "allow_files": ["client/capture-qt/QtScreenMedia.h"],
     "host_js_roots": ["host/pb_hooks", "host/pb_migrations"]

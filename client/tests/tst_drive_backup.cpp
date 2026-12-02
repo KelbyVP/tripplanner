@@ -20,7 +20,7 @@
 #include <QVector>
 
 #include "capture/CaptureIndex.h"
-#include "capture/DriveBackupController.h"
+#include "backup/DriveBackupController.h"
 #include "capture/DriveTransport.h"
 #include "fake/FakeCaptureIndex.h"
 #include "store/FileKeyValueStore.h"
