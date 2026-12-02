@@ -1,5 +1,8 @@
 set(TP_SOURCES
     AssetChannel.cpp
+    AssetChannelGroup.cpp
+    AssetChannelIdentity.cpp
+    AssetChannelOccasion.cpp
     AssetChannelPack.cpp
     AssetAuthenticator.cpp
     AssetLoginPool.cpp
