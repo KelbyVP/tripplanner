@@ -5,43 +5,17 @@
 #include "capture/ClockSource.h"
 #include "capture/LocationSource.h"
 #include "capture/MediaSource.h"
+#include "capture/RecentTakesModel.h"
 #include "capture/StorageSource.h"
 #include "media/IFaceIndexer.h"
 #include "platform/IPlatformServices.h"
 
-#include <QAbstractListModel>
 #include <QObject>
 #include <QString>
 #include <QTimer>
 #include <QVector>
 
 class ISpeechController;
-
-/// Reverse-chronological visible capture rows for CaptureScreen.
-class CaptureRecentModel : public QAbstractListModel
-{
-    Q_OBJECT
-
-public:
-    enum Role {
-        KindRole = Qt::UserRole + 1,
-        PathRole,
-        WallAtRole,
-        IdRole,
-        DayDateRole
-    };
-
-    explicit CaptureRecentModel(QObject *parent = nullptr);
-
-    void setRows(const QVector<CaptureRecord> &rows);
-
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override;
-
-private:
-    QVector<CaptureRecord> m_rows;
-};
 
 /// Owns the shared capture spine (seam spec §3.1): the one state machine and
 /// every setState transition, the saving tick loop and backstop accounting,

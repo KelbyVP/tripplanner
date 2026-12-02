@@ -120,6 +120,8 @@ qt_add_library(TripPlannerCaptureCore STATIC
     capture/SleepProbe.cpp
     capture/DayShortlist.cpp
     capture/CaptureSession.cpp
+    capture/RecentTakesModel.cpp
+    capture/LibraryAccessGate.cpp
     capture/CaptureTakePark.cpp
     capture/CaptureStorage.cpp
     capture/MediaImport.cpp
