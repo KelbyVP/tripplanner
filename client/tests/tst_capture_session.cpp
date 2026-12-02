@@ -13,6 +13,7 @@
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
 #include "support/FakeCaptureSources.h"
+#include "capture/CaptureKindTable.h"
 #include "capture/CaptureSession.h"
 #include "fake/CaptureLogSpy.h"
 #include "faces/FaceIndex.h"
@@ -189,10 +190,11 @@ void TstCaptureSession::controllerLosesTickCommitAndRankBodies()
     QVERIFY2(session.contains("CaptureKindTable::backstopTicks(m_saveKind)"),
              "the backstop limit is a kind-table row (photo 150 x 50 ms;"
              " voice/video keep 300 x 50 ms - numbers unchanged)");
-    const QByteArray kindTable =
-        readRepo(QStringLiteral("client/capture/CaptureKindTable.h"));
-    QVERIFY2(kindTable.contains("return 150;") && kindTable.contains("return 300;"),
-             "the kind table owns the 7.5 s / 15 s backstop numbers");
+    QCOMPARE(CaptureKindTable::backstopTicks(QStringLiteral("photo")), 150);
+    QCOMPARE(CaptureKindTable::backstopTicks(QStringLiteral("video")), 300);
+    QCOMPARE(CaptureKindTable::backstopTicks(QStringLiteral("voice")), 300);
+    QCOMPARE(CaptureKindTable::captureTickMs(), 50);
+    QCOMPARE(CaptureKindTable::clipCapMs(), 180000);
     QVERIFY2(session.contains("retryStill()"),
              "the session asks every kind once before the backstop discards;"
              " non-photo sources answer default-false and abort identically");

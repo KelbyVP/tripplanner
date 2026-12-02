@@ -22,6 +22,7 @@
 #include "capture/EyeState.h"
 #include "capture/FolderLibraryScanner.h"
 #include "capture/LibraryScanner.h"
+#include "capture/ThumbnailSpec.h"
 #include "capture/MediaInstant.h"
 #include "capture/MediaImport.h"
 #include "capture/ScanState.h"
@@ -1297,6 +1298,20 @@ void TstLibraryScan::folderAndAndroidScannersExist()
     QVERIFY(folder.mediaStoreVersion().isEmpty());
     QCOMPARE(folder.apiLevel(), 0);
     QVERIFY(folder.enumerate().isEmpty());
+    QVERIFY(android.isFolderMode());
+    QVERIFY(folder.isFolderMode());
+    FakeLibraryScanner media;
+    media.api = 33;
+    media.version = QStringLiteral("v9");
+    QVERIFY(!media.isFolderMode());
+    media.version.clear();
+    QVERIFY(media.isFolderMode());
+    media.api = 0;
+    media.version = QStringLiteral("v9");
+    QVERIFY(media.isFolderMode());
+    QCOMPARE(kThumbnailEdgePx, 64);
+    QCOMPARE(kThumbnailFloorPx, 16);
+    QCOMPARE(kThumbnailJpegQuality, 70);
 }
 
 void TstLibraryScan::androidScannerDeniedOnDesktopAndEnumeratesMediaStore()

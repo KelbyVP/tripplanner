@@ -66,6 +66,7 @@ qt_add_library(TripPlannerClient STATIC
     capture/QtLocationSource.cpp
     capture/blockhash.c
     faces/FaceIndex.cpp
+    faces/YunetDecode.cpp
     screening/ScreenVerdict.cpp
     screening/ScreenImagePrep.cpp
     screening/ScreenPrompts.cpp
@@ -85,7 +86,8 @@ set_source_files_properties(capture/blockhash.c PROPERTIES LANGUAGE C)
 target_include_directories(TripPlannerClient PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/capture
-    ${CMAKE_CURRENT_SOURCE_DIR}/platform)
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform
+    ${CMAKE_BINARY_DIR}/generated)
 target_link_libraries(TripPlannerClient PUBLIC TripPlannerKit TripPlannerSpeech Qt6::Core Qt6::Gui Qt6::Qml)
 if(WIN32)
     target_link_libraries(TripPlannerClient PRIVATE mincore)

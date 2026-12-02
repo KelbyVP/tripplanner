@@ -1,9 +1,6 @@
 #include "InTownFit.h"
+#include "Geo.h"
 #include <cmath>
-
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
 
 namespace {
 
@@ -12,24 +9,6 @@ constexpr double ROUTE_FACTOR = 1.3;
 constexpr double WALK_SPEED_KMH = 4.5;
 constexpr double TAXI_SPEED_KMH = 25.0;
 constexpr int TAXI_OVERHEAD_MIN = 4;
-
-double deg2rad(double deg)
-{
-    return deg * (M_PI / 180.0);
-}
-
-double haversineKm(double lat1, double lon1, double lat2, double lon2)
-{
-    const double dLat = deg2rad(lat2 - lat1);
-    const double dLon = deg2rad(lon2 - lon1);
-    const double rLat1 = deg2rad(lat1);
-    const double rLat2 = deg2rad(lat2);
-
-    const double a = std::sin(dLat / 2.0) * std::sin(dLat / 2.0)
-        + std::cos(rLat1) * std::cos(rLat2) * std::sin(dLon / 2.0) * std::sin(dLon / 2.0);
-    const double c = 2.0 * std::atan2(std::sqrt(a), std::sqrt(1.0 - a));
-    return EARTH_RADIUS_KM * c;
-}
 
 } // namespace
 
@@ -82,7 +61,7 @@ std::pair<int, int> inTownWalkAndTaxiMin(double fromLat, double fromLon, double 
         return {0, 0};
     }
 
-    const double greatCircleKm = haversineKm(fromLat, fromLon, toLat, toLon);
+    const double greatCircleKm = haversineKm(fromLat, fromLon, toLat, toLon, EARTH_RADIUS_KM);
     // K18: route_km = round(great_circle_km * 1.3, 2)
     const double routeKm = std::round(greatCircleKm * ROUTE_FACTOR * 100.0) / 100.0;
 

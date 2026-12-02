@@ -1,11 +1,9 @@
 #include "VoyageStatsService.h"
+#include "Geo.h"
 #include <cmath>
 #include <QSet>
 
 namespace {
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
 
 struct GeoCoord {
     double lat;
@@ -28,20 +26,6 @@ std::optional<GeoCoord> portCoord(const QString &portName)
     return std::nullopt;
 }
 
-double haversineKm(double lat1, double lon1, double lat2, double lon2)
-{
-    constexpr double earthRadiusKm = 6371.0;
-    double dLat = (lat2 - lat1) * M_PI / 180.0;
-    double dLon = (lon2 - lon1) * M_PI / 180.0;
-    double rLat1 = lat1 * M_PI / 180.0;
-    double rLat2 = lat2 * M_PI / 180.0;
-
-    double a = std::sin(dLat / 2) * std::sin(dLat / 2) +
-               std::cos(rLat1) * std::cos(rLat2) *
-               std::sin(dLon / 2) * std::sin(dLon / 2);
-    double c = 2 * std::atan2(std::sqrt(a), std::sqrt(1 - a));
-    return earthRadiusKm * c;
-}
 } // namespace
 
 VoyageStats VoyageStatsService::calculateStats(const QVector<DayRow> &days) const
@@ -82,7 +66,7 @@ VoyageStats VoyageStatsService::calculateStats(const QVector<DayRow> &days) cons
                 }
 
                 if (prevCoord && prevPort != day.portName) {
-                    double km = haversineKm(prevCoord->lat, prevCoord->lon, coord->lat, coord->lon);
+                    double km = haversineKm(prevCoord->lat, prevCoord->lon, coord->lat, coord->lon, 6371.0);
                     totalNm += (km / 1.852);
                 }
                 prevCoord = coord;

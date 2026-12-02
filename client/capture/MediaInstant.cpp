@@ -7,6 +7,11 @@
 
 namespace {
 
+constexpr int kIfdInlineBytes = 4;
+constexpr int kMaxAsciiCount = 256;
+constexpr int kMaxIfdEntries = 64;
+constexpr quint32 kMp4EpochOffset = 2082844800u;
+
 quint16 readU16(const char *p, bool le)
 {
     const auto *u = reinterpret_cast<const unsigned char *>(p);
@@ -24,8 +29,10 @@ quint32 readU32(const char *p, bool le)
 QByteArray asciiFromIfd(const char *base, int size, bool le, int entryOff)
 {
     const quint32 count = readU32(base + entryOff + 4, le);
-    const quint32 off = count > 4 ? readU32(base + entryOff + 8, le) : quint32(entryOff + 8);
-    if (readU16(base + entryOff + 2, le) != 2 || count == 0 || count > 256
+    const quint32 off = count > quint32(kIfdInlineBytes)
+        ? readU32(base + entryOff + 8, le)
+        : quint32(entryOff + 8);
+    if (readU16(base + entryOff + 2, le) != 2 || count == 0 || count > quint32(kMaxAsciiCount)
         || off > quint32(size) || off + count > quint32(size))
         return {};
     QByteArray raw(base + int(off), int(count));
@@ -70,7 +77,7 @@ void walkIfd(const char *base, int size, bool le, quint32 ifdOff,
     if (ifdOff > quint32(size) || ifdOff + 2 > quint32(size))
         return;
     const int count = readU16(base + int(ifdOff), le);
-    if (count > 64)
+    if (count > kMaxIfdEntries)
         return;
     for (int i = 0; i < count && int(ifdOff) + 2 + (i + 1) * 12 <= size; ++i) {
         const int entry = int(ifdOff) + 2 + i * 12;
@@ -289,9 +296,10 @@ QDateTime parseMvhd(const QByteArray &bytes)
         const QByteArray type = bytes.mid(i + 4, 4);
         if (type == QByteArrayLiteral("mvhd") && size >= 20) {
             const quint32 creation = be32(bytes, i + 12);
-            if (creation < 2082844800u)
+            if (creation < kMp4EpochOffset)
                 return {};
-            return QDateTime::fromSecsSinceEpoch(qint64(creation) - 2082844800, QTimeZone::UTC);
+            return QDateTime::fromSecsSinceEpoch(qint64(creation) - kMp4EpochOffset,
+                                                 QTimeZone::UTC);
         }
         if (type == QByteArrayLiteral("moov") || type == QByteArrayLiteral("trak")
             || type == QByteArrayLiteral("udta") || type == QByteArrayLiteral("meta")) {

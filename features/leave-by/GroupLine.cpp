@@ -2,6 +2,7 @@
 
 #include "CheckinVerb.h"
 #include "SlackLadder.h"
+#include "TravelerId.h"
 
 #include <QHash>
 #include <QLatin1Char>
@@ -34,17 +35,6 @@ QDateTime parseStamp(const QString &raw)
     QString iso = raw.trimmed();
     iso.replace(QLatin1Char(' '), QLatin1Char('T'));
     return QDateTime::fromString(iso, Qt::ISODateWithMs).toUTC();
-}
-
-QString displayNameOf(const QJsonObject &row)
-{
-    return row.value(QStringLiteral("expand"))
-        .toObject()
-        .value(QStringLiteral("created_by"))
-        .toObject()
-        .value(QStringLiteral("display_name"))
-        .toString()
-        .trimmed();
 }
 
 /// K8. Absent is not zero. A traveler with no leave-by answer yet sends no

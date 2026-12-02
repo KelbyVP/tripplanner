@@ -1,5 +1,7 @@
 #include "CheckinDescriptor.h"
 
+#include "AssetDescriptor.h"
+
 #include "ArtworkEnsure.h"
 
 #include <QDir>
@@ -24,14 +26,6 @@ const QLatin1StringView kServiceEmail("artwork-client@tripplanner.local");
 
 const QLatin1StringView kItemsKey("items");
 const QLatin1StringView kListedKey("listed");
-
-QUrl recordsUrl(const QUrl &base, const QString &collection)
-{
-    QUrl url(base);
-    url.setPath(QStringLiteral("/api/collections/") + collection
-                + QStringLiteral("/records"));
-    return url;
-}
 
 /// K16 step 2. One row is all the answer there is; the row's contents are not
 /// read, only its existence.
@@ -219,7 +213,7 @@ const AssetDescriptor kCheckinDescriptor{
     nullptr,
     nullptr,
     {nullptr, nullptr},
-    15000, // the repository owns the timer; this is its interval.
+    kDefaultGroupRefreshMs, // the repository owns the timer; this is its interval.
     {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
     {nullptr, nullptr, nullptr, nullptr},
     {

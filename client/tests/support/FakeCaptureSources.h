@@ -1,6 +1,8 @@
 #pragma once
 
+#include "capture/CaptureKindTable.h"
 #include "capture/CaptureSources.h"
+#include "RecordId.h"
 
 /// In-memory stand-ins for the capture seams. A capture test includes this
 /// header and passes the object in. Production targets do not include it,
@@ -130,7 +132,7 @@ public:
         MediaTake t;
         t.poster = posterJpeg;
         t.durationMs = sampleDurationMs < 0 ? 0 : sampleDurationMs;
-        t.clipCapped = m_clipCapped || t.durationMs >= 180000;
+        t.clipCapped = m_clipCapped || t.durationMs >= CaptureKindTable::clipCapMs();
         return t;
     }
 
@@ -160,7 +162,7 @@ private:
     {
         const QString path = QDir::temp().filePath(
             QLatin1String("tp-fake-")
-            + QUuid::createUuid().toString(QUuid::WithoutBraces)
+            + newRecordId()
             + QLatin1String(".mp4"));
         QFile file(path);
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -185,7 +187,8 @@ private:
             take->bytes = photoBytes;
         else {
             take->tempPath = writeClipTemp(videoBytes);
-            take->clipCapped = m_clipCapped || encodedDurationMs >= 180000;
+            take->clipCapped = m_clipCapped
+                || encodedDurationMs >= CaptureKindTable::clipCapMs();
         }
     }
 

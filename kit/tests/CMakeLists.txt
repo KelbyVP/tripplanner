@@ -4,6 +4,8 @@ tp_add_cpp_test(tst_iclock tst_iclock.cpp
     LIBRARIES TripPlannerKit)
 tp_add_cpp_test(tst_channel_state tst_channel_state.cpp
     LIBRARIES TripPlannerKit)
+tp_add_cpp_test(tst_geo tst_geo.cpp
+    LIBRARIES TripPlannerKit)
 tp_add_cpp_test(tst_day_identity_project tst_day_identity_project.cpp
     LIBRARIES TripPlannerKit)
 tp_add_cpp_test(tst_skin_catalogue tst_skin_catalogue.cpp

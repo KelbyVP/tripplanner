@@ -1,4 +1,5 @@
 #include "capture/QtMediaSource.h"
+#include "capture/CaptureKindTable.h"
 #include "capture/CaptureTakePark.h"
 
 #include <QAudioDevice>
@@ -548,8 +549,9 @@ struct QtMediaSource::Impl : QObject {
             const QUrl actual = recorder->actualLocation();
             if (actual.isLocalFile())
                 p = actual.toLocalFile();
-            durationMs = int(qBound(qint64(0), recorder->duration(), qint64(180000)));
-            if (durationMs >= 180000)
+            durationMs = int(qBound(qint64(0), recorder->duration(),
+                                     qint64(CaptureKindTable::clipCapMs())));
+            if (durationMs >= CaptureKindTable::clipCapMs())
                 clipCapped = true;
         }
         if (kind == MediaKind::Video) {

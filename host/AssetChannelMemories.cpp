@@ -1,5 +1,7 @@
 #include "AssetChannel.h"
 
+#include "ReplyJson.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -16,12 +18,6 @@ const QString kMemEmpty = QStringLiteral("empty");
 const QString kMemOffline = QStringLiteral("offline");
 const QString kMemFailed = QStringLiteral("failed");
 const int kMemPerPage = 50;
-
-QJsonObject memObjectOf(const ArtworkReply &reply)
-{
-    const QJsonDocument doc = QJsonDocument::fromJson(reply.body);
-    return doc.isObject() ? doc.object() : QJsonObject();
-}
 
 } // namespace
 
@@ -95,7 +91,7 @@ void AssetChannel::listMemories(int page)
                          finishMemories(kMemFailed, QStringLiteral("list failed"));
                          return;
                      }
-                     const QJsonObject body = memObjectOf(reply);
+                     const QJsonObject body = objectOf(reply);
                      const QJsonArray items = body.value(QStringLiteral("items")).toArray();
                      for (const QJsonValue &value : items) {
                          if (value.isObject())
@@ -136,7 +132,7 @@ void AssetChannel::downloadMemoryFiles()
                       QUrl req = fileUrl;
                       if (tokenReply.status == 200) {
                           const QString fileToken =
-                              memObjectOf(tokenReply).value(QStringLiteral("token")).toString();
+                              objectOf(tokenReply).value(QStringLiteral("token")).toString();
                           if (!fileToken.isEmpty()) {
                               QUrlQuery query(req.query());
                               query.addQueryItem(QStringLiteral("token"), fileToken);

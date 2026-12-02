@@ -2,6 +2,8 @@
 
 #include "JsonFileStore.h"
 #include "capture/CaptureHash.h"
+#include "capture/CaptureKindTable.h"
+#include "RecordId.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -32,7 +34,7 @@ const QString kUnknown = QStringLiteral("unknown");
 
 QString newId()
 {
-    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+    return newRecordId();
 }
 
 bool relocateFile(const QString &from, const QString &to)
@@ -425,21 +427,10 @@ void FileCaptureIndex::recoverUnmatched() const
             }
             if (matched)
                 continue;
-            const QString ext = file.suffix().toLower();
-            QString kind;
-            QString mime;
-            if (ext == QLatin1String("jpg")) {
-                kind = QStringLiteral("photo");
-                mime = QStringLiteral("image/jpeg");
-            } else if (ext == QLatin1String("m4a")) {
-                kind = QStringLiteral("voice");
-                mime = QStringLiteral("audio/mp4");
-            } else if (ext == QLatin1String("mp4")) {
-                kind = QStringLiteral("video");
-                mime = QStringLiteral("video/mp4");
-            } else {
+            const QString kind = CaptureKindTable::kindForSuffix(file.suffix());
+            if (kind.isEmpty())
                 continue;
-            }
+            const QString mime = CaptureKindTable::mimeFor(kind);
             CaptureRecord row;
             const QUuid parsed = QUuid::fromString(stem);
             row.id = parsed.isNull() ? newId() : stem;
@@ -755,7 +746,7 @@ bool FileCaptureIndex::setCaption(const QString &id, const QString &text)
     if (m_blocked || m_root.isEmpty())
         return false;
     const QString trimmed = text.trimmed();
-    if (trimmed.size() > 500)
+    if (trimmed.size() > kCaptionMaxChars)
         return false;
     const int at = indexOfId(m_entries, id);
     if (at < 0)
@@ -883,7 +874,7 @@ bool FileCaptureIndex::confirmTrash(const QString &id)
     if (at < 0)
         return false;
     m_entries[at].reviewState = kTrash;
-    m_entries[at].trashAfter = now().addDays(7).toString(Qt::ISODate);
+    m_entries[at].trashAfter = now().addDays(kTrashRetentionDays).toString(Qt::ISODate);
     return save();
 }
 

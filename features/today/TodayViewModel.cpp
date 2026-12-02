@@ -18,6 +18,7 @@
 #include "SkinController.h"
 #include "TripGateViewModel.h"
 #include "ChannelState.h"
+#include "RecordId.h"
 #include "SyncChip.h"
 
 #include <QDebug>
@@ -237,7 +238,7 @@ QString TodayViewModel::addEvent(const QString &startHhmm, const QString &name,
         return {};
 
     DayEventEntry e;
-    e.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    e.id = newRecordId();
     e.tripId = TripGateViewModel::instance()->activeTripId();
     e.date = day->date;
     e.start = startHhmm.trimmed();

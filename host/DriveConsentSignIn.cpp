@@ -1,5 +1,7 @@
 #include "DriveConsentSignIn.h"
 
+#include "AndroidIds.h"
+
 #include "DriveOAuth.h"
 #include "DriveUploadTransport.h"
 
@@ -143,7 +145,7 @@ public:
         }
         const QJniObject context = QNativeInterface::QAndroidApplication::context();
         const QJniObject token = QJniObject::callStaticObjectMethod(
-            "com/kelbyvp/tripplanner/DriveAuthorizer", "tokenFromIntent",
+            TP_ANDROID_PACKAGE_JNI "/DriveAuthorizer", "tokenFromIntent",
             "(Landroid/content/Context;Landroid/content/Intent;)Ljava/lang/String;",
             context.object(), data.object());
         const QString text = token.isValid() ? token.toString() : QString();
@@ -188,7 +190,7 @@ void nativeOnDriveResolution(JNIEnv *, jclass, jobject pending)
             return;
         }
         QJniObject::callStaticMethod<void>(
-            "com/kelbyvp/tripplanner/DriveAuthorizer", "launchConsent",
+            TP_ANDROID_PACKAGE_JNI "/DriveAuthorizer", "launchConsent",
             "(Landroid/content/Context;Landroid/app/PendingIntent;)V",
             context.object(), held.object());
     });
@@ -231,7 +233,7 @@ void registerDriveAuthorizer()
             {"nativeOnSheetClosed", "()V",
              reinterpret_cast<void *>(nativeOnDriveSheetClosed)},
         };
-        env.registerNativeMethods("com/kelbyvp/tripplanner/DriveAuthorizer", methods, 5);
+        env.registerNativeMethods(TP_ANDROID_PACKAGE_JNI "/DriveAuthorizer", methods, 5);
         return true;
     }();
     Q_UNUSED(registered);
@@ -269,7 +271,7 @@ void pollGrantedAccess()
     // The consent sheet has closed. authorize() again returns the token the
     // activity result failed to deliver, and does not open another sheet.
     QJniObject::callStaticMethod<void>(
-        "com/kelbyvp/tripplanner/DriveAuthorizer", "poll",
+        TP_ANDROID_PACKAGE_JNI "/DriveAuthorizer", "poll",
         "(Landroid/content/Context;)V", context.object());
 }
 
@@ -311,7 +313,7 @@ void requestDriveAccess(const std::function<void(const QString &)> &done)
         return;
     }
     QJniObject::callStaticMethod<void>(
-        "com/kelbyvp/tripplanner/DriveAuthorizer", "begin",
+        TP_ANDROID_PACKAGE_JNI "/DriveAuthorizer", "begin",
         "(Landroid/content/Context;)V", context.object());
 }
 

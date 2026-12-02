@@ -1,5 +1,7 @@
 #include "PackViewModel.h"
 
+#include "TravelerId.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPair>
@@ -25,28 +27,6 @@ QPair<QString, QString> splitReason(const QString &reason)
             rest.append(parts.at(i));
     }
     return {lead.join(QLatin1Char(' ')), rest.join(QLatin1Char(' '))};
-}
-
-QString displayNameOf(const QJsonObject &plan)
-{
-    const QJsonObject traveler = plan.value(QStringLiteral("traveler")).toObject();
-    const QJsonObject expand = traveler.value(QStringLiteral("expand")).toObject();
-    QString name = expand.value(QStringLiteral("user")).toObject()
-                       .value(QStringLiteral("display_name")).toString().trimmed();
-    if (name.isEmpty())
-        name = traveler.value(QStringLiteral("user")).toObject()
-                   .value(QStringLiteral("display_name")).toString().trimmed();
-    return name;
-}
-
-QString travelerIdOf(const QJsonObject &plan)
-{
-    const QJsonValue traveler = plan.value(QStringLiteral("traveler"));
-    if (traveler.isString())
-        return traveler.toString();
-    if (traveler.isObject())
-        return traveler.toObject().value(QStringLiteral("id")).toString();
-    return {};
 }
 
 QJsonObject selectedPlan(const QJsonArray &plans, const QString &travelerId)

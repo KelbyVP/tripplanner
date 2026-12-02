@@ -1,5 +1,7 @@
 #include "UpdateApplier.h"
 
+#include "AndroidIds.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -39,7 +41,7 @@ bool UpdateApplier::applyPackage(const QString &packagePath, QString *errorOut)
         return false;
     }
 
-    const QString authority = QStringLiteral("com.kelbyvp.tripplanner.qtprovider");
+    const QString authority = QString::fromLatin1(TP_ANDROID_PACKAGE_AUTHORITY);
     QJniObject file = QJniObject("java/io/File", "(Ljava/lang/String;)V",
                                  QJniObject::fromString(packagePath).object<jstring>());
     if (!file.isValid()) {
@@ -87,7 +89,9 @@ bool UpdateApplier::applyPackage(const QString &packagePath, QString *errorOut)
         QJniObject settingsIntent("android/content/Intent", "(Ljava/lang/String;)V", settingsAction.object<jstring>());
         QJniObject pkgUri = QJniObject::callStaticObjectMethod(
             "android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;",
-            QJniObject::fromString(QStringLiteral("package:com.kelbyvp.tripplanner")).object<jstring>());
+            QJniObject::fromString(QStringLiteral("package:")
+                                    + QLatin1String(TP_ANDROID_PACKAGE_ID))
+                .object<jstring>());
         settingsIntent.callObjectMethod("setData", "(Landroid/net/Uri;)Landroid/content/Intent;", pkgUri.object());
         settingsIntent.callObjectMethod("addFlags", "(I)Landroid/content/Intent;", jint(0x10000000));
         context.callMethod<void>("startActivity", "(Landroid/content/Intent;)V", settingsIntent.object());

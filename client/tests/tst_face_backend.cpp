@@ -106,8 +106,11 @@ void TstFaceBackend::compilesRealYunetSfaceLoadPath()
     QVERIFY2(cpp.contains(".Run("), "must run the sessions");
     QVERIFY2(cpp.contains("yunet.onnx"), "must consume yunet.onnx");
     QVERIFY2(cpp.contains("sface.onnx"), "must consume sface.onnx");
-    QVERIFY2(cpp.contains("128"), "SFace embedding is 128-d");
-    QVERIFY2(cpp.contains("112"), "SFace crop is 112");
+    const QByteArray spec = readRepo(QStringLiteral("client/faces/FaceModelSpec.h"));
+    QVERIFY2(spec.contains("constexpr int kSfaceDim = 128;"), "SFace embedding is 128-d");
+    QVERIFY2(spec.contains("constexpr int kSfaceEdge = 112;"), "SFace crop is 112");
+    QVERIFY2(cpp.contains("kSfaceDim"), "the embedding length is the shared constant");
+    QVERIFY2(cpp.contains("kSfaceEdge"), "the crop edge is the shared constant");
     QVERIFY2(!cpp.contains("ocec.onnx"), "PR 9 owns ocec.onnx");
     QVERIFY2(cpp.contains("TP_HAS_ORT"),
              "real load path compiles where ORT is linked");

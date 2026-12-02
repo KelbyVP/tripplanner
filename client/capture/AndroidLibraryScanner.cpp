@@ -1,5 +1,7 @@
 #include "capture/AndroidLibraryScanner.h"
 
+#include "capture/ThumbnailSpec.h"
+
 #ifdef Q_OS_ANDROID
 #include <QDateTime>
 #include <QFile>
@@ -27,7 +29,7 @@ QByteArray thumbnailFromUri(const QJniObject &resolver, const QJniObject &uri)
 {
     if (!resolver.isValid() || !uri.isValid())
         return {};
-    QJniObject size("android/util/Size", "(II)V", jint(64), jint(64));
+    QJniObject size("android/util/Size", "(II)V", jint(kThumbnailEdgePx), jint(kThumbnailEdgePx));
     if (!size.isValid())
         return {};
     QJniObject bitmap = resolver.callObjectMethod(
@@ -52,7 +54,7 @@ QByteArray thumbnailFromUri(const QJniObject &resolver, const QJniObject &uri)
         "compress",
         "(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z",
         jpeg.object(),
-        jint(70),
+        jint(kThumbnailJpegQuality),
         stream.object());
     if (env.checkAndClearExceptions())
         return {};

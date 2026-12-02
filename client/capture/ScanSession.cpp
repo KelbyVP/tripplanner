@@ -131,14 +131,7 @@ QString ScanSession::deviceId() const
 
 void ScanSession::writeClockAnchor()
 {
-    if (!m_index)
-        return;
-    IPlatformServices *p = m_platform ? m_platform : stubPlatformServices();
-    const IClock &clock = m_clock ? *m_clock : systemClock();
-    const QDateTime wall = clock.wallNow();
-    const ClockAnchor a = sampleAnchor(*p, wall.toMSecsSinceEpoch(),
-                                       wall.offsetFromUtc() / 60, m_stamp.shipOffsetMin);
-    m_index->appendClock(clockFromAnchor(a));
+    writeUntrustedAnchor(m_index, m_platform, m_clock, m_stamp.shipOffsetMin);
 }
 
 void ScanSession::rankScanOffers(QVector<ScanOffer> offers)

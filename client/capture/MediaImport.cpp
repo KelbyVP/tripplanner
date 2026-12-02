@@ -1,7 +1,9 @@
 #include "capture/MediaImport.h"
 
 #include "capture/CaptureHash.h"
+#include "capture/CaptureKindTable.h"
 #include "capture/MediaInstant.h"
+#include "RecordId.h"
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -27,37 +29,22 @@ QString mimeOf(const QByteArray &bytes, const QString &filename)
     // ISO BMFF / MP4 (ftyp) that is not HEIC — gallery videos.
     if (bytes.size() >= 8 && bytes.mid(4, 4) == QByteArrayLiteral("ftyp"))
         return QStringLiteral("video/mp4");
-    const QString ext = QFileInfo(filename).suffix().toLower();
-    if (ext == QLatin1String("png"))
-        return QStringLiteral("image/png");
-    if (ext == QLatin1String("webp"))
-        return QStringLiteral("image/webp");
-    if (ext == QLatin1String("heic") || ext == QLatin1String("heif"))
-        return QStringLiteral("image/heic");
-    if (ext == QLatin1String("mp4"))
-        return QStringLiteral("video/mp4");
+    const QString fromSuffix = CaptureKindTable::mimeForSuffix(
+        QFileInfo(filename).suffix());
+    if (!fromSuffix.isEmpty())
+        return fromSuffix;
     return QStringLiteral("image/jpeg");
 }
 
 QString extOf(const QString &mime, const QString &filename)
 {
-    if (mime == QLatin1String("image/png"))
-        return QStringLiteral(".png");
-    if (mime == QLatin1String("image/webp"))
-        return QStringLiteral(".webp");
-    if (mime == QLatin1String("image/heic"))
-        return QStringLiteral(".heic");
-    if (mime == QLatin1String("video/mp4"))
-        return QStringLiteral(".mp4");
-    const QString ext = QFileInfo(filename).suffix().toLower();
-    if (ext == QLatin1String("png"))
-        return QStringLiteral(".png");
-    if (ext == QLatin1String("webp"))
-        return QStringLiteral(".webp");
-    if (ext == QLatin1String("heic") || ext == QLatin1String("heif"))
-        return QStringLiteral(".heic");
-    if (ext == QLatin1String("mp4"))
-        return QStringLiteral(".mp4");
+    const QString fromMime = CaptureKindTable::extForMime(mime);
+    if (!fromMime.isEmpty())
+        return fromMime;
+    const QString fromSuffix = CaptureKindTable::extForSuffix(
+        QFileInfo(filename).suffix());
+    if (!fromSuffix.isEmpty())
+        return fromSuffix;
     return QStringLiteral(".jpg");
 }
 
@@ -188,7 +175,7 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         }
 
         CaptureRecord row;
-        row.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        row.id = newRecordId();
         row.kind = kind;
         row.source = QStringLiteral("imported");
         row.importFilename = photo.filename;
@@ -240,7 +227,7 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         row.path = folder + QLatin1Char('/') + row.id + extOf(mime, photo.filename);
 
         ClockObservation obs;
-        obs.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        obs.id = newRecordId();
         obs.entryId = row.id;
         obs.deviceLocalId = row.deviceLocalId;
         obs.dayDate = row.dayDate;

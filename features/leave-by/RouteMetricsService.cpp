@@ -1,4 +1,5 @@
 #include "RouteMetricsService.h"
+#include "Geo.h"
 #include <cmath>
 #include <QFile>
 #include <QJsonDocument>
@@ -6,28 +7,11 @@
 #include <QDebug>
 #include <QChar>
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
-
 RouteMetricsService::RouteMetricsService(QObject *parent) : QObject(parent) {
 }
 
 double RouteMetricsService::haversineDistance(double lat1, double lon1, double lat2, double lon2) {
-    constexpr double earthRadiusKm = 6371.0;
-    
-    double dLat = (lat2 - lat1) * M_PI / 180.0;
-    double dLon = (lon2 - lon1) * M_PI / 180.0;
-    
-    double rLat1 = lat1 * M_PI / 180.0;
-    double rLat2 = lat2 * M_PI / 180.0;
-
-    double a = std::sin(dLat / 2) * std::sin(dLat / 2) +
-               std::cos(rLat1) * std::cos(rLat2) *
-               std::sin(dLon / 2) * std::sin(dLon / 2);
-    double c = 2 * std::atan2(std::sqrt(a), std::sqrt(1 - a));
-
-    return earthRadiusKm * c;
+    return haversineKm(lat1, lon1, lat2, lon2, 6371.0);
 }
 
 int RouteMetricsService::estimateWalkDuration(double routeKm, double walkingSpeedKmh) {

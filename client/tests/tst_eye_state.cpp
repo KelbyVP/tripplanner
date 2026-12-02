@@ -155,13 +155,19 @@ void TstEyeState::theEyeStageDecodesAtTheDetectorEdge()
 // moves the letterbox has to move this with it, and the gate says so.
 void TstEyeState::theDetectorEdgeIsTheModelInputEdge()
 {
+    const QByteArray spec = readRepo(QStringLiteral("client/faces/FaceModelSpec.h"));
     const QByteArray backend = readRepo(QStringLiteral("client/faces/OnnxFaceBackend.cpp"));
+    QVERIFY2(!spec.isEmpty(), "the model spec is missing");
     QVERIFY2(!backend.isEmpty(), "the detector source is missing");
-    QVERIFY2(backend.contains("int inH = 320;") && backend.contains("int inW = 320;"),
+    QVERIFY2(spec.contains("constexpr int kYunetInput = 320;"),
              "the detector letterbox edge moved; eyeStageMinLongEdge() must follow it");
+    QVERIFY2(backend.contains("int inH = kYunetInput;") && backend.contains("int inW = kYunetInput;"),
+             "the detector must letterbox to the shared edge");
     QCOMPARE(eyeStageMinLongEdge(), 320);
 
     const QByteArray source = readRepo(QStringLiteral("client/capture/EyeState.cpp"));
+    QVERIFY2(source.contains("return kYunetInput;"),
+             "the stage edge is the detector edge, not a second literal");
     QVERIFY2(source.contains("8.0%") && source.contains("60.0%"),
              "the measurement that set the edge must be cited where the edge lives");
 }
