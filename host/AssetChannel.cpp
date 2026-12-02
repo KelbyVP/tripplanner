@@ -1,5 +1,8 @@
 #include "AssetChannel.h"
 
+#include "ArtworkCacheWriter.h"
+#include "AssetAuthenticator.h"
+#include "IPipelineLog.h"
 #include "ReplyJson.h"
 
 #include "AssetLoginPool.h"
@@ -7,7 +10,6 @@
 #include <memory>
 
 #include "ArtworkCache.h"
-#include "ArtworkPipelineLog.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -128,11 +130,6 @@ bool listPageOf(const ArtworkReply &reply, QJsonArray *items, int *totalPages)
     return true;
 }
 
-void logStep(const QString &step, const QString &detail = QString())
-{
-    ArtworkPipelineLog::instance().write(step, detail);
-}
-
 QJsonObject matchOccasion(const QJsonArray &items, const QString &start, const QString &label)
 {
     if (!label.isEmpty()) {
@@ -179,7 +176,30 @@ AssetChannel::AssetChannel(IAssetTransport &transport, const AssetDescriptor &de
 {
     if (m_descriptor.refreshMs > 0)
         m_pollIntervalMs = m_descriptor.refreshMs;
+    m_jobs.bind(AssetJob::Kind::Primary, [this](const AssetJob &job) {
+        if (m_descriptor.binaryPayload)
+            startHero(job);
+        else
+            startCaption(job);
+    });
+    m_jobs.bind(AssetJob::Kind::Prefetch, [this](const AssetJob &job) { startPrefetchHero(job); });
+    m_jobs.bind(AssetJob::Kind::Occasion, [this](const AssetJob &job) { startOccasion(job); });
+    m_jobs.bind(AssetJob::Kind::PrefetchOccasionList,
+                [this](const AssetJob &job) { startPrefetchOccasionList(job); });
+    m_jobs.bind(AssetJob::Kind::RetryPending, [this](const AssetJob &) { startRetryPending(); });
     bindHeroHost();
+}
+
+void AssetChannel::setPipelineLog(IPipelineLog *log)
+{
+    m_log = log;
+    m_ensure.setLog(log);
+}
+
+void AssetChannel::logStep(const QString &step, const QString &detail) const
+{
+    if (m_log)
+        m_log->write(step, detail);
 }
 
 IAssetTransport &AssetChannel::transport() const
@@ -216,52 +236,62 @@ void AssetChannel::notifyChanged()
 
 void AssetChannel::bindHeroHost()
 {
-    m_ensure.bindHost({
-        &m_transport,
-        &m_router,
-        &m_baseUrl,
-        &m_token,
-        &m_userId,
-        &m_cacheRoot,
-        &m_pollIntervalMs,
-        &m_pollTimeoutMs,
-        &m_cachedByKey,
-        &m_cachedFileUrl,
-        &m_state,
-        &m_lastError,
-        &m_subjectKey,
-        &m_subjectId,
-        &m_subjectCollection,
-        &m_role,
-        &m_dayScope,
-        [this] { notifyChanged(); },
-        [this] { onEnsureFinished(); },
-    });
+    ArtworkEnsure::Host host;
+    host.transport = &m_transport;
+    host.router = &m_router;
+    host.baseUrl = [this] { return m_baseUrl; };
+    host.token = [this] { return m_token; };
+    host.userId = [this] { return m_userId; };
+    host.cacheRoot = [this] { return m_cacheRoot; };
+    host.pollIntervalMs = [this] { return m_pollIntervalMs; };
+    host.pollTimeoutMs = [this] { return m_pollTimeoutMs; };
+    host.putCacheUrl = [this](const QString &key, const QString &url) {
+        ArtworkCacheWriter::remember(m_cachedByKey, key, url);
+    };
+    host.setCachedFileUrl = [this](const QString &url) { m_cachedFileUrl = url; };
+    host.setState = [this](const QString &state) { m_state = state; };
+    host.setLastError = [this](const QString &error) { m_lastError = error; };
+    host.setSubjectKey = [this](const QString &key) { m_subjectKey = key; };
+    host.setSubjectId = [this](const QString &id) { m_subjectId = id; };
+    host.setSubjectCollection = [this](const QString &collection) {
+        m_subjectCollection = collection;
+    };
+    host.setRole = [this](const QString &role) { m_role = role; };
+    host.setScope = [this](const QString &scope) { m_dayScope = scope; };
+    host.notify = [this] { notifyChanged(); };
+    host.onFinished = [this] { onEnsureFinished(); };
+    host.log = m_log;
+    m_ensure.bindHost(std::move(host));
 }
 
 void AssetChannel::bindPrefetchHost()
 {
-    m_ensure.bindHost({
-        &m_transport,
-        &m_router,
-        &m_baseUrl,
-        &m_token,
-        &m_userId,
-        &m_cacheRoot,
-        &m_pollIntervalMs,
-        &m_pollTimeoutMs,
-        &m_cachedByKey,
-        &m_scratchFileUrl,
-        &m_scratchState,
-        &m_scratchError,
-        &m_scratchSubjectKey,
-        &m_scratchSubjectId,
-        &m_scratchCollection,
-        &m_scratchRole,
-        &m_scratchScope,
-        [this] { notifyChanged(); },
-        [this] { onEnsureFinished(); },
-    });
+    ArtworkEnsure::Host host;
+    host.transport = &m_transport;
+    host.router = &m_router;
+    host.baseUrl = [this] { return m_baseUrl; };
+    host.token = [this] { return m_token; };
+    host.userId = [this] { return m_userId; };
+    host.cacheRoot = [this] { return m_cacheRoot; };
+    host.pollIntervalMs = [this] { return m_pollIntervalMs; };
+    host.pollTimeoutMs = [this] { return m_pollTimeoutMs; };
+    host.putCacheUrl = [this](const QString &key, const QString &url) {
+        ArtworkCacheWriter::remember(m_cachedByKey, key, url);
+    };
+    host.setCachedFileUrl = [this](const QString &url) { m_scratchFileUrl = url; };
+    host.setState = [this](const QString &state) { m_scratchState = state; };
+    host.setLastError = [this](const QString &error) { m_scratchError = error; };
+    host.setSubjectKey = [this](const QString &key) { m_scratchSubjectKey = key; };
+    host.setSubjectId = [this](const QString &id) { m_scratchSubjectId = id; };
+    host.setSubjectCollection = [this](const QString &collection) {
+        m_scratchCollection = collection;
+    };
+    host.setRole = [this](const QString &role) { m_scratchRole = role; };
+    host.setScope = [this](const QString &scope) { m_scratchScope = scope; };
+    host.notify = [this] { notifyChanged(); };
+    host.onFinished = [this] { onEnsureFinished(); };
+    host.log = m_log;
+    m_ensure.bindHost(std::move(host));
 }
 
 void AssetChannel::setBaseUrl(const QString &url)
@@ -1242,130 +1272,36 @@ void AssetChannel::startJob(const AssetJob &job)
     m_runningJob = job;
     if (job.kind != AssetJob::Kind::Occasion)
         m_runningOccasionLabel.clear();
-    switch (job.kind) {
-    case AssetJob::Kind::Primary:
-        if (m_descriptor.binaryPayload)
-            startHero(job);
-        else
-            startCaption(job);
-        break;
-    case AssetJob::Kind::Prefetch:
-        startPrefetchHero(job);
-        break;
-    case AssetJob::Kind::Occasion:
-        startOccasion(job);
-        break;
-    case AssetJob::Kind::PrefetchOccasionList:
-        startPrefetchOccasionList(job);
-        break;
-    case AssetJob::Kind::RetryPending:
-        startRetryPending();
-        break;
-    }
+    m_jobs.start(job);
 }
 
 void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> done)
 {
-    // The session decides, not "is the string empty". A token is re-used only
-    // while it is still alive: the server's auth tokens expire, the voyage runs
-    // seventeen days, and the guard this replaced re-sent a dead token forever
-    // because the only line that clears it sits inside the callback below.
-    AssetLogin *const login = &loginState();
-    if (login->session.authenticated(now())) {
-        m_token = login->session.token(now());
-        m_userId = login->session.userId();
-        if (done)
-            done(true);
-        return;
-    }
-
-    // Defect D-16. Nothing recorded that a login was already in the air, so
-    // every channel that asked started its own - and five of the seven channels
-    // an ArtworkSession runs carry the same credentials. A cold start signed
-    // one traveler in five times, and production logged each attempt.
-    //
-    // The waiter adopts the ONE result as its OWN: the bearer it sends, the
-    // author it stamps, and - only if this caller asked for it - the hero
-    // chrome. K4 makes that state the channel's, never the login's: two
-    // channels on one login paint two screens, and a gate that swallowed the
-    // result would leave the joiner at `checking` with no request in the air
-    // and no error, which is a hang no retry clears.
-    const int generation = m_pipelineGeneration;
-    const std::weak_ptr<int> alive = m_alive;
-    auto adopt = [this, login, affectHero, done, generation, alive](bool ok) {
-        if (alive.expired())
-            return; // the channel that asked for this login is gone
-        if (generation != m_pipelineGeneration)
-            return; // a later ensure replaced the chain that asked for this login
-        m_token = login->session.token(now());
-        m_userId = login->session.userId();
-        if (!ok) {
-            m_authOutcome = login->outcome;
-            if (affectHero) {
-                m_state = login->outcome;
-                m_lastError = login->error;
-                notifyChanged();
-            }
-        }
-        if (done)
-            done(ok);
+    AssetAuthRequest request;
+    request.router = &m_router;
+    request.login = &loginState();
+    request.now = [this] { return now(); };
+    request.baseUrl = m_baseUrl;
+    request.email = loginEmail();
+    request.password = m_password;
+    request.generation = m_pipelineGeneration;
+    request.generationNow = [this] { return m_pipelineGeneration; };
+    request.alive = m_alive;
+    request.takeIdentity = [this](const QString &token, const QString &userId) {
+        m_token = token;
+        m_userId = userId;
     };
-    if (!login->gate.join(adopt))
-        return; // this identity is already signing in; `adopt` runs on its result
-
-    m_token.clear();
-
-    QUrl authUrl(m_baseUrl);
-    authUrl.setPath(QStringLiteral("/api/collections/users/auth-with-password"));
-    QJsonObject body;
-    body.insert(QStringLiteral("identity"), loginEmail());
-    body.insert(QStringLiteral("password"), m_password);
-    m_router.post(
-        authUrl, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact),
-        [this, login](const ArtworkReply &auth) {
-            if (auth.status == 0) {
-                // Offline keeps the identity: nothing said the credentials were
-                // wrong, and the next attempt is the same traveler.
-                login->outcome = kOffline;
-                login->error = auth.error;
-                login->gate.settle(false);
-                return;
-            }
-            if (auth.status != 200) {
-                // 401 and every other refusal end the same way, and always did:
-                // the two branches this replaces differed by a comment. A failed
-                // login leaves no identity either - userId is stamped into
-                // `created_by` on a caption request, and a stale one would
-                // author a row as whoever logged in last.
-                login->session.clear();
-                login->outcome = kFailed;
-                login->error = QStringLiteral("login failed");
-                login->gate.settle(false);
-                return;
-            }
-            const QJsonObject rec = objectOf(auth);
-            const QString token = rec.value(QStringLiteral("token")).toString();
-            const QString userId = rec.value(QStringLiteral("record")).toObject()
-                                       .value(QStringLiteral("id")).toString();
-            // adopt() is the one place a token is accepted, and it refuses an
-            // empty one, a method this channel does not permit, and a token
-            // whose `exp` has already passed - so a server handing back
-            // something dead is a failed login here rather than a 401 later.
-            const kvp::Result<void> taken = login->session.adopt(
-                token, kvp::auth::AuthIdentity{userId, loginEmail()},
-                kvp::auth::AuthMethod::Password, now());
-            if (!taken.ok()) {
-                login->session.clear();
-                login->outcome = kFailed;
-                login->error = QStringLiteral("login failed");
-                login->gate.settle(false);
-                return;
-            }
-            login->outcome.clear();
-            login->error.clear();
-            login->gate.settle(true);
-        },
-        AssetReplyRouter::Lifetime::Kept);
+    request.clearLocalToken = [this] { m_token.clear(); };
+    request.paintFailure = [this, affectHero](const QString &outcome, const QString &error) {
+        m_authOutcome = outcome;
+        if (affectHero) {
+            m_state = outcome;
+            m_lastError = error;
+            notifyChanged();
+        }
+    };
+    request.done = std::move(done);
+    AssetAuthenticator::signIn(std::move(request));
 }
 
 void AssetChannel::lookupDayThen(std::function<void(bool)> done)

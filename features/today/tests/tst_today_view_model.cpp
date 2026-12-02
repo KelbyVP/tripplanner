@@ -261,7 +261,6 @@ void TstTodayViewModel::init()
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_ARTWORK_EMAIL");
     TodayViewModel::setCreateAttach(nullptr);
-    ArtworkPipelineLog::instance().setPath(QString());
     QVERIFY(m_fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 }
 
@@ -1824,7 +1823,8 @@ void TstTodayViewModel::todayHeroLogIncludesFilePathWhenReady()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString logPath = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
-    ArtworkPipelineLog::instance().setPath(logPath);
+    ArtworkPipelineLog log;
+    log.setPath(logPath);
 
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
@@ -1840,6 +1840,7 @@ void TstTodayViewModel::todayHeroLogIncludesFilePathWhenReady()
     channel.setCacheRoot(tmp.path());
 
     TodayViewModel vm(nullptr);
+    vm.setPipelineLog(&log);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
     vm.setTripRepository(wrap(&m_fixture));
@@ -2274,7 +2275,8 @@ void TstTodayViewModel::todayHeroLogKeepsTheLastPathWhenTheCacheFileVanishes()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString logPath = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
-    ArtworkPipelineLog::instance().setPath(logPath);
+    ArtworkPipelineLog log;
+    log.setPath(logPath);
 
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
@@ -2287,6 +2289,7 @@ void TstTodayViewModel::todayHeroLogKeepsTheLastPathWhenTheCacheFileVanishes()
     channel.setPollIntervalMs(60000);
 
     TodayViewModel vm(nullptr);
+    vm.setPipelineLog(&log);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
     vm.setTripRepository(wrap(&m_fixture));

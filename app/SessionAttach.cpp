@@ -302,6 +302,7 @@ void ArtworkSession::attachTo(TodayViewModel *viewModel)
     session->configureFromEnvironment();
     viewModel->setArtworkChannel(session->channel());
     viewModel->setCaptionChannel(session->captionChannel());
+    viewModel->setPipelineLog(session->pipelineLog());
     // Brief 10 PR 4. The repository owns the K5 source order, so Today asks it
     // for the visible day and never asks which source answered. With TP_URL or
     // the password unset the channel stays idle and this serves the fixture,

@@ -138,11 +138,11 @@ QVector<ClockShape> clockShapes()
     // TimeDomain: TimeDomain::parseShipHhmm is strict by design (Brief 05 K12),
     // and its answer for the values startFromTime tolerates is -1. Its output
     // is not painted, it is slugged into the artwork subject key
-    // "occasions:<date>/<start>/<label>" (ArtworkEnsure.cpp) that
+    // "occasions:<date>/<start>/<label>" (SubjectKeys.cpp) that
     // ArtworkCache stores files under and TodayViewModel looks them
     // up by, so a stricter parse would silently change keys and orphan every
     // cached occasion plate. Tolerance is the contract here, not an oversight.
-    const Exemption ensure{"host/ArtworkEnsure.cpp",
+    const Exemption ensure{"host/SubjectKeys.cpp",
                            "display time to artwork subject key, never a clock"};
     return {
         {"% 12", "the twelve-hour wrap", {kCanonical}},

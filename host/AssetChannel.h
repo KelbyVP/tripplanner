@@ -2,6 +2,7 @@
 
 #include "IClock.h"
 #include "ArtworkEnsure.h"
+#include "ArtworkJobQueue.h"
 #include "AssetDescriptor.h"
 #include "AssetLoginPool.h"
 #include "AssetReplyRouter.h"
@@ -29,6 +30,8 @@ struct MemoryFetch {
     CaptureRecord record;
     QByteArray bytes;
 };
+
+class IPipelineLog;
 
 class AssetChannelSignals : public QObject
 {
@@ -62,6 +65,8 @@ public:
     /// The pool this channel's login lives in - its own until a session
     /// puts it on a shared one.
     AssetLoginPool *loginPool() const;
+    /// Non-owning. Writes from this channel and from its ensure machine.
+    void setPipelineLog(IPipelineLog *log);
     /// Copies `clock.utcNow()`. The default is `systemClock()`.
     void setClock(const IClock &clock);
     void setPortTitle(const QString &title);
@@ -261,6 +266,8 @@ private:
     /// becomes one more entry there rather than a silent widening.
     AssetLoginPool m_ownLogins;
     AssetLoginPool *m_logins{&m_ownLogins};
+    IPipelineLog *m_log{nullptr};
+    ArtworkJobQueue m_jobs;
     /// Which pipeline a waiting login continuation belongs to. `resetPipeline`
     /// bumps it, so a chain replaced while its login was in the air paints
     /// nothing when that login lands - the same "the pair travels with the
@@ -417,6 +424,7 @@ private:
     void listMemories(int page);
     void downloadMemoryFiles();
     void finishMemories(const QString &state, const QString &error);
+    void logStep(const QString &step, const QString &detail = QString()) const;
     void resetPipeline();
     void pump();
     void finishChain();

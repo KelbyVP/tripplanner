@@ -31,18 +31,20 @@ private slots:
     void omitsBarePasswordWord();
     void writeFailsWhenParentCannotBeCreated();
     void writeFailsWhenPathIsADirectory();
+
+    ArtworkPipelineLog m_log;
 };
 
 void TstArtworkPipelineLog::init()
 {
-    ArtworkPipelineLog::instance().setPath(QString());
-    ArtworkPipelineLog::instance().setClock(systemClock());
+    m_log.setPath(QString());
+    m_log.setClock(systemClock());
 }
 
 void TstArtworkPipelineLog::cleanup()
 {
-    ArtworkPipelineLog::instance().setPath(QString());
-    ArtworkPipelineLog::instance().setClock(systemClock());
+    m_log.setPath(QString());
+    m_log.setClock(systemClock());
 }
 
 void TstArtworkPipelineLog::writesTimestampedSteps()
@@ -50,31 +52,31 @@ void TstArtworkPipelineLog::writesTimestampedSteps()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString path = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
-    ArtworkPipelineLog::instance().setPath(path);
+    m_log.setPath(path);
 
-    ArtworkPipelineLog::instance().write(QStringLiteral("ensure start"),
+    m_log.write(QStringLiteral("ensure start"),
                                          QStringLiteral("days:canada/halifax"));
-    ArtworkPipelineLog::instance().write(
+    m_log.write(
         QStringLiteral("list GET"),
         QStringLiteral("status=200 items=1 live=1 inflight=0"));
-    ArtworkPipelineLog::instance().write(QStringLiteral("skip-live"),
+    m_log.write(QStringLiteral("skip-live"),
                                          QStringLiteral("days:canada/halifax"));
-    ArtworkPipelineLog::instance().write(QStringLiteral("POST requested"),
+    m_log.write(QStringLiteral("POST requested"),
                                          QStringLiteral("days:canada/sydney-ns"));
-    ArtworkPipelineLog::instance().write(QStringLiteral("poll tick"),
+    m_log.write(QStringLiteral("poll tick"),
                                          QStringLiteral("days:canada/sydney-ns"));
-    ArtworkPipelineLog::instance().write(QStringLiteral("token"), QStringLiteral("ok"));
-    ArtworkPipelineLog::instance().write(QStringLiteral("download"),
+    m_log.write(QStringLiteral("token"), QStringLiteral("ok"));
+    m_log.write(QStringLiteral("download"),
                                          QStringLiteral("status=200 bytes=2048"));
-    ArtworkPipelineLog::instance().write(
+    m_log.write(
         QStringLiteral("cache write"),
         QStringLiteral("C:/Users/kelby/AppData/Roaming/TripPlanner/TripPlanner/artwork/x.png"));
-    ArtworkPipelineLog::instance().write(
+    m_log.write(
         QStringLiteral("ready"),
         QStringLiteral("days:canada/halifax file:///C:/tmp/canada-halifax.png"));
-    ArtworkPipelineLog::instance().write(QStringLiteral("fail"),
+    m_log.write(QStringLiteral("fail"),
                                          QStringLiteral("download failed"));
-    ArtworkPipelineLog::instance().write(
+    m_log.write(
         QStringLiteral("today-hero"),
         QStringLiteral("ready file:///C:/tmp/canada-halifax.png"));
 
@@ -108,9 +110,9 @@ void TstArtworkPipelineLog::anInjectedClockStampsThatWallTime()
     const QString path = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
     const QDateTime wall(QDate(2026, 9, 28), QTime(11, 5, 7), QTimeZone::UTC);
     FixedClock clock(wall);
-    ArtworkPipelineLog::instance().setPath(path);
-    ArtworkPipelineLog::instance().setClock(clock);
-    ArtworkPipelineLog::instance().write(QStringLiteral("ensure start"),
+    m_log.setPath(path);
+    m_log.setClock(clock);
+    m_log.write(QStringLiteral("ensure start"),
                                          QStringLiteral("days:canada/halifax"));
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
@@ -125,18 +127,18 @@ void TstArtworkPipelineLog::createsParentDirs()
     const QString path =
         QDir(tmp.path()).filePath(QStringLiteral("logs/artwork-pipeline.log"));
     QVERIFY(!QFileInfo::exists(QFileInfo(path).absolutePath()));
-    ArtworkPipelineLog::instance().setPath(path);
-    ArtworkPipelineLog::instance().write(QStringLiteral("ensure start"),
+    m_log.setPath(path);
+    m_log.write(QStringLiteral("ensure start"),
                                          QStringLiteral("days:canada/halifax"));
     QVERIFY(QFile::exists(path));
 }
 
 void TstArtworkPipelineLog::emptyPathWritesNothing()
 {
-    ArtworkPipelineLog::instance().setPath(QString());
-    ArtworkPipelineLog::instance().write(QStringLiteral("ensure start"),
+    m_log.setPath(QString());
+    m_log.write(QStringLiteral("ensure start"),
                                          QStringLiteral("days:canada/halifax"));
-    QVERIFY(ArtworkPipelineLog::instance().path().isEmpty());
+    QVERIFY(m_log.path().isEmpty());
 }
 
 void TstArtworkPipelineLog::defaultPathIsRoamingTripPlannerLogs()
@@ -155,8 +157,8 @@ void TstArtworkPipelineLog::omitsPasswordText()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString path = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
-    ArtworkPipelineLog::instance().setPath(path);
-    ArtworkPipelineLog::instance().write(
+    m_log.setPath(path);
+    m_log.write(
         QStringLiteral("token"),
         QStringLiteral("ok password=ArtClient-TripPlanner-01!"));
     QFile f(path);
@@ -172,8 +174,8 @@ void TstArtworkPipelineLog::omitsBarePasswordWord()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString path = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
-    ArtworkPipelineLog::instance().setPath(path);
-    ArtworkPipelineLog::instance().write(QStringLiteral("token"),
+    m_log.setPath(path);
+    m_log.write(QStringLiteral("token"),
                                          QStringLiteral("leaked Password in detail"));
     QFile f(path);
     QVERIFY(f.open(QIODevice::ReadOnly));
@@ -193,8 +195,8 @@ void TstArtworkPipelineLog::writeFailsWhenParentCannotBeCreated()
     QVERIFY(f.write(QByteArrayLiteral("x")) == 1);
     f.close();
     const QString path = QDir(blocker).filePath(QStringLiteral("logs/artwork-pipeline.log"));
-    ArtworkPipelineLog::instance().setPath(path);
-    ArtworkPipelineLog::instance().write(QStringLiteral("ensure start"),
+    m_log.setPath(path);
+    m_log.write(QStringLiteral("ensure start"),
                                          QStringLiteral("days:canada/halifax"));
     QVERIFY(!QFile::exists(path));
 }
@@ -205,8 +207,8 @@ void TstArtworkPipelineLog::writeFailsWhenPathIsADirectory()
     QVERIFY(tmp.isValid());
     const QString path = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
     QVERIFY(QDir().mkpath(path));
-    ArtworkPipelineLog::instance().setPath(path);
-    ArtworkPipelineLog::instance().write(QStringLiteral("ensure start"),
+    m_log.setPath(path);
+    m_log.write(QStringLiteral("ensure start"),
                                          QStringLiteral("days:canada/halifax"));
     QVERIFY(QFileInfo(path).isDir());
 }

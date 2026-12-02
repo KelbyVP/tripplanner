@@ -36,6 +36,7 @@ public:
     /// credentials, and a cold start signed that traveler in five times.
     /// Declared before the channels, so it outlives the pointers they hold.
     AssetLoginPool logins;
+    ArtworkPipelineLog pipelineLog;
     AssetChannel channel{transport, kArtworkDescriptor};
     AssetChannel captions{transport, kCaptionDescriptor};
     AssetChannel identity{transport, kDayIdentityDescriptor};
@@ -95,8 +96,10 @@ ArtworkSession::ArtworkSession(QObject *parent)
     // Before anything is configured, because a channel that logs in is not
     // always one this session configured: the descriptor tests drive a channel
     // straight off `channel(descriptor)`.
-    for (AssetChannel *channel : m_impl->everyChannel())
+    for (AssetChannel *channel : m_impl->everyChannel()) {
         channel->setLoginPool(&m_impl->logins);
+        channel->setPipelineLog(&m_impl->pipelineLog);
+    }
 }
 
 ArtworkSession::~ArtworkSession()
@@ -210,7 +213,12 @@ void ArtworkSession::configureFromEnvironment()
     m_impl->repository.setWritePull(&*m_impl->pull);
     m_impl->pull->pull();
 
-    ArtworkPipelineLog::instance().setPath(ArtworkPipelineLog::defaultPath());
+    m_impl->pipelineLog.setPath(ArtworkPipelineLog::defaultPath());
+}
+
+IPipelineLog *ArtworkSession::pipelineLog()
+{
+    return &m_impl->pipelineLog;
 }
 
 AssetChannel *ArtworkSession::channel()
