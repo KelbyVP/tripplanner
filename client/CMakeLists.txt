@@ -318,6 +318,15 @@ qt_add_library(TripPlannerMemories STATIC
     memories/MemoriesViewModel.cpp
     memories/BannerPolicy.cpp
     memories/VoyageStatsService.cpp
+    memories/MemoriesListVM.cpp
+    memories/MemoryDetailVM.cpp
+    memories/MemoryOverlayState.cpp
+    memories/PeopleVM.cpp
+    memories/ReviewTrayVM.cpp
+    memories/VoyageStatsVM.cpp
+    memories/MemoriesBackupVM.cpp
+    memories/ShareGate.cpp
+    memories/MemoriesCopy.cpp
 )
 target_include_directories(TripPlannerMemories PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -501,7 +510,7 @@ qt_add_qml_module(TripPlannerCaptureUi
         qml/capture/CameraView.qml
 )
 
-# MemoriesScreen imports QtMultimedia for playback. The Memories singleton
+# MemoriesListRegion imports QtMultimedia for playback. The Memories singleton
 # stays on the shell; this document loads with the Memories tab.
 qt_add_library(TripPlannerMemoriesUi STATIC)
 target_link_libraries(TripPlannerMemoriesUi PUBLIC
@@ -510,6 +519,12 @@ target_link_libraries(TripPlannerMemoriesUi PUBLIC
 tp_forbid_network(TripPlannerMemoriesUi)
 set_source_files_properties(qml/MemoriesScreen.qml
     PROPERTIES QT_RESOURCE_ALIAS MemoriesScreen.qml)
+set_source_files_properties(qml/MemoriesListRegion.qml
+    PROPERTIES QT_RESOURCE_ALIAS MemoriesListRegion.qml)
+set_source_files_properties(qml/MemoriesDetailRegion.qml
+    PROPERTIES QT_RESOURCE_ALIAS MemoriesDetailRegion.qml)
+set_source_files_properties(qml/MemoriesPeopleRegion.qml
+    PROPERTIES QT_RESOURCE_ALIAS MemoriesPeopleRegion.qml)
 qt_add_qml_module(TripPlannerMemoriesUi
     URI TripPlanner.MemoriesUi
     VERSION 1.0
@@ -520,6 +535,9 @@ qt_add_qml_module(TripPlannerMemoriesUi
         TripPlanner.Memories
     QML_FILES
         qml/MemoriesScreen.qml
+        qml/MemoriesListRegion.qml
+        qml/MemoriesDetailRegion.qml
+        qml/MemoriesPeopleRegion.qml
 )
 
 qt_add_qml_module(TripPlannerScreening

@@ -445,6 +445,7 @@ try {
     "host/tests/schema/skin_view_models.test.js",
     "host/tests/schema/skin_plan_frame.test.js",
     "host/tests/schema/today_leaveby_split.test.js",
+    "host/tests/schema/memories_split.test.js",
     "host/tests/schema/rule_exports_called.test.js",
     "host/tests/pipeline/contract.test.js",
     "host/tests/pipeline/resolve.test.js",

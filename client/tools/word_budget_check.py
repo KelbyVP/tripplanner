@@ -312,7 +312,11 @@ ALLOWED = CHROME | CONTENT
 # singleton missing from that list had every one of its binds vanish from this
 # gate rather than fail it - which is what happened to `Capture.backLabel`. An
 # unknown name is now a failure, and the failure names it.
-BIND_RE = re.compile(r"(?:text|label):\s*([A-Z][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)")
+# A bind may be Singleton.prop or Singleton.part.prop. The old pattern
+# stopped at the first dot, so a nested property was invisible to the gate.
+BIND_RE = re.compile(
+    r"(?:text|label):\s*([A-Z][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)"
+)
 LITERAL_RE = re.compile(r'text:\s*"([^"]+)"')
 # TDD 01 step 3.8. The destination table moved from app/qml/Destinations.qml to
 # kit/DestinationCatalogue.cpp, so the nav words are read there. NAV_RE is the
@@ -332,7 +336,7 @@ def literals(qml_text: str) -> list[str]:
 
 def bound_names(qml_text: str) -> list[str]:
     """Every Today.X / LeaveBy.X name a screen paints."""
-    return [f"{singleton}.{prop}" for singleton, prop in BIND_RE.findall(qml_text)]
+    return BIND_RE.findall(qml_text)
 
 
 DESTINATION_TABLE = ROOT / "kit" / "DestinationCatalogue.cpp"
@@ -373,6 +377,11 @@ if total > CHROME_BUDGET:
 long_copy = [s for s in found if words(s) > LITERAL_WORD_CAP]
 if long_copy:
     print("FAIL long standing copy:", long_copy)
+    failed = True
+
+nested = bound_names('text: Memories.detail.title\nlabel: Today.journalLine\n')
+if nested != ["Memories.detail.title", "Today.journalLine"]:
+    print(f"FAIL word-budget: nested binds parsed as {nested}")
     failed = True
 
 if failed:
