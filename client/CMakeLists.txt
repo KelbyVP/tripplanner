@@ -352,6 +352,9 @@ target_link_libraries(TripPlannerRouteMap PUBLIC
     TripPlannerClient
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 tp_forbid_network(TripPlannerRouteMap)
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/features/travel/qml/FlightRouteMap.qml
+    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/FlightRouteMap.qml")
 qt_add_qml_module(TripPlannerRouteMap
     URI TripPlanner.RouteMap
     VERSION 1.0
@@ -361,7 +364,7 @@ qt_add_qml_module(TripPlannerRouteMap
         QtQuick.Layouts
         TripPlanner.Skin
     QML_FILES
-        qml/travel/FlightRouteMap.qml
+        ${CMAKE_SOURCE_DIR}/features/travel/qml/FlightRouteMap.qml
 )
 
 # Sheets the first frame never shows. Importing them from Skin made every
@@ -372,6 +375,15 @@ target_link_libraries(TripPlannerOverlays PUBLIC
     TripPlannerRouteMap
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 tp_forbid_network(TripPlannerOverlays)
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/features/onboarding/qml/OnboardingOverlay.qml
+    PROPERTIES QT_RESOURCE_ALIAS "qml/onboarding/OnboardingOverlay.qml")
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/features/update/qml/UpdateDialog.qml
+    PROPERTIES QT_RESOURCE_ALIAS "qml/update/UpdateDialog.qml")
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemSheet.qml
+    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/TravelItemSheet.qml")
 qt_add_qml_module(TripPlannerOverlays
     URI TripPlanner.Overlays
     VERSION 1.0
@@ -382,9 +394,9 @@ qt_add_qml_module(TripPlannerOverlays
         TripPlanner.Skin
         TripPlanner.RouteMap
     QML_FILES
-        qml/onboarding/OnboardingOverlay.qml
-        qml/update/UpdateDialog.qml
-        qml/travel/TravelItemSheet.qml
+        ${CMAKE_SOURCE_DIR}/features/onboarding/qml/OnboardingOverlay.qml
+        ${CMAKE_SOURCE_DIR}/features/update/qml/UpdateDialog.qml
+        ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemSheet.qml
         qml/trip/TripEmptyPlate.qml
         qml/trip/TripSelectSheet.qml
         qml/trip/TripCreateSheet.qml
