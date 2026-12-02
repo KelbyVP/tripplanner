@@ -1,5 +1,6 @@
 #include "TravelItemStore.h"
 
+#include "AppConfig.h"
 #include "AssetChannel.h"
 #include "AssetLoginPool.h"
 #include "DayIdentityCache.h"
@@ -170,18 +171,17 @@ TravelItemStore::TravelItemStore(QObject *parent)
     m_remote.setIdentityScope([this](const QString &date) {
         return heldIdentityScope(m_identityCacheRoot, date);
     });
-    const QString sync = qEnvironmentVariable("TP_TRAVEL_SYNC_URL").trimmed();
-    if (!sync.isEmpty())
-        m_remote.setRecordsUrlOverride(sync);
-    m_remote.setBaseUrl(qEnvironmentVariable("TP_URL").trimmed());
-    QString email = qEnvironmentVariable("TP_ARTWORK_EMAIL").trimmed();
+    const AppConfig config = AppConfig::fromEnvironment();
+    if (!config.travelSyncUrl.isEmpty())
+        m_remote.setRecordsUrlOverride(config.travelSyncUrl);
+    m_remote.setBaseUrl(config.url);
+    QString email = config.artworkEmail;
     if (email.isEmpty())
         email = QStringLiteral("artwork-client@tripplanner.local");
-    m_remote.setIdentity(email, qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
-    const QString scope = qEnvironmentVariable("TP_SCOPE_ID").trimmed();
-    if (!scope.isEmpty())
-        m_remote.setScopeId(scope);
-    const QString trip = qEnvironmentVariable("TP_TRIP_ID").trimmed();
+    m_remote.setIdentity(email, config.artworkPassword);
+    if (!config.scopeId.isEmpty())
+        m_remote.setScopeId(config.scopeId);
+    const QString trip = config.tripId;
     if (!trip.isEmpty())
         m_remote.setTripId(trip);
     loadLocal();

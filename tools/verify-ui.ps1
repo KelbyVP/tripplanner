@@ -1585,7 +1585,8 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 
 # A source file the tests never load reports nothing at all. Treat that silence as
 # zero, not as an absent row, or a wholly untested file would raise the average.
-# main.cpp defines main(), so no test binary can link it.
+# main.cpp defines main(), and AppServices.cpp is the body it calls, so no
+# test binary can link either.
 # FaceProbe.cpp is the device-only arm64 probe; no ctest binary can link it.
 # QtMediaSource.cpp is the Multimedia wrapper; hardware lines are not a ctest path.
 # JpegExif.cpp and CameraPermissions.cpp are the same class of file: the JPEG
@@ -1618,6 +1619,7 @@ $rootPrefix = $RepoRoot.ToLower()
 foreach ($d in $SrcDirs) {
     Get-ChildItem -Path $d -Recurse -Include *.cpp -ErrorAction SilentlyContinue | ForEach-Object {
         if ($_.Name -ieq "main.cpp") { return }
+        if ($_.Name -ieq "AppServices.cpp") { return }
         if ($_.Name -ieq "FaceProbe.cpp") { return }
         if ($_.Name -ieq "QtMediaSource.cpp") { return }
         if ($_.Name -ieq "JpegExif.cpp") { return }

@@ -17,6 +17,7 @@
 #include "screening/ScreeningViewModel.h"
 #include "SkinController.h"
 #include "StartupClock.h"
+#include "ui/ISessionAware.h"
 
 #include <QDir>
 #include <QGuiApplication>
@@ -26,48 +27,59 @@
 #include <QTimer>
 
 #include <functional>
+#include <type_traits>
 #include <utility>
+
+static_assert(!std::is_base_of_v<ISessionAware, ScreeningViewModel>,
+              "Screening reads the capture index, not the session");
 
 namespace {
 
-QPointer<ArtworkSession> g_session;
-std::function<void()> g_afterFirstFrame;
-QPointer<LeaveByViewModel> g_leaveBy;
-QPointer<PortsViewModel> g_ports;
-QPointer<PackViewModel> g_pack;
-QPointer<PrepareViewModel> g_prepare;
-QPointer<MemoriesViewModel> g_memories;
-QPointer<FrameViewModel> g_frame;
-QMetaObject::Connection g_memoriesConn;
-QMetaObject::Connection g_memoriesRecentConn;
+struct SessionGraph {
+    QPointer<ArtworkSession> session;
+    std::function<void()> afterFirstFrame;
+    QPointer<LeaveByViewModel> leaveBy;
+    QPointer<PortsViewModel> ports;
+    QPointer<PackViewModel> pack;
+    QPointer<PrepareViewModel> prepare;
+    QPointer<MemoriesViewModel> memories;
+    QPointer<FrameViewModel> frame;
+    QMetaObject::Connection memoriesConn;
+    QMetaObject::Connection memoriesRecentConn;
+    // The Drive composition root's objects are heap-allocated on first use.
+    // A wire and a sign-in that live nowhere the app names are dropped by the
+    // linker, so these members are referenced every session.
+    FileKeyValueStore *driveFileSecrets{nullptr};
+    kvp::auth::KeyValueSecretStore *driveSecrets{nullptr};
+    DriveUploadTransport *driveTransport{nullptr};
+    DriveConsentSignIn *driveSignIn{nullptr};
+    DriveBackupController *driveBackup{nullptr};
+    bool drivePassAfterIndex = false;
+};
 
-// The Drive composition root's objects are heap-allocated on first use and
-// remembered in anonymous-namespace pointers, null until that call: a wire and a
-// sign-in that live nowhere the app names are dropped by the linker again, so
-// these live here, referenced every session.
-FileKeyValueStore *g_driveFileSecrets{nullptr};
-kvp::auth::KeyValueSecretStore *g_driveSecrets{nullptr};
-DriveUploadTransport *g_driveTransport{nullptr};
-DriveConsentSignIn *g_driveSignIn{nullptr};
-DriveBackupController *g_driveBackup{nullptr};
-bool g_drivePassAfterIndex = false;
+SessionGraph &graph()
+{
+    static SessionGraph installed;
+    return installed;
+}
+
 
 void pointLeaveByAt(ArtworkSession *session)
 {
-    if (!g_leaveBy)
+    if (!graph().leaveBy)
         return;
-    g_leaveBy->setTripRepository(session ? session->tripRepository()
+    graph().leaveBy->setTripRepository(session ? session->tripRepository()
                                          : FixtureRepository::instance());
 }
 
 void pointFrameAt(ArtworkSession *session)
 {
-    if (!g_frame)
+    if (!graph().frame)
         return;
     // The frame names the trip the screens are painting, and on this build that
     // is the design fixture. Leave-by resolves the same way and for the same
     // reason; Ports does not, because its empty plate is the K8 answer.
-    g_frame->setTripRepository(session ? session->tripRepository()
+    graph().frame->setTripRepository(session ? session->tripRepository()
                                        : FixtureRepository::instance());
 }
 
@@ -82,24 +94,24 @@ void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
 {
     if (!viewModel || !index)
         return;
-    const bool first = !g_driveBackup;
+    const bool first = !graph().driveBackup;
     if (first) {
         const QString root = index->mediaRoot();
-        g_driveFileSecrets = new FileKeyValueStore(QDir(root).filePath("secrets.json"));
-        g_driveSecrets = new kvp::auth::KeyValueSecretStore(*g_driveFileSecrets);
-        g_driveTransport = new DriveUploadTransport(*g_driveSecrets);
-        g_driveSignIn = new DriveConsentSignIn(g_driveTransport);
-        g_driveBackup = new DriveBackupController(index, root, *g_driveSecrets);
-        g_driveBackup->setTransport(g_driveTransport);
+        graph().driveFileSecrets = new FileKeyValueStore(QDir(root).filePath("secrets.json"));
+        graph().driveSecrets = new kvp::auth::KeyValueSecretStore(*graph().driveFileSecrets);
+        graph().driveTransport = new DriveUploadTransport(*graph().driveSecrets);
+        graph().driveSignIn = new DriveConsentSignIn(graph().driveTransport);
+        graph().driveBackup = new DriveBackupController(index, root, *graph().driveSecrets);
+        graph().driveBackup->setTransport(graph().driveTransport);
         // A revoked grant clears the target and the token through the plan -
         // the wire never reaches into it.
-        g_driveTransport->setOnGrantRevoked(
-            [backup = g_driveBackup](const QString &scopeId) {
+        graph().driveTransport->setOnGrantRevoked(
+            [backup = graph().driveBackup](const QString &scopeId) {
                 backup->noteGrantRevoked(scopeId);
             });
     }
-    viewModel->setDriveBackup(g_driveBackup);
-    viewModel->setDriveSignIn(g_driveSignIn);
+    viewModel->setDriveBackup(graph().driveBackup);
+    viewModel->setDriveSignIn(graph().driveSignIn);
     if (first)
         StartupClock::instance().mark(QStringLiteral("drive_wired"));
     if (!first)
@@ -111,13 +123,13 @@ void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
     viewModel->setScope(platformServices()->deviceId());
     // The pass reads every pending capture. Queue it until the first frame
     // has been swapped so that read is not inside engine.load.
-    if (!g_driveBackup->hasTarget(QString()))
+    if (!graph().driveBackup->hasTarget(QString()))
         return;
     // A pass lists every capture. That walk is already running off the UI
     // thread; listing again here races it. The memories wire runs the pass
     // once the walk has finished.
     if (CaptureController::productionIndexLoading()) {
-        g_drivePassAfterIndex = true;
+        graph().drivePassAfterIndex = true;
         return;
     }
     QTimer::singleShot(0, viewModel, []() {
@@ -129,8 +141,8 @@ void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
                 break;
         }
         auto run = []() {
-            if (g_driveBackup && g_driveBackup->hasTarget(QString()))
-                g_driveBackup->startPass(QString());
+            if (graph().driveBackup && graph().driveBackup->hasTarget(QString()))
+                graph().driveBackup->startPass(QString());
         };
         if (!window) {
             run();
@@ -144,50 +156,50 @@ void pointDriveAt(MemoriesViewModel *viewModel, CaptureIndex *index)
 
 void pointPortsAt(ArtworkSession *session)
 {
-    if (!g_ports)
+    if (!graph().ports)
         return;
     // K8: fixture rows are Today's miss path, not this tab's. No session
     // means the empty plate, never FixtureRepository.
-    g_ports->setTripRepository(session ? session->tripRepository() : nullptr);
+    graph().ports->setTripRepository(session ? session->tripRepository() : nullptr);
 }
 
 void pointPackAt(ArtworkSession *session)
 {
-    if (!g_pack)
+    if (!graph().pack)
         return;
-    g_pack->setTripRepository(session ? session->tripRepository() : nullptr);
+    graph().pack->setTripRepository(session ? session->tripRepository() : nullptr);
 }
 
 void pointPrepareAt(ArtworkSession *session)
 {
-    if (!g_prepare)
+    if (!graph().prepare)
         return;
     // Brief 22. Readiness reads the same repository Pack reads: the trip the
     // screens paint, and no fixture on the miss path.
-    g_prepare->setTripRepository(session ? session->tripRepository() : nullptr);
+    graph().prepare->setTripRepository(session ? session->tripRepository() : nullptr);
 }
 
 void pointMemoriesAt(ArtworkSession *session)
 {
-    if (!g_memories)
+    if (!graph().memories)
         return;
     // Brief 27 K4. The voyage retrospective reads the trip the screens paint,
     // so it resolves like the frame and Leave-by: the session's repository
     // while a session lives, the design fixture when none does.
-    g_memories->setTripRepository(session ? session->tripRepository()
+    graph().memories->setTripRepository(session ? session->tripRepository()
                                           : FixtureRepository::instance());
     if (!session) {
-        if (g_memoriesConn)
-            QObject::disconnect(g_memoriesConn);
-        if (g_memoriesRecentConn)
-            QObject::disconnect(g_memoriesRecentConn);
-        g_memories->setIndex(nullptr);
-        g_memories->setCapture(nullptr);
+        if (graph().memoriesConn)
+            QObject::disconnect(graph().memoriesConn);
+        if (graph().memoriesRecentConn)
+            QObject::disconnect(graph().memoriesRecentConn);
+        graph().memories->setIndex(nullptr);
+        graph().memories->setCapture(nullptr);
         return;
     }
     QPointer<ArtworkSession> held(session);
     auto wire = [held]() {
-        if (!g_memories || !held)
+        if (!graph().memories || !held)
             return;
         auto *cap = CaptureController::instance();
         cap->ensureProduction();
@@ -195,52 +207,52 @@ void pointMemoriesAt(ArtworkSession *session)
         // ledger walk. Waiting for the walk left Connect dead for that whole
         // read.
         if (cap->index())
-            pointDriveAt(g_memories, cap->index());
+            pointDriveAt(graph().memories, cap->index());
         auto finish = [held]() {
-            if (!g_memories || !held)
+            if (!graph().memories || !held)
                 return;
             auto *ready = CaptureController::instance();
             if (!ready->index())
                 return;
             StartupClock::instance().mark(QStringLiteral("memories_wired"));
-            pointDriveAt(g_memories, ready->index());
-            g_memories->setIndex(ready->index());
-            g_memories->setLocation(ready->locationSource());
-            g_memories->setFaceIndex(static_cast<FaceIndex *>(ready->faceIndex()));
-            g_memories->setCapture(ready);
+            pointDriveAt(graph().memories, ready->index());
+            graph().memories->setIndex(ready->index());
+            graph().memories->setLocation(ready->locationSource());
+            graph().memories->setFaceIndex(static_cast<FaceIndex *>(ready->faceIndex()));
+            graph().memories->setCapture(ready);
             // A capture commit must land in the memories list with no tab switch and
             // no restart. The memories document is not in the first frame; this
             // direct connection does not depend on which page is alive.
-            if (g_memoriesRecentConn)
-                QObject::disconnect(g_memoriesRecentConn);
-            g_memoriesRecentConn = QObject::connect(
-                ready, &CaptureController::recentChanged, g_memories, []() {
-                    if (!g_memories)
+            if (graph().memoriesRecentConn)
+                QObject::disconnect(graph().memoriesRecentConn);
+            graph().memoriesRecentConn = QObject::connect(
+                ready, &CaptureController::recentChanged, graph().memories, []() {
+                    if (!graph().memories)
                         return;
-                    g_memories->refresh();
+                    graph().memories->refresh();
                     // A new capture while a target exists backs up: run the pass for
                     // the device scope. No target, no pass.
-                    if (g_driveBackup && g_driveBackup->hasTarget(QString()))
-                        g_driveBackup->startPass(QString());
+                    if (graph().driveBackup && graph().driveBackup->hasTarget(QString()))
+                        graph().driveBackup->startPass(QString());
                 });
-            if (g_drivePassAfterIndex) {
-                g_drivePassAfterIndex = false;
-                if (g_driveBackup && g_driveBackup->hasTarget(QString()))
-                    g_driveBackup->startPass(QString());
+            if (graph().drivePassAfterIndex) {
+                graph().drivePassAfterIndex = false;
+                if (graph().driveBackup && graph().driveBackup->hasTarget(QString()))
+                    graph().driveBackup->startPass(QString());
             }
             AssetChannel *ch = held->channel(kMemoriesDescriptor);
             if (!ch)
                 return;
-            if (g_memoriesConn)
-                QObject::disconnect(g_memoriesConn);
-            g_memoriesConn = QObject::connect(ch->channelSignals(), &AssetChannelSignals::changed,
-                                              g_memories, [ch]() {
-                                                  if (!g_memories || !g_memories->index())
+            if (graph().memoriesConn)
+                QObject::disconnect(graph().memoriesConn);
+            graph().memoriesConn = QObject::connect(ch->channelSignals(), &AssetChannelSignals::changed,
+                                              graph().memories, [ch]() {
+                                                  if (!graph().memories || !graph().memories->index())
                                                       return;
                                                   for (const MemoryFetch &row : ch->memoryRows())
-                                                      g_memories->index()->ingestRemote(row.record,
+                                                      graph().memories->index()->ingestRemote(row.record,
                                                                                        row.bytes);
-                                                  g_memories->refresh();
+                                                  graph().memories->refresh();
                                               });
             ch->ensureMemories();
         };
@@ -264,13 +276,13 @@ void pointMemoriesAt(ArtworkSession *session)
         wire();
         return;
     }
-    g_afterFirstFrame = std::move(wire);
+    graph().afterFirstFrame = std::move(wire);
 }
 
 void onSessionWillDestroy(ArtworkSession *session)
 {
-    if (g_session == session) {
-        g_session = nullptr;
+    if (graph().session == session) {
+        graph().session = nullptr;
         pointLeaveByAt(nullptr);
         pointFrameAt(nullptr);
         pointPortsAt(nullptr);
@@ -285,10 +297,10 @@ void onSessionWillDestroy(ArtworkSession *session)
 void ArtworkSession::releaseAfterFirstFrame()
 {
     SkinController::instance()->releaseStartupPaint();
-    if (!g_afterFirstFrame)
+    if (!graph().afterFirstFrame)
         return;
-    std::function<void()> fn = std::move(g_afterFirstFrame);
-    g_afterFirstFrame = nullptr;
+    std::function<void()> fn = std::move(graph().afterFirstFrame);
+    graph().afterFirstFrame = nullptr;
     fn();
 }
 
@@ -312,7 +324,7 @@ void ArtworkSession::attachTo(TodayViewModel *viewModel)
     // Brief 14 K26. The session stays Today's child; only a note of it is
     // process-wide, so today->findChild<ArtworkSession *>() keeps its answer.
     // A Leave-by made before this point is re-pointed now. Ports too (Brief 16).
-    g_session = session;
+    graph().session = session;
     pointLeaveByAt(session);
     pointPortsAt(session);
     pointPackAt(session);
@@ -326,9 +338,9 @@ void ArtworkSession::attachTo(LeaveByViewModel *viewModel)
     if (!viewModel)
         return;
     setWillDestroyHook(&onSessionWillDestroy);
-    g_leaveBy = viewModel;
-    if (g_session)
-        viewModel->setTripRepository(g_session->tripRepository());
+    graph().leaveBy = viewModel;
+    if (graph().session)
+        viewModel->setTripRepository(graph().session->tripRepository());
 }
 
 void ArtworkSession::attachTo(PortsViewModel *viewModel)
@@ -336,8 +348,8 @@ void ArtworkSession::attachTo(PortsViewModel *viewModel)
     if (!viewModel)
         return;
     setWillDestroyHook(&onSessionWillDestroy);
-    g_ports = viewModel;
-    pointPortsAt(g_session);
+    graph().ports = viewModel;
+    pointPortsAt(graph().session);
 }
 
 void ArtworkSession::attachTo(PackViewModel *viewModel)
@@ -345,8 +357,8 @@ void ArtworkSession::attachTo(PackViewModel *viewModel)
     if (!viewModel)
         return;
     setWillDestroyHook(&onSessionWillDestroy);
-    g_pack = viewModel;
-    pointPackAt(g_session);
+    graph().pack = viewModel;
+    pointPackAt(graph().session);
 }
 
 void ArtworkSession::attachTo(PrepareViewModel *viewModel)
@@ -354,8 +366,8 @@ void ArtworkSession::attachTo(PrepareViewModel *viewModel)
     if (!viewModel)
         return;
     setWillDestroyHook(&onSessionWillDestroy);
-    g_prepare = viewModel;
-    pointPrepareAt(g_session);
+    graph().prepare = viewModel;
+    pointPrepareAt(graph().session);
 }
 
 void ArtworkSession::attachTo(MemoriesViewModel *viewModel)
@@ -363,8 +375,8 @@ void ArtworkSession::attachTo(MemoriesViewModel *viewModel)
     if (!viewModel)
         return;
     setWillDestroyHook(&onSessionWillDestroy);
-    g_memories = viewModel;
-    pointMemoriesAt(g_session);
+    graph().memories = viewModel;
+    pointMemoriesAt(graph().session);
 }
 
 void ArtworkSession::attachTo(FrameViewModel *viewModel)
@@ -372,8 +384,28 @@ void ArtworkSession::attachTo(FrameViewModel *viewModel)
     if (!viewModel)
         return;
     setWillDestroyHook(&onSessionWillDestroy);
-    g_frame = viewModel;
-    pointFrameAt(g_session);
+    graph().frame = viewModel;
+    pointFrameAt(graph().session);
+}
+
+void ArtworkSession::attachInstalled(QObject *object)
+{
+    if (auto *today = qobject_cast<TodayViewModel *>(object))
+        attachTo(today);
+    else if (auto *leaveBy = qobject_cast<LeaveByViewModel *>(object))
+        attachTo(leaveBy);
+    else if (auto *ports = qobject_cast<PortsViewModel *>(object))
+        attachTo(ports);
+    else if (auto *pack = qobject_cast<PackViewModel *>(object))
+        attachTo(pack);
+    else if (auto *prepare = qobject_cast<PrepareViewModel *>(object))
+        attachTo(prepare);
+    else if (auto *memories = qobject_cast<MemoriesViewModel *>(object))
+        attachTo(memories);
+    else if (auto *frame = qobject_cast<FrameViewModel *>(object))
+        attachTo(frame);
+    else if (auto *screening = qobject_cast<ScreeningViewModel *>(object))
+        attachTo(screening);
 }
 
 void ArtworkSession::attachTo(ScreeningViewModel *viewModel)

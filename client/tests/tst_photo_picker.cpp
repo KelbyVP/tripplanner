@@ -180,7 +180,7 @@ void TstPhotoPicker::missingPathPicksNothing()
 
 void TstPhotoPicker::appMainInjectsFolderPickerOnWindows()
 {
-    const QByteArray main = readRepo(QStringLiteral("app/main.cpp"));
+    const QByteArray main = readRepo(QStringLiteral("app/AppServices.cpp"));
     QVERIFY2(main.contains("FolderPhotoPicker"),
              "app/main.cpp injects FolderPhotoPicker on Windows");
 }

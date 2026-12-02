@@ -209,9 +209,6 @@ public:
 
     static MemoriesViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
-    using CreateAttach = void (*)(MemoriesViewModel *);
-    static void setCreateAttach(CreateAttach fn);
-
     void setIndex(CaptureIndex *index);
     CaptureIndex *index() const { return m_index; }
     void setFaceIndex(FaceIndex *faces);

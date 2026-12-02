@@ -321,9 +321,9 @@ void TstModels::theProductionRootInstallsTheRealBackend()
     // and CannotClassify for every still, the same two answers
     // NullScreenBackend gives. What it adds is that a build WITH both starts
     // screening, with no further edit to main.cpp.
-    const QString root = readText(QStringLiteral("app/main.cpp"));
+    const QString root = readText(QStringLiteral("app/AppServices.cpp"));
     QVERIFY(!root.isEmpty());
-    QVERIFY(root.contains(QStringLiteral("static OnnxScreenBackend screenBackend;")));
+    QVERIFY(root.contains(QStringLiteral("make_unique<OnnxScreenBackend>")));
     // Not "no `static NullScreenBackend`" - a plain string with no escape hatch
     // is the stronger gate, and it is why the comment above that line in
     // main.cpp says "the null backend" rather than naming the class.
@@ -356,7 +356,7 @@ void TstModels::theProductionRootReportsWhyScreeningIsUnavailable()
     // than a support call. Until review round 1 nothing in the product read
     // it, which is the same shape as an export nothing imports: it compiles,
     // it reads like working code, and it does nothing.
-    const QString root = readText(QStringLiteral("app/main.cpp"));
+    const QString root = readText(QStringLiteral("app/AppServices.cpp"));
     QVERIFY(root.contains(QStringLiteral("refuseReason()")));
 }
 

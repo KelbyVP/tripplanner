@@ -1,6 +1,9 @@
 #include "TodayViewModel.h"
 
+#include "AppConfig.h"
 #include "StartupClock.h"
+#include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "SemanticPalette.h"
 #include "AssetChannel.h"
@@ -172,29 +175,16 @@ TodayViewModel::TodayViewModel(QObject *parent)
             &m_occasions, &OccasionModel::refreshColors);
 }
 
-namespace {
-
-TodayViewModel::CreateAttach g_createAttach = nullptr;
-
-} // namespace
-
-void TodayViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_createAttach = fn;
-}
-
 TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
 {
     StartupClock::instance().mark(QStringLiteral("today_create"));
-    auto *viewModel = new TodayViewModel(nullptr);
+    auto *viewModel = qmlFreshInstance<TodayViewModel>(nullptr);
     auto *repo = FixtureRepository::instance();
     StartupClock::instance().mark(QStringLiteral("fixture_ready"));
     viewModel->setTripRepository(repo);
     StartupClock::instance().mark(QStringLiteral("repo_bound"));
-    static DayEventStore dayEvents;
-    viewModel->setDayEventStore(&dayEvents);
-    if (g_createAttach)
-        g_createAttach(viewModel);
+    viewModel->setDayEventStore(new DayEventStore(viewModel));
+    SessionInstall::fire(viewModel);
     StartupClock::instance().mark(QStringLiteral("today_created"));
     return viewModel;
 }
@@ -339,7 +329,7 @@ QString TodayViewModel::effectiveBaseUrl() const
 {
     if (!m_baseUrl.isEmpty())
         return m_baseUrl;
-    return qEnvironmentVariable("TP_URL").trimmed();
+    return AppConfig::fromEnvironment().url;
 }
 
 void TodayViewModel::maybeEnsurePostcard()
@@ -352,10 +342,10 @@ void TodayViewModel::maybeEnsurePostcard()
         m_channel->setBaseUrl(url);
 
     if (m_channel->password().isEmpty()) {
-        const QString email = qEnvironmentVariable("TP_ARTWORK_EMAIL").trimmed();
-        if (!email.isEmpty())
-            m_channel->setEmail(email);
-        m_channel->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
+        const AppConfig config = AppConfig::fromEnvironment();
+        if (!config.artworkEmail.isEmpty())
+            m_channel->setEmail(config.artworkEmail);
+        m_channel->setPassword(config.artworkPassword);
     }
 
     // K5: the repository already chose live, last-good, or fixture rows, so the
@@ -448,13 +438,13 @@ void TodayViewModel::maybeEnsureCaption()
     if (!url.isEmpty())
         m_captions->setBaseUrl(url);
 
-    const QString email = qEnvironmentVariable("TP_ARTWORK_EMAIL").trimmed();
-    if (!email.isEmpty())
-        m_captions->setEmail(email);
+    const AppConfig config = AppConfig::fromEnvironment();
+    if (!config.artworkEmail.isEmpty())
+        m_captions->setEmail(config.artworkEmail);
     if (m_channel && !m_channel->password().isEmpty())
         m_captions->setPassword(m_channel->password());
     else if (m_captions->password().isEmpty())
-        m_captions->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
+        m_captions->setPassword(config.artworkPassword);
 
     // K12: the caption is day-keyed, so an empty live title still gets one.
     const DayRow *day = visibleDayRow();

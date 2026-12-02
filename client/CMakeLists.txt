@@ -167,6 +167,7 @@ qt_add_library(TripPlannerSkin STATIC
     capture/CaptureController.cpp
     capture/ScanSession.cpp
     platform/PlatformCapabilities.cpp
+    platform/WinFolderDialog.cpp
 )
 target_include_directories(TripPlannerSkin PUBLIC ${TP_CLIENT_INCLUDES})
 target_link_libraries(TripPlannerSkin PUBLIC

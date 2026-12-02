@@ -1,4 +1,5 @@
 #include "UpdateViewModel.h"
+#include "ui/QmlSingleton.h"
 
 #include "UpdateApplier.h"
 #include <QCoreApplication>
@@ -47,13 +48,9 @@ UpdateViewModel::UpdateViewModel(QObject *parent)
     }
 }
 
-UpdateViewModel *UpdateViewModel::create(QQmlEngine *, QJSEngine *)
+UpdateViewModel *UpdateViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    static UpdateViewModel *s_instance = nullptr;
-    if (!s_instance) {
-        s_instance = new UpdateViewModel();
-    }
-    return s_instance;
+    return qmlSingleton<UpdateViewModel>(engine, [] { return new UpdateViewModel(); });
 }
 
 QString UpdateViewModel::currentVersion() const

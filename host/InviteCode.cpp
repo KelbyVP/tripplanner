@@ -1,6 +1,6 @@
 #include "InviteCode.h"
 
-#include <QtEnvironmentVariables>
+#include "AppConfig.h"
 
 InviteCode::InviteCode(QString text)
     : m_text(std::move(text))
@@ -44,7 +44,7 @@ InviteCode InviteCode::fromArguments(const QStringList &args)
 
 InviteCode InviteCode::fromEnvironment()
 {
-    return InviteCode(qEnvironmentVariable("TP_INVITE_CODE").trimmed());
+    return InviteCode(AppConfig::fromEnvironment().inviteCode);
 }
 
 QString InviteCode::text() const

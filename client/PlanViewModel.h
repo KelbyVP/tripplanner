@@ -94,9 +94,6 @@ public:
 
     static PlanViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
-    using CreateAttach = void (*)(PlanViewModel *);
-    static void setCreateAttach(CreateAttach fn);
-
     void setTripRepository(ITripRepository *repo);
     ITripRepository *tripRepository() const { return m_trips; }
 

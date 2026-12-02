@@ -1,4 +1,5 @@
 #include "ActionRegistry.h"
+#include "ui/QmlSingleton.h"
 
 #include "ActionCatalogue.h"
 #include "platform/ICapabilities.h"
@@ -37,11 +38,9 @@ ActionRegistry *ActionRegistry::instance()
     return registry;
 }
 
-ActionRegistry *ActionRegistry::create(QQmlEngine *, QJSEngine *)
+ActionRegistry *ActionRegistry::create(QQmlEngine *engine, QJSEngine *)
 {
-    ActionRegistry *registry = instance();
-    QQmlEngine::setObjectOwnership(registry, QQmlEngine::CppOwnership);
-    return registry;
+    return qmlSingleton<ActionRegistry>(engine, [] { return ActionRegistry::instance(); });
 }
 
 bool ActionRegistry::hasKeyboard() const

@@ -1,4 +1,5 @@
 #include "PortClimateAdvisoryService.h"
+#include "ui/QmlSingleton.h"
 
 #include "PackReader.h"
 
@@ -54,12 +55,9 @@ PortClimateAdvisoryService::PortClimateAdvisoryService(QObject *parent)
 
 PortClimateAdvisoryService *PortClimateAdvisoryService::create(QQmlEngine *engine, QJSEngine *)
 {
-    static PortClimateAdvisoryService *instance = nullptr;
-    if (!instance) {
-        instance = new PortClimateAdvisoryService(engine);
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+    return qmlSingleton<PortClimateAdvisoryService>(engine, [engine] {
+        return new PortClimateAdvisoryService(engine);
+    });
 }
 
 static void setTemps(PortClimate &climate, int minC, int maxC) {

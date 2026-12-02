@@ -1,6 +1,7 @@
 // SessionAttach.cpp: the two attachTo overloads live in app so Host never
 // includes a ViewModel header. Cross-attach cases belong here, not in host.
 #include "TpNoModalDialogs.h"
+#include "ui/SessionInstall.h"
 
 #include <QtTest>
 #include <QCoreApplication>
@@ -464,12 +465,7 @@ void TstSessionAttach::aRemoteRowIsIngestedIntoTheOpenIndex()
 void TstSessionAttach::init()
 {
     clearIdentityEnv();
-    TodayViewModel::setCreateAttach(nullptr);
-    LeaveByViewModel::setCreateAttach(nullptr);
-    PortsViewModel::setCreateAttach(nullptr);
-    PackViewModel::setCreateAttach(nullptr);
-    MemoriesViewModel::setCreateAttach(nullptr);
-    FrameViewModel::setCreateAttach(nullptr);
+    SessionInstall::clear();
 }
 
 void TstSessionAttach::sessionBindsRepositoryToToday()
@@ -1036,7 +1032,7 @@ void TstSessionAttach::aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBac
 
 void TstSessionAttach::createAttachesIdleChannelWhenEnvUnset()
 {
-    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    SessionInstall::arm(&ServerSession::attachInstalled);
     QQmlEngine engine;
     TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
     QVERIFY(today);
@@ -1061,8 +1057,7 @@ void TstSessionAttach::attachToNullIsNoOp()
 
 void TstSessionAttach::bothCreateOrdersHandLeaveByTheOneRepositoryWithAFeed()
 {
-    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
-    LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    SessionInstall::arm(&ServerSession::attachInstalled);
     QQmlEngine engine;
 
     TodayViewModel *todayFirst = TodayViewModel::create(&engine, nullptr);
@@ -1089,8 +1084,7 @@ void TstSessionAttach::bothCreateOrdersHandLeaveByTheOneRepositoryWithAFeed()
 
 void TstSessionAttach::bothOrdersLeaveExactlyOneSessionOwnedByToday()
 {
-    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
-    LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    SessionInstall::arm(&ServerSession::attachInstalled);
     QQmlEngine engine;
 
     TodayViewModel *todayFirst = TodayViewModel::create(&engine, nullptr);
@@ -1114,8 +1108,7 @@ void TstSessionAttach::anIdleSessionKeepsTheLookLockStrings()
 {
     qunsetenv("TP_URL");
     SkinController::setLookLock(true);
-    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
-    LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    SessionInstall::arm(&ServerSession::attachInstalled);
     QQmlEngine engine;
 
     TodayViewModel *today = TodayViewModel::create(&engine, nullptr);

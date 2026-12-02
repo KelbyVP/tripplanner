@@ -1,4 +1,5 @@
 #include "TpNoModalDialogs.h"
+#include "ui/SessionInstall.h"
 
 #include <QtTest>
 #include <QDate>
@@ -55,9 +56,9 @@ private slots:
 
 namespace {
 bool g_prepareAttached = false;
-void markPrepareAttached(PrepareViewModel *vm)
+void markPrepareAttached(QObject *object)
 {
-    g_prepareAttached = vm != nullptr;
+    g_prepareAttached = qobject_cast<PrepareViewModel *>(object) != nullptr;
 }
 }
 
@@ -270,7 +271,7 @@ void TstPrepareViewModel::repositorySwapClearsRequirements()
 
 void TstPrepareViewModel::createSingletonAccess()
 {
-    PrepareViewModel::setCreateAttach(&markPrepareAttached);
+    SessionInstall::arm(&markPrepareAttached);
     PrepareViewModel *a = PrepareViewModel::create(nullptr, nullptr);
     QVERIFY(g_prepareAttached);
     PrepareViewModel *b = PrepareViewModel::create(nullptr, nullptr);

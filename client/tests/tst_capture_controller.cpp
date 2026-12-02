@@ -513,7 +513,7 @@ void TstCaptureController::wireProductionPlantsNoFakeAndMainConstructsGraph()
              "face idle timer calls indexIdle");
     QVERIFY2(wireBody.contains("m_faceIdle.start()"), "face idle timer started");
 
-    const QByteArray main = readRepo(QStringLiteral("app/main.cpp"));
+    const QByteArray main = readRepo(QStringLiteral("app/AppServices.cpp"));
     QVERIFY2(main.contains("setScanner"), "main.cpp constructs the scanner");
     QVERIFY2(main.contains("setFaceIndex"), "main.cpp constructs FaceIndex");
     QVERIFY2(main.contains("QtLocationSource"), "main.cpp constructs QtLocationSource");

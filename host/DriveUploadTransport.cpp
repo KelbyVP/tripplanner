@@ -1,5 +1,7 @@
 #include "DriveUploadTransport.h"
 
+#include "AppConfig.h"
+
 #include "capture/DriveTransport.h"
 
 #include "DriveOAuth.h"
@@ -127,7 +129,7 @@ QString DriveUploadTransport::oauthClientId()
     // The environment still wins when it names a client. Unset, the build
     // consents as the registered Android client above - a public id, so
     // baking it in invents no secret.
-    const QString fromEnvironment = qEnvironmentVariable("TP_GOOGLE_DRIVE_CLIENT_ID");
+    const QString fromEnvironment = AppConfig::fromEnvironment().driveClientId;
     return fromEnvironment.isEmpty() ? QLatin1String(kRegisteredClientId)
                                      : fromEnvironment;
 }

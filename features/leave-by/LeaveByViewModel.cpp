@@ -1,5 +1,9 @@
 #include "LeaveByViewModel.h"
 
+#include "AppConfig.h"
+#include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
+
 #include "CheckinVerb.h"
 #include "platform/INotifierPlatform.h"
 #include "StartupClock.h"
@@ -202,8 +206,6 @@ LeaveByViewModel::LeaveByViewModel(QObject *parent)
 
 namespace {
 
-LeaveByViewModel::CreateAttach g_createAttach = nullptr;
-
 /// Brief 14 K25's table, by name. shareRefusalLines() is still the one place
 /// the five wordings are spelled; this is what stops a caller reading one of
 /// them out with a bare number, which is unreadable at the call site and is
@@ -217,15 +219,10 @@ QString refusalLine(ShareRefusal row)
 
 } // namespace
 
-void LeaveByViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_createAttach = fn;
-}
-
 LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
 {
     StartupClock::instance().mark(QStringLiteral("leaveby_create"));
-    auto *viewModel = new LeaveByViewModel(nullptr);
+    auto *viewModel = qmlFreshInstance<LeaveByViewModel>(nullptr);
     // K4. The composition root names the one place last-good leave-by
     // snapshots live, the same writable location every other cache on this
     // client already uses. The ViewModel itself decides nothing about it.
@@ -235,8 +232,7 @@ LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
     // The hook then hands over the one live repository if one already exists,
     // or remembers this Leave-by until it does.
     viewModel->setTripRepository(FixtureRepository::instance());
-    if (g_createAttach)
-        g_createAttach(viewModel);
+    SessionInstall::fire(viewModel);
     return viewModel;
 }
 
@@ -376,7 +372,7 @@ void LeaveByViewModel::updateTick()
 
 bool LeaveByViewModel::configuredForAServer() const
 {
-    return !qEnvironmentVariable("TP_URL").trimmed().isEmpty();
+    return AppConfig::fromEnvironment().hasUrl();
 }
 
 void LeaveByViewModel::refreshGroupRows()

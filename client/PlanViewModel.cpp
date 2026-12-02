@@ -1,4 +1,6 @@
 #include "PlanViewModel.h"
+#include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "TripGateViewModel.h"
 #include "RecordId.h"
@@ -100,7 +102,6 @@ QHash<int, QByteArray> SegmentListModel::roleNames() const
 }
 
 namespace {
-PlanViewModel::CreateAttach g_attach = nullptr;
 
 SegmentCatalogStore &ownedSegments()
 {
@@ -127,22 +128,15 @@ PlanViewModel::PlanViewModel(SegmentCatalogStore *segments, QObject *parent)
     reloadSegments();
 }
 
-PlanViewModel *PlanViewModel::create(QQmlEngine *, QJSEngine *)
+PlanViewModel *PlanViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    static PlanViewModel *instance = nullptr;
-    if (!instance) {
-        instance = new PlanViewModel();
-        if (g_attach)
-            g_attach(instance);
-        QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    }
-    return instance;
+    return qmlSingleton<PlanViewModel>(engine, [] {
+        auto *instance = new PlanViewModel();
+        SessionInstall::fire(instance);
+        return instance;
+    });
 }
 
-void PlanViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_attach = fn;
-}
 
 void PlanViewModel::setTripRepository(ITripRepository *repo)
 {

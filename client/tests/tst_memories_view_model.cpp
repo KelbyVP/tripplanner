@@ -1,4 +1,5 @@
 #include "TpNoModalDialogs.h"
+#include "ui/SessionInstall.h"
 
 #include <QtTest>
 #include <QDate>
@@ -66,9 +67,10 @@ namespace {
 
 int g_attachCalls = 0;
 
-void markAttach(MemoriesViewModel *)
+void markAttach(QObject *object)
 {
-    ++g_attachCalls;
+    if (qobject_cast<MemoriesViewModel *>(object))
+        ++g_attachCalls;
 }
 
 CaptureRecord photo(const QString &id, const QString &source, const QString &day)
@@ -87,14 +89,14 @@ CaptureRecord photo(const QString &id, const QString &source, const QString &day
 
 void TstMemoriesViewModel::createCallsAttachOnce()
 {
-    MemoriesViewModel::setCreateAttach(&markAttach);
+    SessionInstall::arm(&markAttach);
     QQmlEngine engine;
     MemoriesViewModel *vm = MemoriesViewModel::create(&engine, nullptr);
     QVERIFY(vm);
     QCOMPARE(g_attachCalls, 1);
     MemoriesViewModel::create(&engine, nullptr);
     QCOMPARE(g_attachCalls, 1);
-    MemoriesViewModel::setCreateAttach(nullptr);
+    SessionInstall::clear();
 }
 
 void TstMemoriesViewModel::nullIndexIsEmptyTwoWords()

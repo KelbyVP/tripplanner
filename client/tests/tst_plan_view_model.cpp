@@ -1,4 +1,5 @@
 #include "PlanViewModel.h"
+#include "ui/SessionInstall.h"
 #include "SegmentCatalogStore.h"
 #include "fake/FakeTripRepository.h"
 
@@ -144,12 +145,8 @@ static bool s_attached = false;
 
 void TstPlanViewModel::testFactoryAndRefresh()
 {
-    // Test setCreateAttach and create
     s_attached = false;
-    PlanViewModel::setCreateAttach([](PlanViewModel *vm) {
-        Q_UNUSED(vm);
-        s_attached = true;
-    });
+    SessionInstall::arm([](QObject *) { s_attached = true; });
 
     PlanViewModel *vm = PlanViewModel::create(nullptr, nullptr);
     QVERIFY(vm != nullptr);
@@ -169,7 +166,7 @@ void TstPlanViewModel::testFactoryAndRefresh()
     QCOMPARE(vm->totalDays(), 0);
 
     // create() caches one CppOwnership instance — do not delete.
-    PlanViewModel::setCreateAttach(nullptr);
+    SessionInstall::clear();
 }
 
 void TstPlanViewModel::segmentChromeAndCatalogWrites()

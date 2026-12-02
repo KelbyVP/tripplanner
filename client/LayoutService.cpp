@@ -1,4 +1,5 @@
 #include "LayoutService.h"
+#include "ui/QmlSingleton.h"
 
 #include <cmath>
 
@@ -13,11 +14,9 @@ LayoutService *LayoutService::instance()
     return layout;
 }
 
-LayoutService *LayoutService::create(QQmlEngine *, QJSEngine *)
+LayoutService *LayoutService::create(QQmlEngine *engine, QJSEngine *)
 {
-    LayoutService *layout = instance();
-    QQmlEngine::setObjectOwnership(layout, QQmlEngine::CppOwnership);
-    return layout;
+    return qmlSingleton<LayoutService>(engine, [] { return LayoutService::instance(); });
 }
 
 void LayoutService::setViewport(qreal widthDp, qreal heightDp)

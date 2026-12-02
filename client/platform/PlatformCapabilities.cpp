@@ -1,4 +1,5 @@
 #include "platform/PlatformCapabilities.h"
+#include "ui/QmlSingleton.h"
 
 #include <QSysInfo>
 
@@ -34,11 +35,9 @@ PlatformCapabilities *PlatformCapabilities::instance()
     return caps;
 }
 
-PlatformCapabilities *PlatformCapabilities::create(QQmlEngine *, QJSEngine *)
+PlatformCapabilities *PlatformCapabilities::create(QQmlEngine *engine, QJSEngine *)
 {
-    PlatformCapabilities *caps = instance();
-    QQmlEngine::setObjectOwnership(caps, QQmlEngine::CppOwnership);
-    return caps;
+    return qmlSingleton<PlatformCapabilities>(engine, [] { return PlatformCapabilities::instance(); });
 }
 
 QString PlatformCapabilities::platformName()

@@ -217,7 +217,7 @@ void TstUpdateService::appStampComesFromProjectVersion()
     QVERIFY(QString::fromUtf8(appCmake.readAll())
                 .contains(QStringLiteral("TP_APP_VERSION=\"${PROJECT_VERSION}\"")));
 
-    QFile mainCpp(QStringLiteral(TP_REPO_ROOT "/app/main.cpp"));
+    QFile mainCpp(QStringLiteral(TP_REPO_ROOT "/app/AppServices.cpp"));
     QVERIFY(mainCpp.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString mainText = QString::fromUtf8(mainCpp.readAll());
     QVERIFY(mainText.contains(QStringLiteral("TP_APP_VERSION")));

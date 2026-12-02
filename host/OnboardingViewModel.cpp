@@ -1,11 +1,12 @@
 #include "OnboardingViewModel.h"
 
+#include "AppConfig.h"
+
 #include "FixtureRepository.h"
 #include "InviteCode.h"
 #include "OnboardingService.h"
 
 #include <QCoreApplication>
-#include <QtEnvironmentVariables>
 #include <QPointer>
 #include <QSettings>
 #include <QVariantMap>
@@ -43,7 +44,7 @@ QString translateError(const QString &error)
 OnboardingViewModel::OnboardingViewModel(OnboardingService &service, QObject *parent)
     : QObject(parent)
     , m_service(service)
-    , m_deviceLabel(qEnvironmentVariable("TP_DEVICE_LABEL"))
+    , m_deviceLabel(AppConfig::fromEnvironment().deviceLabel)
 {
     m_isOnboarded = m_service.hasCredentials();
 }

@@ -1,11 +1,12 @@
 #include "FrameViewModel.h"
+#include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "ChannelState.h"
 #include "SyncChip.h"
 
 namespace {
 
-FrameViewModel::CreateAttach g_createAttach = nullptr;
 
 bool sameRow(const FrameChromeRow &a, const FrameChromeRow &b)
 {
@@ -22,24 +23,16 @@ FrameViewModel::FrameViewModel(QObject *parent)
 {
 }
 
-void FrameViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_createAttach = fn;
-}
-
-FrameViewModel *FrameViewModel::create(QQmlEngine *, QJSEngine *)
+FrameViewModel *FrameViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
     // One instance for every engine, on C++ ownership, matching Ports, Pack and
     // Memories: the frame is over every screen, so a second one would be a
     // second answer to the same question.
-    static FrameViewModel *instance = nullptr;
-    if (!instance) {
-        instance = new FrameViewModel(nullptr);
-        if (g_createAttach)
-            g_createAttach(instance);
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+    return qmlSingleton<FrameViewModel>(engine, [] {
+        auto *instance = new FrameViewModel(nullptr);
+        SessionInstall::fire(instance);
+        return instance;
+    });
 }
 
 void FrameViewModel::setTripRepository(ITripRepository *repo)

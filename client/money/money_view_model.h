@@ -25,9 +25,6 @@ public:
 
     static MoneyViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
-    using CreateAttach = void (*)(MoneyViewModel *);
-    static void setCreateAttach(CreateAttach fn);
-
     void setTripRepository(ITripRepository *repo);
     ITripRepository *tripRepository() const { return m_repo; }
 

@@ -1,5 +1,6 @@
 // Brief 17. PackViewModel paints last-good, splits reasons, and never names a channel.
 #include "TpNoModalDialogs.h"
+#include "ui/SessionInstall.h"
 
 #include <QtTest>
 #include <QFile>
@@ -40,9 +41,10 @@ namespace {
 
 int g_attachCalls = 0;
 
-void markAttach(PackViewModel *)
+void markAttach(QObject *object)
 {
-    ++g_attachCalls;
+    if (qobject_cast<PackViewModel *>(object))
+        ++g_attachCalls;
 }
 
 QJsonObject includeLine(const QString &id, const QString &name, const QString &reason,
@@ -87,7 +89,7 @@ int words(const QString &text)
 
 void TstPackViewModel::createCallsAttachOnce()
 {
-    PackViewModel::setCreateAttach(&markAttach);
+    SessionInstall::arm(&markAttach);
     PackViewModel *vm = PackViewModel::create(nullptr, nullptr);
     QCOMPARE(g_attachCalls, 1);
     QVERIFY(vm->isEmpty());

@@ -1,4 +1,6 @@
 #include "PackViewModel.h"
+#include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "TravelerId.h"
 
@@ -10,7 +12,6 @@
 
 namespace {
 
-PackViewModel::CreateAttach g_createAttach = nullptr;
 
 QPair<QString, QString> splitReason(const QString &reason)
 {
@@ -194,23 +195,14 @@ PackViewModel *PackViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
     // One instance for every engine, on C++ ownership, matching Ports and
     // Memories. Parenting the instance to the first engine let that engine's
-    // destructor delete it and leave this static dangling for the next
-    // engine's singleton lookup.
-    Q_UNUSED(engine)
-    static PackViewModel *instance = nullptr;
-    if (!instance) {
-        instance = new PackViewModel(nullptr);
-        if (g_createAttach)
-            g_createAttach(instance);
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+    // destructor delete it and leave the cached pointer dangling.
+    return qmlSingleton<PackViewModel>(engine, [] {
+        auto *instance = new PackViewModel(nullptr);
+        SessionInstall::fire(instance);
+        return instance;
+    });
 }
 
-void PackViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_createAttach = fn;
-}
 
 void PackViewModel::setTripRepository(ITripRepository *repo)
 {

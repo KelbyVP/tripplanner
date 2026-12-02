@@ -64,9 +64,6 @@ public:
 
     static PortsViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
-    using CreateAttach = void (*)(PortsViewModel *);
-    static void setCreateAttach(CreateAttach fn);
-
     /// Non-owning. The only data seam. Null leaves the empty plate.
     void setTripRepository(ITripRepository *repo);
     ITripRepository *tripRepository() const { return m_trips; }

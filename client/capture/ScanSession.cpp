@@ -1,4 +1,5 @@
 #include "capture/ScanSession.h"
+#include "ui/QmlSingleton.h"
 
 #include "capture/ClockAnchor.h"
 #include "capture/DayShortlist.h"
@@ -46,11 +47,9 @@ ScanSession *ScanSession::instance()
     return scan;
 }
 
-ScanSession *ScanSession::create(QQmlEngine *, QJSEngine *)
+ScanSession *ScanSession::create(QQmlEngine *engine, QJSEngine *)
 {
-    ScanSession *scan = instance();
-    QQmlEngine::setObjectOwnership(scan, QQmlEngine::CppOwnership);
-    return scan;
+    return qmlSingleton<ScanSession>(engine, [] { return ScanSession::instance(); });
 }
 
 QVector<ScanOffer> ScanSession::offers() const

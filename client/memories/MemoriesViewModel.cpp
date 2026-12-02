@@ -1,4 +1,6 @@
 #include "memories/MemoriesViewModel.h"
+#include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 #include "capture/LocationSource.h"
 
 #include "ITripRepository.h"
@@ -23,8 +25,11 @@ QString whenStamp(const QString &iso, const QString &pattern);
 
 namespace {
 
-MemoriesViewModel::CreateAttach g_createAttach = nullptr;
-const ScreeningService *g_productionScreening = nullptr;
+const ScreeningService *&productionScreening()
+{
+    static const ScreeningService *installed = nullptr;
+    return installed;
+}
 
 QString wordCountEmpty()
 {
@@ -159,25 +164,17 @@ MemoriesViewModel::MemoriesViewModel(QObject *parent, const IClock &clock)
 
 MemoriesViewModel *MemoriesViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    static MemoriesViewModel *instance = nullptr;
-    if (!instance) {
-        instance = new MemoriesViewModel(nullptr);
-        instance->setScreening(g_productionScreening);
-        if (g_createAttach)
-            g_createAttach(instance);
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
-}
-
-void MemoriesViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_createAttach = fn;
+    return qmlSingleton<MemoriesViewModel>(engine, [] {
+        auto *instance = new MemoriesViewModel(nullptr);
+        instance->setScreening(productionScreening());
+        SessionInstall::fire(instance);
+        return instance;
+    });
 }
 
 void MemoriesViewModel::setProductionScreening(const ScreeningService *screening)
 {
-    g_productionScreening = screening;
+    productionScreening() = screening;
 }
 
 void MemoriesViewModel::setIndex(CaptureIndex *index)

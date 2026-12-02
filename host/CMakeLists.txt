@@ -30,6 +30,7 @@ set(TP_SOURCES
     InviteCode.cpp
     OnboardingService.cpp
     OnboardingViewModel.cpp
+    ChannelIdentityPolicy.cpp
 )
 qt_add_library(TripPlannerHost STATIC ${TP_SOURCES})
 target_include_directories(TripPlannerHost PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -37,7 +38,8 @@ target_link_libraries(TripPlannerHost PUBLIC TripPlannerClient TripPlannerKit Qt
 tp_forbid_network(TripPlannerHost)
 
 set(TP_NETWORK_SOURCES
-    ArtworkSession.cpp
+    ServerSession.cpp
+    SyncWiring.cpp
     QNetworkArtworkTransport.cpp
     DriveHttp.cpp
     DriveUploadTransport.cpp

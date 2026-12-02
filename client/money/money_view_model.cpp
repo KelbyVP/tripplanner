@@ -1,4 +1,6 @@
 #include "money_view_model.h"
+#include "ui/QmlSingleton.h"
+#include "ui/SessionInstall.h"
 
 #include "PackReader.h"
 #include "TripRepositorySignals.h"
@@ -94,10 +96,6 @@ double lineAmount(const QJsonObject &line, int partySize, int portDays)
 
 } // namespace
 
-namespace {
-MoneyViewModel::CreateAttach g_moneyAttach = nullptr;
-}
-
 MoneyViewModel::MoneyViewModel(QObject *parent)
     : QObject(parent), m_repo(nullptr)
 {
@@ -116,21 +114,13 @@ MoneyViewModel::MoneyViewModel(ITripRepository *repo, QObject *parent)
 
 MoneyViewModel *MoneyViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    static MoneyViewModel *instance = nullptr;
-    if (!instance) {
-        instance = new MoneyViewModel(engine);
-        if (g_moneyAttach) {
-            g_moneyAttach(instance);
-        }
-    }
-    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
-    return instance;
+    return qmlSingleton<MoneyViewModel>(engine, [engine] {
+        auto *instance = new MoneyViewModel(engine);
+        SessionInstall::fire(instance);
+        return instance;
+    });
 }
 
-void MoneyViewModel::setCreateAttach(CreateAttach fn)
-{
-    g_moneyAttach = fn;
-}
 
 void MoneyViewModel::setTripRepository(ITripRepository *repo)
 {
