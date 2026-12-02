@@ -6,10 +6,10 @@
 #include "capture/DayBinder.h"
 #include "capture/DayShortlist.h"
 #include "capture/DuplicateGrouper.h"
-#include "capture/EyeState.h"
+#include "media/IEyeClassifier.h"
 #include "capture/FrameScore.h"
 #include "capture/MediaImport.h"
-#include "capture/MediaInstant.h"
+#include "media/MediaInstant.h"
 #include "capture/ScanState.h"
 #include "platform/IPlatformServices.h"
 
@@ -112,7 +112,7 @@ public:
     void setStorage(StorageSource *storage);
     void setClock(ClockSource *clock);
     void setTrip(const TripWindow &trip);
-    void setEye(EyeState *eye);
+    void setEye(IEyeClassifier *eye);
 
     QString mediaRoot() const { return m_mediaRoot; }
     QString toast() const { return m_toast; }
@@ -128,7 +128,7 @@ private:
     IPlatformServices *m_platform{nullptr};
     StorageSource *m_storage{nullptr};
     ClockSource *m_clock{nullptr};
-    EyeState *m_eye{nullptr};
+    IEyeClassifier *m_eye{nullptr};
     TripWindow m_trip;
     QString m_mediaRoot;
     QString m_toast;

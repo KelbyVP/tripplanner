@@ -18,7 +18,7 @@
 #include "capture/CaptureController.h"
 #include "support/FakeCaptureSources.h"
 #include "capture/FolderPhotoPicker.h"
-#include "capture/MediaInstant.h"
+#include "media/MediaInstant.h"
 #include "capture/MediaImport.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePhotoPicker.h"
@@ -592,7 +592,7 @@ void TstMediaImport::grepTwinsGone()
     QVERIFY2(!import.contains("walkIfd"), "MediaImport must not walk TIFF");
     QVERIFY2(!import.contains("parseTiff"), "MediaImport must not own a TIFF parser");
     QVERIFY2(!import.contains("asciiFromIfd"), "MediaImport must not walk IFD entries");
-    const QByteArray ocec = readRepo(QStringLiteral("client/capture/OcecEyeBackend.cpp"));
+    const QByteArray ocec = readRepo(QStringLiteral("client/faces/OcecEyeBackend.cpp"));
     QVERIFY2(!ocec.contains("dlopen(\"libonnxruntime.so\""),
              "OcecEyeBackend must not dlopen ORT");
     const QByteArray ort = readRepo(QStringLiteral("client/faces/OrtSession.cpp"));

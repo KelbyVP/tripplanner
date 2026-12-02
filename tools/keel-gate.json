@@ -12,5 +12,26 @@
   ],
   "leftover_map": "docs/keel-leftover-map.json",
   "secret_pattern": "firebase(?:-service-account|-adminsdk)?|TP_ADMIN(?:_EMAIL|_PASSWORD)?|pb-superuser|PocketBase",
-  "storage_pattern": "JsonFileStore|QSaveFile|QSettings|\\bsqlite3?\\b|\\bofstream\\b|\\bfopen\\s*\\(|QIODevice::\\s*(?:WriteOnly|ReadWrite|Append)"
+  "storage_pattern": "JsonFileStore|QSaveFile|QSettings|\\bsqlite3?\\b|\\bofstream\\b|\\bfopen\\s*\\(|QIODevice::\\s*(?:WriteOnly|ReadWrite|Append)",
+  "sub_homes": {
+    "client": {
+      "media": [],
+      "platform": [],
+      "store": [],
+      "sync": [],
+      "conflict": ["media", "sync"],
+      "faces": ["media", "platform"],
+      "screening": ["media", "faces"],
+      "capture": ["media", "store", "platform", "speech"],
+      "speech": [],
+      "memories": ["capture", "faces", "screening", "platform", "media"],
+      "money": [],
+      "pack": [],
+      "prepare": [],
+      "intown": [],
+      "backup": ["media", "platform"]
+    },
+    "allow_files": ["client/capture/QtScreenMedia.h"],
+    "host_js_roots": ["host/pb_hooks", "host/pb_migrations"]
+  }
 }

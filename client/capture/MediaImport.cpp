@@ -2,7 +2,7 @@
 
 #include "capture/CaptureHash.h"
 #include "capture/CaptureKindTable.h"
-#include "capture/MediaInstant.h"
+#include "media/MediaInstant.h"
 #include "RecordId.h"
 
 #include <QDateTime>

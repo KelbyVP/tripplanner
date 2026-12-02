@@ -996,12 +996,12 @@ void TstSessionAttach::screeningTakesTheIndexWithNoSessionAndNoNull()
 
     ScreeningViewModel screening(nullptr);
     ArtworkSession::attachTo(&screening);
-    QCOMPARE(screening.index(), static_cast<CaptureIndex *>(&idx));
+    QCOMPARE(screening.index(), static_cast<ICaptureCatalog *>(&idx));
     QCOMPARE(screening.proposedCount(), 0);
     QCOMPARE(screening.heldBackCount(), 0);
 
     ArtworkSession::attachTo(static_cast<ScreeningViewModel *>(nullptr));
-    QCOMPARE(screening.index(), static_cast<CaptureIndex *>(&idx));
+    QCOMPARE(screening.index(), static_cast<ICaptureCatalog *>(&idx));
 
     screening.setIndex(nullptr);
     cap->setIndex(nullptr);

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "screening/MetadataScreenRule.h"
-#include "screening/ScreenVerdict.h"
+#include "media/ScreenVerdict.h"
 
 #include <QByteArray>
 #include <QVector>

@@ -2,12 +2,13 @@
 
 #include "faces/FaceDetector.h"
 #include "faces/FaceSignature.h"
+#include "media/ICaptureCatalog.h"
+#include "media/IFaceIndexer.h"
 
 #include <QSet>
 #include <QString>
 #include <QVector>
 
-class CaptureIndex;
 class FaceEmbedder;
 
 struct FaceRow {
@@ -30,7 +31,7 @@ struct GalleryRow {
 };
 
 /// One faces/<scopeId>/index.json. Never holds face_signature. Idle only (K36).
-class FaceIndex
+class FaceIndex : public IFaceIndexer
 {
 public:
     FaceIndex(const QString &appDataRoot, const QString &scopeId);
@@ -44,7 +45,7 @@ public:
 
     int indexIdle(const QByteArray &image, const QString &captureId);
     /// Walk visible photo/video rows and indexIdle each new id. Idle only (K36).
-    int indexVisible(CaptureIndex *index, const QString &mediaRoot);
+    int indexVisible(ICaptureCatalog &catalog, const QString &mediaRoot) override;
 
     QVector<FaceRow> faces() const;
     QVector<FaceMatchRow> matches() const;

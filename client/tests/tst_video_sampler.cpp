@@ -11,7 +11,7 @@
 #include <QHash>
 #include <QVector>
 
-#include "capture/EyeState.h"
+#include "faces/EyeState.h"
 #include "fake/FakeEyeClassifier.h"
 #include "fake/FakeFaceBackend.h"
 #include "screening/NullScreenBackend.h"

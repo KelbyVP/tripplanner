@@ -1,6 +1,6 @@
 #pragma once
 
-#include "capture/DayBinder.h"
+#include "media/TripWindow.h"
 
 #include <QByteArray>
 #include <QDate>

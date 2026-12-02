@@ -1,6 +1,6 @@
 #pragma once
 
-#include "capture/EyeState.h"
+#include "faces/EyeState.h"
 
 #include <QString>
 

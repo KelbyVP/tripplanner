@@ -433,13 +433,13 @@ void TstFaceIndex::indexVisibleSkipsKnownIdBeforeOpen()
     QCOMPARE(det.calls, 0);
 
     const QString root = QDir(h.tmp.path()).filePath(QStringLiteral("captures"));
-    QCOMPARE(idx.indexVisible(&h.index, root), 1);
+    QCOMPARE(idx.indexVisible(h.index, root), 1);
     QCOMPARE(idx.opens, 1);
     QCOMPARE(det.calls, 1);
 
     idx.opens = 0;
     idx.opened.clear();
-    QCOMPARE(idx.indexVisible(&h.index, root), 0);
+    QCOMPARE(idx.indexVisible(h.index, root), 0);
     QCOMPARE(idx.opens, 0);
     QCOMPARE(det.calls, 1);
     QVERIFY(idx.knowsCapture(h.index.listVisible().at(0).id));
@@ -459,13 +459,13 @@ void TstFaceIndex::indexVisibleOpensBytesForNewId()
     h.cap.takePhoto();
     QCOMPARE(h.index.listVisible().size(), 2);
     const QString root = QDir(h.tmp.path()).filePath(QStringLiteral("captures"));
-    QCOMPARE(idx.indexVisible(&h.index, root), 2);
+    QCOMPARE(idx.indexVisible(h.index, root), 2);
     QCOMPARE(idx.opens, 2);
     QCOMPARE(det.calls, 2);
 
     idx.opens = 0;
     h.cap.takePhoto();
-    QCOMPARE(idx.indexVisible(&h.index, root), 1);
+    QCOMPARE(idx.indexVisible(h.index, root), 1);
     QCOMPARE(idx.opens, 1);
     QCOMPARE(det.calls, 3);
 }
@@ -479,14 +479,14 @@ void TstFaceIndex::indexVisibleZeroFaceSkipsSecondOpen()
     h.cap.takePhoto();
     QCOMPARE(h.index.listVisible().size(), 1);
     const QString root = QDir(h.tmp.path()).filePath(QStringLiteral("captures"));
-    QCOMPARE(idx.indexVisible(&h.index, root), 0);
+    QCOMPARE(idx.indexVisible(h.index, root), 0);
     QCOMPARE(idx.opens, 1);
     QCOMPARE(det.calls, 1);
     QVERIFY(idx.faces().isEmpty());
     QVERIFY(idx.knowsCapture(h.index.listVisible().at(0).id));
 
     idx.opens = 0;
-    QCOMPARE(idx.indexVisible(&h.index, root), 0);
+    QCOMPARE(idx.indexVisible(h.index, root), 0);
     QCOMPARE(idx.opens, 0);
     QCOMPARE(det.calls, 1);
 }

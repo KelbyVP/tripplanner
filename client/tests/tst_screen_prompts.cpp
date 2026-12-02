@@ -36,7 +36,7 @@
 
 #include "screening/ScreenImagePrep.h"
 #include "screening/ScreenPrompts.h"
-#include "screening/ScreenVerdict.h"
+#include "media/ScreenVerdict.h"
 
 namespace {
 

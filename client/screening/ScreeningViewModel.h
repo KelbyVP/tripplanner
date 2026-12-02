@@ -1,8 +1,8 @@
 #pragma once
 
-#include "capture/CaptureIndex.h"
+#include "media/ICaptureCatalog.h"
 #include "screening/IScreenMediaSource.h"
-#include "screening/ScreenVerdict.h"
+#include "media/ScreenVerdict.h"
 #include "screening/ScreeningService.h"
 
 #include <QAbstractListModel>
@@ -103,8 +103,8 @@ public:
     /// applied by `create`, matching CaptureController::setProductionMedia.
     static void setProductionParts(ScreeningService *service, const IScreenMediaSource *media);
 
-    void setIndex(CaptureIndex *index);
-    CaptureIndex *index() const { return m_index; }
+    void setIndex(ICaptureCatalog *index);
+    ICaptureCatalog *index() const { return m_index; }
     void setService(ScreeningService *service);
     void setMedia(const IScreenMediaSource *media);
 
@@ -170,7 +170,7 @@ private:
     QString kindLabelOf(const QString &kind) const;
     QString reasonLineOf(const ScreenVerdict &verdict) const;
 
-    CaptureIndex *m_index{nullptr};
+    ICaptureCatalog *m_index{nullptr};
     ScreeningService *m_service{nullptr};
     const IScreenMediaSource *m_media{nullptr};
     QVector<ScreenedItem> m_items;

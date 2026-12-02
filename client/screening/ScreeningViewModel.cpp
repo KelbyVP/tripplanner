@@ -107,7 +107,7 @@ void ScreeningViewModel::setProductionParts(ScreeningService *service,
     g_productionMedia = media;
 }
 
-void ScreeningViewModel::setIndex(CaptureIndex *index)
+void ScreeningViewModel::setIndex(ICaptureCatalog *index)
 {
     if (m_index == index)
         return;

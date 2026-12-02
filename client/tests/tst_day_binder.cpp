@@ -65,7 +65,7 @@ private slots:
 void TstDayBinder::grepFailsZoneReads()
 {
     const QByteArray blob = readRepo(QStringLiteral("client/capture/MediaInstant.cpp"))
-        + readRepo(QStringLiteral("client/capture/MediaInstant.h"))
+        + readRepo(QStringLiteral("client/media/MediaInstant.h"))
         + readRepo(QStringLiteral("client/capture/DayBinder.cpp"))
         + readRepo(QStringLiteral("client/capture/DayBinder.h"));
     QVERIFY2(!blob.contains("systemTimeZone"), "device zone must not be read");

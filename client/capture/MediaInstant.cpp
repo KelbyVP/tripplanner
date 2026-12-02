@@ -1,4 +1,4 @@
-#include "capture/MediaInstant.h"
+#include "media/MediaInstant.h"
 
 #include <QTimeZone>
 

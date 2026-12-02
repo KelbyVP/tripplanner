@@ -187,7 +187,7 @@ CaptureIndex *CaptureController::index() const
     return m_session.index();
 }
 
-FaceIndex *CaptureController::faceIndex() const
+IFaceIndexer *CaptureController::faceIndex() const
 {
     return m_session.faceIndex();
 }
@@ -202,7 +202,7 @@ void CaptureController::ensureProduction()
     wireProduction();
 }
 
-void CaptureController::setFaceIndex(FaceIndex *index)
+void CaptureController::setFaceIndex(IFaceIndexer *index)
 {
     m_session.setFaceIndex(index);
 }
@@ -261,7 +261,7 @@ void CaptureController::setTripWindow(const TripWindow &trip)
         scanOnOpen();
 }
 
-void CaptureController::setEye(EyeState *eye)
+void CaptureController::setEye(IEyeClassifier *eye)
 {
     m_scan->setEye(eye);
 }

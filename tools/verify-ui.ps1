@@ -1505,7 +1505,7 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "client\faces\OrtRuntime.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\blockhash.c"),
     "--excluded_sources", (Join-Path $RepoRoot "kit\vendor"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\capture\OcecEyeBackend.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\faces\OcecEyeBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\screening\OnnxScreenBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_hooks"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_migrations"),

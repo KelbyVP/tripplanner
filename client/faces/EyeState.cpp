@@ -1,4 +1,4 @@
-#include "capture/EyeState.h"
+#include "faces/EyeState.h"
 
 #include "faces/FaceDetector.h"
 #include "faces/FaceModelSpec.h"

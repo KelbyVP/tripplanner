@@ -9,7 +9,7 @@
 #include <QImageReader>
 #include <QTimeZone>
 
-#include "capture/EyeState.h"
+#include "faces/EyeState.h"
 #include "capture/FrameScore.h"
 #include "fake/FakeEyeClassifier.h"
 #include "fake/FakeFaceBackend.h"
@@ -89,7 +89,7 @@ void TstEyeState::theModelAnswersOpenNotClosed()
     QVERIFY2(bytes.contains("prob_open"), "the model output is named prob_open");
     QVERIFY2(!bytes.contains("prob_closed"), "the model has no closed-probability output");
 
-    const QByteArray backend = readRepo(QStringLiteral("client/capture/OcecEyeBackend.cpp"));
+    const QByteArray backend = readRepo(QStringLiteral("client/faces/OcecEyeBackend.cpp"));
     QVERIFY2(backend.contains("prob_open"),
              "the backend must name the tensor it is interpreting");
     QVERIFY2(backend.contains("data[0] <= 0.5f"),
@@ -160,7 +160,7 @@ void TstEyeState::theDetectorEdgeIsTheModelInputEdge()
              "the detector must letterbox to the shared edge");
     QCOMPARE(eyeStageMinLongEdge(), 320);
 
-    const QByteArray source = readRepo(QStringLiteral("client/capture/EyeState.cpp"));
+    const QByteArray source = readRepo(QStringLiteral("client/faces/EyeState.cpp"));
     QVERIFY2(source.contains("return kYunetInput;"),
              "the stage edge is the detector edge, not a second literal");
     QVERIFY2(source.contains("8.0%") && source.contains("60.0%"),
@@ -269,8 +269,8 @@ void TstEyeState::closedEyeCropsDetectedFace()
 
 void TstEyeState::noPathRemovesHidesOrTrashes()
 {
-    const QByteArray src = readRepo(QStringLiteral("client/capture/EyeState.cpp"))
-        + readRepo(QStringLiteral("client/capture/EyeState.h"))
+    const QByteArray src = readRepo(QStringLiteral("client/faces/EyeState.cpp"))
+        + readRepo(QStringLiteral("client/faces/EyeState.h"))
         + readRepo(QStringLiteral("client/capture/FrameScore.cpp"))
         + readRepo(QStringLiteral("client/capture/FrameScore.h"));
     QVERIFY2(!src.contains("QFile::remove"), "eye stage must not remove a frame");
@@ -295,7 +295,7 @@ void TstEyeState::ctestNeverLoadsOcec()
              "the ctest build must not define TP_HAS_ORT, so no ORT branch compiles into it");
     const QByteArray fake = readRepo(QStringLiteral("client/tests/fake/FakeEyeClassifier.h"));
     QVERIFY2(!fake.contains(model), "fake eye model must not load the eye model");
-    const QByteArray eye = readRepo(QStringLiteral("client/capture/EyeState.cpp"));
+    const QByteArray eye = readRepo(QStringLiteral("client/faces/EyeState.cpp"));
     QVERIFY2(!eye.contains("Ort::Session") && !eye.contains("OrtSession"),
              "Client EyeState must not load ONNX in ctest");
     QVERIFY2(!eye.contains(model), "EyeState.cpp is not the hardware load path");
@@ -304,7 +304,7 @@ void TstEyeState::ctestNeverLoadsOcec()
 void TstEyeState::ocecBackendIsAppOnly()
 {
     const QByteArray model(kOcecModel);
-    const QByteArray backend = readRepo(QStringLiteral("client/capture/OcecEyeBackend.cpp"));
+    const QByteArray backend = readRepo(QStringLiteral("client/faces/OcecEyeBackend.cpp"));
     QVERIFY2(!backend.isEmpty(), "OcecEyeBackend.cpp is missing");
     QVERIFY2(backend.contains(model), "PR 9 consumes the shipped eye model");
     QVERIFY2(backend.contains("Ort::Session"), "must construct Ort::Session for OCEC");

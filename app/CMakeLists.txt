@@ -309,7 +309,7 @@ target_sources(TripPlannerApp PRIVATE
     "${CMAKE_SOURCE_DIR}/client/faces/OnnxFaceBackend.cpp"
     "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp"
     "${CMAKE_SOURCE_DIR}/client/faces/OrtRuntime.cpp"
-    "${CMAKE_SOURCE_DIR}/client/capture/OcecEyeBackend.cpp"
+    "${CMAKE_SOURCE_DIR}/client/faces/OcecEyeBackend.cpp"
     "${CMAKE_SOURCE_DIR}/client/screening/OnnxScreenBackend.cpp")
 if(TP_HAS_SCREEN_MODEL)
     target_compile_definitions(TripPlannerApp PRIVATE TP_HAS_SCREEN_MODEL)

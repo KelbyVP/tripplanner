@@ -112,7 +112,7 @@ TripWindow ScanSession::tripWindow() const
     return m_trip;
 }
 
-void ScanSession::setEye(EyeState *eye)
+void ScanSession::setEye(IEyeClassifier *eye)
 {
     m_scan.setEye(eye);
 }
