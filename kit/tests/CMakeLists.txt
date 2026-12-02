@@ -26,3 +26,11 @@ tp_add_cpp_test(tst_intown_fit tst_intown_fit.cpp
     LIBRARIES TripPlannerKit)
 tp_add_cpp_test(tst_intown_assemble tst_intown_assemble.cpp
     LIBRARIES TripPlannerKit)
+tp_add_cpp_test(tst_pack_reader tst_pack_reader.cpp
+    LIBRARIES TripPlannerKit)
+set(TP_PACK_READER_SAMPLE "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/pack_reader_sample.json")
+set_source_files_properties(${TP_PACK_READER_SAMPLE}
+    PROPERTIES QT_RESOURCE_ALIAS "sample.json")
+qt_add_resources(tst_pack_reader "packreadertest"
+    PREFIX "/pack-reader-test"
+    FILES ${TP_PACK_READER_SAMPLE})

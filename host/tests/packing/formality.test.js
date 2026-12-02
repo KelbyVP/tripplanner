@@ -431,3 +431,18 @@ describe("cover predicates and suggestedForFacet", () => {
     assert.equal(helpers.coversFootClosed(notShoe, occ), false)
   })
 })
+
+describe("isWarmItemOnHotTrip", () => {
+  it("flags a warm item when the trip high clears the pack threshold (expected)", () => {
+    assert.equal(stages.isWarmItemOnHotTrip({ attributes: { warmth: 5 } }, 24), true)
+  })
+
+  it("stays quiet one step under either threshold (boundary)", () => {
+    assert.equal(stages.isWarmItemOnHotTrip({ attributes: { warmth: 5 } }, 23), false)
+    assert.equal(stages.isWarmItemOnHotTrip({ attributes: { warmth: 4 } }, 24), false)
+  })
+
+  it("stays quiet when the item has no warmth (edge)", () => {
+    assert.equal(stages.isWarmItemOnHotTrip({ attributes: {} }, 40), false)
+  })
+})

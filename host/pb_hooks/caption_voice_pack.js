@@ -94,5 +94,19 @@ module.exports = {
       "license": "Llama 3.2 Community",
       "device": "cpu"
     }
+  },
+  "model_params": {
+    "max_tokens": 24,
+    "stop": [
+      "\n"
+    ],
+    "temperature": 0.7,
+    "timeout_ms": 15000
+  },
+  "uniqueness": {
+    "word_ngram": 3,
+    "char_ngram": 4,
+    "word_jaccard_max": 0.34,
+    "char_jaccard_max": 0.55
   }
 }

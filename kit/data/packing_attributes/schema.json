@@ -96,6 +96,26 @@
       "type": "integer",
       "minimum": 1,
       "missing": "default_item_formality is missing"
+    },
+    "warmth_over_min": {
+      "type": "integer",
+      "minimum": 0,
+      "missing": "warmth_over_min is missing"
+    },
+    "hot_trip_high_c": {
+      "type": "integer",
+      "minimum": 0,
+      "missing": "hot_trip_high_c is missing"
+    },
+    "stage_c_max_iterations": {
+      "type": "integer",
+      "minimum": 1,
+      "missing": "stage_c_max_iterations is missing"
+    },
+    "leave_out_warm_reason": {
+      "type": "string",
+      "minLength": 10,
+      "missing": "leave_out_warm_reason is missing"
     }
   }
 }

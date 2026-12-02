@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "missing": "missing pack",
+  "properties": {
+    "pack_version": {
+      "type": "string",
+      "minLength": 1,
+      "missing": "pack_version is missing"
+    },
+    "panels": {
+      "type": "array",
+      "minItems": 16,
+      "missing": "panels is missing or empty",
+      "empty": "panels holds fewer than the 16 device screens",
+      "abort": true,
+      "items": {
+        "type": "object",
+        "missing": "panel {index} is not an object",
+        "properties": {
+          "short_px": {
+            "type": "integer",
+            "minimum": 1,
+            "missing": "panel {index} short_px is not a positive whole number"
+          },
+          "long_px": {
+            "type": "integer",
+            "minimum": 1,
+            "missing": "panel {index} long_px is not a positive whole number"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "missing": "panel {index} has no note"
+          }
+        }
+      }
+    }
+  }
+}

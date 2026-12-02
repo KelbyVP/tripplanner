@@ -27,7 +27,11 @@ import {
   validatePack as validateAttributes,
   defaultPaths as attributePaths,
 } from "../../tools/sync-packing-attributes.mjs"
-import { existsSync } from "node:fs"
+import {
+  validatePack as validateScreenPanels,
+  defaultPaths as screenPanelPaths,
+} from "../../tools/sync-screen-panels.mjs"
+import { existsSync, readFileSync } from "node:fs"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
@@ -632,5 +636,50 @@ describe("sync-packing-attributes validatePack", () => {
   it("refuses a missing default (error)", () => {
     assert.match(issues((p) => { delete p.default_dress_formality }).join("|"), /default_dress_formality is missing/)
     assert.match(issues((p) => { p.default_item_formality = 0 }).join("|"), /default_item_formality is missing/)
+  })
+
+  it("refuses a stage-C constant the packing stages read (error)", () => {
+    assert.equal(attributes.warmth_over_min, 5)
+    assert.equal(attributes.hot_trip_high_c, 24)
+    assert.equal(attributes.stage_c_max_iterations, 200)
+    assert.equal(attributes.leave_out_warm_reason, "Too warm for this trip's highs.")
+    assert.match(issues((p) => { delete p.warmth_over_min }).join("|"), /warmth_over_min is missing/)
+    assert.match(issues((p) => { delete p.hot_trip_high_c }).join("|"), /hot_trip_high_c is missing/)
+    assert.match(issues((p) => { p.stage_c_max_iterations = 0 }).join("|"), /stage_c_max_iterations is missing/)
+    assert.match(issues((p) => { p.leave_out_warm_reason = "short" }).join("|"), /leave_out_warm_reason is missing/)
+  })
+})
+
+describe("sync-screen-panels validatePack", () => {
+  const panels = JSON.parse(readFileSync(screenPanelPaths().jsonPath, "utf8"))
+  const issues = (mutate) => issuesFor(validateScreenPanels, mutate, panels)
+
+  it("accepts the 16 shipped panels (expected)", () => {
+    const result = validateScreenPanels(panels)
+    assert.deepEqual(result.issues, [])
+    assert.equal(result.ok, true)
+    assert.equal(panels.panels.length, 16)
+    assert.deepEqual(panels.panels[0], {
+      short_px: 750,
+      long_px: 1334,
+      note: "iPhone 6, 7, 8, SE 2/3",
+    })
+    assert.deepEqual(panels.panels[15], {
+      short_px: 2160,
+      long_px: 3840,
+      note: "a 4K desktop grab",
+    })
+  })
+
+  it("refuses a missing pack and a short table (error)", () => {
+    assert.deepEqual(validateScreenPanels(null).issues, ["missing pack"])
+    assert.match(issues((p) => { p.panels = p.panels.slice(0, 2) }).join("|"), /fewer than the 16/)
+    assert.match(issues((p) => { delete p.panels }).join("|"), /panels is missing or empty/)
+  })
+
+  it("refuses a long-side-first panel and a duplicate (boundary)", () => {
+    assert.match(issues((p) => { p.panels[0].short_px = 2000 }).join("|"), /is not short-side first/)
+    assert.match(issues((p) => { p.panels[1] = { ...p.panels[0] } }).join("|"), /is listed twice/)
+    assert.match(issues((p) => { p.panels[0].note = "" }).join("|"), /has no note/)
   })
 })

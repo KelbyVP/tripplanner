@@ -4,6 +4,10 @@
  */
 module.exports = {
   "pack_version": "2026.09.1",
+  "warmth_over_min": 5,
+  "hot_trip_high_c": 24,
+  "stage_c_max_iterations": 200,
+  "leave_out_warm_reason": "Too warm for this trip's highs.",
   "observed_on": "2026-09-03",
   "note": "Item attribute vocabulary (TDD step 2b.6, gap S27). FORMALITY_LAYER_OK, FORMALITY_MAP and CATEGORY_DEFAULTS were code tables in host/pb_hooks/packing_attributes.js, which is an I3 violation already in tree: a new garment category or a new dress code was a code edit. The quota engine is this vocabulary’s second consumer, which is why quota_variables lives here too.",
   "default_dress_formality": 2,
