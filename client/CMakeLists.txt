@@ -289,10 +289,13 @@ tp_forbid_network(TripPlannerMoney)
 qt_add_library(TripPlannerPrepare STATIC
     prepare/EntryRulesEvaluator.cpp
     prepare/PrepareViewModel.cpp
+    pack/LuggageBalanceCalculator.cpp
+    pack/PortClimateAdvisoryService.cpp
 )
 target_include_directories(TripPlannerPrepare PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/prepare)
+    ${CMAKE_CURRENT_SOURCE_DIR}/prepare
+    ${CMAKE_CURRENT_SOURCE_DIR}/pack)
 target_link_libraries(TripPlannerPrepare PUBLIC
     TripPlannerClient
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
@@ -301,8 +304,6 @@ tp_forbid_network(TripPlannerPrepare)
 qt_add_library(TripPlannerPack STATIC
     PackViewModel.cpp
     PackRowsBuilder.cpp
-    pack/LuggageBalanceCalculator.cpp
-    pack/PortClimateAdvisoryService.cpp
 )
 target_include_directories(TripPlannerPack PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -477,6 +478,9 @@ qt_add_qml_module(TripPlannerPack
     QML_FILES
         qml/PackScreen.qml
         qml/prepare/PrepareScreen.qml
+        qml/prepare/RequirementList.qml
+        qml/prepare/LuggagePanel.qml
+        qml/prepare/WhySheet.qml
         qml/prepare/PackTab.qml
 )
 
@@ -553,6 +557,8 @@ qt_add_qml_module(TripPlannerScreening
 
 qt_add_library(TripPlannerInTown STATIC
     intown/InTownViewModel.cpp
+    intown/InTownInterviewVM.cpp
+    intown/InTownShortlistVM.cpp
     intown/InTownPack.cpp
     intown/InTownInterviewSession.cpp
     intown/TasteProfileService.cpp

@@ -4,6 +4,7 @@ import QtQml.Models
 import QtQuick.Window
 import QtTest
 import TripPlanner.Pack
+import TripPlanner.Prepare
 import TripPlanner.Skin
 
 TestCase {

@@ -22,6 +22,7 @@ private slots:
     void testNullRepoAndUsPortDay();
     void testEmptyLineProperty();
     void testBreakdownKeysAndPortDays();
+    void formattedLinesMatchTheCards();
     void testSingletonCreateAndSetRepo();
     void goldenVectorsMatchThePack();
 };
@@ -179,6 +180,34 @@ void TstMoneyViewModel::testBreakdownKeysAndPortDays()
     int reserve = bd["reserve"].toInt();
 
     QCOMPARE(tours + taxis + tips + reserve, est);
+
+    QCOMPARE(plan["targetLine"].toString(), QString(QStringLiteral("\u20ac")) + QString::number(est));
+    QCOMPARE(plan["dayCountLine"].toString(), QStringLiteral("2 port days"));
+    const QVariantList rows = plan["guidanceRows"].toList();
+    QCOMPARE(rows.size(), 4);
+    QVERIFY(rows.at(0).toString().startsWith(QStringLiteral("Markets:")));
+    QVERIFY(rows.at(1).toString().startsWith(QStringLiteral("Taxis:")));
+    QVERIFY(rows.at(2).toString().startsWith(QStringLiteral("Tips:")));
+    QVERIFY(rows.at(3).toString().startsWith(QStringLiteral("Reserve:")));
+}
+
+void TstMoneyViewModel::formattedLinesMatchTheCards()
+{
+    MoneyViewModel model;
+    QCOMPARE(model.tipLine(), QStringLiteral("Tip: 1.00 EUR"));
+    QCOMPARE(model.totalLine(), QStringLiteral("Total: 36.00 EUR"));
+    model.setTipCategory(QStringLiteral("dining"));
+    QCOMPARE(model.tipLine(), QStringLiteral("Tip: 3.50 EUR"));
+    QCOMPARE(model.totalLine(), QStringLiteral("Total: 38.50 EUR"));
+    model.setTipBill(50);
+    QCOMPARE(model.tipLine(), QStringLiteral("Tip: 5.00 EUR"));
+    QCOMPARE(model.totalLine(), QStringLiteral("Total: 55.00 EUR"));
+    QCOMPARE(model.rateSummaryLine(),
+             QStringLiteral("Rate: 1 USD = 0.91 EUR \u00b7 0.80 GBP \u00b7 1.35 CAD"));
+    QCOMPARE(model.convertedLine(), QStringLiteral("100.00 USD  =  90.91 EUR"));
+    model.setExchangeAmount(50);
+    model.swapExchangeCurrencies();
+    QCOMPARE(model.convertedLine(), QStringLiteral("50.00 EUR  =  55.00 USD"));
 }
 
 void TstMoneyViewModel::testSingletonCreateAndSetRepo()

@@ -1,4 +1,6 @@
 #include "PrepareViewModel.h"
+#include "pack/LuggageBalanceCalculator.h"
+#include "pack/PortClimateAdvisoryService.h"
 #include "ui/QmlSingleton.h"
 #include "ui/SessionInstall.h"
 
@@ -110,6 +112,7 @@ PrepareViewModel::PrepareViewModel(QObject *parent)
     , m_ports(new PortListModel(this))
     , m_nationality("US")
 {
+    ensureReadouts();
 }
 
 PrepareViewModel::PrepareViewModel(ITripRepository *repository, QObject *parent)
@@ -119,6 +122,7 @@ PrepareViewModel::PrepareViewModel(ITripRepository *repository, QObject *parent)
     , m_ports(new PortListModel(this))
     , m_nationality("US")
 {
+    ensureReadouts();
     if (m_repository) {
         connect(&m_repository->notifier(), &TripRepositorySignals::changed,
             this, &PrepareViewModel::refresh);
@@ -254,3 +258,114 @@ void PrepareViewModel::evaluate()
     m_ports->setPorts(portNames, portCountries);
     emit requirementsChanged();
 }
+
+void PrepareViewModel::ensureReadouts()
+{
+    if (m_luggage)
+        return;
+    m_luggage = TripPlanner::LuggageBalanceCalculator::create(nullptr, nullptr);
+    connect(m_luggage, &TripPlanner::LuggageBalanceCalculator::weightsChanged,
+            this, &PrepareViewModel::readoutChanged);
+    m_climate = PortClimateAdvisoryService::create(nullptr, nullptr);
+}
+
+void PrepareViewModel::setMetric(bool metric)
+{
+    if (m_metric == metric)
+        return;
+    m_metric = metric;
+    emit readoutChanged();
+}
+
+QString PrepareViewModel::formatWeight(double kg) const
+{
+    if (m_metric)
+        return QString::number(kg, 'f', 1) + QStringLiteral(" kg");
+    return QString::number(TripPlanner::LuggageBalanceCalculator::kgToLbs(kg), 'f', 1)
+        + QStringLiteral(" lb");
+}
+
+double PrepareViewModel::clampedRatio(double weight, double limit)
+{
+    if (limit <= 0.0)
+        return 0.0;
+    const double ratio = weight / limit;
+    if (ratio < 0.0)
+        return 0.0;
+    if (ratio > 1.0)
+        return 1.0;
+    return ratio;
+}
+
+bool PrepareViewModel::nearLimit(double weight, double limit, bool over)
+{
+    return !over && limit > 0.0 && weight >= 0.9 * limit;
+}
+
+QString PrepareViewModel::checkedWeightLine() const
+{
+    return formatWeight(m_luggage->checkedWeight());
+}
+
+QString PrepareViewModel::carryOnWeightLine() const
+{
+    return formatWeight(m_luggage->carryOnWeight());
+}
+
+double PrepareViewModel::luggageRatio() const
+{
+    return clampedRatio(m_luggage->checkedWeight(), m_luggage->checkedLimit());
+}
+
+double PrepareViewModel::carryOnLuggageRatio() const
+{
+    return clampedRatio(m_luggage->carryOnWeight(), m_luggage->carryOnLimit());
+}
+
+bool PrepareViewModel::checkedNearLimit() const
+{
+    return nearLimit(m_luggage->checkedWeight(), m_luggage->checkedLimit(), m_luggage->isCheckedOver());
+}
+
+bool PrepareViewModel::carryOnNearLimit() const
+{
+    return nearLimit(m_luggage->carryOnWeight(), m_luggage->carryOnLimit(), m_luggage->isCarryOnOver());
+}
+
+QString PrepareViewModel::luggageWhyLine() const
+{
+    return m_luggage->bagLabel(QStringLiteral("checked")) + QStringLiteral(" ")
+        + QString::number(m_luggage->checkedWeight(), 'f', 1) + QStringLiteral(" of ")
+        + QString::number(m_luggage->checkedLimit(), 'f', 1) + QStringLiteral(" kg. ")
+        + m_luggage->bagLabel(QStringLiteral("carryon")) + QStringLiteral(" ")
+        + QString::number(m_luggage->carryOnWeight(), 'f', 1) + QStringLiteral(" of ")
+        + QString::number(m_luggage->carryOnLimit(), 'f', 1) + QStringLiteral(" kg.");
+}
+
+QString PrepareViewModel::climateBadgeText(const QString &portName) const
+{
+    const PortClimate climate = m_climate->climateForPort(portName);
+    if (climate.rainProbabilityPct >= 50)
+        return QString::fromUtf8("\xF0\x9F\x8C\xA7 ") + QString::number(climate.rainProbabilityPct) + QStringLiteral("%");
+    if (climate.windSpeedKmh > 20)
+        return QString::fromUtf8("\xF0\x9F\x92\xA8 ") + QString::number(climate.windSpeedKmh) + QStringLiteral(" km/h");
+    return QString::fromUtf8("\xE2\x98\x80 ") + QString::number(climate.rainProbabilityPct) + QStringLiteral("%");
+}
+
+QString PrepareViewModel::climateTempLine(const QString &portName) const
+{
+    const PortClimate climate = m_climate->climateForPort(portName);
+    return QString::number(climate.tempMinC) + QString::fromUtf8("\xC2\xB0\xE2\x80\x93")
+        + QString::number(climate.tempMaxC) + QString::fromUtf8("\xC2\xB0C");
+}
+
+QString PrepareViewModel::climateAdvisoryText(const QString &portName) const
+{
+    return m_climate->climateForPort(portName).advisoryText;
+}
+
+QStringList PrepareViewModel::climateLayers(const QString &portName) const
+{
+    return m_climate->recommendedLayers(portName);
+}
+

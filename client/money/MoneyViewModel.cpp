@@ -1,4 +1,5 @@
 #include "MoneyViewModel.h"
+#include "CurrencyConverterService.h"
 #include "ui/QmlSingleton.h"
 #include "ui/SessionInstall.h"
 
@@ -9,7 +10,9 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QMap>
+#include <QStringList>
 #include <QVariantMap>
+#include <algorithm>
 
 namespace {
 
@@ -146,6 +149,105 @@ bool MoneyViewModel::hasForeignCashNeeds() const { return m_hasForeignCashNeeds;
 QVariantList MoneyViewModel::currencyPlans() const { return m_plans; }
 QString MoneyViewModel::emptyLine() const { return QStringLiteral("No foreign cash needed"); }
 
+namespace {
+
+QString moneyFixed(double value)
+{
+    return QString::number(value, 'f', 2);
+}
+
+CurrencyConverterService &rates()
+{
+    static CurrencyConverterService service;
+    return service;
+}
+
+} // namespace
+
+QString MoneyViewModel::tipLine() const
+{
+    const double tip = rates().suggestedTip(m_tipBill, m_tipCurrency, m_tipCategory);
+    return QStringLiteral("Tip: %1 %2").arg(moneyFixed(tip), m_tipCurrency);
+}
+
+QString MoneyViewModel::totalLine() const
+{
+    const double tip = rates().suggestedTip(m_tipBill, m_tipCurrency, m_tipCategory);
+    return QStringLiteral("Total: %1 %2").arg(moneyFixed(m_tipBill + tip), m_tipCurrency);
+}
+
+void MoneyViewModel::setTipBill(double bill)
+{
+    if (m_tipBill == bill)
+        return;
+    m_tipBill = bill;
+    emit tipChanged();
+}
+
+void MoneyViewModel::setTipCurrency(const QString &currency)
+{
+    if (m_tipCurrency == currency)
+        return;
+    m_tipCurrency = currency;
+    emit tipChanged();
+}
+
+void MoneyViewModel::setTipCategory(const QString &category)
+{
+    if (m_tipCategory == category)
+        return;
+    m_tipCategory = category;
+    emit tipChanged();
+}
+
+QString MoneyViewModel::convertedLine() const
+{
+    const double converted = rates().convert(m_exchangeAmount, m_baseCurrency, m_targetCurrency);
+    return QStringLiteral("%1 %2  =  %3 %4")
+        .arg(moneyFixed(m_exchangeAmount), m_baseCurrency, moneyFixed(converted), m_targetCurrency);
+}
+
+QString MoneyViewModel::rateSummaryLine() const
+{
+    const auto unit = [](const QString &code) {
+        return moneyFixed(rates().convert(1.0, QStringLiteral("USD"), code));
+    };
+    return QStringLiteral("Rate: 1 USD = %1 EUR \u00b7 %2 GBP \u00b7 %3 CAD")
+        .arg(unit(QStringLiteral("EUR")), unit(QStringLiteral("GBP")), unit(QStringLiteral("CAD")));
+}
+
+void MoneyViewModel::setExchangeAmount(double amount)
+{
+    if (m_exchangeAmount == amount)
+        return;
+    m_exchangeAmount = amount;
+    emit exchangeChanged();
+}
+
+void MoneyViewModel::setBaseCurrency(const QString &currency)
+{
+    if (m_baseCurrency == currency)
+        return;
+    m_baseCurrency = currency;
+    emit exchangeChanged();
+}
+
+void MoneyViewModel::setTargetCurrency(const QString &currency)
+{
+    if (m_targetCurrency == currency)
+        return;
+    m_targetCurrency = currency;
+    emit exchangeChanged();
+}
+
+void MoneyViewModel::swapExchangeCurrencies()
+{
+    const QString held = m_baseCurrency;
+    m_baseCurrency = m_targetCurrency;
+    m_targetCurrency = held;
+    emit exchangeChanged();
+}
+
 void MoneyViewModel::refresh()
 {
     if (m_repo)
@@ -251,6 +353,13 @@ void MoneyViewModel::recompute()
         breakdown[QStringLiteral("tips")] = tips;
         breakdown[QStringLiteral("reserve")] = reserve;
 
+        const double shareDenom = static_cast<double>(std::max(1, estimated));
+        QStringList guidance;
+        guidance << QStringLiteral("Markets: %1%2").arg(data.symbol, QString::number(tours));
+        guidance << QStringLiteral("Taxis: %1%2").arg(data.symbol, QString::number(taxis));
+        guidance << QStringLiteral("Tips: %1%2").arg(data.symbol, QString::number(tips));
+        guidance << QStringLiteral("Reserve: %1%2").arg(data.symbol, QString::number(reserve));
+
         QVariantMap plan;
         plan[QStringLiteral("currencyCode")] = it.key();
         plan[QStringLiteral("currencySymbol")] = data.symbol;
@@ -258,6 +367,14 @@ void MoneyViewModel::recompute()
         plan[QStringLiteral("estimatedAmount")] = estimated;
         plan[QStringLiteral("portDays")] = data.portDays;
         plan[QStringLiteral("breakdown")] = breakdown;
+        plan[QStringLiteral("targetLine")] = data.symbol + QString::number(estimated);
+        plan[QStringLiteral("dayCountLine")] = QStringLiteral("%1 port days").arg(data.portDays);
+        plan[QStringLiteral("portLine")] = data.portNames.join(QStringLiteral(" · "));
+        plan[QStringLiteral("guidanceRows")] = guidance;
+        plan[QStringLiteral("toursShare")] = tours / shareDenom;
+        plan[QStringLiteral("taxisShare")] = taxis / shareDenom;
+        plan[QStringLiteral("tipsShare")] = tips / shareDenom;
+        plan[QStringLiteral("reserveShare")] = reserve / shareDenom;
         m_plans.append(plan);
     }
 

@@ -7,7 +7,9 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "InTownInterviewSession.h"
+#include "InTownInterviewVM.h"
 #include "InTownPack.h"
+#include "InTownShortlistVM.h"
 #include "InTownVoteService.h"
 #include "TasteProfileService.h"
 
@@ -106,9 +108,9 @@ public:
     QString cantLabel() const { return QStringLiteral("Can't"); }
     QString skipLabel() const { return QStringLiteral("Skip"); }
 
-    bool interviewActive() const { return m_session.isActive(); }
-    int interviewQuestionCount() const { return m_session.questionCount(); }
-    int interviewQuestionNumber() const { return m_session.currentNumber(); }
+    bool interviewActive() const { return m_interview.active(); }
+    int interviewQuestionCount() const { return m_interview.questionCount(); }
+    int interviewQuestionNumber() const { return m_interview.questionNumber(); }
     QString interviewPrompt() const;
     QString interviewType() const;
     QVariantList interviewChips() const;
@@ -165,6 +167,9 @@ signals:
     void stateChanged();
 
 private:
+    friend class InTownInterviewVM;
+    friend class InTownShortlistVM;
+
     void refresh();
     void ensurePackLoaded();
 
@@ -189,4 +194,6 @@ private:
     int m_deadlineMin{0};
     int m_earliestStartMin{0};
     InTownInterviewSession m_session;
+    InTownInterviewVM m_interview;
+    InTownShortlistVM m_shortlist;
 };

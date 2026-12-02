@@ -1,5 +1,6 @@
 #include "InTownFit.h"
 #include "Geo.h"
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -92,6 +93,28 @@ InTownFitResult inTownFitsDeadline(const InTownFitInput &input)
     res.fits = (res.backMin <= input.deadlineMin);
     res.slackMin = input.deadlineMin - res.backMin;
     return res;
+}
+
+
+bool inTownCardFits(const InTownOption &option, double townLat, double townLon,
+                    int deadlineMin, int earliestStartMin, bool stayDay)
+{
+    // K19: budgeted duration max(catalog + 20, catalog x 1.2), return travel
+    // from the option's coords, buffer 15, planning margin 20/30.
+    if (deadlineMin <= 0)
+        return false;
+    const int budget = std::max(option.durationMin + 20,
+                                static_cast<int>(std::ceil(option.durationMin * 1.2)));
+    InTownFitInput in;
+    in.deadlineMin = deadlineMin;
+    in.planningMarginMin = stayDay ? 30 : 20;
+    in.bufferMin = 15;
+    in.lastEndMin = earliestStartMin + budget;
+    in.fromLat = option.lat;
+    in.fromLon = option.lon;
+    in.originLat = townLat;
+    in.originLon = townLon;
+    return inTownFitsDeadline(in).fits;
 }
 
 bool inTownMealEligible(int walkMin, int taxiMin)
