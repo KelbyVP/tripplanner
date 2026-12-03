@@ -406,6 +406,7 @@ function Invoke-ServerTests {
     "host/tests/docs/phase4_capture.test.js",
     "host/tests/docs/skill_link_targets.test.js",
     "host/tests/docs/verify_skill_contract.test.js",
+    "host/tests/docs/client_line_floor.test.js",
     "host/tests/schema/comparator_fields.test.js",
     "host/tests/schema/hook_entry_shape.test.js",
     "host/tests/schema/keel_verify_stages.test.js",
