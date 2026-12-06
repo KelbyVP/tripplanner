@@ -50,7 +50,7 @@ qt_add_library(TripPlannerTripCore STATIC
     ArtworkPendingQueue.cpp
     AppPaths.cpp
     ISettingsStore.cpp
-    ${CMAKE_SOURCE_DIR}/features/leave-by/LeaveByCache.cpp
+    LeaveByCache.cpp
     LeaveByNotifier.cpp
     DayIdentityCache.cpp
     LastDateStore.cpp
@@ -65,21 +65,20 @@ qt_add_library(TripPlannerTripCore STATIC
     TripRepositorySignals.h
 )
 target_include_directories(TripPlannerTripCore PUBLIC
-    ${TP_CLIENT_INCLUDES}
-    ${CMAKE_SOURCE_DIR}/features/leave-by)
+    ${TP_CLIENT_INCLUDES})
 target_link_libraries(TripPlannerTripCore PUBLIC
     TripPlannerDeviceStore TripPlannerPlatform TripPlannerKit Qt6::Core Qt6::Gui)
 tp_forbid_network(TripPlannerTripCore)
 
-qt_add_library(TripPlannerSync STATIC
+qt_add_library(TripPlannerSyncChannel STATIC
     sync/SyncedCollections.cpp
     sync/WriteProject.cpp
     sync/WriteQueue.cpp
     conflict/ContestedSheetModel.cpp
 )
-target_include_directories(TripPlannerSync PUBLIC ${TP_CLIENT_INCLUDES})
-target_link_libraries(TripPlannerSync PUBLIC TripPlannerTripCore Qt6::Core Qt6::Gui)
-tp_forbid_network(TripPlannerSync)
+target_include_directories(TripPlannerSyncChannel PUBLIC ${TP_CLIENT_INCLUDES})
+target_link_libraries(TripPlannerSyncChannel PUBLIC TripPlannerTripCore Qt6::Core Qt6::Gui)
+tp_forbid_network(TripPlannerSyncChannel)
 
 qt_add_library(TripPlannerVisionCore STATIC
     faces/EyeState.cpp
@@ -178,7 +177,7 @@ qt_add_library(TripPlannerSkin STATIC
 )
 target_include_directories(TripPlannerSkin PUBLIC ${TP_CLIENT_INCLUDES})
 target_link_libraries(TripPlannerSkin PUBLIC
-    TripPlannerCaptureCore TripPlannerScreeningCore TripPlannerSync
+    TripPlannerCaptureCore TripPlannerScreeningCore TripPlannerSyncChannel
     Qt6::Core Qt6::Gui Qt6::Qml)
 tp_forbid_network(TripPlannerSkin)
 
@@ -186,7 +185,7 @@ add_library(TripPlannerClient INTERFACE)
 target_include_directories(TripPlannerClient INTERFACE ${TP_CLIENT_INCLUDES})
 target_link_libraries(TripPlannerClient INTERFACE
     TripPlannerMedia TripPlannerPlatform TripPlannerDeviceStore TripPlannerTripCore
-    TripPlannerSync TripPlannerCaptureCore TripPlannerVisionCore
+    TripPlannerSyncChannel TripPlannerCaptureCore TripPlannerVisionCore
     TripPlannerScreeningCore TripPlannerSkin
     TripPlannerKit TripPlannerSpeech Qt6::Core Qt6::Gui Qt6::Qml)
 if(WIN32)
@@ -290,13 +289,12 @@ tp_forbid_network(TripPlannerMoney)
 qt_add_library(TripPlannerPrepare STATIC
     prepare/EntryRulesEvaluator.cpp
     prepare/PrepareViewModel.cpp
-    pack/LuggageBalanceCalculator.cpp
-    pack/PortClimateAdvisoryService.cpp
+    prepare/LuggageBalanceCalculator.cpp
+    prepare/PortClimateAdvisoryService.cpp
 )
 target_include_directories(TripPlannerPrepare PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/prepare
-    ${CMAKE_CURRENT_SOURCE_DIR}/pack)
+    ${CMAKE_CURRENT_SOURCE_DIR}/prepare)
 target_link_libraries(TripPlannerPrepare PUBLIC
     TripPlannerClient
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)

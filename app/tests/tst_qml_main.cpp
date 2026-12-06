@@ -5,7 +5,7 @@
 // name, because a QML test changes the skin and SkinController persists that
 // choice, and it hands the persistent frame the design fixture.
 #include "TpNoModalDialogs.h"
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 #include "FixtureRepository.h"
 #include "Fonts.h"
 #include "FrameViewModel.h"

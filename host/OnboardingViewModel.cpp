@@ -8,7 +8,6 @@
 
 #include <QCoreApplication>
 #include <QPointer>
-#include <QSettings>
 #include <QVariantMap>
 
 namespace {
@@ -56,14 +55,12 @@ bool OnboardingViewModel::isOnboarded() const
 
 QString OnboardingViewModel::currentTraveler() const
 {
-    QSettings settings;
-    return settings.value(QStringLiteral("display_name")).toString();
+    return m_service.displayName();
 }
 
 QString OnboardingViewModel::currentTravelerId() const
 {
-    QSettings settings;
-    return settings.value(QStringLiteral("tp_traveler_key")).toString().trimmed().toLower();
+    return m_service.travelerKey();
 }
 
 QVariantList OnboardingViewModel::availableTravelers() const
@@ -124,13 +121,7 @@ void OnboardingViewModel::selectTraveler(const QString &travelerKey)
     const QString userId = QStringLiteral("usr_") + key;
     const QString deviceId = QStringLiteral("dev_") + key + QStringLiteral("_phone");
 
-    QSettings settings;
-    settings.setValue(QStringLiteral("tp_user_id"), userId);
-    settings.setValue(QStringLiteral("tp_device_id"), deviceId);
-    settings.setValue(QStringLiteral("tp_traveler_key"), key);
-    settings.setValue(QStringLiteral("display_name"), displayName);
-    settings.setValue(QStringLiteral("tp_device_model"), deviceModel);
-    settings.sync();
+    m_service.rememberOfflineTraveler(userId, deviceId, key, displayName, deviceModel);
 
     FixtureRepository::instance()->setPackingTravelerId(planTravelerId);
 

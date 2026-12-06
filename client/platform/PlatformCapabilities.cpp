@@ -1,5 +1,5 @@
 #include "platform/PlatformCapabilities.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include <QSysInfo>
 

@@ -1,7 +1,7 @@
 #include "SkinController.h"
 
 #include "AppMode.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "StartupClock.h"
 #include "SemanticPalette.h"

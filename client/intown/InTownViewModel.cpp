@@ -1,5 +1,5 @@
 #include "InTownViewModel.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 InTownViewModel *InTownViewModel::s_instance = nullptr;
 

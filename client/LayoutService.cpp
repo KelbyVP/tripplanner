@@ -1,5 +1,5 @@
 #include "LayoutService.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include <cmath>
 

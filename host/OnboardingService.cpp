@@ -15,6 +15,31 @@ bool OnboardingService::hasCredentials() const
     return !deviceId.isEmpty() && !userId.isEmpty();
 }
 
+QString OnboardingService::displayName() const
+{
+    QSettings settings;
+    return settings.value(QStringLiteral("display_name")).toString();
+}
+
+QString OnboardingService::travelerKey() const
+{
+    QSettings settings;
+    return settings.value(QStringLiteral("tp_traveler_key")).toString().trimmed().toLower();
+}
+
+void OnboardingService::rememberOfflineTraveler(const QString &userId, const QString &deviceId,
+                                                const QString &travelerKey, const QString &displayName,
+                                                const QString &deviceModel)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("tp_user_id"), userId);
+    settings.setValue(QStringLiteral("tp_device_id"), deviceId);
+    settings.setValue(QStringLiteral("tp_traveler_key"), travelerKey);
+    settings.setValue(QStringLiteral("display_name"), displayName);
+    settings.setValue(QStringLiteral("tp_device_model"), deviceModel);
+    settings.sync();
+}
+
 void OnboardingService::remember(const Registration &registration)
 {
     QSettings settings;

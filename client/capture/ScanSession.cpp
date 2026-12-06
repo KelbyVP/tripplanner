@@ -1,5 +1,5 @@
 #include "capture/ScanSession.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "capture/ClockAnchor.h"
 #include "capture/DayShortlist.h"

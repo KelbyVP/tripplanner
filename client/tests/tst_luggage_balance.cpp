@@ -1,5 +1,5 @@
 #include <QtTest>
-#include "pack/LuggageBalanceCalculator.h"
+#include "prepare/LuggageBalanceCalculator.h"
 
 using namespace TripPlanner;
 

@@ -13,7 +13,7 @@
 //        move; every other path paints the engine's answer, because a fixture
 //        display string on a live path is the drift ashoreRange() prevents.
 #include "TpNoModalDialogs.h"
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 #include "TpWriteFile.h"
 #include "TpPropertySweep.h"
 

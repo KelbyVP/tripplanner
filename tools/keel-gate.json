@@ -32,7 +32,8 @@
       "pack": [],
       "prepare": [],
       "intown": [],
-      "backup": ["media", "platform", "capture"]
+      "backup": ["media", "platform", "capture"],
+      "ui": ["core"]
     },
     "allow_files": ["client/capture-qt/QtScreenMedia.h"],
     "host_js_roots": ["host/pb_hooks", "host/pb_migrations"]

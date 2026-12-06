@@ -1,7 +1,7 @@
 #include "MoneyViewModel.h"
 #include "CurrencyConverterService.h"
-#include "ui/QmlSingleton.h"
-#include "ui/SessionInstall.h"
+#include "QmlSingleton.h"
+#include "SessionInstall.h"
 
 #include "PackReader.h"
 #include "TripRepositorySignals.h"

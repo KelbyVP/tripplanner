@@ -5,8 +5,8 @@
 #include "AppConfig.h"
 #include "AppMode.h"
 #include "ShipClockHorizonService.h"
-#include "ui/QmlSingleton.h"
-#include "ui/SessionInstall.h"
+#include "QmlSingleton.h"
+#include "SessionInstall.h"
 
 #include "CheckinVerb.h"
 #include "platform/INotifierPlatform.h"

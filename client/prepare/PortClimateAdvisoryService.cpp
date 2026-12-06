@@ -1,5 +1,5 @@
 #include "PortClimateAdvisoryService.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "PackReader.h"
 

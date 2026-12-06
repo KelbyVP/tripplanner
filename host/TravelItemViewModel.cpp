@@ -2,7 +2,7 @@
 #include "TravelItemEditor.h"
 #include "TravelItemShareFormatter.h"
 #include "TravelRoutePins.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "AppConfig.h"
 

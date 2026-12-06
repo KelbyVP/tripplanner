@@ -17,6 +17,7 @@ export const structuralTests = [
   "host/tests/reminders/fcm_copy.test.js",
   "host/tests/schema/date_home.test.js",
   "host/tests/tools/local_gate.test.js",
+  "host/tests/schema/cmake_targets.test.js",
 ]
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")

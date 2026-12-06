@@ -1,5 +1,5 @@
 #include "PlanViewModel.h"
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 #include "SegmentCatalogStore.h"
 #include "fake/FakeTripRepository.h"
 

@@ -6,7 +6,7 @@
 // installed, ready() is false, every item is held back and Proposed is empty.
 // That case is not an afterthought here - it is the first thing tested.
 #include "TpNoModalDialogs.h"
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 
 #include <QtTest>
 #include <QAbstractItemModel>

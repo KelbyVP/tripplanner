@@ -462,6 +462,7 @@ Item {
                 }
             }
             TravelItemSection {
+                dateIso: Today.currentDateIso
                 parent: todayScreen.travelSlot
                 anchors.left: parent.left
                 anchors.right: parent.right

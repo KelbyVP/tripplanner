@@ -1,5 +1,5 @@
 #include "AppConfig.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 #include "DeviceRegisterChannel.h"
 #include "OnboardingService.h"
 #include "OnboardingViewModel.h"

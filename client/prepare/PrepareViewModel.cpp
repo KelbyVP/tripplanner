@@ -1,8 +1,8 @@
 #include "PrepareViewModel.h"
-#include "pack/LuggageBalanceCalculator.h"
-#include "pack/PortClimateAdvisoryService.h"
-#include "ui/QmlSingleton.h"
-#include "ui/SessionInstall.h"
+#include "prepare/LuggageBalanceCalculator.h"
+#include "prepare/PortClimateAdvisoryService.h"
+#include "QmlSingleton.h"
+#include "SessionInstall.h"
 
 #include "EntryRulesEvaluator.h"
 #include "TripRepositorySignals.h"

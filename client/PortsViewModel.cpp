@@ -1,7 +1,7 @@
 #include "PortsViewModel.h"
 #include "ui/Formats.h"
-#include "ui/QmlSingleton.h"
-#include "ui/SessionInstall.h"
+#include "QmlSingleton.h"
+#include "SessionInstall.h"
 
 #include "AshoreWindow.h"
 

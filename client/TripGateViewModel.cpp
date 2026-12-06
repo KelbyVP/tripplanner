@@ -1,5 +1,5 @@
 #include "TripGateViewModel.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "RecordId.h"
 

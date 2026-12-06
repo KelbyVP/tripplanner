@@ -1,6 +1,6 @@
 #include "ui/NavigationState.h"
 
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "DestinationCatalogue.h"
 

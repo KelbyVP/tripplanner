@@ -12,6 +12,11 @@ public:
     explicit OnboardingService(DeviceRegisterChannel &channel);
 
     bool hasCredentials() const;
+    QString displayName() const;
+    QString travelerKey() const;
+    void rememberOfflineTraveler(const QString &userId, const QString &deviceId,
+                                 const QString &travelerKey, const QString &displayName,
+                                 const QString &deviceModel);
 
     void redeem(const QString &inviteCode, const QString &label, const QString &platform,
                 std::function<void(const Registration &, const QString &error)> done);

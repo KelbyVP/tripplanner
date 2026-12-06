@@ -1,5 +1,5 @@
 #include "SettingsModel.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "SkinCatalogue.h"
 
