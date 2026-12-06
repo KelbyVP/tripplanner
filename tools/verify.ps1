@@ -391,6 +391,7 @@ function Invoke-ServerTests {
     "host/tests/tools/duplication_gate.test.js",
     "host/tests/tools/cpp_duplication_gate.test.js",
     "host/tests/tools/local_instance.test.js",
+    "host/tests/tools/local_gate.test.js",
     "host/tests/tools/pocketbase_exe.test.js",
     "host/tests/tools/provider_registry.test.js",
     "host/tests/tools/seed_report.test.js",

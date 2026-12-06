@@ -448,4 +448,15 @@ describe("CLAUDE.md and docs/HANDOFF.md state only what can be checked", () => {
     }
     assert.deepEqual(missing, [], missing.join("\n"))
   })
+
+  it("AGENTS.md points at CLAUDE.md and keeps no second ledger (error)", () => {
+    const agents = read("AGENTS.md")
+    const hits = []
+    const head = agents.match(/\bHEAD\s+`?[0-9a-f]{7,40}`?/i)
+    if (head) hits.push("AGENTS.md pins a current HEAD sha: " + head[0])
+    if (waveIds(agents).length) hits.push("AGENTS.md carries a wave table")
+    if (/\d+(?:\.\d+)?%\s+branch/i.test(agents)) hits.push("AGENTS.md reprints a branch-coverage percent")
+    if (!/CLAUDE\.md/.test(agents)) hits.push("AGENTS.md must point at CLAUDE.md")
+    assert.deepEqual(hits, [], hits.join("\n"))
+  })
 })
