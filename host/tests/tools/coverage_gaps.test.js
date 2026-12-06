@@ -1272,3 +1272,46 @@ describe("request, review, pack-twin, and Escape draft helpers", () => {
     }
   })
 })
+
+import { readFileSync } from "node:fs"
+import { validatePack as validateCurrencyPack } from "../../tools/sync-currency-rates.mjs"
+import { repoRoot as gapsRepoRoot } from "../support/repo-root.js"
+
+describe("currency pack validation", () => {
+  const basePack = () =>
+    JSON.parse(readFileSync(join(gapsRepoRoot(), "kit/data/currency_rates/packs/2026.09.1.json"), "utf8"))
+  const issuesFor = (edit) => {
+    const pack = basePack()
+    edit(pack)
+    return validateCurrencyPack(pack).issues.join("|")
+  }
+
+  it("accepts the shipped pack (expected)", () => {
+    assert.equal(validateCurrencyPack(basePack()).ok, true)
+  })
+
+  it("refuses a non-object pack (error)", () => {
+    assert.equal(validateCurrencyPack(null).ok, false)
+  })
+
+  it("refuses quotes that are not one positive rate (error)", () => {
+    assert.match(issuesFor((p) => { p.quotes.EUR = [] }), /quote EUR is not an object/)
+    assert.match(issuesFor((p) => { p.quotes.EUR = { usd_per_unit: 1, per_usd: 1 } }), /quote EUR needs one positive/)
+    assert.match(issuesFor((p) => { p.quotes.EUR = {} }), /quote EUR needs one positive/)
+    assert.match(issuesFor((p) => { p.quotes.EUR = { usd_per_unit: Infinity } }), /quote EUR needs one positive/)
+  })
+
+  it("refuses a quote that has no symbol (error)", () => {
+    assert.match(issuesFor((p) => { p.quotes.JPY = { per_usd: 150 } }), /symbol for JPY is missing/)
+  })
+
+  it("refuses tipping rules that cannot be applied (error)", () => {
+    assert.match(issuesFor((p) => { p.tipping.JPY = {} }), /tipping JPY has no quote/)
+    assert.equal(validateCurrencyPack(Object.assign(basePack(), { tipping: { USD: null } })).ok, true)
+    assert.match(issuesFor((p) => { p.tipping.USD.taxi = null }), /tipping USD taxi has no mode/)
+    assert.match(issuesFor((p) => { p.tipping.USD.taxi = { mode: "flat", etiquette: "x" } }), /tipping USD taxi has no mode/)
+    assert.match(issuesFor((p) => { p.tipping.USD.taxi.percent = 0 }), /percent is not positive/)
+    assert.match(issuesFor((p) => { p.tipping.USD.taxi.etiquette = "  " }), /has no etiquette/)
+    assert.match(issuesFor((p) => { delete p.tipping.EUR.taxi.etiquette }), /tipping EUR taxi has no etiquette/)
+  })
+})

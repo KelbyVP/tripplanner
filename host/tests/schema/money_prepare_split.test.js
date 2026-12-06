@@ -67,8 +67,8 @@ describe("money, prepare, and in-town splits", () => {
       cmake.indexOf("qt_add_library(TripPlannerPrepare"),
       cmake.indexOf("qt_add_library(TripPlannerPack")
     )
-    assert.match(prepareLib, /pack\/LuggageBalanceCalculator\.cpp/)
-    assert.match(prepareLib, /pack\/PortClimateAdvisoryService\.cpp/)
+    assert.match(prepareLib, /prepare\/LuggageBalanceCalculator\.cpp/)
+    assert.match(prepareLib, /prepare\/PortClimateAdvisoryService\.cpp/)
     const packLib = cmake.slice(
       cmake.indexOf("qt_add_library(TripPlannerPack"),
       cmake.indexOf("qt_add_library(TripPlannerMemories")

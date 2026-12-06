@@ -50,7 +50,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { repoRoot } from "./lib/repo-root.mjs"
 
-const root = repoRoot()
+const root = () => repoRoot()
 
 /**
  * Every file under hooksDir, at any depth, EXCEPT *.pb.js - as sorted
@@ -204,10 +204,10 @@ export function mainArgs(argv) {
     throw new Error("usage: node host/tools/migrate-up.mjs --data <pb_data> [--pb-exe ...] [--migrations ...] [--hooks ...]")
   }
   return {
-    pbExe: flags["--pb-exe"] || join(root, "host", "pocketbase.exe"),
+    pbExe: flags["--pb-exe"] || join(root(), "host", "pocketbase.exe"),
     dataDir: flags["--data"],
-    migrationsDir: flags["--migrations"] || join(root, "host", "pb_migrations"),
-    hooksDir: flags["--hooks"] || join(root, "host", "pb_hooks"),
+    migrationsDir: flags["--migrations"] || join(root(), "host", "pb_migrations"),
+    hooksDir: flags["--hooks"] || join(root(), "host", "pb_hooks"),
   }
 }
 

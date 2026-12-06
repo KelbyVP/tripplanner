@@ -28,7 +28,7 @@
       "natural_key": ["scope", "place_name", "country", "first_date", "last_date"],
       "tombstones": false,
       "policy": "preserve-every-version",
-      "basis": "idx_intown_windows_natural in host/pb_migrations/022_intown.js is a full unique index on scope, place_name, country, first_date and last_date. host/pb_hooks/intown_lib.js rebuildInTownWindows writes one window per that grain."
+      "basis": "idx_intown_windows_natural in host/pb_migrations/022_intown.js is a full unique index on scope, place_name, country, first_date and last_date. host/pb_hooks/intown/intown_lib.js rebuildInTownWindows writes one window per that grain."
     },
     {
       "name": "intown_votes",

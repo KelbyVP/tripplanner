@@ -547,3 +547,40 @@ describe("the shipped manifest covers the itinerary the LIVE lookup keys on", ()
     assert.deepEqual(portsMissingFrom({ by_port: {} }, []), [])
   })
 })
+
+describe("walk export on sparse input", () => {
+  it("names a blank place_name and refuses an empty plan without inputs (boundary)", () => {
+    const blank = planWalkExport({ approved: [row({ id: "walk0000000002", place_name: "" })], todayUtc: "2026-09-01" })
+    assert.equal(blank.ok, false)
+    assert.match(blank.issues.join("|"), /walk0000000002 has no place_name/)
+    const none = planWalkExport({})
+    assert.equal(none.ok, false)
+    assert.match(none.issues.join("|"), /no walk rows to publish/)
+    assert.equal(none.scope, "")
+    assert.equal(none.method_version, "")
+  })
+
+  it("names a control character and two rows for one port (error)", () => {
+    const tab = planWalkExport({
+      approved: [row({ id: "walk0000000003", basis: "pier is 1.4 km\talong the seafront" }), row({ id: "walk0000000004", port_agent: "x\ny", place_name: "Vigo", subject_key: "days:spain:vigo" })],
+      todayUtc: "2026-09-01",
+      method: METHOD,
+    })
+    assert.match(tab.issues.join("|"), /walk0000000003 holds a control character in basis/)
+    assert.match(tab.issues.join("|"), /walk0000000004 holds a control character in port_agent/)
+  })
+
+  it("hashes an entry with no fields and reads a missing manifest as empty (boundary)", () => {
+    assert.equal(canonicalPayload(null), '{"basis":"","port_agent":"","taxi_min":null,"walk_min":null}')
+    assert.equal(sha256Entry(undefined).length, 64)
+    assert.deepEqual(readExistingManifest("Z:/nowhere/walk_manifest.json").by_port, {})
+  })
+
+  it("writes an empty by_port table when the plan has none (boundary)", () => {
+    const fs = fakeFs()
+    writeManifest("out/walk_manifest.json", { bundle_version: "2026-09-01", method_version: "", source: "pipeline" }, fs)
+    const written = JSON.parse(Object.values(fs.files)[0])
+    assert.deepEqual(written.by_port, {})
+    assert.equal(written.scope, "")
+  })
+})

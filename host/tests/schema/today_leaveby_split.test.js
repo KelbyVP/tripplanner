@@ -65,15 +65,15 @@ describe("today and leave-by split", () => {
     assert.match(read("features/today/ActiveDay.cpp"), /LastDateStore::load/)
   })
 
-  it("moves HeroResolve into the today feature and leaves the stores in client", () => {
+  it("keeps HeroResolve in kit and the stores in client", () => {
     const client = read("client/CMakeLists.txt")
     const today = read("features/today/CMakeLists.txt")
-    assert.match(today, /HeroResolve\.cpp/)
+    assert.match(read("kit/CMakeLists.txt"), /HeroResolve\.cpp/)
+    assert.doesNotMatch(today, /HeroResolve\.cpp/)
     assert.doesNotMatch(client, /HeroResolve\.cpp/)
     assert.match(client, /DayEventStore\.cpp/)
     assert.match(client, /LastDateStore\.cpp/)
     assert.match(client, /LeaveByNotifier\.cpp/)
-    assert.match(read("client/tests/CMakeLists.txt"), /features\/today\/HeroResolve\.cpp/)
     assert.match(read("features/today/TodayViewModel.cpp"), /#include "HeroResolve.h"/)
   })
 
@@ -94,8 +94,8 @@ describe("today and leave-by split", () => {
     assert.match(types, /struct LeaveByInputs/)
     const leaveCmake = read("features/leave-by/CMakeLists.txt")
     const client = read("client/CMakeLists.txt")
-    assert.match(client, /features\/leave-by\/LeaveByCache\.cpp/)
-    assert.doesNotMatch(client, /client\/LeaveByCache\.cpp/)
+    assert.match(client, /LeaveByCache\.cpp/)
+    assert.doesNotMatch(leaveCmake, /LeaveByCache\.cpp/)
     assert.match(leaveCmake, /LeaveByInputs\.cpp/)
     assert.match(leaveCmake, /LeaveByService\.cpp/)
     assert.match(leaveCmake, /LeaveByGroupVM\.cpp/)

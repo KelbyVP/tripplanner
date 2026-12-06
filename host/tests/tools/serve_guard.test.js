@@ -619,3 +619,41 @@ describe("serve-guard: both production start paths run it before they touch the 
     assert.match(read("host/tools/pb-serve-guard.ps1"), /PSScriptRoot/)
   })
 })
+
+import { cpSync } from "node:fs"
+
+describe("serve-guard and migrate-up: the production pb layout", () => {
+  it("run with explicit paths where no repo root exists (regression)", () => {
+    const repo = repoRoot()
+    const pb = mkdtempSync(join(tmpdir(), "tp-pb-layout-"))
+    try {
+      mkdirSync(join(pb, "lib"))
+      for (const name of ["serve-guard.mjs", "migrate-up.mjs"]) {
+        cpSync(join(repo, "host", "tools", name), join(pb, name))
+      }
+      cpSync(join(repo, "host", "tools", "lib", "repo-root.mjs"), join(pb, "lib", "repo-root.mjs"))
+      const guard = spawnSync(
+        process.execPath,
+        [join(pb, "serve-guard.mjs"), "--data", join(pb, "pb_data"), "--migrations", join(pb, "pb_migrations")],
+        { encoding: "utf8" }
+      )
+      assert.equal(guard.status, 1)
+      assert.match(guard.stdout, /REFUSE serve-guard/)
+      assert.doesNotMatch(guard.stderr, /repo root not found/)
+      const migrate = spawnSync(
+        process.execPath,
+        [
+          join(pb, "migrate-up.mjs"),
+          "--data", join(pb, "pb_data"),
+          "--pb-exe", join(pb, "pocketbase.exe"),
+          "--migrations", join(pb, "pb_migrations"),
+          "--hooks", join(pb, "pb_hooks"),
+        ],
+        { encoding: "utf8" }
+      )
+      assert.doesNotMatch(migrate.stderr, /repo root not found/)
+    } finally {
+      rmSync(pb, { recursive: true, force: true })
+    }
+  })
+})

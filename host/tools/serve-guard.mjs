@@ -38,7 +38,7 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { repoRoot } from "./lib/repo-root.mjs"
 
-const root = repoRoot()
+const root = () => repoRoot()
 
 /**
  * Every migration FILE PocketBase would consider, as sorted base names.
@@ -145,7 +145,7 @@ export function mainArgs(argv) {
   }
   return {
     dataDir: flags["--data"],
-    migrationsDir: flags["--migrations"] || join(root, "host", "pb_migrations"),
+    migrationsDir: flags["--migrations"] || join(root(), "host", "pb_migrations"),
   }
 }
 
