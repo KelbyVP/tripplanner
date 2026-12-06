@@ -261,8 +261,8 @@ void PrepareViewModel::evaluate()
 
 void PrepareViewModel::ensureReadouts()
 {
-    if (m_luggage)
-        return;
+    // Only the two constructors call this, once each, before anything is built.
+    Q_ASSERT(!m_luggage);
     m_luggage = TripPlanner::LuggageBalanceCalculator::create(nullptr, nullptr);
     connect(m_luggage, &TripPlanner::LuggageBalanceCalculator::weightsChanged,
             this, &PrepareViewModel::readoutChanged);
@@ -287,14 +287,9 @@ QString PrepareViewModel::formatWeight(double kg) const
 
 double PrepareViewModel::clampedRatio(double weight, double limit)
 {
-    if (limit <= 0.0)
-        return 0.0;
-    const double ratio = weight / limit;
-    if (ratio < 0.0)
-        return 0.0;
-    if (ratio > 1.0)
-        return 1.0;
-    return ratio;
+    // The calculator's limits are fixed positive numbers and weights never go below zero.
+    Q_ASSERT(limit > 0.0);
+    return qBound(0.0, weight / limit, 1.0);
 }
 
 bool PrepareViewModel::nearLimit(double weight, double limit, bool over)

@@ -162,6 +162,10 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
                  + QStringLiteral("/client/qml/MemoriesScreen.qml"));
     QVERIFY(screen.open(QIODevice::ReadOnly));
     const QByteArray screenQml = screen.readAll();
+    QFile region(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/qml/MemoriesListRegion.qml"));
+    QVERIFY(region.open(QIODevice::ReadOnly));
+    const QByteArray listRegionQml = region.readAll();
     QVERIFY2(screenQml.contains("Capture.openCamera()"),
              "Photo must call Capture.openCamera");
     QVERIFY2(screenQml.contains("Capture.mode = \"video\""),
@@ -202,7 +206,7 @@ void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()
              "the filter row is named with the libraryLabel bind");
     QVERIFY2(!screenQml.contains("shareDayBlockedLine"),
              "the grid does not say screening is not ready");
-    QVERIFY2(screenQml.contains("Memories.shareDay("),
+    QVERIFY2(listRegionQml.contains("Memories.shareDay("),
              "day-header share must live on the Memories list");
     QVERIFY2(!screenQml.contains("CameraView"),
              "CameraView stays the shell overlay, not a Memories-owned stack");

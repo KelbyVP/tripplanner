@@ -155,6 +155,17 @@ const QHash<QString, TokenOf> &table()
         {QStringLiteral("binCanStroke"),
          [](const SkinTokens &) { return QColor::fromString("#d73027"); }},
 
+        // The emergency sheet's Dial button: a primary number is the alert
+        // action (penRed ground, frame text); a secondary number stays a
+        // quiet card. The token behind each state is decided here, not in
+        // the sheet's ternary.
+        {QStringLiteral("emergencyDialOn"), [](const SkinTokens &t) { return t.penRed; }},
+        {QStringLiteral("emergencyDialOff"), [](const SkinTokens &t) { return t.card; }},
+        {QStringLiteral("emergencyDialOnEdge"), [](const SkinTokens &t) { return t.penRed; }},
+        {QStringLiteral("emergencyDialOffEdge"), [](const SkinTokens &t) { return t.rule; }},
+        {QStringLiteral("emergencyDialOnText"), [](const SkinTokens &t) { return t.frame; }},
+        {QStringLiteral("emergencyDialOffText"), [](const SkinTokens &t) { return t.ink; }},
+
         // Derived alphas. Both carry no glyph, so contrast_check.py skips them
         // and the alpha is stated here rather than in a QML expression.
         {QStringLiteral("marginRule"),

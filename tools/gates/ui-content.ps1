@@ -321,12 +321,22 @@ $assetRoots = @(
     @{ Root = Join-Path $ClientRoot "assets"; Prefix = $ClientRoot },
     @{ Root = Join-Path $RepoRoot "app\assets"; Prefix = (Join-Path $RepoRoot "app") }
 )
+# app/CMakeLists.txt is not the only place an app asset is wired.
+# clip_vision_int8.onnx lives in app/cmake/TpOnnxRuntime.cmake (desktop
+# screening; omitted from the Android package on purpose).
+$assetRefText = $cmakeText
+$appCmakeDir = Join-Path $RepoRoot "app\cmake"
+if (Test-Path $appCmakeDir) {
+    Get-ChildItem $appCmakeDir -Filter *.cmake -File | ForEach-Object {
+        $assetRefText += "`n" + (Get-Content $_.FullName -Raw)
+    }
+}
 foreach ($ar in $assetRoots) {
     if (-not (Test-Path $ar.Root)) { continue }
     Get-ChildItem $ar.Root -Recurse -File | ForEach-Object {
         if ($_.Name -match "LICENSE") { return }
         $rel = $_.FullName.Substring($ar.Prefix.Length).TrimStart("\").Replace("\", "/")
-        if ($cmakeText -notlike ("*" + $rel + "*")) {
+        if ($assetRefText -notlike ("*" + $rel + "*")) {
             Write-Fail ("unreferenced asset: " + $rel)
         }
     }
@@ -335,8 +345,8 @@ Write-Host "PASS asset-references"
 
 # 3) Word budget
 Invoke-Native { python (Join-Path $ClientTools "word_budget_check.py") }
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($LASTEXITCODE -ne 0) { Write-Fail "word budget" }
 
 # 4) Contrast
 Invoke-Native { python (Join-Path $ClientTools "contrast_check.py") }
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($LASTEXITCODE -ne 0) { Write-Fail "contrast" }

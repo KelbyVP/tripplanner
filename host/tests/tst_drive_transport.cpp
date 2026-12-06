@@ -234,6 +234,8 @@ private slots:
     void aRedirectWithNoConsentIsNotConsumed();
     void aRedirectOnAnotherSchemeDoesNotCancelTheConsent();
     void aRefusedExchangeCompletesTheRedirectWithNoConsent();
+    void aScriptedOpenerThatRefusesCompletesAsNoConsent();
+    void anOpenedConsentIsThePendingOneUntilItIsClearedOrReplaced();
 };
 
 void TstDriveTransport::unsetEnvironmentConsentsAsTheRegisteredClient()
@@ -1719,6 +1721,69 @@ void TstDriveTransport::aRefusedExchangeCompletesTheRedirectWithNoConsent()
     QTRY_VERIFY_WITH_TIMEOUT(finished, 5000);
     QVERIFY(!ok);
     QCOMPARE(transport.lastState(), QStringLiteral("token_refused"));
+}
+
+void TstDriveTransport::aScriptedOpenerThatRefusesCompletesAsNoConsent()
+{
+    qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
+    kvp::auth::NullSecretStore store;
+    DriveUploadTransport transport(store);
+    DriveConsentConfig config;
+    QString askedFor;
+    config.openPage = [&askedFor](const QString &url) {
+        askedFor = url;
+        return false;
+    };
+    DriveConsentSignIn signIn(&transport, config);
+    QVERIFY(driveConsentPending() == nullptr);
+    int completions = 0;
+    bool ok = true;
+    signIn.startSignIn(QStringLiteral("scope_d"),
+                       [&](const QString &account, const QString &folder, bool consented) {
+                           QCOMPARE(account, QString());
+                           QCOMPARE(folder, QString());
+                           ok = consented;
+                           ++completions;
+                       });
+    // The opener was handed the transport's own consent URL and said no.
+    QVERIFY(askedFor.startsWith(QStringLiteral("https://")));
+    QCOMPARE(completions, 1);
+    QVERIFY(!ok);
+    // No consent is on the table, so nothing is pending and a redirect is nobody's.
+    QVERIFY(driveConsentPending() == nullptr);
+    QVERIFY(!signIn.acceptRedirect(QLatin1String(kRegisteredRedirect)
+                                   + QStringLiteral("?code=4%2F0&state=anything")));
+}
+
+void TstDriveTransport::anOpenedConsentIsThePendingOneUntilItIsClearedOrReplaced()
+{
+    qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
+    kvp::auth::NullSecretStore store;
+    DriveUploadTransport transport(store);
+    DriveConsentSignIn first(&transport, scriptedConsent());
+    DriveConsentSignIn second(&transport, scriptedConsent());
+
+    QVERIFY(driveConsentPending() == nullptr);
+    first.startSignIn(QStringLiteral("scope_d"),
+                      [](const QString &, const QString &, bool) {});
+    QVERIFY(driveConsentPending() == &first);
+
+    // The Android pump names whichever sign-in it forwards to.
+    setDriveConsentPending(&second);
+    QVERIFY(driveConsentPending() == &second);
+
+    // A sign-in that is not the pending one leaves the pointer alone when it dies...
+    {
+        DriveConsentSignIn bystander(&transport, scriptedConsent());
+        bystander.startSignIn(QStringLiteral("scope_e"),
+                              [](const QString &, const QString &, bool) {});
+        QVERIFY(driveConsentPending() == &bystander);
+        setDriveConsentPending(&second);
+    }
+    QVERIFY(driveConsentPending() == &second);
+
+    setDriveConsentPending(nullptr);
+    QVERIFY(driveConsentPending() == nullptr);
 }
 
 QTEST_MAIN(TstDriveTransport)

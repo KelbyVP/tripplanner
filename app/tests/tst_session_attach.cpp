@@ -91,6 +91,9 @@ private slots:
     void bothCreateOrdersHandLeaveByTheOneRepositoryWithAFeed();
     void bothOrdersLeaveExactlyOneSessionOwnedByToday();
     void anIdleSessionKeepsTheLookLockStrings();
+    void attachInstalledHandsEachKindOfViewModelTheSessionsRepository();
+    void attachInstalledHandsMemoriesAndScreeningTheIndex();
+    void attachInstalledIgnoresAnObjectItDoesNotKnow();
 };
 
 namespace {
@@ -731,14 +734,14 @@ void TstSessionAttach::bothAttachOrdersHandPrepareTheOneRepository()
         auto *session = today.findChild<ArtworkSession *>();
         QVERIFY(session);
 
-        PrepareViewModel prepare;
+        PrepareViewModel prepare(static_cast<QObject *>(nullptr));
         ArtworkSession::attachTo(&prepare);
         QCOMPARE(prepare.tripRepository(), session->tripRepository());
         QVERIFY(prepare.tripRepository() != FixtureRepository::instance());
     }
 
     {
-        PrepareViewModel prepare;
+        PrepareViewModel prepare(static_cast<QObject *>(nullptr));
         ArtworkSession::attachTo(&prepare);
         QCOMPARE(prepare.tripRepository(), nullptr);
 
@@ -752,7 +755,7 @@ void TstSessionAttach::bothAttachOrdersHandPrepareTheOneRepository()
 
 void TstSessionAttach::prepareWithoutASessionStaysEmpty()
 {
-    PrepareViewModel prepare;
+    PrepareViewModel prepare(static_cast<QObject *>(nullptr));
     ArtworkSession::attachTo(&prepare);
     QCOMPARE(prepare.tripRepository(), nullptr);
     ArtworkSession::attachTo(static_cast<PrepareViewModel *>(nullptr));
@@ -761,7 +764,7 @@ void TstSessionAttach::prepareWithoutASessionStaysEmpty()
 
 void TstSessionAttach::destroyingTheSessionLeavesNoDanglingRepositoryInPrepare()
 {
-    PrepareViewModel prepare;
+    PrepareViewModel prepare(static_cast<QObject *>(nullptr));
 
     auto *today = new TodayViewModel(nullptr);
     ArtworkSession::attachTo(today);
@@ -1123,6 +1126,69 @@ void TstSessionAttach::anIdleSessionKeepsTheLookLockStrings()
     delete leaveBy;
     delete today;
     SkinController::setLookLock(false);
+}
+
+void TstSessionAttach::attachInstalledHandsEachKindOfViewModelTheSessionsRepository()
+{
+    // The hook SessionInstall arms is one function that picks the attach by the
+    // object's own type, so each screen gets the one repository however it is built.
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachInstalled(&today);
+    auto *session = today.findChild<ArtworkSession *>();
+    QVERIFY(session);
+
+    LeaveByViewModel leaveBy(nullptr);
+    ArtworkSession::attachInstalled(&leaveBy);
+    QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
+
+    PortsViewModel ports(nullptr);
+    ArtworkSession::attachInstalled(&ports);
+    QCOMPARE(ports.tripRepository(), session->tripRepository());
+
+    PackViewModel pack(nullptr);
+    ArtworkSession::attachInstalled(&pack);
+    QCOMPARE(pack.tripRepository(), session->tripRepository());
+
+    PrepareViewModel prepare(static_cast<QObject *>(nullptr));
+    ArtworkSession::attachInstalled(&prepare);
+    QCOMPARE(prepare.tripRepository(), session->tripRepository());
+
+    FrameViewModel frame(nullptr);
+    ArtworkSession::attachInstalled(&frame);
+    QCOMPARE(frame.tripRepository(), session->tripRepository());
+}
+
+void TstSessionAttach::attachInstalledHandsMemoriesAndScreeningTheIndex()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+    auto *cap = CaptureController::instance();
+    cap->ensureProduction();
+    FileCaptureIndex idx(tmp.path(), *stubPlatformServices());
+    cap->setIndex(&idx);
+
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachInstalled(&today);
+
+    MemoriesViewModel memories(nullptr);
+    ArtworkSession::attachInstalled(&memories);
+    QVERIFY(memories.index() != nullptr);
+
+    ScreeningViewModel screening(nullptr);
+    ArtworkSession::attachInstalled(&screening);
+    QCOMPARE(screening.index(), static_cast<ICaptureCatalog *>(&idx));
+
+    screening.setIndex(nullptr);
+    cap->setIndex(nullptr);
+    CaptureController::setProductionRootForTest(QString());
+}
+
+void TstSessionAttach::attachInstalledIgnoresAnObjectItDoesNotKnow()
+{
+    QObject stranger;
+    ArtworkSession::attachInstalled(&stranger);
+    QVERIFY(stranger.children().isEmpty());
 }
 
 QTEST_MAIN(TstSessionAttach)

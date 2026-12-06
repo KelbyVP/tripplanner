@@ -11,7 +11,7 @@ class CurrencyConverterService : public QObject
     QML_SINGLETON
 
 public:
-    explicit CurrencyConverterService(QObject *parent = nullptr);
+    explicit CurrencyConverterService(QObject *parent);
 
     static CurrencyConverterService *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 

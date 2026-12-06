@@ -32,6 +32,7 @@ private slots:
     void writeFailsWhenParentCannotBeCreated();
     void writeFailsWhenPathIsADirectory();
 
+private:
     ArtworkPipelineLog m_log;
 };
 

@@ -312,11 +312,13 @@ void TstEyeState::ocecBackendIsAppOnly()
     const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));
     QVERIFY2(!client.contains("OcecEyeBackend.cpp"),
              "TripPlannerClient must not compile OcecEyeBackend.cpp");
+    const QByteArray onnx = readRepo(QStringLiteral("client/vision-onnx/CMakeLists.txt"));
+    QVERIFY2(onnx.contains("OcecEyeBackend.cpp"),
+             "OcecEyeBackend.cpp compiles into TripPlannerOnnx");
+    QVERIFY2(onnx.contains("OrtSession.cpp"),
+             "OrtSession.cpp compiles into TripPlannerOnnx");
     const QByteArray app = readRepo(QStringLiteral("app/CMakeLists.txt"));
-    QVERIFY2(app.contains("OcecEyeBackend.cpp"),
-             "OcecEyeBackend.cpp compiles into TripPlannerApp");
-    QVERIFY2(app.contains("OrtSession.cpp"),
-             "OrtSession.cpp compiles into TripPlannerApp");
+    QVERIFY2(app.contains("TripPlannerOnnx"), "TripPlannerApp links TripPlannerOnnx");
     QVERIFY2(!backend.contains("dlopen(\"libonnxruntime.so\""),
              "OcecEyeBackend must not dlopen ORT");
     const QByteArray verify = readRepo(QStringLiteral("tools/coverage.ps1"));

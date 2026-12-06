@@ -30,7 +30,7 @@ class PortEmergencyViewModel : public QObject
     Q_PROPERTY(QVariantList phrases READ phrases NOTIFY phrasesChanged)
 
 public:
-    explicit PortEmergencyViewModel(QObject *parent = nullptr);
+    explicit PortEmergencyViewModel(QObject *parent);
     static PortEmergencyViewModel *create(QQmlEngine *engine, QJSEngine *script);
 
     Q_INVOKABLE void selectPort(const QString &portName);

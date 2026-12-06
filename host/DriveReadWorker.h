@@ -28,6 +28,7 @@ private:
     void loop();
 
     struct State;
-    std::unique_ptr<State> m_state;
-    Deliver m_deliver;
+    // Shared with the delivery queued on the application, which can outlive this
+    // worker: it must find the stop flag set, never freed memory.
+    std::shared_ptr<State> m_state;
 };

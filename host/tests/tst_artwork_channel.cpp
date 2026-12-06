@@ -3010,8 +3010,8 @@ void TstAssetChannel::listArtworksKeyOnlyUsesSubjectKey()
     ArtworkEnsure::Host host;
     host.transport = &fake;
     host.router = &router;
-    host.baseUrl = &base;
-    host.token = &token;
+    host.baseUrl = [&base] { return base; };
+    host.token = [&token] { return token; };
     ArtworkEnsure ensure(host);
     ArtworkEnsure::Job job;
     job.subjectKey = QStringLiteral("occasions:2026-10-01/08-00/breakfast");
@@ -3034,8 +3034,8 @@ void TstAssetChannel::listArtworksIdOnlyUsesSubjectId()
     ArtworkEnsure::Host host;
     host.transport = &fake;
     host.router = &router;
-    host.baseUrl = &base;
-    host.token = &token;
+    host.baseUrl = [&base] { return base; };
+    host.token = [&token] { return token; };
     ArtworkEnsure ensure(host);
     ArtworkEnsure::Job job;
     job.subjectId = QStringLiteral("occ1");

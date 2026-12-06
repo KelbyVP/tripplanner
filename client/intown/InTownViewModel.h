@@ -73,7 +73,7 @@ class InTownViewModel : public QObject
     Q_PROPERTY(QVariantList cards READ cards NOTIFY stateChanged)
 
 public:
-    explicit InTownViewModel(const QString &profileStorageDir = QString(), QObject *parent = nullptr);
+    explicit InTownViewModel(const QString &profileStorageDir, QObject *parent = nullptr);
     ~InTownViewModel() override;
 
     static InTownViewModel *instance();

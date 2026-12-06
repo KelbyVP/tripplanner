@@ -12,7 +12,7 @@ private slots:
 };
 
 void tst_port_climate_advisory::testNorthAtlanticVsMediterranean() {
-    PortClimateAdvisoryService service;
+    PortClimateAdvisoryService service(nullptr);
     
     PortClimate halifax = service.climateForPort("Halifax");
     PortClimate ibiza = service.climateForPort("Ibiza");
@@ -30,7 +30,7 @@ void tst_port_climate_advisory::testNorthAtlanticVsMediterranean() {
 }
 
 void tst_port_climate_advisory::testUnitConversions() {
-    PortClimateAdvisoryService service;
+    PortClimateAdvisoryService service(nullptr);
     PortClimate p = service.climateForPort("Halifax");
     
     // Packing climate for the Halifax call, 2026-09-28, is 8 to 15 C.
@@ -41,7 +41,7 @@ void tst_port_climate_advisory::testUnitConversions() {
 }
 
 void tst_port_climate_advisory::testFallbackUnknownPort() {
-    PortClimateAdvisoryService service;
+    PortClimateAdvisoryService service(nullptr);
     PortClimate p = service.climateForPort("UnknownCity");
     
     QCOMPARE(p.tempMinC, 15);
@@ -50,7 +50,7 @@ void tst_port_climate_advisory::testFallbackUnknownPort() {
 }
 
 void tst_port_climate_advisory::testAllPorts() {
-    PortClimateAdvisoryService service;
+    PortClimateAdvisoryService service(nullptr);
     const QStringList ports = {
         "Halifax", "Sydney NS", "Ponta Delgada", "Madeira", "Gibraltar",
         "Motril", "Melilla", "Ibiza", "Palma", "Barcelona", "UnknownPort"

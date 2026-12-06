@@ -30,10 +30,10 @@ if (-not $VsDev) {
     }
 }
 if (-not $VsDev) {
-    Write-Host "FAIL missing VsDevCmd (tried:)"
+    Write-Host "  tried:"
     foreach ($cand in $VsDevCandidates) { Write-Host "  $cand" }
     Write-Host "  (plus vswhere if present)"
-    exit 1
+    Write-Fail "missing VsDevCmd" 
 }
 Write-Host ("VsDevCmd: " + $VsDev)
 
@@ -111,23 +111,21 @@ if (-not $NinjaDir) {
     }
 }
 if (-not $NinjaDir) {
-    Write-Host "FAIL missing ninja.exe (tried:)"
+    Write-Host "  tried:"
     foreach ($cand in $NinjaTried) { Write-Host "  $cand" }
     Write-Host "  (plus Get-Command / where.exe if present)"
-    exit 1
+    Write-Fail "missing ninja.exe" 
 }
 Write-Host ("Ninja: " + (Join-Path $NinjaDir "ninja.exe"))
 
-# Qt kit: default C:\Qt\6.11.1\msvc2022_64 matches Dad desk. GitHub
-# windows-2022 has no Qt tree. Prefer an existing kit (param, env, known
-# dirs), else aqtinstall into C:\Qt so CMAKE_PREFIX_PATH stays on the pin
-# without a workflow-scoped install step. aqtinstall 3.3.x cannot resolve
-# Qt 6.11 Windows archives (repo layout change); pin a known-good commit.
-function Test-TpQtConfig([string]$Prefix) {
-    if (-not $Prefix) { return $false }
-    $cfg = Join-Path $Prefix "lib\cmake\Qt6\Qt6Config.cmake"
-    return (Test-Path -LiteralPath $cfg)
-}
+# Qt kit: one list in qt-kit.ps1. The house PC prefers
+# D:\SDKs\Qt\6.11.1\msvc2022_64 when that kit exists; C:\Qt is the
+# docs/CI default. GitHub windows-2022 has no Qt tree. Prefer an existing
+# kit (param, env, the shared candidate list), else aqtinstall into C:\Qt
+# so CMAKE_PREFIX_PATH stays on the pin without a workflow-scoped install
+# step. aqtinstall 3.3.x cannot resolve Qt 6.11 Windows archives (repo
+# layout change); pin a known-good commit.
+. (Join-Path $PSScriptRoot "qt-kit.ps1")
 $QtTried = [System.Collections.Generic.List[string]]::new()
 $QtTried.Add("param=$QtPrefix") | Out-Null
 if (-not (Test-TpQtConfig $QtPrefix)) {
@@ -144,10 +142,7 @@ if (-not (Test-TpQtConfig $QtPrefix)) {
     }
 }
 if (-not (Test-TpQtConfig $QtPrefix)) {
-    foreach ($cand in @(
-        "C:\Qt\6.11.1\msvc2022_64",
-        "D:\SDKs\Qt\6.11.1\msvc2022_64"
-    )) {
+    foreach ($cand in $TpQtKitCandidates) {
         $QtTried.Add($cand) | Out-Null
         if (Test-TpQtConfig $cand) { $QtPrefix = $cand; break }
     }
@@ -168,9 +163,9 @@ if (-not (Test-TpQtConfig $QtPrefix)) {
         if ($cmdPy3 -and $cmdPy3.Source) { $py = $cmdPy3.Source }
     }
     if (-not $py) {
-        Write-Host "FAIL missing python (needed to aqtinstall Qt for CI)"
+        Write-Host "  (needed to aqtinstall Qt for CI)"
         foreach ($cand in $QtTried) { Write-Host "  $cand" }
-        exit 1
+        Write-Fail "missing python" 
     }
     Write-Host "Qt: downloading 6.11.1 win64_msvc2022_64 via aqt into $qtOut"
     $pipArgs = @("-m", "pip", "install", "--upgrade", $aqtPin)
@@ -180,8 +175,7 @@ if (-not (Test-TpQtConfig $QtPrefix)) {
         & $py @pipArgs
     }
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "FAIL aqtinstall pip install"
-        exit 1
+        Write-Fail "aqtinstall pip install" 
     }
     # py7zr races on some Qt 6.11 Windows archives (Bad7zFile include/QtSvg).
     # Prefer an external 7-Zip extractor, then retry a few times with a clean
@@ -244,15 +238,14 @@ if (-not (Test-TpQtConfig $QtPrefix)) {
         Start-Sleep -Seconds 5
     }
     if (-not $aqtOk) {
-        Write-Host "FAIL aqt install-qt"
-        exit 1
+        Write-Fail "aqt install-qt" 
     }
 }
 if (-not (Test-TpQtConfig $QtPrefix)) {
-    Write-Host "FAIL missing Qt6Config.cmake (tried:)"
+    Write-Host "  tried:"
     foreach ($cand in $QtTried) { Write-Host "  $cand" }
     Write-Host "  (plus aqtinstall into C:\Qt\6.11.1\msvc2022_64 if reached)"
-    exit 1
+    Write-Fail "missing Qt6Config.cmake" 
 }
 Write-Host ("Qt kit resolved: " + $QtPrefix)
 

@@ -151,11 +151,6 @@ void DriveConsentSignIn::startSignIn(
     g_pendingSignIn = this;
 }
 
-QString DriveConsentSignIn::pendingScopeId()
-{
-    return m_transport->pendingScopeId();
-}
-
 bool DriveConsentSignIn::openConsentPage(const QString &url)
 {
 #ifdef Q_OS_ANDROID

@@ -44,11 +44,16 @@ SettingsModel *SettingsModel::create(QQmlEngine *engine, QJSEngine *)
 
 QString SettingsModel::labelFor(const QString &categoryId) const
 {
+    QString label;
     for (const SkinCategoryMap::Row &row : SkinCategoryMap::rows()) {
-        if (row.id == categoryId)
-            return row.label;
+        if (row.id == categoryId) {
+            label = row.label;
+            break;
+        }
     }
-    return QString();
+    // Every caller names a row of the table in SettingsModel.h.
+    Q_ASSERT(!label.isEmpty());
+    return label;
 }
 
 QVariantList SettingsModel::categories() const

@@ -129,7 +129,7 @@ PlanViewModel::PlanViewModel(SegmentCatalogStore *segments, QObject *parent)
 PlanViewModel *PlanViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
     return qmlSingleton<PlanViewModel>(engine, [] {
-        auto *instance = new PlanViewModel();
+        auto *instance = new PlanViewModel(static_cast<QObject *>(nullptr));
         SessionInstall::fire(instance);
         return instance;
     });

@@ -30,7 +30,7 @@ class LuggageBalanceCalculator : public QObject
     Q_PROPERTY(double carryOnRemaining READ carryOnRemaining NOTIFY weightsChanged)
 
 public:
-    explicit LuggageBalanceCalculator(QObject *parent = nullptr);
+    explicit LuggageBalanceCalculator(QObject *parent);
 
     static LuggageBalanceCalculator *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 

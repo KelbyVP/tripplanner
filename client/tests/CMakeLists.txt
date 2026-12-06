@@ -78,6 +78,12 @@ tp_add_cpp_test(tst_sync_queue_wiring tst_sync_queue_wiring.cpp
 tp_add_cpp_test(tst_write_queue tst_write_queue.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_navigation_state tst_navigation_state.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_settings_store tst_settings_store.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_contested_sheet tst_contested_sheet.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
@@ -214,7 +220,8 @@ tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp
     INCLUDES ${TP_CLIENT_FAKES})
 target_sources(tst_qt_capture_sources PRIVATE
     "${CMAKE_SOURCE_DIR}/client/capture-qt/QtMediaSource.cpp"
-    "${CMAKE_SOURCE_DIR}/client/capture-qt/QtScreenMedia.cpp")
+    "${CMAKE_SOURCE_DIR}/client/capture-qt/QtScreenMedia.cpp"
+    "${CMAKE_SOURCE_DIR}/client/capture-qt/JpegExif.cpp")
 target_link_libraries(tst_qt_capture_sources PRIVATE Qt6::Multimedia)
 if(ANDROID)
     find_package(Qt6 6.11 REQUIRED COMPONENTS CorePrivate)

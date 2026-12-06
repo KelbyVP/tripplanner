@@ -82,6 +82,9 @@ private slots:
     void aDeleteReportsTheStatus();
     void nullContinuationsDoNotCrash();
     void aBlankTripIdLeavesTheConfiguredTrip();
+    void aFailedLoginFailsASaveAndADeleteWithoutSendingThem();
+    void aRefusedCreateAndAPatchRefusedNameTheirStatus();
+    void aFailedLoginWithNoContinuationIsQuiet();
 };
 
 void TstTravelItemsRemote::noEndpointRefusesBeforeARequest()
@@ -486,6 +489,103 @@ void TstTravelItemsRemote::aBlankTripIdLeavesTheConfiguredTrip()
     QVERIFY(done.ok);
     const QJsonObject sent = QJsonDocument::fromJson(fake.calls().constLast().json).object();
     QCOMPARE(sent.value(QStringLiteral("trip")).toString(), QStringLiteral("escape-2026"));
+}
+
+void TstTravelItemsRemote::aFailedLoginFailsASaveAndADeleteWithoutSendingThem()
+{
+    FakeArtworkTransport fake;
+    script(fake, QStringLiteral("POST"), kAuthPath, 401, QByteArrayLiteral("{}"));
+    script(fake, QStringLiteral("POST"), kRecordsPath, 200, QByteArrayLiteral("{}"));
+    TravelItemsRemote remote;
+    remote.setTransport(&fake);
+    AssetLoginPool pool;
+    remote.setLoginPool(&pool);
+    remote.setBaseUrl(QStringLiteral("http://records.example"));
+    remote.setIdentity(QStringLiteral("ada@trip.test"), QStringLiteral("secret"));
+    remote.setScopeId(QStringLiteral("scope-1"));
+
+    Done saved;
+    remote.push(QJsonObject(), QStringLiteral("new-id"), true,
+                [&](bool ok, const QString &error) {
+                    saved.called = true;
+                    saved.ok = ok;
+                    saved.error = error;
+                });
+    QTRY_VERIFY(saved.called);
+    QVERIFY(!saved.ok);
+    QVERIFY(!saved.error.isEmpty());
+
+    Done removed;
+    remote.remove(QStringLiteral("row-1"), [&](bool ok, const QString &error) {
+        removed.called = true;
+        removed.ok = ok;
+        removed.error = error;
+    });
+    QTRY_VERIFY(removed.called);
+    QVERIFY(!removed.ok);
+    QVERIFY(!removed.error.isEmpty());
+
+    // Neither write reached the records collection.
+    QCOMPARE(fake.count(QStringLiteral("POST"), kRecordsPath), 0);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kRecordsPath + QStringLiteral("/row-1")), 0);
+}
+
+void TstTravelItemsRemote::aRefusedCreateAndAPatchRefusedNameTheirStatus()
+{
+    FakeArtworkTransport fake;
+    script(fake, QStringLiteral("POST"), kRecordsPath, 500, QByteArray());
+    script(fake, QStringLiteral("PATCH"), kRecordsPath + QStringLiteral("/row-1"), 400,
+           QByteArray());
+    TravelItemsRemote remote;
+    remote.setTransport(&fake);
+    remote.setBaseUrl(QStringLiteral("http://records.example"));
+    remote.setScopeId(QStringLiteral("scope-1"));
+
+    Done created;
+    remote.push(QJsonObject(), QStringLiteral("new-id"), true,
+                [&](bool ok, const QString &error) {
+                    created.called = true;
+                    created.ok = ok;
+                    created.error = error;
+                });
+    QTRY_VERIFY(created.called);
+    QVERIFY(!created.ok);
+    QCOMPARE(created.error, QStringLiteral("HTTP 500"));
+
+    Done patched;
+    remote.push(QJsonObject(), QStringLiteral("row-1"), false,
+                [&](bool ok, const QString &error) {
+                    patched.called = true;
+                    patched.ok = ok;
+                    patched.error = error;
+                });
+    QTRY_VERIFY(patched.called);
+    QVERIFY(!patched.ok);
+    QCOMPARE(patched.error, QStringLiteral("HTTP 400"));
+}
+
+void TstTravelItemsRemote::aFailedLoginWithNoContinuationIsQuiet()
+{
+    FakeArtworkTransport fake;
+    script(fake, QStringLiteral("POST"), kAuthPath, 401, QByteArrayLiteral("{}"));
+    TravelItemsRemote remote;
+    remote.setTransport(&fake);
+    AssetLoginPool pool;
+    remote.setLoginPool(&pool);
+    remote.setBaseUrl(QStringLiteral("http://records.example"));
+    remote.setIdentity(QStringLiteral("ada@trip.test"), QStringLiteral("secret"));
+    remote.refresh(nullptr);
+    QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+    // The login settled with nobody to tell; a later read starts a fresh login.
+    QTest::qWait(20);
+    Done after;
+    remote.refresh([&](bool ok, const QString &error, const QJsonArray &) {
+        after.called = true;
+        after.ok = ok;
+        after.error = error;
+    });
+    QTRY_VERIFY(after.called);
+    QVERIFY(!after.ok);
 }
 
 QTEST_MAIN(TstTravelItemsRemote)

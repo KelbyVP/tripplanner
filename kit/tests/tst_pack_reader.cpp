@@ -47,8 +47,12 @@ void TstPackReader::parseRejectsANonObject()
     const PackRead array = PackReader::parse(QByteArrayLiteral("[1]"));
     QVERIFY(!array.ok());
     QCOMPARE(array.error, QStringLiteral("pack is not a JSON object"));
+    // Qt's parser refuses a bare top-level null before the object check can
+    // see it, so the refusal is named by the parser, not by this reader.
     const PackRead nullDoc = PackReader::parse(QByteArrayLiteral("null"));
-    QCOMPARE(nullDoc.error, QStringLiteral("pack is not a JSON object"));
+    QVERIFY(!nullDoc.ok());
+    QVERIFY(!nullDoc.error.isEmpty());
+    QVERIFY(nullDoc.document.isNull());
 }
 
 void TstPackReader::loadReadsAFile()

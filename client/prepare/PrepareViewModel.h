@@ -94,7 +94,7 @@ class PrepareViewModel : public QObject
     Q_PROPERTY(QString luggageWhyLine READ luggageWhyLine NOTIFY readoutChanged)
 
 public:
-    explicit PrepareViewModel(QObject *parent = nullptr);
+    explicit PrepareViewModel(QObject *parent);
     explicit PrepareViewModel(ITripRepository *repository, QObject *parent = nullptr);
 
     static PrepareViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);

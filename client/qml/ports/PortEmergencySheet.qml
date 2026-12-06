@@ -60,13 +60,13 @@ Popup {
             width: phoneRow.primary ? 72 : 56
             height: phoneRow.primary ? 56 : 48
             radius: 4
-            color: phoneRow.primary ? Skin.penRed : Skin.card
-            border.color: phoneRow.primary ? Skin.penRed : Skin.rule
+            color: phoneRow.primary ? Skin.emergencyDialOn : Skin.emergencyDialOff
+            border.color: phoneRow.primary ? Skin.emergencyDialOnEdge : Skin.emergencyDialOffEdge
 
             Text {
                 anchors.centerIn: parent
                 text: "Dial"
-                color: phoneRow.primary ? Skin.frame : Skin.ink
+                color: phoneRow.primary ? Skin.emergencyDialOnText : Skin.emergencyDialOffText
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(14)
                 font.weight: Font.DemiBold
@@ -231,14 +231,14 @@ Popup {
                         width: pill.implicitWidth + 16
                         height: 48
                         radius: 4
-                        color: PortEmergency.selectedCategory === modelData ? Skin.ink : Skin.kraft
+                        color: PortEmergency.selectedCategory === modelData ? Skin.tabChoiceOn : Skin.tabChoiceOff
                         border.color: Skin.rule
 
                         Text {
                             id: pill
                             anchors.centerIn: parent
                             text: modelData.length > 0 ? modelData : "All"
-                            color: PortEmergency.selectedCategory === modelData ? Skin.kraft : Skin.ink
+                            color: PortEmergency.selectedCategory === modelData ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(12)
                         }

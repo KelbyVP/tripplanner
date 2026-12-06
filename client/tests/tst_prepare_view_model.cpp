@@ -43,6 +43,9 @@ private slots:
     void passportExpiryPassesSixMonthRule();
     void testNonUsNationalityAndOtherCountries();
     void testModelEdgeCasesAndNullRepo();
+    void thePortListAnswersOnlyForARealRowAndKnownRole();
+    void theWhyLineNamesBothBagsAgainstTheirLimits();
+    void aWindyDryPortShowsTheWindBadge();
     void testEmptyLineAndSingletonAccess();
     void usCitizenCanadaExempt();
     void portugalSpainSchengenDetails();
@@ -198,7 +201,7 @@ void TstPrepareViewModel::testModelEdgeCasesAndNullRepo()
 
 void TstPrepareViewModel::testEmptyLineAndSingletonAccess()
 {
-    PrepareViewModel prepareDefault;
+    PrepareViewModel prepareDefault(static_cast<QObject *>(nullptr));
     QCOMPARE(prepareDefault.emptyLine(), QStringLiteral("No entry requirements pending"));
     QVERIFY(prepareDefault.tripRepository() == nullptr);
     QVERIFY(prepareDefault.isEmpty());
@@ -380,8 +383,11 @@ void TstPrepareViewModel::goldenVectorsMatchThePack()
         const QJsonObject item = row.toObject();
         const QDate tripEnd = QDate::fromString(item.value(QStringLiteral("trip_end")).toString(), Qt::ISODate);
         QVector<DayRow> days;
-        int offset = 0;
-        for (const QJsonValue &country : item.value(QStringLiteral("countries")).toArray()) {
+        // The vector's trip_end is the last day of the trip: the view model
+        // takes the latest day as the trip end, so the days run up to it.
+        const QJsonArray countries = item.value(QStringLiteral("countries")).toArray();
+        int offset = -(countries.size() - 1);
+        for (const QJsonValue &country : countries) {
             days.append(day(tripEnd.addDays(offset), QStringLiteral("port"), QStringLiteral("Call"), country.toString()));
             offset++;
         }
@@ -410,12 +416,46 @@ void TstPrepareViewModel::goldenVectorsMatchThePack()
     }
 }
 
+void TstPrepareViewModel::thePortListAnswersOnlyForARealRowAndKnownRole()
+{
+    PortListModel ports(nullptr);
+    ports.setPorts({QStringLiteral("Halifax"), QStringLiteral("Sydney NS")},
+                   {QStringLiteral("Canada"), QStringLiteral("Canada")});
+    QCOMPARE(ports.rowCount(), 2);
+    // A child row of a flat list does not exist.
+    QCOMPARE(ports.rowCount(ports.index(0, 0)), 0);
+    QCOMPARE(ports.data(ports.index(1, 0), PortListModel::CountryRole).toString(),
+             QStringLiteral("Canada"));
+    QCOMPARE(ports.data(ports.index(0, 0), PortListModel::PortNameRole).toString(),
+             QStringLiteral("Halifax"));
+    QVERIFY(!ports.data(ports.index(5, 0), PortListModel::PortNameRole).isValid());
+    QVERIFY(!ports.data(QModelIndex(), PortListModel::PortNameRole).isValid());
+    QVERIFY(!ports.data(ports.index(0, 0), Qt::DisplayRole).isValid());
+}
+
+void TstPrepareViewModel::theWhyLineNamesBothBagsAgainstTheirLimits()
+{
+    PrepareViewModel model(static_cast<QObject *>(nullptr));
+    const QString line = model.luggageWhyLine();
+    QVERIFY(line.contains(QStringLiteral("3.5 of 23.0 kg.")));
+    QVERIFY(line.endsWith(QStringLiteral(" kg.")));
+    QVERIFY(line.count(QStringLiteral(" of ")) == 2);
+}
+
+void TstPrepareViewModel::aWindyDryPortShowsTheWindBadge()
+{
+    PrepareViewModel model(static_cast<QObject *>(nullptr));
+    // Ponta Delgada: 40% rain, 25 km/h. Under the rain line, over the wind line.
+    QCOMPARE(model.climateBadgeText(QStringLiteral("Ponta Delgada")),
+             QString::fromUtf8("\xF0\x9F\x92\xA8 25 km/h"));
+}
+
 QTEST_MAIN(TstPrepareViewModel)
 #include "tst_prepare_view_model.moc"
 
 void TstPrepareViewModel::luggageAndClimateLines()
 {
-    PrepareViewModel model;
+    PrepareViewModel model(static_cast<QObject *>(nullptr));
     QCOMPARE(model.checkedWeightLine(), QStringLiteral("3.5 kg"));
     QVERIFY(qAbs(model.luggageRatio() - (3.5 / 23.0)) < 0.0001);
     model.setMetric(false);
@@ -426,5 +466,5 @@ void TstPrepareViewModel::luggageAndClimateLines()
     QCOMPARE(model.climateBadgeText(QStringLiteral("Barcelona")),
              QString::fromUtf8("\xE2\x98\x80 40%"));
     QCOMPARE(model.climateTempLine(QStringLiteral("Halifax")),
-             QString::fromUtf8("8\xC2\xB0\xE2\x80\x9315\xC2\xB0" "C"));
+             QString::fromUtf8("8\xC2\xB0\xE2\x80\x93" "15\xC2\xB0" "C"));
 }

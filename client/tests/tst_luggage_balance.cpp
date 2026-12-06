@@ -9,7 +9,7 @@ class tst_luggage_balance : public QObject {
 private slots:
     void testAddingItems()
     {
-        LuggageBalanceCalculator calc;
+        LuggageBalanceCalculator calc(nullptr);
         calc.addBag("bag1", "Carry-on", 10.0, 2.0); // 10kg limit, 2kg tare
         
         calc.addItemWeight("bag1", 1.5, 2); // 3.0 kg
@@ -21,7 +21,7 @@ private slots:
 
     void testOverweight()
     {
-        LuggageBalanceCalculator calc;
+        LuggageBalanceCalculator calc(nullptr);
         calc.addBag("bag2", "Checked", 23.0, 4.0);
         
         QVERIFY(!calc.isOverweight("bag2"));
@@ -35,7 +35,7 @@ private slots:
 
     void testRemainingAllowance()
     {
-        LuggageBalanceCalculator calc;
+        LuggageBalanceCalculator calc(nullptr);
         calc.addBag("bag3", "Personal", 5.0, 1.0);
         
         // 5.0 - 1.0 = 4.0
@@ -61,7 +61,7 @@ private slots:
 
     void testNonexistentBag()
     {
-        LuggageBalanceCalculator calc;
+        LuggageBalanceCalculator calc(nullptr);
         calc.addItemWeight("missing", 5.0, 1);
         QCOMPARE(calc.totalWeightKg("missing"), 0.0);
         QVERIFY(!calc.isOverweight("missing"));
@@ -72,7 +72,7 @@ private slots:
     {
         // Brief 22 K5. The QML bar row paints the label the bag was built
         // with; QML never invents a bag name.
-        LuggageBalanceCalculator calc;
+        LuggageBalanceCalculator calc(nullptr);
         QCOMPARE(calc.bagLabel("checked"), QStringLiteral("Checked Bag"));
         QCOMPARE(calc.bagLabel("carryon"), QStringLiteral("Carry-on"));
         QCOMPARE(calc.bagLabel("missing"), QString());
@@ -80,7 +80,7 @@ private slots:
 
     void testDefaultBagsAndProperties()
     {
-        LuggageBalanceCalculator calc;
+        LuggageBalanceCalculator calc(nullptr);
         // Default initialized: checked (23kg limit, 3.5kg tare) & carryon (10kg limit, 2.0kg tare)
         QCOMPARE(calc.checkedLimit(), 23.0);
         QCOMPARE(calc.carryOnLimit(), 10.0);

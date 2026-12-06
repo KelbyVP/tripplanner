@@ -41,7 +41,7 @@ QVector<DayRow> escapeDays()
 
 void TstPlanViewModel::emptyRepositoryDoesNotCrash()
 {
-    PlanViewModel vm;
+    PlanViewModel vm(static_cast<QObject *>(nullptr));
     QCOMPARE(vm.totalDays(), 0);
     QCOMPARE(vm.seaDaysCount(), 0);
     QCOMPARE(vm.portDaysCount(), 0);
@@ -74,7 +74,7 @@ void TstPlanViewModel::calculatesCountsFromSeventeenDays()
     visible.dayNumber = 3;
     fake.setVisible(visible);
 
-    PlanViewModel vm;
+    PlanViewModel vm(static_cast<QObject *>(nullptr));
     vm.setTripRepository(&fake);
 
     QCOMPARE(vm.totalDays(), 17);
@@ -92,7 +92,7 @@ void TstPlanViewModel::calculatesVisitedAndUpcomingFromLiveDate()
     visible.liveDate = QDate(2026, 10, 6);
     fake.setVisible(visible);
 
-    PlanViewModel vm;
+    PlanViewModel vm(static_cast<QObject *>(nullptr));
     vm.setTripRepository(&fake);
 
     // Ports visited: Halifax (Sep 28), Sydney NS (Sep 29), Ponta Delgada (Oct 4), Madeira (Oct 6) = 4
@@ -113,7 +113,7 @@ void TstPlanViewModel::testUpcomingPortModelEdgeCases()
     visible.liveDate = QDate(2026, 10, 6);
     fake.setVisible(visible);
 
-    PlanViewModel vm;
+    PlanViewModel vm(static_cast<QObject *>(nullptr));
     vm.setTripRepository(&fake);
 
     auto *model = vm.upcomingPorts();

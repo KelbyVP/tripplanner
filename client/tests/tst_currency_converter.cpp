@@ -17,7 +17,7 @@ private slots:
 
 void tst_CurrencyConverter::testConversions()
 {
-    CurrencyConverterService svc;
+    CurrencyConverterService svc(nullptr);
     
     // USD -> EUR
     QCOMPARE_LE(std::abs(svc.convert(110.0, "USD", "EUR") - 100.0), 0.01);
@@ -40,7 +40,7 @@ void tst_CurrencyConverter::testConversions()
 
 void tst_CurrencyConverter::testCadConversions()
 {
-    CurrencyConverterService svc;
+    CurrencyConverterService svc(nullptr);
 
     // USD -> CAD (1 USD = 1.35 CAD)
     QCOMPARE_LE(std::abs(svc.convert(100.0, "USD", "CAD") - 135.0), 0.01);
@@ -57,7 +57,7 @@ void tst_CurrencyConverter::testCadConversions()
 
 void tst_CurrencyConverter::testTipSuggestions()
 {
-    CurrencyConverterService svc;
+    CurrencyConverterService svc(nullptr);
     
     // EUR Taxi
     QCOMPARE_LE(std::abs(svc.suggestedTip(10.5, "EUR", "taxi") - 0.5), 0.01);
@@ -81,7 +81,7 @@ void tst_CurrencyConverter::testTipSuggestions()
 
 void tst_CurrencyConverter::testEtiquetteRules()
 {
-    CurrencyConverterService svc;
+    CurrencyConverterService svc(nullptr);
 
     QCOMPARE(svc.etiquetteRule("EUR", "taxi"), QStringLiteral("Round up to the next euro/pound"));
     QCOMPARE(svc.etiquetteRule("GBP", "taxi"), QStringLiteral("Round up to the next euro/pound"));
@@ -98,7 +98,7 @@ void tst_CurrencyConverter::testEtiquetteRules()
 
 void tst_CurrencyConverter::testEdgeCases()
 {
-    CurrencyConverterService svc;
+    CurrencyConverterService svc(nullptr);
     
     // Negative or zero amounts
     QCOMPARE(svc.convert(0.0, "USD", "EUR"), 0.0);

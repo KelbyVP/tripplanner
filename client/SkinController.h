@@ -119,6 +119,13 @@ class SkinController : public QObject
     Q_PROPERTY(QColor memoriesFilterOnText READ memoriesFilterOnText NOTIFY skinChanged)
     Q_PROPERTY(QColor memoriesFilterOffText READ memoriesFilterOffText NOTIFY skinChanged)
     Q_PROPERTY(QColor binCanStroke READ binCanStroke NOTIFY skinChanged)
+    // The emergency sheet's Dial button, primary vs secondary.
+    Q_PROPERTY(QColor emergencyDialOn READ emergencyDialOn NOTIFY skinChanged)
+    Q_PROPERTY(QColor emergencyDialOff READ emergencyDialOff NOTIFY skinChanged)
+    Q_PROPERTY(QColor emergencyDialOnEdge READ emergencyDialOnEdge NOTIFY skinChanged)
+    Q_PROPERTY(QColor emergencyDialOffEdge READ emergencyDialOffEdge NOTIFY skinChanged)
+    Q_PROPERTY(QColor emergencyDialOnText READ emergencyDialOnText NOTIFY skinChanged)
+    Q_PROPERTY(QColor emergencyDialOffText READ emergencyDialOffText NOTIFY skinChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -248,6 +255,12 @@ public:
         return colorFor(QStringLiteral("memoriesFilterOffText"));
     }
     QColor binCanStroke() const { return colorFor(QStringLiteral("binCanStroke")); }
+    QColor emergencyDialOn() const { return colorFor(QStringLiteral("emergencyDialOn")); }
+    QColor emergencyDialOff() const { return colorFor(QStringLiteral("emergencyDialOff")); }
+    QColor emergencyDialOnEdge() const { return colorFor(QStringLiteral("emergencyDialOnEdge")); }
+    QColor emergencyDialOffEdge() const { return colorFor(QStringLiteral("emergencyDialOffEdge")); }
+    QColor emergencyDialOnText() const { return colorFor(QStringLiteral("emergencyDialOnText")); }
+    QColor emergencyDialOffText() const { return colorFor(QStringLiteral("emergencyDialOffText")); }
 
     Q_INVOKABLE void setSkin(const QString &id);
     Q_INVOKABLE void cycle();

@@ -583,7 +583,7 @@ void TstTravelItemStore::testItemsForDateMineFilter()
 
 void TstTravelItemStore::testLookupRejectsBlankInput()
 {
-    TravelItemViewModel vm;
+    TravelItemViewModel vm(static_cast<QObject *>(nullptr));
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral(" "), QStringLiteral("1422"));
     QCOMPARE(spy.count(), 1);
@@ -595,7 +595,7 @@ void TstTravelItemStore::testLookupConnectingFallback()
 {
     qputenv("TP_FLEET_DOOR_URL", "http://127.0.0.1:1/v1/chat/completions");
 
-    TravelItemViewModel vm;
+    TravelItemViewModel vm(static_cast<QObject *>(nullptr));
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1423"), QStringLiteral("2026-09-23"));
     QVERIFY(spy.wait(5000));
@@ -630,13 +630,13 @@ void TstTravelItemStore::testShareItemCopiesClipboard()
 
 void TstTravelItemStore::testItemByIdEmpty()
 {
-    TravelItemViewModel vm;
+    TravelItemViewModel vm(static_cast<QObject *>(nullptr));
     QVERIFY(vm.itemById(QStringLiteral("missing")).isEmpty());
 }
 
 void TstTravelItemStore::testAvailableTravelersAndActiveTraveler()
 {
-    TravelItemViewModel vm;
+    TravelItemViewModel vm(static_cast<QObject *>(nullptr));
     QCOMPARE(vm.availableTravelers().size(), 4);
     vm.setActiveTravelerId(QStringLiteral("jill"));
     QCOMPARE(vm.activeTravelerId(), QStringLiteral("jill"));
@@ -820,7 +820,7 @@ void TstTravelItemStore::testFlightLookupHttpSuccess()
 
     qputenv("TP_FLEET_DOOR_URL", http.baseUrl().resolved(QUrl(QStringLiteral("/v1/chat/completions"))).toString().toUtf8());
 
-    TravelItemViewModel vm;
+    TravelItemViewModel vm(static_cast<QObject *>(nullptr));
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
     QVERIFY(spy.wait(5000));
@@ -835,7 +835,7 @@ void TstTravelItemStore::testFlightLookupDirectFallback()
     // empty TP_FLEET_DOOR_URL does not dial a host (see testFlightLookup).
     qputenv("TP_FLEET_DOOR_URL", "http://127.0.0.1:1/v1/chat/completions");
 
-    TravelItemViewModel vm;
+    TravelItemViewModel vm(static_cast<QObject *>(nullptr));
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
     QVERIFY(spy.wait(5000));
@@ -1062,7 +1062,7 @@ void TstTravelItemStore::testFlightLookupMarkdownJson()
     qputenv("TP_FLEET_DOOR_URL",
             http.baseUrl().resolved(QUrl(QStringLiteral("/v1/chat/completions"))).toString().toUtf8());
 
-    TravelItemViewModel vm;
+    TravelItemViewModel vm(static_cast<QObject *>(nullptr));
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("UA"), QStringLiteral("900"), QStringLiteral("2026-09-23"));
     QVERIFY(spy.wait(5000));
@@ -1111,7 +1111,7 @@ void TstTravelItemStore::testFlightLookupFallsBackOnBadHttpBody()
     qputenv("TP_FLEET_DOOR_URL",
             http.baseUrl().resolved(QUrl(QStringLiteral("/v1/chat/completions"))).toString().toUtf8());
 
-    TravelItemViewModel vm;
+    TravelItemViewModel vm(static_cast<QObject *>(nullptr));
     QSignalSpy spy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
     QVERIFY(spy.wait(5000));
@@ -1199,7 +1199,7 @@ void TstTravelItemStore::testLookupEmptyChoicesAndNonObjectContent()
     qputenv("TP_FLEET_DOOR_URL",
             http.baseUrl().resolved(QUrl(QStringLiteral("/v1/chat/completions"))).toString().toUtf8());
 
-    TravelItemViewModel vm;
+    TravelItemViewModel vm(static_cast<QObject *>(nullptr));
     QSignalSpy emptySpy(&vm, &TravelItemViewModel::flightLookupCompleted);
     vm.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1423"), QStringLiteral("2026-09-23"));
     QVERIFY(emptySpy.wait(5000));
@@ -1555,7 +1555,7 @@ void TstTravelItemStore::remoteCreateWithoutScopeDoesNotPost()
 void TstTravelItemStore::testFailedLookupDoesNotFabricateRoute()
 {
     qunsetenv("TP_FLEET_DOOR_URL");
-    TravelItemViewModel offline;
+    TravelItemViewModel offline(static_cast<QObject *>(nullptr));
     QSignalSpy evenSpy(&offline, &TravelItemViewModel::flightLookupCompleted);
     offline.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
     QCOMPARE(evenSpy.count(), 1);
@@ -1570,7 +1570,7 @@ void TstTravelItemStore::testFailedLookupDoesNotFabricateRoute()
     QVERIFY(!resultContainsFabricatedRoute(oddSpy.at(0).at(1)));
 
     qputenv("TP_FLEET_DOOR_URL", "http://127.0.0.1:1/v1/chat/completions");
-    TravelItemViewModel failed;
+    TravelItemViewModel failed(static_cast<QObject *>(nullptr));
     QSignalSpy failSpy(&failed, &TravelItemViewModel::flightLookupCompleted);
     failed.lookupFlight(QStringLiteral("Delta"), QStringLiteral("1422"), QStringLiteral("2026-09-23"));
     QVERIFY(failSpy.wait(5000));

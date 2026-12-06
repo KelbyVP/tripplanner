@@ -69,8 +69,11 @@ void NavigationState::openOverlay(const QString &id)
     applyStack(next);
 }
 
-void NavigationState::closeOverlay(const QString &id)
+void NavigationState::closeOverlay(const QString &requested)
 {
+    // back() hands in a reference into m_stack. applyStack replaces m_stack
+    // and frees that string, so the id is copied before anything is applied.
+    const QString id = requested;
     if (m_stack.contains(id)) {
         QStringList next = m_stack;
         next.removeAll(id);

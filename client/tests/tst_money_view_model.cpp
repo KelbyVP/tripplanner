@@ -25,6 +25,9 @@ private slots:
     void formattedLinesMatchTheCards();
     void testSingletonCreateAndSetRepo();
     void goldenVectorsMatchThePack();
+    void everyUnitMultipliesByItsOwnRule();
+    void daysWithNoUsableCountryOrInTheHomeCurrencyAddNoCashNeed();
+    void theTipCurrencyAnnouncesOnlyWhenItChanges();
 };
 
 namespace {
@@ -145,7 +148,7 @@ void TstMoneyViewModel::testNullRepoAndUsPortDay()
 
 void TstMoneyViewModel::testEmptyLineProperty()
 {
-    MoneyViewModel model;
+    MoneyViewModel model(static_cast<QObject *>(nullptr));
     QCOMPARE(model.emptyLine(), QStringLiteral("No foreign cash needed"));
 }
 
@@ -193,7 +196,7 @@ void TstMoneyViewModel::testBreakdownKeysAndPortDays()
 
 void TstMoneyViewModel::formattedLinesMatchTheCards()
 {
-    MoneyViewModel model;
+    MoneyViewModel model(static_cast<QObject *>(nullptr));
     QCOMPARE(model.tipLine(), QStringLiteral("Tip: 1.00 EUR"));
     QCOMPARE(model.totalLine(), QStringLiteral("Total: 36.00 EUR"));
     model.setTipCategory(QStringLiteral("dining"));
@@ -247,11 +250,11 @@ void TstMoneyViewModel::goldenVectorsMatchThePack()
         const QJsonObject item = row.toObject();
         QVector<DayRow> days;
         for (const QJsonValue &dayRow : item.value(QStringLiteral("days")).toArray()) {
-            const QJsonObject day = dayRow.toObject();
+            const QJsonObject dayObj = dayRow.toObject();
             days.append(day(QDate(2026, 9, 28),
-                            day.value(QStringLiteral("kind")).toString(),
-                            day.value(QStringLiteral("port_name")).toString(),
-                            day.value(QStringLiteral("country")).toString()));
+                            dayObj.value(QStringLiteral("kind")).toString(),
+                            dayObj.value(QStringLiteral("port_name")).toString(),
+                            dayObj.value(QStringLiteral("country")).toString()));
         }
         FakeTripRepository fake;
         fake.setDayRows(days);
@@ -267,6 +270,61 @@ void TstMoneyViewModel::goldenVectorsMatchThePack()
         }
         QCOMPARE(cad, totals.value(QStringLiteral("CAD")).toInt());
     }
+}
+
+void TstMoneyViewModel::everyUnitMultipliesByItsOwnRule()
+{
+    auto line = [](const QString &unit, double amount) {
+        QJsonObject o;
+        o.insert(QStringLiteral("unit"), unit);
+        o.insert(QStringLiteral("unit_amount"), amount);
+        return o;
+    };
+    // Two people over three port days.
+    QCOMPARE(MoneyViewModel::lineAmount(line(QStringLiteral("flat"), 10), 2, 3), 10.0);
+    QCOMPARE(MoneyViewModel::lineAmount(line(QStringLiteral("per_person"), 10), 2, 3), 20.0);
+    QCOMPARE(MoneyViewModel::lineAmount(line(QStringLiteral("per_port_day"), 10), 2, 3), 30.0);
+    QCOMPARE(MoneyViewModel::lineAmount(line(QStringLiteral("per_person_per_port_day"), 10), 2, 3),
+             60.0);
+    // A line that names no unit is flat; an unknown unit is flat too.
+    QJsonObject bare;
+    bare.insert(QStringLiteral("unit_amount"), 7);
+    QCOMPARE(MoneyViewModel::lineAmount(bare, 2, 3), 7.0);
+    QCOMPARE(MoneyViewModel::lineAmount(line(QStringLiteral("per_moon"), 4), 2, 3), 4.0);
+}
+
+void TstMoneyViewModel::daysWithNoUsableCountryOrInTheHomeCurrencyAddNoCashNeed()
+{
+    FakeTripRepository fake;
+    fake.setDayRows({
+        day(QDate(2026, 7, 1), "port", "Nowhere", QString()),
+        day(QDate(2026, 7, 2), "port", "Atlantis", "Atlantis"),
+        day(QDate(2026, 7, 3), "port", "Boston", "United States"),
+        day(QDate(2026, 7, 4), "port", "Boston", "  usa  ")
+    });
+    MoneyViewModel model(&fake);
+    QVERIFY(!model.hasForeignCashNeeds());
+    QVERIFY(model.currencyPlans().isEmpty());
+    QCOMPARE(model.totalGbp(), 0);
+
+    // The same country in a different case is still that country.
+    fake.setDayRows({day(QDate(2026, 7, 5), "port", "Gibraltar", "GIBRALTAR")});
+    fake.emitChanged();
+    QVERIFY(model.hasForeignCashNeeds());
+    QCOMPARE(model.totalGbp(), 85);
+}
+
+void TstMoneyViewModel::theTipCurrencyAnnouncesOnlyWhenItChanges()
+{
+    MoneyViewModel model(static_cast<ITripRepository *>(nullptr));
+    QSignalSpy changed(&model, &MoneyViewModel::tipChanged);
+    model.setTipCurrency(QStringLiteral("EUR")); // already EUR
+    QCOMPARE(changed.count(), 0);
+    model.setTipCurrency(QStringLiteral("GBP"));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(model.tipCurrency(), QStringLiteral("GBP"));
+    model.setTipCurrency(QStringLiteral("GBP"));
+    QCOMPARE(changed.count(), 1);
 }
 
 QTEST_MAIN(TstMoneyViewModel)

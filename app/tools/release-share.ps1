@@ -60,12 +60,19 @@ function Copy-ReleaseShare {
                 }
                 return "copied"
             } catch {
+                # A mid-write failure must not leave a half file behind, even
+                # under the destination's real name. The caller also cleans
+                # every .partial it started when the result is not "copied".
+                if ($part -and (Test-Path -LiteralPath $part)) {
+                    Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+                }
                 return "denied"
             }
         }
     }
     $progress = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "tp-sharecopy-" + [guid]::NewGuid().ToString("N") + ".txt")
     $job = Start-Job -ScriptBlock $Action -ArgumentList @($Share, $joined, $progress)
+    $result = "error"
     try {
         $last = $null
         $lastChange = Get-Date
@@ -77,17 +84,31 @@ function Copy-ReleaseShare {
             if ($now -ne $last) { $last = $now; $lastChange = Get-Date }
             if ($StallSec -gt 0 -and ((Get-Date) - $lastChange).TotalSeconds -ge $StallSec) {
                 Stop-Job -Job $job
-                return "stalled"
+                $result = "stalled"
+                return $result
             }
             Wait-Job -Job $job -Timeout ([Math]::Max(1, [int][Math]::Ceiling($PollMs / 1000.0))) | Out-Null
         }
         $out = @(Receive-Job -Job $job -ErrorAction SilentlyContinue)
-        if ($job.State -eq "Failed") { return "denied" }
-        if ($out.Count -lt 1) { return "error" }
-        return [string]$out[$out.Count - 1]
+        if ($job.State -eq "Failed") { $result = "denied"; return $result }
+        if ($out.Count -lt 1) { $result = "error"; return $result }
+        $result = [string]$out[$out.Count - 1]
+        return $result
     } finally {
         Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $progress -Force -ErrorAction SilentlyContinue
+        # A stalled, denied, or cut-off copy can leave <name>.partial on the
+        # share. Remove those leftovers once the job has released the files.
+        # A finished copy has already renamed each .partial to its real name.
+        if ($result -ne "copied" -and (Test-Path -LiteralPath $Share)) {
+            foreach ($src in $Sources) {
+                if (-not $src) { continue }
+                $part = (Join-Path $Share ([System.IO.Path]::GetFileName($src))) + ".partial"
+                if (Test-Path -LiteralPath $part) {
+                    Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+                }
+            }
+        }
     }
 }
 

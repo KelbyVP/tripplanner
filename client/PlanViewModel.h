@@ -89,7 +89,7 @@ class PlanViewModel : public QObject
     Q_PROPERTY(QString portsSectionLabel READ portsSectionLabel CONSTANT)
 
 public:
-    explicit PlanViewModel(QObject *parent = nullptr);
+    explicit PlanViewModel(QObject *parent);
     explicit PlanViewModel(SegmentCatalogStore *segments, QObject *parent = nullptr);
 
     static PlanViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);

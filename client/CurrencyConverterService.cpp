@@ -73,7 +73,7 @@ CurrencyConverterService::CurrencyConverterService(QObject *parent)
 
 CurrencyConverterService *CurrencyConverterService::create(QQmlEngine *engine, QJSEngine *)
 {
-    return qmlSingleton<CurrencyConverterService>(engine, [] { return new CurrencyConverterService(); });
+    return qmlSingleton<CurrencyConverterService>(engine, [] { return new CurrencyConverterService(nullptr); });
 }
 
 double CurrencyConverterService::convert(double amount, const QString &fromCurrency, const QString &toCurrency) const

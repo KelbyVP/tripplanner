@@ -1,5 +1,7 @@
 tp_add_cpp_test(tst_time_domain tst_time_domain.cpp
     LIBRARIES TripPlannerKit)
+tp_add_cpp_test(tst_day_cursor tst_day_cursor.cpp
+    LIBRARIES TripPlannerKit)
 tp_add_cpp_test(tst_iclock tst_iclock.cpp
     LIBRARIES TripPlannerKit)
 tp_add_cpp_test(tst_channel_state tst_channel_state.cpp

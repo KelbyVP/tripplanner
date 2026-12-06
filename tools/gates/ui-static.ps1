@@ -146,9 +146,8 @@ foreach ($row in $netAllow) {
 }
 
 if ($netHits.Count -gt 0) {
-    Write-Host "FAIL no-network assert"
     $netHits | ForEach-Object { Write-Host "  $_" }
-    exit 1
+    Write-Fail "no-network assert"
 }
 Write-Host "PASS no-network"
 
@@ -187,9 +186,8 @@ foreach ($keelHome in @("kit", "client", "features", "app", "host")) {
     }
 }
 if ($mediaHits.Count -gt 0) {
-    Write-Host "FAIL multimedia-scope assert"
     $mediaHits | ForEach-Object { Write-Host "  $_" }
-    exit 1
+    Write-Fail "multimedia-scope assert"
 }
 Write-Host "PASS multimedia-scope"
 
@@ -213,9 +211,8 @@ foreach ($keelHome in @("kit", "client", "host", "features", "app")) {
     }
 }
 if ($loopHits.Count -gt 0) {
-    Write-Host "FAIL QEventLoop assert"
     $loopHits | ForEach-Object { Write-Host "  $_" }
-    exit 1
+    Write-Fail "QEventLoop assert"
 }
 Write-Host "PASS QEventLoop"
 
@@ -241,10 +238,9 @@ foreach ($colorRoot in $colorRoots) {
     }
 }
 if ($colorHits.Count -gt 0) {
-    Write-Host "FAIL one-colour-owner assert"
     Write-Host "  A screen derived a colour. Add a state to kit/SemanticPalette and ask for it."
     $colorHits | ForEach-Object { Write-Host "  $_" }
-    exit 1
+    Write-Fail "one-colour-owner assert"
 }
 Write-Host "PASS one-colour-owner"
 
@@ -262,19 +258,17 @@ Write-Host "PASS one-colour-owner"
 $rolePath = Join-Path $RepoRoot "kit\SkinCatalogue.h"
 $roleMemberPattern = 'QColor\s+([A-Za-z_][A-Za-z0-9_]*)\s*;'
 if (-not (Test-Path $rolePath)) {
-    Write-Host "FAIL one-colour-owner assert"
     Write-Host "  kit\SkinCatalogue.h is missing; the raw-role list has no source."
-    exit 1
+    Write-Fail "one-colour-owner assert"
 }
 $rawRoles = @()
 foreach ($m in [regex]::Matches((Get-Content -Raw $rolePath), $roleMemberPattern)) {
     $rawRoles += $m.Groups[1].Value
 }
 if ($rawRoles.Count -lt 10) {
-    Write-Host "FAIL one-colour-owner assert"
     Write-Host "  read $($rawRoles.Count) raw roles from kit\SkinCatalogue.h; the"
     Write-Host "  member pattern no longer matches SkinTokens."
-    exit 1
+    Write-Fail "one-colour-owner assert"
 }
 # Both branches of the conditional, as written. A branch that is a bare
 # `Skin.<rawRole>` is the defect; a named state, a number or a geometry value
@@ -309,11 +303,10 @@ foreach ($colorRoot in $colorRoots) {
     }
 }
 if ($stateHits.Count -gt 0) {
-    Write-Host "FAIL one-colour-owner assert"
     Write-Host "  A screen picked a raw skin role from a state. Name the state in"
     Write-Host "  kit/SemanticPalette.cpp, expose it on SkinController, and read it."
     $stateHits | ForEach-Object { Write-Host "  $_" }
-    exit 1
+    Write-Fail "one-colour-owner assert"
 }
 Write-Host "PASS one-colour-owner qml-state"
 
@@ -334,9 +327,8 @@ $tokenAllow = @(
 )
 foreach ($allowed in $tokenAllow) {
     if (-not (Test-Path (Join-Path $RepoRoot $allowed))) {
-        Write-Host "FAIL one-colour-owner assert"
         Write-Host "  allowlisted file is gone: $allowed"
-        exit 1
+        Write-Fail "one-colour-owner assert"
     }
 }
 foreach ($tokenRoot in $tokenRoots) {
@@ -351,10 +343,9 @@ foreach ($tokenRoot in $tokenRoots) {
     }
 }
 if ($tokenHits.Count -gt 0) {
-    Write-Host "FAIL one-colour-owner assert"
     Write-Host "  A ViewModel picked a skin token from a state. Name the state in kit/SemanticPalette and ask colorFor() for it."
     $tokenHits | ForEach-Object { Write-Host "  $_" }
-    exit 1
+    Write-Fail "one-colour-owner assert"
 }
 Write-Host "PASS one-colour-owner cpp"
 
@@ -383,12 +374,11 @@ foreach ($tokenRoot in $tokenRoots) {
     }
 }
 if ($invokableColorHits.Count -gt 0) {
-    Write-Host "FAIL one-colour-owner assert"
     Write-Host "  A colour reached QML as a function. A binding that calls one records no"
     Write-Host "  dependency on skinChanged and stops repainting on Ctrl+T. Make it a"
     Write-Host "  Q_PROPERTY with NOTIFY skinChanged."
     $invokableColorHits | ForEach-Object { Write-Host "  $_" }
-    exit 1
+    Write-Fail "one-colour-owner assert"
 }
 Write-Host "PASS one-colour-owner qml-call"
 
@@ -471,9 +461,8 @@ foreach ($rel in $monoAllow.Keys) {
     }
 }
 if ($monoHits.Count -gt 0) {
-    Write-Host "FAIL capture-monotonic assert"
     $monoHits | ForEach-Object { Write-Host "  $_" }
-    exit 1
+    Write-Fail "capture-monotonic assert"
 }
 Write-Host "PASS capture-monotonic"
 
@@ -488,9 +477,8 @@ Write-Host "PASS capture-monotonic"
 # row or amend the inventory by wave amend first. ASCII ONLY in this file.
 $spinePath = Join-Path $RepoRoot "client\capture\CaptureSession.cpp"
 if (-not (Test-Path $spinePath)) {
-    Write-Host "FAIL capture-kind-table"
     Write-Host "  client\capture\CaptureSession.cpp is missing"
-    exit 1
+    Write-Fail "capture-kind-table"
 }
 $blessedMarkers = @("seam-inventory L4", "seam-inventory L10", "seam-inventory L1-folded")
 $kindPattern = '(kind|Kind)\s*==\s*k(Voice|Photo|Video)\b|k(Voice|Photo|Video)\b\s*==\s*(kind|Kind)\b'
@@ -507,11 +495,10 @@ for ($i = 0; $i -lt $spineLines.Count; $i++) {
     }
 }
 if ($kindHits.Count -gt 0) {
-    Write-Host "FAIL capture-kind-table"
     Write-Host "  New raw kind == on the CaptureSession spine outside the"
     Write-Host "  seam-inventory blessed set (L4 / L10 / L1-folded)."
     $kindHits | ForEach-Object { Write-Host "  $_" }
-    exit 1
+    Write-Fail "capture-kind-table"
 }
 Write-Host "PASS capture-kind-table"
 

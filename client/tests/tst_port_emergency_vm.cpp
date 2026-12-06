@@ -18,7 +18,7 @@ private slots:
     // agency and the 112 / 112 / 911 national numbers.
     void testPortSelection()
     {
-        PortEmergencyViewModel vm;
+        PortEmergencyViewModel vm(nullptr);
         QSignalSpy portSpy(&vm, &PortEmergencyViewModel::portChanged);
 
         vm.selectPort(QStringLiteral("Barcelona"));
@@ -51,7 +51,7 @@ private slots:
     // when a different port is selected.
     void testCategoryFiltering()
     {
-        PortEmergencyViewModel vm;
+        PortEmergencyViewModel vm(nullptr);
         QSignalSpy categorySpy(&vm, &PortEmergencyViewModel::categoryChanged);
         QSignalSpy phrasesSpy(&vm, &PortEmergencyViewModel::phrasesChanged);
 
@@ -89,7 +89,7 @@ private slots:
     // dial lands on the clipboard and emits numberCopied().
     void testNumberSanitizationAndDesktopFallback()
     {
-        PortEmergencyViewModel vm;
+        PortEmergencyViewModel vm(nullptr);
         QGuiApplication::clipboard()->setText(QStringLiteral("sentinel"));
         QSignalSpy copiedSpy(&vm, &PortEmergencyViewModel::numberCopied);
 
@@ -119,7 +119,7 @@ private slots:
 
     void testCopyAddress()
     {
-        PortEmergencyViewModel vm;
+        PortEmergencyViewModel vm(nullptr);
         QSignalSpy addressSpy(&vm, &PortEmergencyViewModel::addressCopied);
         QGuiApplication::clipboard()->setText(QStringLiteral("sentinel"));
 
@@ -132,7 +132,7 @@ private slots:
 
     void testRemainingPortCountriesAndCategoryNoop()
     {
-        PortEmergencyViewModel vm;
+        PortEmergencyViewModel vm(nullptr);
         vm.selectPort(QStringLiteral("Sydney NS"));
         QCOMPARE(vm.countryName(), QStringLiteral("Canada"));
         vm.selectPort(QStringLiteral("Madeira"));
@@ -157,7 +157,7 @@ private slots:
     // phrasebook is empty, and nothing crashes.
     void testUnknownPortFallback()
     {
-        PortEmergencyViewModel vm;
+        PortEmergencyViewModel vm(nullptr);
         vm.selectPort(QStringLiteral("Sea Day"));
         QCOMPARE(vm.agencyName(), QStringLiteral("Ship Guest Services"));
         QCOMPARE(vm.localEmergencyNumber(), QString());

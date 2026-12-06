@@ -52,6 +52,7 @@ private slots:
     void resetRestoresTheTableDefaults();
     void setCategorySkinRefusesAnUnknownCategoryOrSkin();
     void theSettingsModelPublishesTheMap();
+    void theLeaveByPreviewReachesTheHookTheClientHolds();
     void resolveTakesNoSensorAndNoNetworkObject();
     void rowsProjectTheProposalTable();
 };
@@ -308,6 +309,33 @@ void TstSkinCategoryMap::rowsProjectTheProposalTable()
     for (const SkinCategoryMap::Row &row : rows)
         QVERIFY2(row.label.split(QLatin1Char(' ')).size() <= 2,
                  qPrintable(row.label));
+}
+
+namespace {
+QString g_previewed;
+int g_previews = 0;
+void recordPreview(const QString &state)
+{
+    g_previewed = state;
+    ++g_previews;
+}
+} // namespace
+
+void TstSkinCategoryMap::theLeaveByPreviewReachesTheHookTheClientHolds()
+{
+    SettingsModel model(nullptr);
+    // No hook yet: the preview is a no-op, not a crash.
+    SettingsModel::setLeaveByDemoHook(nullptr);
+    model.previewLeaveByDemo(QStringLiteral("warn"));
+    QCOMPARE(g_previews, 0);
+
+    SettingsModel::setLeaveByDemoHook(&recordPreview);
+    model.previewLeaveByDemo(QStringLiteral("alert"));
+    QCOMPARE(g_previews, 1);
+    QCOMPARE(g_previewed, QStringLiteral("alert"));
+    SettingsModel::setLeaveByDemoHook(nullptr);
+    model.previewLeaveByDemo(QStringLiteral("ok"));
+    QCOMPARE(g_previews, 1);
 }
 
 QTEST_MAIN(TstSkinCategoryMap)

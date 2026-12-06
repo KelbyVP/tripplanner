@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TripPlanner VERSION 0.6.40 LANGUAGES C CXX)
+project(TripPlanner VERSION 0.6.41 LANGUAGES C CXX)
 
 # app/tools/version-code.ps1 reads this expression. UpdateService::versionCodeFrom
 # and QT_ANDROID_VERSION_CODE both read this number.
@@ -88,3 +88,9 @@ foreach(_tp_list IN LISTS _tp_feature_lists)
 endforeach()
 
 add_subdirectory(app)
+
+# Static QML plugins must rebuild when typeregistrations or module resources
+# change. Qt's graph does not track that, and a stale tst_qml_app link has
+# crashed at startup in qt_static_plugin_TripPlannerPlugin.
+include("${CMAKE_SOURCE_DIR}/kit/cmake/TpQmlPluginDeps.cmake")
+tp_bind_static_qml_plugin_deps()

@@ -64,6 +64,8 @@ private slots:
     void init();
 
     void todayReadsFixture();
+    void theActiveCategoryFiltersTheDiaryAndFallsBackToAll();
+    void theClockChangeAdvisoryNamesTonightsStepAndHidesUnderLookLock();
     void syncFaultFollowsTheRepository();
     void todayReadsEveryProperty();
     void selectDateMovesTheRepository();
@@ -4342,6 +4344,84 @@ void TstTodayViewModel::dayEventsAndEmptyCalendarGuards()
     vm.removeEvent(QStringLiteral("missing-event"));
     vm.setDayEventStore(nullptr);
     vm.removeEvent(QStringLiteral("missing-event"));
+}
+
+namespace {
+
+Occasion categorisedOccasion(const QString &id, const QString &name, const QString &kind)
+{
+    Occasion row;
+    row.id = id;
+    row.name = name;
+    row.kind = kind;
+    row.time = QStringLiteral("7:30 AM");
+    row.start = QStringLiteral("07:30");
+    return row;
+}
+
+} // namespace
+
+void TstTodayViewModel::theActiveCategoryFiltersTheDiaryAndFallsBackToAll()
+{
+    FakeTripRepository repo;
+    DayRow day;
+    day.date = QDate(2026, 9, 28);
+    repo.setVisibleRow(day);
+    repo.setOccasionRows({categorisedOccasion(QStringLiteral("o1"), QStringLiteral("Dinner"),
+                                              QStringLiteral("dining")),
+                          categorisedOccasion(QStringLiteral("o2"), QStringLiteral("City tour"),
+                                              QStringLiteral("excursion"))});
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QCOMPARE(vm.activeCategory(), QStringLiteral("All"));
+    QVERIFY(vm.categoryChoices().contains(QStringLiteral("Dining")));
+    QVERIFY(vm.categoryChoices().contains(QStringLiteral("Excursion")));
+    QCOMPARE(vm.occasions()->rowCount(), 2);
+
+    vm.setActiveCategory(QStringLiteral("Dining"));
+    QCOMPARE(vm.activeCategory(), QStringLiteral("Dining"));
+    QCOMPARE(vm.occasions()->rowCount(), 1);
+    QCOMPARE(vm.occasions()->data(vm.occasions()->index(0, 0), vm.occasions()->roleNames().key("name")).toString(), QStringLiteral("Dinner"));
+
+    vm.setActiveCategory(QStringLiteral("Dining")); // no change, no repaint
+    QCOMPARE(vm.occasions()->rowCount(), 1);
+
+    vm.setActiveCategory(QStringLiteral("Excursion"));
+    QCOMPARE(vm.occasions()->rowCount(), 1);
+    QCOMPARE(vm.occasions()->data(vm.occasions()->index(0, 0), vm.occasions()->roleNames().key("name")).toString(), QStringLiteral("City tour"));
+
+    // A category no row falls in is not offered, so the diary shows everything.
+    vm.setActiveCategory(QStringLiteral("Karaoke"));
+    QCOMPARE(vm.activeCategory(), QStringLiteral("All"));
+    QCOMPARE(vm.occasions()->rowCount(), 2);
+
+    vm.setActiveCategory(QStringLiteral("Dining"));
+    vm.setActiveCategory(QStringLiteral("All"));
+    QCOMPARE(vm.occasions()->rowCount(), 2);
+}
+
+void TstTodayViewModel::theClockChangeAdvisoryNamesTonightsStepAndHidesUnderLookLock()
+{
+    TodayViewModel bare(nullptr);
+    QVERIFY(bare.clockChangeAdvisory().isEmpty());
+
+    FakeTripRepository repo;
+    DayRow today;
+    today.date = QDate(2026, 9, 28);
+    today.segmentTimeOffsetMin = -180;
+    DayRow tomorrow = today;
+    tomorrow.date = today.date.addDays(1);
+    tomorrow.segmentTimeOffsetMin = -240;
+    repo.setVisibleRow(today);
+    repo.setDayRows({today, tomorrow});
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.clockChangeAdvisory(), QStringLiteral("Clocks fall back 1 hour tonight at 02:00"));
+
+    SkinController::setLookLock(true);
+    QVERIFY(vm.clockChangeAdvisory().isEmpty());
+    SkinController::setLookLock(false);
 }
 
 QTEST_MAIN(TstTodayViewModel)

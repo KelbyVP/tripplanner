@@ -304,7 +304,7 @@ Item {
                                     anchors.centerIn: parent
                                     text: Today.categoryChoices[chip.index]
                                     color: chip.modelData === Today.activeCategory
-                                           ? Skin.kraft : Skin.ink
+                                           ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
                                     font.family: Skin.fontSans
                                     font.pixelSize: Theme.sp(12)
                                 }

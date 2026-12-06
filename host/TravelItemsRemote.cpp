@@ -117,11 +117,8 @@ void TravelItemsRemote::withAuth(
             next(login.session.token(now), true, {});
         return;
     }
-    if (!m_router) {
-        if (next)
-            next({}, false, QStringLiteral("no transport"));
-        return;
-    }
+    // refresh, push and remove each refuse a missing router before they get here.
+    Q_ASSERT(m_router);
 
     if (!login.gate.join([&login, next](bool ok) {
             if (!next)

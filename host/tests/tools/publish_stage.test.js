@@ -199,6 +199,50 @@ describe("publish stage", () => {
     }
   })
 
+  it("removes its own .partial file when the copy stalls or is denied", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-share-partial-"))
+    const srcDir = join(dir, "src")
+    const dstDir = join(dir, "dst")
+    try {
+      mkdirSync(srcDir)
+      mkdirSync(dstDir)
+      const apk = join(srcDir, "TripPlanner-release.apk")
+      writeFileSync(apk, "apk")
+      const lib = stage.replace(/'/g, "''")
+      const share = dstDir.replace(/'/g, "''")
+      const file = apk.replace(/'/g, "''")
+      const r = runPs(
+        ". '" + lib + "'\r\n" +
+          "$share = '" + share + "'\r\n" +
+          "$file = '" + file + "'\r\n" +
+          "$stall = {\r\n" +
+          "  param($Share, $Joined, $Progress)\r\n" +
+          "  $part = (Join-Path $Share 'TripPlanner-release.apk') + '.partial'\r\n" +
+          "  [System.IO.File]::WriteAllText($part, 'half')\r\n" +
+          "  [System.IO.File]::WriteAllText($Progress, 'start')\r\n" +
+          "  Start-Sleep -Seconds 600\r\n" +
+          "  'copied'\r\n" +
+          "}\r\n" +
+          "$deny = {\r\n" +
+          "  param($Share, $Joined, $Progress)\r\n" +
+          "  $part = (Join-Path $Share 'TripPlanner-release.apk') + '.partial'\r\n" +
+          "  [System.IO.File]::WriteAllText($part, 'half')\r\n" +
+          "  throw 'access denied'\r\n" +
+          "}\r\n" +
+          "Write-Output ('stalled=' + (Copy-ReleaseShare -Share $share -Sources @($file) -StallSec 3 -Action $stall))\r\n" +
+          "Write-Output ('denied=' + (Copy-ReleaseShare -Share $share -Sources @($file) -StallSec 4 -Action $deny))\r\n" +
+          "Write-Output ('left=' + ((Get-ChildItem -LiteralPath $share -Force | ForEach-Object Name) -join ','))\r\n"
+      )
+      assert.equal(r.status, 0, r.out)
+      assert.match(r.out, /stalled=stalled/)
+      assert.match(r.out, /denied=denied/)
+      assert.match(r.out, /left=\s*$/m)
+      assert.deepEqual(readdirSync(dstDir), [], "a .partial file was left on the share")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it("build-android opens the gradle apk path and does not recurse or slurp the library", () => {
     const text = expandPs1(buildAndroid)
     assert.match(text, /build\\outputs\\apk\\release\\android-build-release-unsigned\.apk/)

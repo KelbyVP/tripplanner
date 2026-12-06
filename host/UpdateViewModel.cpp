@@ -50,7 +50,7 @@ UpdateViewModel::UpdateViewModel(QObject *parent)
 
 UpdateViewModel *UpdateViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    return qmlSingleton<UpdateViewModel>(engine, [] { return new UpdateViewModel(); });
+    return qmlSingleton<UpdateViewModel>(engine, [] { return new UpdateViewModel(nullptr); });
 }
 
 QString UpdateViewModel::currentVersion() const

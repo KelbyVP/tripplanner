@@ -150,7 +150,7 @@ QVector<ClockShape> clockShapes()
         {".at(2)",
          "the index-2 colon test",
          {kCanonical,
-          {"host/UpdateService.cpp",
+          {"kit/AppVersion.h",
            "version segments after split('.'), not a ship clock"}}},
         {"left(2)", "the padded-hour slice", {kCanonical}},
         {"mid(3, 2)", "the padded-minute slice", {kCanonical}},
@@ -388,6 +388,7 @@ void TstAshoreWindow::parseCallSitesAreTheNamedOnes()
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::parseShipHhmm")),
              QStringList({QStringLiteral("client/capture/DayBinder.cpp"),
                           QStringLiteral("client/core/RepoTypes.h"),
+                          QStringLiteral("features/today/OccasionFilterService.cpp"),
                           QStringLiteral("host/DayTripRepository.cpp"),
                           QStringLiteral("host/OccasionMapper.cpp")}));
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::formatShip12")),

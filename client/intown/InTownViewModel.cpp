@@ -25,7 +25,7 @@ InTownViewModel::~InTownViewModel()
 InTownViewModel *InTownViewModel::instance()
 {
     if (!s_instance)
-        s_instance = new InTownViewModel();
+        s_instance = new InTownViewModel(QString());
     return s_instance;
 }
 

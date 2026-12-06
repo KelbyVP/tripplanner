@@ -229,6 +229,12 @@ void TstSkinController::theStatesQmlUsedToComposeReachQml()
     QCOMPARE(read("intownRankedEdge"), t.navy);
     QCOMPARE(read("intownTooFar"), t.penRed);
     QCOMPARE(read("intownFit"), t.muted);
+    QCOMPARE(read("emergencyDialOn"), t.penRed);
+    QCOMPARE(read("emergencyDialOff"), t.card);
+    QCOMPARE(read("emergencyDialOnEdge"), t.penRed);
+    QCOMPARE(read("emergencyDialOffEdge"), t.rule);
+    QCOMPARE(read("emergencyDialOnText"), t.frame);
+    QCOMPARE(read("emergencyDialOffText"), t.ink);
 }
 
 void TstSkinController::theQmlGateRefusesARawRoleInAConditionalBranch()

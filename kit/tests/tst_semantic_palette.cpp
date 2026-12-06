@@ -210,6 +210,18 @@ void TstSemanticPalette::theMemoriesLayoutStatesAreRows()
              skin.ink);
     QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("binCanStroke")),
              QColor::fromString("#d73027"));
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("emergencyDialOn")),
+             skin.penRed);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("emergencyDialOff")),
+             skin.card);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("emergencyDialOnEdge")),
+             skin.penRed);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("emergencyDialOffEdge")),
+             skin.rule);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("emergencyDialOnText")),
+             skin.frame);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("emergencyDialOffText")),
+             skin.ink);
 }
 
 namespace {

@@ -31,13 +31,14 @@ struct DriveReadWorker::State {
     bool reading{false};
     bool stop{false};
     bool delivered{false};
+    Deliver deliver;
     std::thread thread;
 };
 
 DriveReadWorker::DriveReadWorker(Deliver deliver)
-    : m_state(std::make_unique<State>())
-    , m_deliver(std::move(deliver))
+    : m_state(std::make_shared<State>())
 {
+    m_state->deliver = std::move(deliver);
 }
 
 DriveReadWorker::~DriveReadWorker()
@@ -118,22 +119,28 @@ void DriveReadWorker::loop()
             QMutexLocker mark(&m_state->mutex);
             m_state->delivered = true;
         } else {
+            // The state is captured by ownership, not through `this`: the
+            // destructor stops and joins this thread, the transport then frees
+            // the worker, and only afterwards does the queued call run.
+            const std::shared_ptr<State> state = m_state;
             QMetaObject::invokeMethod(
                 app,
-                [this, target, opened, multipart, done]() {
+                [state, target, opened, multipart, done]() {
+                    Deliver deliver;
                     {
-                        QMutexLocker lock(&m_state->mutex);
-                        if (m_state->stop) {
-                            m_state->delivered = true;
-                            m_state->proceed.wakeAll();
+                        QMutexLocker lock(&state->mutex);
+                        if (state->stop) {
+                            state->delivered = true;
+                            state->proceed.wakeAll();
                             return;
                         }
+                        deliver = state->deliver;
                     }
-                    if (m_deliver)
-                        m_deliver(target, opened, multipart, done);
-                    QMutexLocker lock(&m_state->mutex);
-                    m_state->delivered = true;
-                    m_state->proceed.wakeAll();
+                    if (deliver)
+                        deliver(target, opened, multipart, done);
+                    QMutexLocker lock(&state->mutex);
+                    state->delivered = true;
+                    state->proceed.wakeAll();
                 },
                 Qt::QueuedConnection);
         }

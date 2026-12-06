@@ -542,7 +542,8 @@ void TstSleepProbe::theProbeIsSampledAtStartupAndOnResume()
     QVERIFY(!main.isEmpty());
     QVERIFY2(main.contains("SleepProbe"), "startup must build the probe");
     QVERIFY2(main.contains("osSleepCounters"), "it must read the real counters");
-    QVERIFY2(main.contains(".sample("), "and it must take a reading, not just hold one");
+    QVERIFY2(main.contains("sleepProbe->sample("),
+             "and it must take a reading, not just hold one");
     QVERIFY2(main.contains("applicationStateChanged"),
              "and sample again on resume");
     QVERIFY2(main.contains("ApplicationActive"), "resume is becoming active");

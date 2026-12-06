@@ -10,6 +10,8 @@
 #include "PackingDescriptor.h"
 #include "SyncPullChannel.h"
 #include "SyncPushChannel.h"
+#include "SyncWiring.h"
+#include "conflict/ContestedSheetModel.h"
 #include "TpNoModalDialogs.h"
 #include "TpSyncPack.h"
 #include "fake/FakeArtworkTransport.h"
@@ -185,6 +187,10 @@ private slots:
     void noTokenYetSendsNoRouteGet();
     void aRouteGetInFlightIsNotDuplicated();
     void pulledHookReportsTheAnswer();
+    void bindingFeedsTheInstalledSheetEachLandedPull();
+    void bindingWithoutASheetStillWiresAndPulls();
+    void oneMalformedLineRefusesTheWholeAnswer_data();
+    void oneMalformedLineRefusesTheWholeAnswer();
 
 private:
     FixtureTrip *m_trip{nullptr};
@@ -625,6 +631,139 @@ void TstSyncPullChannel::pulledHookReportsTheAnswer()
 
     QTRY_COMPARE(pull.pulledCollections().size(), 2);
     QCOMPARE(pulled, 1);
+}
+
+namespace {
+
+/// A pull answer where the server contests `item_states` on packing_plans/p1:
+/// the synced row itself carries no `contested_fields`, so the sheet has to read
+/// them off the open conflict row.
+QJsonObject contestedPullBody()
+{
+    QJsonArray collections = pullBody().value(QStringLiteral("collections")).toArray();
+
+    QJsonObject version;
+    version.insert(QStringLiteral("field"), QStringLiteral("item_states"));
+    version.insert(QStringLiteral("by"), QStringLiteral("u1"));
+    version.insert(QStringLiteral("value"), QStringLiteral("packed"));
+    QJsonObject conflictValues;
+    conflictValues.insert(QStringLiteral("entity_ref"), QStringLiteral("packing_plans/p1"));
+    conflictValues.insert(QStringLiteral("field"), QStringLiteral("item_states"));
+    conflictValues.insert(QStringLiteral("versions"), QJsonArray{version});
+    conflictValues.insert(QStringLiteral("resolution"), QString());
+    QJsonObject conflictRow;
+    conflictRow.insert(QStringLiteral("uuid"), QStringLiteral("c1"));
+    conflictRow.insert(QStringLiteral("rev"), 1);
+    conflictRow.insert(QStringLiteral("values"), conflictValues);
+    QJsonObject conflicts;
+    conflicts.insert(QStringLiteral("collection"), QStringLiteral("conflicts"));
+    conflicts.insert(QStringLiteral("rows"), QJsonArray{conflictRow});
+    collections.append(conflicts);
+
+    QJsonObject body;
+    body.insert(QStringLiteral("collections"), collections);
+    return body;
+}
+
+} // namespace
+
+void TstSyncPullChannel::bindingFeedsTheInstalledSheetEachLandedPull()
+{
+    QTemporaryDir dir;
+    FakeArtworkTransport fake;
+    scriptServer(fake, planBodyWithStates(QStringLiteral("owned"), 3));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/tp/sync/pull"),
+                jsonReply(200, contestedPullBody()));
+
+    AssetChannel packing(fake, kPackingDescriptor);
+    configurePacking(packing, dir.path());
+    const kvp::sync::CollectionRegistry registry =
+        SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
+    DeviceStore store(dir.filePath(QStringLiteral("queue")));
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, nullptr, nullptr, nullptr, &packing);
+    SyncPushChannel push(fake, [&packing] { return packing.token(); });
+    SyncPullChannel pull(fake, [] { return QStringLiteral("tok"); }, &packing);
+
+    ContestedSheetModel sheet;
+    ContestedSheetModel *const before = ContestedSheetModel::installed();
+    ContestedSheetModel::install(&sheet);
+    SyncWiring::bind(fake, packing, store, queue, push, pull, repo, kHost);
+    ContestedSheetModel::install(before);
+
+    QTRY_VERIFY(sheet.hasContest());
+    QCOMPARE(sheet.contestedFields(), QStringList{QStringLiteral("item_states")});
+    QCOMPARE(sheet.versions(QStringLiteral("item_states")).size(), 1);
+    QVERIFY(sheet.lastRefusal().isEmpty());
+}
+
+void TstSyncPullChannel::bindingWithoutASheetStillWiresAndPulls()
+{
+    QTemporaryDir dir;
+    FakeArtworkTransport fake;
+    scriptServer(fake, planBodyWithStates(QStringLiteral("owned"), 3));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/tp/sync/pull"),
+                jsonReply(200, contestedPullBody()));
+
+    AssetChannel packing(fake, kPackingDescriptor);
+    configurePacking(packing, dir.path());
+    const kvp::sync::CollectionRegistry registry =
+        SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
+    DeviceStore store(dir.filePath(QStringLiteral("queue")));
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, nullptr, nullptr, nullptr, &packing);
+    SyncPushChannel push(fake, [&packing] { return packing.token(); });
+    SyncPullChannel pull(fake, [] { return QStringLiteral("tok"); }, &packing);
+
+    ContestedSheetModel *const before = ContestedSheetModel::installed();
+    ContestedSheetModel::install(nullptr);
+    SyncWiring::bind(fake, packing, store, queue, push, pull, repo, kHost);
+    ContestedSheetModel::install(before);
+
+    QTRY_COMPARE(pull.pulledCollections().size(), 3);
+    QCOMPARE(fake.count(QStringLiteral("GET"), QStringLiteral("/api/tp/sync/pull")), 1);
+}
+
+void TstSyncPullChannel::oneMalformedLineRefusesTheWholeAnswer_data()
+{
+    QTest::addColumn<QString>("collection");
+    QTest::addColumn<bool>("rowsAreAnArray");
+    QTest::newRow("no collection name") << QString() << true;
+    QTest::newRow("a blank collection name") << QStringLiteral("   ") << true;
+    QTest::newRow("rows that are not a list") << QStringLiteral("days") << false;
+}
+
+void TstSyncPullChannel::oneMalformedLineRefusesTheWholeAnswer()
+{
+    QFETCH(QString, collection);
+    QFETCH(bool, rowsAreAnArray);
+    QTemporaryDir dir;
+    FakeArtworkTransport fake;
+    scriptServer(fake, planBodyWithStates(QStringLiteral("owned"), 3));
+
+    // A good line first, so a half-stored answer would show.
+    QJsonArray collections = pullBody().value(QStringLiteral("collections")).toArray();
+    QJsonObject bad;
+    bad.insert(QStringLiteral("collection"), collection);
+    bad.insert(QStringLiteral("rows"),
+               rowsAreAnArray ? QJsonValue(QJsonArray()) : QJsonValue(QStringLiteral("nope")));
+    collections.append(bad);
+    QJsonObject body;
+    body.insert(QStringLiteral("collections"), collections);
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/tp/sync/pull"), jsonReply(200, body));
+
+    AssetChannel packing(fake, kPackingDescriptor);
+    configurePacking(packing, dir.path());
+    SyncPullChannel pull(fake, [] { return QStringLiteral("tok"); }, &packing);
+    pull.setBaseUrl(kHost);
+    pull.pull();
+
+    QTRY_VERIFY(!pull.pullLastError().isEmpty());
+    QVERIFY(pull.pullLastError().contains(QStringLiteral("without rows")));
+    QVERIFY(pull.pulledCollections().isEmpty());
+    QVERIFY(pull.pulledRows(QStringLiteral("packing_plans")).isEmpty());
 }
 
 QTEST_MAIN(TstSyncPullChannel)

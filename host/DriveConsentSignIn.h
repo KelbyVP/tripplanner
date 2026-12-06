@@ -82,7 +82,6 @@ public:
 
 private:
     bool openConsentPage(const QString &url);
-    QString pendingScopeId();
 
     DriveUploadTransport *m_transport;
     DriveConsentConfig m_config;

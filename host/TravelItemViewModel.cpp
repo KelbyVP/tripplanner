@@ -128,7 +128,7 @@ void TravelItemViewModel::setStore(TravelItemStore *store)
 
 TravelItemViewModel *TravelItemViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    return qmlSingleton<TravelItemViewModel>(engine, [] { return new TravelItemViewModel(); });
+    return qmlSingleton<TravelItemViewModel>(engine, [] { return new TravelItemViewModel(static_cast<QObject *>(nullptr)); });
 }
 
 void TravelItemViewModel::setActiveFilter(const QString &filter)

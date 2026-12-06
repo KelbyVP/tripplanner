@@ -2,6 +2,7 @@
 
 #include "ITripRepository.h"
 
+#include <QJsonObject>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
@@ -30,10 +31,16 @@ class MoneyViewModel : public QObject
     Q_PROPERTY(QString targetCurrency READ targetCurrency WRITE setTargetCurrency NOTIFY exchangeChanged)
 
 public:
-    explicit MoneyViewModel(QObject *parent = nullptr);
+    explicit MoneyViewModel(QObject *parent);
     explicit MoneyViewModel(ITripRepository *repo, QObject *parent = nullptr);
 
     static MoneyViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+
+    /// What one pack line asks for, by its unit: `flat`, `per_person`,
+    /// `per_port_day` or `per_person_per_port_day`. The shipped pack uses only
+    /// the first and third; the others are in the brief and in the server's
+    /// planner, so this answers all four the same way.
+    static double lineAmount(const QJsonObject &line, int partySize, int portDays);
 
     void setTripRepository(ITripRepository *repo);
     ITripRepository *tripRepository() const { return m_repo; }

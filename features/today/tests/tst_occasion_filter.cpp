@@ -6,6 +6,8 @@ class TstOccasionFilter : public QObject
     Q_OBJECT
 
 private slots:
+    void aCategoryNameRoundTripsThroughItsLookup();
+    void anUnknownNameLooksUpAsAllAndAnUnlistedCategoryHasNoName();
     void testCategorization();
     void testFilterOccasions();
     void testNextOccasion();
@@ -176,6 +178,30 @@ void TstOccasionFilter::testCategoryChoices()
     QStringList allOnly;
     allOnly << QStringLiteral("All");
     QCOMPARE(OccasionFilterService::categoryChoices(plain), allOnly);
+}
+
+void TstOccasionFilter::aCategoryNameRoundTripsThroughItsLookup()
+{
+    for (const OccasionCategory category :
+         {OccasionCategory::All, OccasionCategory::Port, OccasionCategory::Excursion,
+          OccasionCategory::Dining, OccasionCategory::Entertainment,
+          OccasionCategory::Deadline}) {
+        const QString name = OccasionFilterService::categoryName(category);
+        QVERIFY(!name.isEmpty());
+        QVERIFY(OccasionFilterService::categoryByName(name) == category);
+    }
+    QCOMPARE(OccasionFilterService::categoryName(OccasionCategory::Dining),
+             QStringLiteral("Dining"));
+    QVERIFY(OccasionFilterService::categoryByName(QStringLiteral("Excursion"))
+            == OccasionCategory::Excursion);
+}
+
+void TstOccasionFilter::anUnknownNameLooksUpAsAllAndAnUnlistedCategoryHasNoName()
+{
+    QVERIFY(OccasionFilterService::categoryByName(QStringLiteral("Karaoke"))
+            == OccasionCategory::All);
+    QVERIFY(OccasionFilterService::categoryByName(QString()) == OccasionCategory::All);
+    QVERIFY(OccasionFilterService::categoryName(static_cast<OccasionCategory>(99)).isEmpty());
 }
 
 QTEST_APPLESS_MAIN(TstOccasionFilter)

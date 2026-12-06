@@ -15,11 +15,7 @@ $cmdPath = Join-Path $env:TEMP "tp-verify-ui-build.cmd"
 $TempFiles += $cmdPath
 Set-Content -Path $cmdPath -Value $configure -Encoding ASCII
 Invoke-Native { cmd /c $cmdPath }
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "FAIL build"
-    Remove-TempFiles
-    exit 1
-}
+if ($LASTEXITCODE -ne 0) { Write-Fail "build" }
 Write-Host "PASS build"
 
 # 5b) qmllint. The QML module declares its DEPENDENCIES, so qmllint can resolve

@@ -18,6 +18,7 @@
 #include "TpPropertySweep.h"
 
 #include <QtTest>
+#include <optional>
 #include <QColor>
 #include <QDate>
 #include <QDateTime>
@@ -43,6 +44,7 @@
 #include "platform/INotifierPlatform.h"
 #include "LeaveByViewModel.h"
 #include "LeaveByWalkPack.h"
+#include "media/ILocationSource.h"
 #include "SkinCatalogue.h"
 #include "SkinController.h"
 #include "SyncChip.h"
@@ -336,6 +338,15 @@ private slots:
     void anInFlightRefreshDoesNotClearThePaintedLastGood();
     void alarmStateIsNotScheduledUnderLookLockAndDemo();
     void aDeniedPermissionStillPaintsTheCountdown();
+    void theClockChangeAdvisoryIsEmptyWithoutARepository();
+    void theClockChangeAdvisoryNamesTonightsChange();
+    void theClockChangeAdvisoryIsEmptyWhenTheClockHolds();
+    void theClockChangeAdvisoryIsHiddenUnderLookLock();
+    void aFixAndAPortCoordinateReplaceTheCuratedLocationSentence();
+    void noFixNoPortOrLookLockLeavesTheCuratedLocationSentence();
+    void sharingWithoutARepositoryNamesTheMissingChannel();
+    void clearDemoReturnsTheLiveSlackAndSaysSo();
+    void theArmedLaunchFlagsLandWhenARepositoryIsAttached();
 
 private:
     ITripRepository *wrap(FixtureTrip *trip)
@@ -2498,6 +2509,196 @@ void TstLeaveByViewModel::aDeniedPermissionStillPaintsTheCountdown()
     platform.setPermitted(true);
     vm.setClock(FixedClock(shipClockAt(14 * 60 + 48), deviceClock()));
     QCOMPARE(vm.alarmState(), QStringLiteral("on"));
+}
+
+// ------------------------------------------------ Seam N: advisory, fix, demo
+
+namespace {
+
+/// A device fix the test places by hand; the production source is Qt Positioning.
+class PlacedFix : public LocationSource
+{
+public:
+    std::optional<CaptureCoords> coords() const override { return m_coords; }
+    double accuracyM() const override { return 10.0; }
+    QString placeName() const override { return QString(); }
+    void place(double lat, double lon) { m_coords = CaptureCoords{lat, lon}; }
+    void lose() { m_coords.reset(); }
+
+private:
+    std::optional<CaptureCoords> m_coords;
+};
+
+/// Tonight's ship-clock step: Halifax today, the next port day one offset on.
+FakeTripRepository &withNextDayOffset(FakeTripRepository &repo, int nextOffsetMin)
+{
+    DayRow today = halifaxRow();
+    DayRow tomorrow = halifaxRow();
+    tomorrow.date = today.date.addDays(1);
+    tomorrow.segmentTimeOffsetMin = nextOffsetMin;
+    repo.setVisibleRow(today);
+    repo.setDayRows({today, tomorrow});
+    return repo;
+}
+
+} // namespace
+
+void TstLeaveByViewModel::theClockChangeAdvisoryIsEmptyWithoutARepository()
+{
+    LeaveByViewModel vm(nullptr);
+    QVERIFY(vm.clockChangeAdvisory().isEmpty());
+}
+
+void TstLeaveByViewModel::theClockChangeAdvisoryNamesTonightsChange()
+{
+    FakeTripRepository repo;
+    withNextDayOffset(repo, -240);
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.clockChangeAdvisory(), QStringLiteral("Clocks fall back 1 hour tonight at 02:00"));
+
+    FakeTripRepository forward;
+    withNextDayOffset(forward, -120);
+    LeaveByViewModel other(nullptr);
+    other.setTripRepository(&forward);
+    QCOMPARE(other.clockChangeAdvisory(), QStringLiteral("Clocks spring forward 1 hour tonight"));
+}
+
+void TstLeaveByViewModel::theClockChangeAdvisoryIsEmptyWhenTheClockHolds()
+{
+    FakeTripRepository repo;
+    withNextDayOffset(repo, -180);
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QVERIFY(vm.clockChangeAdvisory().isEmpty());
+}
+
+void TstLeaveByViewModel::theClockChangeAdvisoryIsHiddenUnderLookLock()
+{
+    FakeTripRepository repo;
+    withNextDayOffset(repo, -240);
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    SkinController::setLookLock(true);
+    QVERIFY(vm.clockChangeAdvisory().isEmpty());
+    SkinController::setLookLock(false);
+    QVERIFY(!vm.clockChangeAdvisory().isEmpty());
+}
+
+void TstLeaveByViewModel::aFixAndAPortCoordinateReplaceTheCuratedLocationSentence()
+{
+    PlacedFix fix;
+    fix.place(44.70, -63.60); // a few km from Halifax
+    LeaveByViewModel::setProductionLocation(&fix);
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisibleRow(halifaxRow());
+    LeaveByViewModel vm(nullptr);
+    vm.setClock(FixedClock(shipClockAt(14 * 60 + 47), deviceClock()));
+    vm.setTripRepository(&repo);
+
+    const QString live = vm.liveDistanceComparison();
+    LeaveByViewModel::setProductionLocation(nullptr);
+    QVERIFY(!live.isEmpty());
+    QCOMPARE(vm.locationMeta(), live);
+}
+
+void TstLeaveByViewModel::noFixNoPortOrLookLockLeavesTheCuratedLocationSentence()
+{
+    PlacedFix fix;
+    LeaveByViewModel::setProductionLocation(&fix);
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisibleRow(halifaxRow());
+    LeaveByViewModel vm(nullptr);
+    vm.setClock(FixedClock(shipClockAt(14 * 60 + 47), deviceClock()));
+    vm.setTripRepository(&repo);
+
+    // No fix yet: the curated sentence stands.
+    QVERIFY(vm.liveDistanceComparison().isEmpty());
+
+    // A fix, but the visible day is a sea day with no port name.
+    fix.place(44.70, -63.60);
+    DayRow sea = halifaxRow();
+    sea.portName.clear();
+    repo.setVisibleRow(sea);
+    vm.setTripRepository(&repo);
+    QVERIFY(vm.liveDistanceComparison().isEmpty());
+
+    // A fix and a port no pack knows.
+    DayRow unknown = halifaxRow();
+    unknown.portName = QStringLiteral("Nowhereville");
+    repo.setVisibleRow(unknown);
+    vm.setTripRepository(&repo);
+    QVERIFY(vm.liveDistanceComparison().isEmpty());
+
+    // A fix and a known port, but the look is locked.
+    repo.setVisibleRow(halifaxRow());
+    vm.setTripRepository(&repo);
+    QVERIFY(!vm.liveDistanceComparison().isEmpty());
+    SkinController::setLookLock(true);
+    QVERIFY(vm.liveDistanceComparison().isEmpty());
+    SkinController::setLookLock(false);
+
+    // With no repository there is no day to measure to.
+    LeaveByViewModel bare(nullptr);
+    QVERIFY(bare.liveDistanceComparison().isEmpty());
+    LeaveByViewModel::setProductionLocation(nullptr);
+}
+
+void TstLeaveByViewModel::sharingWithoutARepositoryNamesTheMissingChannel()
+{
+    LeaveByViewModel vm(nullptr);
+    QSignalSpy spy(&vm, &LeaveByViewModel::shareRefusalLineChanged);
+    vm.shareStatus(QStringLiteral("on my way"));
+    QCOMPARE(vm.shareRefusalLine(), LeaveByViewModel::shareRefusalLines().value(0));
+    QVERIFY(!vm.shareRefusalLine().isEmpty());
+    QCOMPARE(spy.count(), 1);
+}
+
+void TstLeaveByViewModel::clearDemoReturnsTheLiveSlackAndSaysSo()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setClock(FixedClock(shipClockAt(14 * 60 + 47), deviceClock()));
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QSignalSpy spy(&vm, &LeaveByViewModel::demoOffsetMinutesChanged);
+    vm.clearDemo(); // nothing armed: nothing to announce
+    QCOMPARE(spy.count(), 0);
+
+    vm.setDemoOffsetMinutes(72);
+    QCOMPARE(vm.slackMinutes(), -1);
+    spy.clear();
+    vm.clearDemo();
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(vm.demoOffsetMinutes(), 0);
+    QCOMPARE(vm.slackMinutes(), 71);
+    QCOMPARE(vm.borderState(), QStringLiteral("ok"));
+}
+
+// The launch flags and the settings preview ride process statics, so this is the
+// last case in the file: whatever it arms is left armed.
+void TstLeaveByViewModel::theArmedLaunchFlagsLandWhenARepositoryIsAttached()
+{
+    LeaveByViewModel::armDemoState(QStringLiteral("sideways")); // not a band: ignored
+    LeaveByViewModel::armDemoState(QStringLiteral("warn"));
+    LeaveByViewModel::armDemoOffset(5);
+    {
+        LeaveByViewModel vm(nullptr);
+        vm.setClock(FixedClock(shipClockAt(14 * 60 + 47), deviceClock()));
+        vm.setTripRepository(wrap(&m_fixture));
+        // The band lands first and the minute offset lands on top of it.
+        QCOMPARE(vm.demoOffsetMinutes(), 5);
+    }
+
+    LeaveByViewModel::onSettingsDemoPreview(QStringLiteral("sideways")); // ignored
+    LeaveByViewModel::onSettingsDemoPreview(QStringLiteral("alert"));
+    LeaveByViewModel vm(nullptr);
+    vm.setClock(FixedClock(shipClockAt(14 * 60 + 47), deviceClock()));
+    vm.setTripRepository(wrap(&m_fixture));
+    // The preview band replaced the launch minute offset.
+    QCOMPARE(vm.borderState(), QStringLiteral("alert"));
+    QCOMPARE(vm.slackMinutes(), -1);
 }
 
 QTEST_MAIN(TstLeaveByViewModel)

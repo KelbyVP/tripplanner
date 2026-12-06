@@ -17,10 +17,9 @@ if (-not $node) {
 & node (Join-Path $Root "tools\local-gate.mjs")
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-function Invoke-Gate([string]$Script) {
-  $proc = Start-Process -FilePath $Ps -ArgumentList @(
-    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $Script
-  ) -WorkingDirectory $Root -Wait -PassThru -NoNewWindow
+function Invoke-Gate([string]$Script, [string[]]$GateArgs = @()) {
+  $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $Script) + @($GateArgs)
+  $proc = Start-Process -FilePath $Ps -ArgumentList $argList -WorkingDirectory $Root -Wait -PassThru -NoNewWindow
   if ($null -eq $proc.ExitCode -or $proc.ExitCode -ne 0) {
     $code = $proc.ExitCode
     if ($null -eq $code) { $code = 1 }
@@ -36,17 +35,11 @@ if ($env:OS -ne "Windows_NT") {
 
 Invoke-Gate (Join-Path $Root "tools\verify.ps1")
 
-$qtCandidates = @(
-  "D:\SDKs\Qt\6.11.1\msvc2022_64",
-  "C:\Qt\6.11.1\msvc2022_64"
-)
-$qt = $false
-foreach ($candidate in $qtCandidates) {
-  if (Test-Path -LiteralPath $candidate) { $qt = $true }
-}
-if (-not $qt) {
-  Write-Host "SKIP tools/verify-ui.ps1: no Qt msvc2022_64 kit at D:\SDKs\Qt\6.11.1\msvc2022_64 or C:\Qt\6.11.1\msvc2022_64."
+. (Join-Path $PSScriptRoot "qt-kit.ps1")
+$qtPrefix = Resolve-TpQtPrefix
+if (-not $qtPrefix) {
+  Write-Host ("SKIP tools/verify-ui.ps1: no Qt msvc2022_64 kit at " + ($TpQtKitCandidates -join " or ") + ".")
   exit 0
 }
-Invoke-Gate (Join-Path $Root "tools\verify-ui.ps1")
+Invoke-Gate (Join-Path $Root "tools\verify-ui.ps1") @("-QtPrefix", $qtPrefix)
 exit 0

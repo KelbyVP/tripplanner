@@ -48,7 +48,7 @@ private slots:
 
 void TstInTownChrome::emptyPlateShowsStandardHonestCopy()
 {
-    InTownViewModel vm;
+    InTownViewModel vm{QString()};
     // Brief 20 K15, K25. Empty / offline / unready copy is locked: "No plan for this place yet."
     QCOMPARE(vm.emptyLine(), QStringLiteral("No plan for this place yet."));
     QVERIFY(vm.isEmpty());
@@ -64,14 +64,14 @@ void TstInTownChrome::overlayRegisteredUnderPorts()
 
 void TstInTownChrome::titleIsNormativeInTown()
 {
-    InTownViewModel vm;
+    InTownViewModel vm{QString()};
     // Brief 20 K1: Working name is In Town
     QCOMPARE(vm.title(), QStringLiteral("In Town"));
 }
 
 void TstInTownChrome::initialAshoreStateIsEmpty()
 {
-    InTownViewModel vm;
+    InTownViewModel vm{QString()};
     QVERIFY(vm.placeName().isEmpty());
     QVERIFY(vm.ashoreNumeral().isEmpty());
     QVERIFY(vm.ashoreUnit().isEmpty());
@@ -80,7 +80,7 @@ void TstInTownChrome::initialAshoreStateIsEmpty()
 
 void TstInTownChrome::lookLockInjectsHalifaxAndFiveSkins()
 {
-    InTownViewModel vm;
+    InTownViewModel vm{QString()};
     QCOMPARE(vm.availableSkins().size(), 5);
     QVERIFY(vm.availableSkins().contains(QStringLiteral("ocean")));
     QVERIFY(vm.availableSkins().contains(QStringLiteral("sand")));
@@ -105,7 +105,7 @@ void TstInTownChrome::settersNoOpOnSameValue()
 {
     // Stack VMs must not call create()/instance(): the constructor plants
     // s_instance, and a destroyed stack object leaves a dangling singleton.
-    InTownViewModel vm;
+    InTownViewModel vm{QString()};
     vm.setPlaceName(QStringLiteral("Halifax"));
     vm.setPlaceName(QStringLiteral("Halifax"));
     vm.setAshore(QStringLiteral("1 h"), QStringLiteral("ashore"));
@@ -311,7 +311,7 @@ void TstInTownChrome::cardFitsUsesTheKitDeadlinePhysics()
 
 void TstInTownChrome::heroDeadlineAndUnknownPlace()
 {
-    InTownViewModel vm;
+    InTownViewModel vm{QString()};
     QCOMPARE(vm.heroLine(), QString());
     vm.setAshore(QStringLiteral("7 h 41 m"), QStringLiteral("ashore"));
     QCOMPARE(vm.heroLine(), QStringLiteral("7 h 41 m ashore"));
@@ -434,7 +434,7 @@ void TstInTownChrome::interviewMutatorsRoundTrip()
 void TstInTownChrome::chromeWordsArePinned()
 {
     // K26: bound chrome is a C++ pin; word_budget_check.py holds the bind names.
-    InTownViewModel vm;
+    InTownViewModel vm{QString()};
     QCOMPARE(vm.beginLabel(), QStringLiteral("Begin"));
     QCOMPARE(vm.interviewNextLabel(), QStringLiteral("Next"));
     QCOMPARE(vm.interviewBackLabel(), QStringLiteral("Back"));

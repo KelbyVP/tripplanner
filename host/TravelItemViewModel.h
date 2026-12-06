@@ -29,7 +29,7 @@ class TravelItemViewModel : public QObject
     Q_PROPERTY(TravelItemEditor *editor READ editor CONSTANT)
 
 public:
-    explicit TravelItemViewModel(QObject *parent = nullptr);
+    explicit TravelItemViewModel(QObject *parent);
     explicit TravelItemViewModel(TravelItemStore *store, QObject *parent = nullptr);
     static TravelItemViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 

@@ -2,7 +2,7 @@
 
 #include "LeaveByTypes.h"
 
-class DayRow;
+struct DayRow;
 class LeaveByWalkPack;
 
 /// Fills LeaveByInputs from the visible day and the shipped walk pack.

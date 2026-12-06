@@ -71,7 +71,7 @@ class TripGateViewModel : public QObject
     Q_PROPERTY(QString versionLine READ versionLine CONSTANT)
 
 public:
-    explicit TripGateViewModel(QObject *parent = nullptr);
+    explicit TripGateViewModel(QObject *parent);
     explicit TripGateViewModel(TripCatalogStore *store, QObject *parent = nullptr);
 
     static TripGateViewModel *instance();

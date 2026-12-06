@@ -24,6 +24,10 @@ tp_app_cpp_test(tst_build_android)
 tp_app_cpp_test(tst_face_probe)
 tp_app_cpp_test(tst_fonts)
 tp_app_cpp_test(tst_session_attach)
+tp_app_cpp_test(tst_qml_plugin_deps)
+target_compile_definitions(tst_qml_plugin_deps PRIVATE
+    TP_BINARY_DIR="${CMAKE_BINARY_DIR}")
+
 target_link_libraries(tst_session_attach PRIVATE TripPlannerNetwork TripPlannerAttach)
 
 # The screening backend with a runtime under it. Registered only on a build

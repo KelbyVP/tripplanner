@@ -32,7 +32,7 @@ tp_add_cpp_test(tst_sync_push_channel tst_sync_push_channel.cpp
     INCLUDES ${TP_HOST_FAKES})
 tp_add_cpp_test(tst_sync_pull_channel tst_sync_pull_channel.cpp
     RESOURCES
-    LIBRARIES TripPlannerHost
+    LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml
     INCLUDES ${TP_HOST_FAKES})
 tp_add_cpp_test(tst_memories_channel tst_memories_channel.cpp
     RESOURCES
@@ -74,6 +74,11 @@ tp_add_cpp_test(tst_artwork_channel tst_artwork_channel.cpp
     INCLUDES ${TP_HOST_FAKES})
 
 tp_add_cpp_test(tst_travel_item_store tst_travel_item_store.cpp
+    LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml
+    INCLUDES ${TP_HOST_FAKES})
+tp_add_cpp_test(tst_travel_route_pins tst_travel_route_pins.cpp
+    LIBRARIES TripPlannerNetwork)
+tp_add_cpp_test(tst_travel_item_form tst_travel_item_form.cpp
     LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml
     INCLUDES ${TP_HOST_FAKES})
 tp_add_cpp_test(tst_travel_items_remote tst_travel_items_remote.cpp

@@ -113,7 +113,7 @@ void TstUpdateViewModel::gettersReflectCheckedManifest()
     UpdateService *service = UpdateService::instance();
     service->setUpdateBaseUrl(http.baseUrl().toString());
 
-    UpdateViewModel vm;
+    UpdateViewModel vm(nullptr);
     QSignalSpy checkedSpy(service, &UpdateService::updateChecked);
     vm.checkForUpdate();
     QVERIFY(checkedSpy.wait(5000));
@@ -138,7 +138,7 @@ void TstUpdateViewModel::dismissClearsHasUpdate()
     UpdateService *service = UpdateService::instance();
     service->setUpdateBaseUrl(http.baseUrl().toString());
 
-    UpdateViewModel vm;
+    UpdateViewModel vm(nullptr);
     QSignalSpy checkedSpy(service, &UpdateService::updateChecked);
     vm.checkForUpdate();
     QVERIFY(checkedSpy.wait(5000));
@@ -152,7 +152,7 @@ void TstUpdateViewModel::dismissClearsHasUpdate()
 
 void TstUpdateViewModel::downloadAndInstallNoUpdateIsNoOp()
 {
-    UpdateViewModel vm;
+    UpdateViewModel vm(nullptr);
     QVERIFY(!vm.hasUpdate());
     QSignalSpy downloadingSpy(&vm, &UpdateViewModel::downloadingChanged);
     vm.downloadAndInstall();
@@ -187,7 +187,7 @@ void TstUpdateViewModel::downloadAndInstallSetsDesktopApplyMessage()
     UpdateService *service = UpdateService::instance();
     service->setUpdateBaseUrl(http.baseUrl().toString());
 
-    UpdateViewModel vm;
+    UpdateViewModel vm(nullptr);
     QSignalSpy checkedSpy(service, &UpdateService::updateChecked);
     vm.checkForUpdate();
     QVERIFY(checkedSpy.wait(5000));
@@ -206,7 +206,7 @@ void TstUpdateViewModel::checkFailedUpdatesStatus()
     UpdateService *service = UpdateService::instance();
     service->setUpdateBaseUrl(QStringLiteral("http://127.0.0.1:1"));
 
-    UpdateViewModel vm;
+    UpdateViewModel vm(nullptr);
     QSignalSpy statusSpy(&vm, &UpdateViewModel::statusChanged);
     vm.checkForUpdate();
     QSignalSpy failSpy(service, &UpdateService::checkFailed);
@@ -237,7 +237,7 @@ void TstUpdateViewModel::downloadProgressUpdatesFraction()
     UpdateService *service = UpdateService::instance();
     service->setUpdateBaseUrl(http.baseUrl().toString());
 
-    UpdateViewModel vm;
+    UpdateViewModel vm(nullptr);
     QSignalSpy checkedSpy(service, &UpdateService::updateChecked);
     vm.checkForUpdate();
     QVERIFY(checkedSpy.wait(5000));
@@ -251,7 +251,7 @@ void TstUpdateViewModel::downloadProgressUpdatesFraction()
 
 void TstUpdateViewModel::openDownloadUrlIsInvokable()
 {
-    UpdateViewModel vm;
+    UpdateViewModel vm(nullptr);
     // Opens the release APK URL via QDesktopServices. Offscreen / headless
     // environments may no-op the open; the call must not crash.
     vm.openDownloadUrl();
@@ -261,7 +261,7 @@ void TstUpdateViewModel::openDownloadUrlIsInvokable()
 void TstUpdateViewModel::downloadFailedClearsDownloading()
 {
     UpdateService *service = UpdateService::instance();
-    UpdateViewModel vm;
+    UpdateViewModel vm(nullptr);
     QSignalSpy downloadingSpy(&vm, &UpdateViewModel::downloadingChanged);
     QSignalSpy statusSpy(&vm, &UpdateViewModel::statusChanged);
 
@@ -279,7 +279,7 @@ void TstUpdateViewModel::currentVersionReadsInstalledIdentity()
     UpdateService *service = UpdateService::instance();
     // Force the service to re-read applicationVersion.
     service->checkForUpdate();
-    UpdateViewModel vm;
+    UpdateViewModel vm(nullptr);
     QCOMPARE(vm.currentVersion(), QStringLiteral("0.6.9"));
     QVERIFY(vm.metaObject()->indexOfProperty("currentVersion") >= 0);
 }

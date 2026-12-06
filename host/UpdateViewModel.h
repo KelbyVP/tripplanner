@@ -21,7 +21,7 @@ class UpdateViewModel : public QObject
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusChanged)
 
 public:
-    explicit UpdateViewModel(QObject *parent = nullptr);
+    explicit UpdateViewModel(QObject *parent);
     static UpdateViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
     bool hasUpdate() const { return m_hasUpdate; }

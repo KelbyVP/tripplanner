@@ -233,6 +233,10 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # loads clip_vision_int8.onnx, which is not even in git. Everything it would
 # otherwise decide lives in ScreenPrompts.cpp and ScreenImagePrep.cpp, which
 # ARE measured, and app/tests/tst_models.cpp fails if a decision moves in here.
+# WinFolderDialog.cpp is the Windows-only native folder dialog; no ctest
+# binary can show a native IFileOpenDialog.
+# AndroidDriveAuthorizer.cpp is the Android-only Drive consent path; no ctest
+# binary can run the Play Services intent pump.
 $missing = @()
 $rootPrefix = $RepoRoot.ToLower()
 foreach ($d in $SrcDirs) {
@@ -249,6 +253,8 @@ foreach ($d in $SrcDirs) {
         if ($_.Name -ieq "OrtRuntime.cpp") { return }
         if ($_.Name -ieq "OcecEyeBackend.cpp") { return }
         if ($_.Name -ieq "OnnxScreenBackend.cpp") { return }
+        if ($_.Name -ieq "WinFolderDialog.cpp") { return }
+        if ($_.Name -ieq "AndroidDriveAuthorizer.cpp") { return }
         if ($_.FullName -match '[\\/]vendor[\\/]') { return }
         if ($_.FullName -match '[\\/]tests[\\/]') { return }
         if ($_.FullName -match '[\\/]pb_hooks[\\/]') { return }

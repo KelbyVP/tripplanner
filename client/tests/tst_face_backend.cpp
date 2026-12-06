@@ -37,9 +37,12 @@ void TstFaceBackend::notOnTripPlannerClient()
     QVERIFY2(!client.isEmpty(), "client/CMakeLists.txt is missing");
     QVERIFY2(!client.contains("OnnxFaceBackend.cpp"),
              "TripPlannerClient must not compile OnnxFaceBackend.cpp");
+    const QByteArray onnx = readRepo(QStringLiteral("client/vision-onnx/CMakeLists.txt"));
+    QVERIFY2(onnx.contains("OnnxFaceBackend.cpp"),
+             "OnnxFaceBackend.cpp compiles into TripPlannerOnnx");
     const QByteArray app = readRepo(QStringLiteral("app/CMakeLists.txt"));
-    QVERIFY2(app.contains("OnnxFaceBackend.cpp"),
-             "OnnxFaceBackend.cpp compiles into TripPlannerApp");
+    QVERIFY2(app.contains("TripPlannerOnnx"),
+             "TripPlannerApp links TripPlannerOnnx");
 }
 
 void TstFaceBackend::verifyUiExemptsExactBackendFile()
@@ -109,13 +112,16 @@ void TstFaceBackend::compilesRealYunetSfaceLoadPath()
     QVERIFY2(!cpp.contains("ocec.onnx"), "PR 9 owns ocec.onnx");
     QVERIFY2(cpp.contains("TP_HAS_ORT"),
              "real load path compiles where ORT is linked");
-    const QByteArray cmake = readRepo(QStringLiteral("app/CMakeLists.txt"));
+    const QByteArray appCmake = readRepo(QStringLiteral("app/CMakeLists.txt"));
+    QVERIFY2(appCmake.contains("TripPlannerOnnx"),
+             "TripPlannerApp must link the ORT load path");
+    const QByteArray cmake = readRepo(QStringLiteral("client/vision-onnx/CMakeLists.txt"));
     QVERIFY2(cmake.contains("TP_HAS_ORT"),
-             "TripPlannerApp must compile the ORT load path");
+             "TripPlannerOnnx must compile the ORT load path");
     QVERIFY2(cmake.contains("OnnxFaceBackend.cpp"),
-             "OnnxFaceBackend.cpp compiles into TripPlannerApp");
+             "OnnxFaceBackend.cpp compiles into TripPlannerOnnx");
     QVERIFY2(cmake.contains("OrtSession.cpp"),
-             "OrtSession.cpp compiles into TripPlannerApp");
+             "OrtSession.cpp compiles into TripPlannerOnnx");
     QVERIFY2(!cpp.contains("dlopen(\"libonnxruntime.so\""),
              "OnnxFaceBackend must not dlopen ORT");
     const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));

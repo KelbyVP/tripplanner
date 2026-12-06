@@ -27,8 +27,8 @@ const QJsonObject &cashPack()
         ::qInitResources_cashdefaults();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/cash_defaults/packs/2026.08.1.json"));
-        if (!read.ok())
-            return QJsonObject();
+        // A pack compiled into the binary that will not read is a broken build, not a state.
+        Q_ASSERT(read.ok());
         return read.document.object();
     }();
     return pack;
@@ -40,8 +40,8 @@ const QJsonObject &vocabularyPack()
         ::qInitResources_vocabularypack();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/vocabulary/packs/2026.09.1.json"));
-        if (!read.ok())
-            return QJsonObject();
+        // A pack compiled into the binary that will not read is a broken build, not a state.
+        Q_ASSERT(read.ok());
         return read.document.object();
     }();
     return pack;
@@ -53,8 +53,8 @@ const QJsonObject &ratePack()
         ::qInitResources_currencyrates();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/currency_rates/packs/2026.09.1.json"));
-        if (!read.ok())
-            return QJsonObject();
+        // A pack compiled into the binary that will not read is a broken build, not a state.
+        Q_ASSERT(read.ok());
         return read.document.object();
     }();
     return pack;
@@ -89,19 +89,6 @@ QString normalizeCountry(const QString &raw)
     return {};
 }
 
-double lineAmount(const QJsonObject &line, int partySize, int portDays)
-{
-    const double unitAmount = line.value(QStringLiteral("unit_amount")).toDouble();
-    const QString unit = line.value(QStringLiteral("unit")).toString(QStringLiteral("flat"));
-    if (unit == QLatin1String("per_person"))
-        return unitAmount * partySize;
-    if (unit == QLatin1String("per_port_day"))
-        return unitAmount * portDays;
-    if (unit == QLatin1String("per_person_per_port_day"))
-        return unitAmount * partySize * portDays;
-    return unitAmount;
-}
-
 } // namespace
 
 MoneyViewModel::MoneyViewModel(QObject *parent)
@@ -120,10 +107,23 @@ MoneyViewModel::MoneyViewModel(ITripRepository *repo, QObject *parent)
     recompute();
 }
 
+double MoneyViewModel::lineAmount(const QJsonObject &line, int partySize, int portDays)
+{
+    const double unitAmount = line.value(QStringLiteral("unit_amount")).toDouble();
+    const QString unit = line.value(QStringLiteral("unit")).toString(QStringLiteral("flat"));
+    if (unit == QLatin1String("per_person"))
+        return unitAmount * partySize;
+    if (unit == QLatin1String("per_port_day"))
+        return unitAmount * portDays;
+    if (unit == QLatin1String("per_person_per_port_day"))
+        return unitAmount * partySize * portDays;
+    return unitAmount;
+}
+
 MoneyViewModel *MoneyViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    return qmlSingleton<MoneyViewModel>(engine, [engine] {
-        auto *instance = new MoneyViewModel(engine);
+    return qmlSingleton<MoneyViewModel>(engine, [] {
+        auto *instance = new MoneyViewModel(static_cast<QObject *>(nullptr));
         SessionInstall::fire(instance);
         return instance;
     });
@@ -163,7 +163,7 @@ QString moneyFixed(double value)
 
 CurrencyConverterService &rates()
 {
-    static CurrencyConverterService service;
+    static CurrencyConverterService service(nullptr);
     return service;
 }
 

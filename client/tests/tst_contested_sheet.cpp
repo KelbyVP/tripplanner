@@ -95,6 +95,16 @@ private slots:
     void setWriteQueueIsTheSamePathAsTheConstructor();
     void versionsSkipAMismatchedFieldANonArrayAndAForeignVersion();
     void aRefusedEnqueueNamesTheQueueRefusal();
+    void theInstalledModelIsTheOneLastInstalled();
+    void hasContestFollowsTheLoadedRow();
+    void loadAnnouncesTheNewContest();
+    void aVariantProposalIsTheSameProposal();
+    void aQueuedProposalAnnouncesItsCollection();
+    void takePullLoadsTheFirstOpenConflictWithItsRow();
+    void takePullBuildsContestedFieldsFromTheConflictRowsWhenTheRowHasNone();
+    void takePullSkipsResolvedAndMalformedConflicts();
+    void takePullWithNoOpenConflictClearsTheSheet();
+    void takePullKeepsTheRowRevWhenTheValuesCarryOne();
 
 private:
     QJsonObject m_pack;
@@ -243,6 +253,214 @@ void TstContestedSheet::aRefusedEnqueueNamesTheQueueRefusal()
     sheet.load(m_synced, contestedRow(), QJsonArray{openConflict(m_synced)});
     QVERIFY(!sheet.propose(QStringLiteral("note"), QJsonValue(QStringLiteral("x"))));
     QVERIFY(sheet.lastRefusal().contains(QStringLiteral("device id")));
+}
+
+void TstContestedSheet::theInstalledModelIsTheOneLastInstalled()
+{
+    ContestedSheetModel *const before = ContestedSheetModel::installed();
+    ContestedSheetModel first;
+    ContestedSheetModel second;
+    ContestedSheetModel::install(&first);
+    QCOMPARE(ContestedSheetModel::installed(), &first);
+    ContestedSheetModel::install(&second);
+    QCOMPARE(ContestedSheetModel::installed(), &second);
+    ContestedSheetModel::install(nullptr);
+    QVERIFY(ContestedSheetModel::installed() == nullptr);
+    ContestedSheetModel::install(before);
+}
+
+void TstContestedSheet::hasContestFollowsTheLoadedRow()
+{
+    ContestedSheetModel sheet;
+    QVERIFY(!sheet.hasContest());
+    sheet.load(m_synced, contestedRow(), QJsonArray{openConflict(m_synced)});
+    QVERIFY(sheet.hasContest());
+    QJsonObject settled = contestedRow();
+    settled.insert(QStringLiteral("contested_fields"), QJsonArray());
+    sheet.load(m_synced, settled, QJsonArray());
+    QVERIFY(!sheet.hasContest());
+}
+
+void TstContestedSheet::loadAnnouncesTheNewContest()
+{
+    ContestedSheetModel sheet;
+    QSignalSpy fields(&sheet, &ContestedSheetModel::contestedFieldsChanged);
+    QSignalSpy has(&sheet, &ContestedSheetModel::hasContestChanged);
+    sheet.load(m_synced, contestedRow(), QJsonArray{openConflict(m_synced)});
+    QCOMPARE(fields.count(), 1);
+    QCOMPARE(has.count(), 1);
+}
+
+void TstContestedSheet::aVariantProposalIsTheSameProposal()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    ContestedSheetModel sheet(queue);
+    sheet.load(m_synced, contestedRow(), QJsonArray{openConflict(m_synced)});
+    QVERIFY(sheet.propose(QStringLiteral("note"), QVariant(QStringLiteral("from-qml"))));
+    const QVector<QJsonObject> outbound = queue.outbound(m_synced);
+    QCOMPARE(outbound.size(), 1);
+    const QJsonObject note = outbound.at(0)
+                                 .value(QStringLiteral("changed")).toObject()
+                                 .value(QStringLiteral("note")).toObject();
+    QCOMPARE(note.value(QStringLiteral("value")).toString(), QStringLiteral("from-qml"));
+}
+
+void TstContestedSheet::aQueuedProposalAnnouncesItsCollection()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    ContestedSheetModel sheet(queue);
+    sheet.load(m_synced, contestedRow(), QJsonArray{openConflict(m_synced)});
+    QSignalSpy queued(&sheet, &ContestedSheetModel::proposalQueued);
+    QSignalSpy refusal(&sheet, &ContestedSheetModel::lastRefusalChanged);
+    QVERIFY(sheet.propose(QStringLiteral("note"), QJsonValue(QStringLiteral("x"))));
+    QCOMPARE(queued.count(), 1);
+    QCOMPARE(queued.at(0).at(0).toString(), m_synced);
+    QVERIFY(refusal.count() >= 1);
+}
+
+namespace {
+
+/// A pull line as the sync client hands it over: one collection, wire rows.
+QJsonObject pullLine(const QString &collection, const QJsonArray &rows)
+{
+    QJsonObject line;
+    line.insert(QStringLiteral("collection"), collection);
+    line.insert(QStringLiteral("rows"), rows);
+    return line;
+}
+
+QJsonObject wireRow(const QString &uuid, int rev, const QJsonObject &values)
+{
+    QJsonObject wire;
+    wire.insert(QStringLiteral("uuid"), uuid);
+    wire.insert(QStringLiteral("rev"), rev);
+    wire.insert(QStringLiteral("values"), values);
+    return wire;
+}
+
+} // namespace
+
+void TstContestedSheet::takePullLoadsTheFirstOpenConflictWithItsRow()
+{
+    QJsonObject values;
+    values.insert(QStringLiteral("note"), QStringLiteral("server-value"));
+    values.insert(QStringLiteral("contested_fields"),
+                  QJsonArray{QJsonValue(QStringLiteral("note"))});
+    const QJsonObject conflict = openConflict(m_synced);
+    const QJsonArray pull{
+        pullLine(m_synced, QJsonArray{wireRow(QStringLiteral("row-1"), 7, values)}),
+        pullLine(QStringLiteral("conflicts"),
+                 QJsonArray{wireRow(QStringLiteral("c-1"), 1, conflict)})};
+
+    ContestedSheetModel sheet;
+    sheet.takePull(pull);
+    QVERIFY(sheet.hasContest());
+    QCOMPARE(sheet.contestedFields(), QStringList{QStringLiteral("note")});
+    QCOMPARE(sheet.versions(QStringLiteral("note")).size(), 2);
+}
+
+void TstContestedSheet::takePullBuildsContestedFieldsFromTheConflictRowsWhenTheRowHasNone()
+{
+    // The synced row carries no contested_fields; the open conflicts name them.
+    // Two conflicts on the same field, one on another field and one on another
+    // entity: each field is listed once, and the other entity is left out.
+    QJsonObject values;
+    values.insert(QStringLiteral("note"), QStringLiteral("server-value"));
+    QJsonObject sameFieldAgain = openConflict(m_synced);
+    QJsonObject title = openConflict(m_synced);
+    title.insert(QStringLiteral("field"), QStringLiteral("title"));
+    QJsonObject noField = openConflict(m_synced);
+    noField.insert(QStringLiteral("field"), QString());
+    QJsonObject elsewhere = openConflict(m_synced);
+    elsewhere.insert(QStringLiteral("entity_ref"), m_synced + QStringLiteral("/row-9"));
+    elsewhere.insert(QStringLiteral("field"), QStringLiteral("other"));
+
+    QJsonArray conflictRows;
+    int n = 0;
+    for (const QJsonObject &c : {openConflict(m_synced), sameFieldAgain, title, noField,
+                                 elsewhere})
+        conflictRows.append(wireRow(QStringLiteral("c-%1").arg(++n), 1, c));
+    const QJsonArray pull{
+        pullLine(m_synced, QJsonArray{wireRow(QStringLiteral("row-1"), 3, values)}),
+        pullLine(QStringLiteral("conflicts"), conflictRows)};
+
+    ContestedSheetModel sheet;
+    sheet.takePull(pull);
+    QCOMPARE(sheet.contestedFields(),
+             (QStringList{QStringLiteral("note"), QStringLiteral("title")}));
+}
+
+void TstContestedSheet::takePullSkipsResolvedAndMalformedConflicts()
+{
+    QJsonObject resolved = openConflict(m_synced);
+    resolved.insert(QStringLiteral("resolution"), QStringLiteral("  settled  "));
+    QJsonObject noSlash = openConflict(m_synced);
+    noSlash.insert(QStringLiteral("entity_ref"), QStringLiteral("noslash"));
+    QJsonObject leadingSlash = openConflict(m_synced);
+    leadingSlash.insert(QStringLiteral("entity_ref"), QStringLiteral("/row-1"));
+    // The surviving conflict has no synced row in the pull, so the sheet is
+    // built from the entity ref alone.
+    const QJsonArray pull{pullLine(
+        QStringLiteral("conflicts"),
+        QJsonArray{wireRow(QStringLiteral("c-1"), 1, resolved),
+                   wireRow(QStringLiteral("c-2"), 1, noSlash),
+                   wireRow(QStringLiteral("c-3"), 1, leadingSlash),
+                   wireRow(QStringLiteral("c-4"), 1, openConflict(m_synced))})};
+
+    ContestedSheetModel sheet;
+    sheet.takePull(pull);
+    QCOMPARE(sheet.contestedFields(), QStringList{QStringLiteral("note")});
+    QCOMPARE(sheet.versions(QStringLiteral("note")).size(), 2);
+}
+
+void TstContestedSheet::takePullWithNoOpenConflictClearsTheSheet()
+{
+    ContestedSheetModel sheet;
+    sheet.load(m_synced, contestedRow(), QJsonArray{openConflict(m_synced)});
+    QVERIFY(sheet.hasContest());
+
+    QJsonObject resolved = openConflict(m_synced);
+    resolved.insert(QStringLiteral("resolution"), QStringLiteral("settled"));
+    sheet.takePull(QJsonArray{pullLine(QStringLiteral("conflicts"),
+                                       QJsonArray{wireRow(QStringLiteral("c-1"), 1, resolved)})});
+    QVERIFY(!sheet.hasContest());
+    QVERIFY(sheet.contestedFields().isEmpty());
+
+    sheet.load(m_synced, contestedRow(), QJsonArray{openConflict(m_synced)});
+    sheet.takePull(QJsonArray());
+    QVERIFY(!sheet.hasContest());
+}
+
+void TstContestedSheet::takePullKeepsTheRowRevWhenTheValuesCarryOne()
+{
+    // A proposal's base_rev comes from the loaded row: the wire rev when the
+    // values have none, the values' own rev when they do.
+    QJsonObject withRev;
+    withRev.insert(QStringLiteral("note"), QStringLiteral("server-value"));
+    withRev.insert(QStringLiteral("rev"), 11);
+    QJsonObject without;
+    without.insert(QStringLiteral("note"), QStringLiteral("server-value"));
+
+    int device = 0;
+    for (const auto &[values, expected] : {std::pair<QJsonObject, int>{withRev, 11},
+                                           std::pair<QJsonObject, int>{without, 9}}) {
+        // A fresh queue each time: a second proposal on the same field would
+        // coalesce into the first and say nothing about the rev.
+        DeviceStore store(QDir(m_dir.path()).filePath(QStringLiteral("q%1").arg(++device)));
+        WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+        ContestedSheetModel sheet(queue);
+        sheet.takePull(QJsonArray{
+            pullLine(m_synced, QJsonArray{wireRow(QStringLiteral("row-1"), 9, values)}),
+            pullLine(QStringLiteral("conflicts"),
+                     QJsonArray{wireRow(QStringLiteral("c-1"), 1, openConflict(m_synced))})});
+        QVERIFY2(sheet.propose(QStringLiteral("note"), QJsonValue(QStringLiteral("pick"))),
+                 qPrintable(sheet.lastRefusal()));
+        const QVector<QJsonObject> outbound = queue.outbound(m_synced);
+        QCOMPARE(outbound.size(), 1);
+        QCOMPARE(outbound.at(0).value(QStringLiteral("base_rev")).toInt(), expected);
+    }
 }
 
 QTEST_MAIN(TstContestedSheet)

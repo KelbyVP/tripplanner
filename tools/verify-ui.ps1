@@ -9,7 +9,7 @@
 # gate green. MSVC and OpenCppCoverage report line coverage only. There is no
 # branch number for this client, so this gate enforces lines only.
 param(
-    [string]$QtPrefix = "C:\Qt\6.11.1\msvc2022_64",
+    [string]$QtPrefix = "",
     [string]$Config = "Release",
     [string]$TestConfig = "Debug",
     [double]$MinLineCoverage = 99,
@@ -23,6 +23,8 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $ClientRoot = Join-Path $RepoRoot "client"
 $ClientTools = Join-Path $ClientRoot "tools"
 Set-Location $RepoRoot
+. (Join-Path $PSScriptRoot "qt-kit.ps1")
+if (-not $QtPrefix) { $QtPrefix = Resolve-TpQtPrefix }
 
 # 0) Pin PSModulePath to this edition before anything else runs.
 # PSModulePath is inherited, and a PowerShell 7 parent prepends its own module
@@ -58,10 +60,17 @@ function Remove-TempFiles {
         if ($f -and (Test-Path $f)) { Remove-Item -Force $f -ErrorAction SilentlyContinue }
     }
 }
+# $script:UiFailed is the process-level fail flag. Windows PowerShell 5.1
+# does not stop a powershell.exe -File script when a function or a
+# dot-sourced file calls `exit 1`; the statement returns, later steps
+# still run, and the orchestrator prints PASS and exits 0. Write-Fail
+# throws instead, and the success path is gated on this flag.
+$script:UiFailed = $false
 function Write-Fail([string]$msg) {
     Write-Host "FAIL $msg"
+    $script:UiFailed = $true
     Remove-TempFiles
-    exit 1
+    throw "VERIFY-UI FAIL"
 }
 
 # Every native command this gate runs goes through this. Defect D-17.
@@ -101,6 +110,7 @@ function Invoke-Native([scriptblock]$Body) {
     try { & $Body } finally { $ErrorActionPreference = $prev }
 }
 
+try {
 Write-Host "TripPlanner client verify-ui (Briefs 06, 08, 09, and 10)"
 Write-Host "Qt kit: $QtPrefix"
 
@@ -167,6 +177,13 @@ if ($cppDupClones -ne 0) {
 . (Join-Path $PSScriptRoot "toolchain.ps1")
 . (Join-Path $PSScriptRoot "build.ps1")
 . (Join-Path $PSScriptRoot "coverage.ps1")
+} catch {
+    if ($script:UiFailed -or [string]$_.Exception.Message -eq "VERIFY-UI FAIL") {
+        exit 1
+    }
+    throw
+}
+if ($script:UiFailed) { exit 1 }
 
 Remove-TempFiles
 Write-Host ("PASS verify-ui  tests {0}/{0}  coverage line {1} floor {2}  branch n/a (MSVC reports no branch number)" -f `

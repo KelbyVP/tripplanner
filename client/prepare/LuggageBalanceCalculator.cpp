@@ -13,8 +13,8 @@ LuggageBalanceCalculator::LuggageBalanceCalculator(QObject *parent)
 
 LuggageBalanceCalculator *LuggageBalanceCalculator::create(QQmlEngine *engine, QJSEngine *)
 {
-    return qmlSingleton<LuggageBalanceCalculator>(engine, [engine] {
-        return new LuggageBalanceCalculator(engine);
+    return qmlSingleton<LuggageBalanceCalculator>(engine, [] {
+        return new LuggageBalanceCalculator(nullptr);
     });
 }
 

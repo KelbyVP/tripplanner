@@ -58,8 +58,8 @@ PortClimateAdvisoryService::PortClimateAdvisoryService(QObject *parent)
 
 PortClimateAdvisoryService *PortClimateAdvisoryService::create(QQmlEngine *engine, QJSEngine *)
 {
-    return qmlSingleton<PortClimateAdvisoryService>(engine, [engine] {
-        return new PortClimateAdvisoryService(engine);
+    return qmlSingleton<PortClimateAdvisoryService>(engine, [] {
+        return new PortClimateAdvisoryService(nullptr);
     });
 }
 

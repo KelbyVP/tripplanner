@@ -96,7 +96,7 @@ TripGateViewModel::TripGateViewModel(TripCatalogStore *store, QObject *parent)
 
 TripGateViewModel *TripGateViewModel::instance()
 {
-    static TripGateViewModel vm;
+    static TripGateViewModel vm(static_cast<QObject *>(nullptr));
     return &vm;
 }
 

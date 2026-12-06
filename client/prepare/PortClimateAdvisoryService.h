@@ -32,7 +32,7 @@ class PortClimateAdvisoryService : public QObject
     QML_SINGLETON
 
 public:
-    explicit PortClimateAdvisoryService(QObject *parent = nullptr);
+    explicit PortClimateAdvisoryService(QObject *parent);
 
     static PortClimateAdvisoryService *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 

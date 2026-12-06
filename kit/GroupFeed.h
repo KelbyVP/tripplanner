@@ -20,7 +20,7 @@ struct GroupLineRow {
     QString sortName;
 };
 
-/// One check-in after the PocketBase wire row has been read. GroupLine paints
+/// One check-in after the group-feed wire row has been read. GroupLine paints
 /// these and does not read the JSON itself.
 struct CheckinFact {
     QString author;

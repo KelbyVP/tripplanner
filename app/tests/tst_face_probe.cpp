@@ -273,8 +273,9 @@ void TstFaceProbe::cmakeRejectsUnmatchedAar()
 
 void TstFaceProbe::cmakeFatalNamesPin()
 {
-    const QByteArray cmake = readFile(cmakeListsPath());
-    QVERIFY2(!cmake.isEmpty(), "client/CMakeLists.txt is missing");
+    const QByteArray cmake = readFile(
+        QDir(clientRoot()).filePath(QStringLiteral("app/cmake/TpOnnxRuntime.cmake")));
+    QVERIFY2(!cmake.isEmpty(), "app/cmake/TpOnnxRuntime.cmake is missing");
     bool named = false;
     for (QByteArray line : cmake.split('\n')) {
         if (line.contains("FATAL_ERROR") && line.contains("TP_ONNXRUNTIME_VERSION"))
@@ -285,8 +286,9 @@ void TstFaceProbe::cmakeFatalNamesPin()
 
 void TstFaceProbe::cmakeAcceptsOrtInclude()
 {
-    const QByteArray cmake = readFile(cmakeListsPath());
-    QVERIFY2(!cmake.isEmpty(), "client/CMakeLists.txt is missing");
+    const QByteArray cmake = readFile(
+        QDir(clientRoot()).filePath(QStringLiteral("app/cmake/TpOnnxRuntime.cmake")));
+    QVERIFY2(!cmake.isEmpty(), "app/cmake/TpOnnxRuntime.cmake is missing");
     QVERIFY2(cmake.contains("TP_ORT_INCLUDE"),
              "CMake must accept an include path from the build script");
 }
@@ -466,11 +468,11 @@ void TstFaceProbe::heavyBackendsWaitForTheShownWindow()
         const char *what;
     };
     const Heavy heavy[] = {
-        {"OnnxFaceBackend onnx", "the ONNX face backend"},
-        {"FaceIndex faces", "FaceIndex"},
-        {"OcecEyeBackend ocec", "the eye backend"},
-        {"OnnxScreenBackend screenBackend", "the screening backend"},
-        {"AndroidLibraryScanner libraryScanner", "the library scanner"},
+        {"make_unique<OnnxFaceBackend>", "the ONNX face backend"},
+        {"make_unique<FaceIndex>", "FaceIndex"},
+        {"make_unique<OcecEyeBackend>", "the eye backend"},
+        {"make_unique<OnnxScreenBackend>", "the screening backend"},
+        {"make_unique<AndroidLibraryScanner>", "the library scanner"},
     };
     for (const Heavy &item : heavy) {
         const int at = main.indexOf(item.ctor);
