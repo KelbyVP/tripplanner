@@ -5,19 +5,15 @@ Norwegian Escape sailing 2026-09-26 → 2026-10-12 (New York → Barcelona).
 
 ## Status
 
-Branch `master`, HEAD `9d9cc56` (PR #53, split TripPlannerNetwork).
+The wave ledger lives in `CLAUDE.md`. A commit count, an open PR, and whether a ref is merged are commands, not sentences in this file:
 
-| Wave | State |
-|---|---|
-| 1 | Done. Phase P (PRs 16–24): Android package + models in `app/assets/models/`. Phase A depth 1: `docs/phase-a-depth1-2026-08-20.md`. |
-| 2 | Done. Phase 0 steps 0.1–0.7, 0.9–0.13 (PRs 34–45). Generated `run-deliver-notices.ps1` lands in `%ProgramData%\TripPlanner`. |
-| 3 | Done. Phase A depth 2 (PRs 46, 47, 50, 52): dated copy, content manifest, `host/tools/verify-prod.ps1`, A.5 restore log. |
-| 4 | Done. Phase 3 steps 3.1–3.4 (PRs 48, 49, 51, 53): `ITripRepository`, async transport, `AssetChannel`, Network split. |
-| **Next** | **Wave 5 — brief 10.** |
+```
+git rev-list --count origin/master..HEAD
+gh pr list --state open
+git merge-base --is-ancestor <ref> origin/master
+```
 
-`host/tools/verify-prod.ps1` and `ITripRepository` exist. Ignore draft GitHub PRs 25–33.
-
-Plan and waves: `docs/tdd-01-architecture.md` §8. Remaining screens: design briefs 10–18 PR Plans.
+Plan: `docs/tdd-01-architecture.md`. Screen steps: `docs/design-brief-*.md`.
 
 ## Layout
 
@@ -43,8 +39,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-ui.ps1
 ```
 
-Server floor: 99% line, 95% branch. Client floor: 99% line (MSVC has no branch number).
-Do not lower the defaults in those scripts.
+The coverage floors are the defaults of those two scripts. Do not lower the defaults to turn a red gate green.
 
 ## Production (SERVER-2019)
 

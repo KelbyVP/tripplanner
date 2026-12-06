@@ -413,6 +413,29 @@ describe("CLAUDE.md and docs/HANDOFF.md state only what can be checked", () => {
     assert.deepEqual(why, [], why.join("\n"))
   })
 
+  it("README.md does not keep a second ledger (error)", () => {
+    // On 2026-12-06 README still said HEAD 9d9cc56, next wave 5, and a 95%
+    // branch floor. CLAUDE.md is the ledger. The branch floor in the gate is
+    // 94. A status page that copies either fact is stale the day it is written.
+    const readme = read("README.md")
+    const hits = []
+    for (const claim of ROTTING_CLAIMS) {
+      const m = claim.re.exec(readme)
+      if (m) hits.push(`README.md: "${m[0].trim()}" - ${claim.why}`)
+    }
+    const head = readme.match(/\bHEAD\s+`?[0-9a-f]{7,40}`?/i)
+    if (head) hits.push("README.md pins a current HEAD sha: " + head[0])
+    if (waveIds(readme).length) hits.push("README.md carries a wave table; the ledger is CLAUDE.md")
+    if (/\d+(?:\.\d+)?%\s+branch/i.test(readme)) {
+      hits.push("README.md reprints a branch-coverage percent; the floor is the default in tools/verify.ps1")
+    }
+    if (/\bassertions\s+\d+\s*\/\s*\d+/i.test(readme)) {
+      hits.push("README.md reprints an assertion count")
+    }
+    if (!/CLAUDE\.md/.test(readme)) hits.push("README.md must point at CLAUDE.md for the wave ledger")
+    assert.deepEqual(hits, [], hits.join("\n"))
+  })
+
   it("every docs path either file cites exists (boundary)", () => {
     const missing = []
     for (const [rel, text] of [
