@@ -1,5 +1,5 @@
 #include "TpNoModalDialogs.h"
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 
 #include <QtTest>
 #include <QDate>

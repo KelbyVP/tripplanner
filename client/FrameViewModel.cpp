@@ -1,6 +1,6 @@
 #include "FrameViewModel.h"
-#include "ui/QmlSingleton.h"
-#include "ui/SessionInstall.h"
+#include "QmlSingleton.h"
+#include "SessionInstall.h"
 
 #include "ChannelState.h"
 #include "SyncChip.h"

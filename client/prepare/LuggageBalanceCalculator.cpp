@@ -1,5 +1,5 @@
 #include "LuggageBalanceCalculator.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 namespace TripPlanner {
 

@@ -1,5 +1,5 @@
 #include "DestinationModel.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "StartupClock.h"
 

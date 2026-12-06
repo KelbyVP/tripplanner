@@ -1,5 +1,5 @@
 #include "UpdateViewModel.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "UpdateApplier.h"
 #include <QCoreApplication>

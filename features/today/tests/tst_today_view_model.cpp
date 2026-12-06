@@ -1,6 +1,6 @@
 // TodayViewModel: the fixture-to-Today seam.
 #include "TpNoModalDialogs.h"
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 #include "TpSegmentScript.h"
 #include "TpWriteFile.h"
 #include "TpPropertySweep.h"

@@ -1,7 +1,7 @@
 #include "PortEmergencyViewModel.h"
 
 #include "PortPack.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include <QClipboard>
 #include <QGuiApplication>

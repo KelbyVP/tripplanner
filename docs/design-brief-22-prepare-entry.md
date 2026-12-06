@@ -7,7 +7,7 @@
 | **Author** | TripPlanner design team (for Kelby) |
 | **Date** | 2026-09-10 |
 | **Status** | Draft — Proposed for execution |
-| **Depends on** | `docs/app-spec.md` §2.8, §3.1, §4.1, §5.4, §8.1–§8.5; `client/prepare/PrepareViewModel.h`; `client/pack/LuggageBalanceCalculator.h`; `client/pack/PortClimateAdvisoryService.h`; Brief 17 (Pack) |
+| **Depends on** | `docs/app-spec.md` §2.8, §3.1, §4.1, §5.4, §8.1–§8.5; `client/prepare/PrepareViewModel.h`; `client/prepare/LuggageBalanceCalculator.h`; `client/prepare/PortClimateAdvisoryService.h`; Brief 17 (Pack) |
 | **Immediate use** | Destination `prepare`, `--page readiness`, segmented view inside Prepare |
 | **Numbering** | This brief is **22**. References to other briefs use standard notation (**Brief 17 K1**, **Brief 21 K1**). Key decisions here are **Brief 22 K1–K10**. |
 
@@ -24,8 +24,8 @@ In Brief 17, packing checklist functionality was built under `client/qml/PackScr
 
 The C++ core engines for these are already implemented:
 - `PrepareViewModel` (`client/prepare/PrepareViewModel.h` / `.cpp`)
-- `LuggageBalanceCalculator` (`client/pack/LuggageBalanceCalculator.h` / `.cpp`)
-- `PortClimateAdvisoryService` (`client/pack/PortClimateAdvisoryService.h` / `.cpp`)
+- `LuggageBalanceCalculator` (`client/prepare/LuggageBalanceCalculator.h` / `.cpp`)
+- `PortClimateAdvisoryService` (`client/prepare/PortClimateAdvisoryService.h` / `.cpp`)
 
 **What this brief delivers:**
 The complete UI for Pre-Trip Readiness, integrated cleanly into the Prepare destination via a top segmented view (`Pack` | `Readiness`) or deep-link `--page readiness`, featuring:
@@ -52,8 +52,8 @@ During the weeks leading up to departure (and on the flights to New York), trave
 | Piece | State | Location |
 |---|---|---|
 | C++ Readiness Engine | `PrepareViewModel` evaluates passport 6-month rule against `tripEnd`, Schengen rules, Canada eTA, and Gibraltar rules. Exposes `requirementModel`. | `client/prepare/PrepareViewModel.h`, `client/prepare/PrepareViewModel.cpp` |
-| C++ Luggage Calculator | `LuggageBalanceCalculator` calculates bag tare, item weights, limits, remaining allowance, and kg/lb conversions. | `client/pack/LuggageBalanceCalculator.h`, `client/pack/LuggageBalanceCalculator.cpp` |
-| C++ Climate Service | `PortClimateAdvisoryService` provides October temp baselines, rain probability, wind speed, and layer recommendations. | `client/pack/PortClimateAdvisoryService.h`, `client/pack/PortClimateAdvisoryService.cpp` |
+| C++ Luggage Calculator | `LuggageBalanceCalculator` calculates bag tare, item weights, limits, remaining allowance, and kg/lb conversions. | `client/prepare/LuggageBalanceCalculator.h`, `client/prepare/LuggageBalanceCalculator.cpp` |
+| C++ Climate Service | `PortClimateAdvisoryService` provides October temp baselines, rain probability, wind speed, and layer recommendations. | `client/prepare/PortClimateAdvisoryService.h`, `client/prepare/PortClimateAdvisoryService.cpp` |
 | QML Prepare Destination | **PackScreen.qml only.** Currently, `DestinationCatalogue.cpp` binds tab `pack` (`page: "pack"`) to destination `prepare`. No readiness screen exists. | `client/qml/PackScreen.qml`, `kit/DestinationCatalogue.cpp:75–81` |
 | Shell Navigation | No way to view entry requirements, luggage balance, or climate advice from the UI. `--page readiness` is unrecognised. | `app/qml/AppFrame.qml` |
 
@@ -238,7 +238,7 @@ During the weeks leading up to departure (and on the flights to New York), trave
 | PR | Scope | Deliverables | Verification Gates |
 |---|---|---|---|
 | **PR 1** | **Prepare View Routing & Shell Container** | Retain `PackScreen.qml` intact. Create `PrepareScreen.qml` housing the persistent segmented switch (`Pack` · `Readiness`). Add overlay `readiness` (`overTab: "pack"`) in `kit/DestinationCatalogue.cpp`. Update `AppFrame.qml` to handle `--page readiness` by passing active sub-view to `PrepareScreen`. | `tst_destination_catalogue` PASS; `tst_pack_screen.qml` PASS; `--page pack` and `--page readiness` resolve correctly. |
-| **PR 2** | **C++ Expositions & QML Registration** | Wrap `LuggageBalanceCalculator` as a `QObject` singleton `LuggageCalc` (`TripPlanner.Pack`). Expose `PortClimate` as `Q_GADGET` and `PortClimateAdvisoryService` as `QObject` singleton `ClimateAdvisory`. Enhance `PrepareViewModel` to evaluate active scope travelers and shared entry requirement tasks, adding singleton registration `QML_NAMED_ELEMENT(Prepare)`. | `tst_prepare_view_model` PASS; unit tests for luggage and climate pass; coverage ≥ 99%. |
+| **PR 2** | **C++ Expositions & QML Registration** | Wrap `LuggageBalanceCalculator` as a `QObject` singleton `LuggageCalc` (`TripPlanner.Prepare`). Expose `PortClimate` as `Q_GADGET` and `PortClimateAdvisoryService` as `QObject` singleton `ClimateAdvisory`. Enhance `PrepareViewModel` to evaluate active scope travelers and shared entry requirement tasks, adding singleton registration `QML_NAMED_ELEMENT(Prepare)`. | `tst_prepare_view_model` PASS; unit tests for luggage and climate pass; coverage ≥ 99%. |
 | **PR 3** | **Entry Requirements Card UI** | Build `client/qml/prepare/EntryRequirementsCard.qml`. Implement traveler face chips, passport validity indicator, 2-word country condition chips, and explanatory `?` popovers. Zero standing sentences. | `tst_prepare_screen.qml` PASS; word budget ≤ 40 words visible at rest; zero gray boxes. |
 | **PR 4** | **Luggage Weigh-In & Climate Rail Cards** | Build `LuggageWeighInCard.qml` (visual balance meters, kg/lb toggle, overweight alerts) and `PortClimateRail.qml` (horizontal weather cards, layer chips). All colors bound to `Skin.*` tokens passing contrast checks. | Responsive layout verified (320–1920dp); kg/lb conversion math tests PASS. |
 | **PR 5** | **Integration, Look-Lock & Full Gate Sweep** | Assemble full Readiness sub-view. Add `--look-lock` fixture for pre-trip readiness (`readiness-fixture.json`). Whitelist `Prepare.*`, `LuggageCalc.*`, and `ClimateAdvisory.*` binds in `client/tools/word_budget_check.py`. Run complete `verify-ui.ps1`. | `verify-ui.ps1` PASS: all unit tests PASS, coverage ≥ 99%, global chrome budget PASS, screen word count ≤ 40 words, 5 skins contrast PASS. |

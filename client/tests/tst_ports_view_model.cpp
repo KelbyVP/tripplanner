@@ -1,7 +1,7 @@
 // Brief 16. PortsViewModel: empty plate, land-day filter, last-good vs live,
 // tap, and the ashore window. The repository is the only data seam.
 #include "TpNoModalDialogs.h"
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 
 #include <QtTest>
 #include <QDate>

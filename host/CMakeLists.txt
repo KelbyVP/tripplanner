@@ -31,13 +31,12 @@ set(TP_SOURCES
     DeviceRegisterChannel.cpp
     InviteCode.cpp
     OnboardingService.cpp
-    ${CMAKE_SOURCE_DIR}/features/onboarding/OnboardingViewModel.cpp
+    OnboardingViewModel.cpp
     ChannelIdentityPolicy.cpp
 )
 qt_add_library(TripPlannerHost STATIC ${TP_SOURCES})
 target_include_directories(TripPlannerHost PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/features/onboarding)
+    ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerHost PUBLIC TripPlannerClient TripPlannerKit Qt6::Core Qt6::Gui Qt6::Qml)
 tp_forbid_network(TripPlannerHost)
 
@@ -54,11 +53,11 @@ set(TP_NETWORK_SOURCES
     DesktopDriveConsent.cpp
     DriveConsentSignIn.cpp
     BlockedQmlNetwork.cpp
-    ${CMAKE_SOURCE_DIR}/features/travel/TravelItemViewModel.cpp
-    ${CMAKE_SOURCE_DIR}/features/travel/TravelItemForm.cpp
-    ${CMAKE_SOURCE_DIR}/features/travel/TravelItemEditor.cpp
-    ${CMAKE_SOURCE_DIR}/features/travel/TravelItemShareFormatter.cpp
-    ${CMAKE_SOURCE_DIR}/features/travel/TravelRoutePins.cpp
+    TravelItemViewModel.cpp
+    TravelItemEditor.cpp
+    TravelItemForm.cpp
+    TravelItemShareFormatter.cpp
+    TravelRoutePins.cpp
     TravelItemStore.cpp
     TravelItemsRemote.cpp
     QNetworkHttpGet.cpp
@@ -67,14 +66,12 @@ set(TP_NETWORK_SOURCES
     UpdateService.cpp
     AndroidPackageInstaller.cpp
     UpdateApplier.cpp
-    ${CMAKE_SOURCE_DIR}/features/update/UpdateViewModel.cpp
+    UpdateViewModel.cpp
     OnboardingProduction.cpp
 )
 qt_add_library(TripPlannerNetwork STATIC ${TP_NETWORK_SOURCES})
 target_include_directories(TripPlannerNetwork PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/features/travel
-    ${CMAKE_SOURCE_DIR}/features/update)
+    ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerNetwork PUBLIC TripPlannerHost Qt6::Network)
 target_compile_definitions(TripPlannerNetwork PRIVATE TP_APP_VERSION="${PROJECT_VERSION}")
 if(ANDROID)

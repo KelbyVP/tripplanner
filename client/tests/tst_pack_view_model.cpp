@@ -1,6 +1,6 @@
 // Brief 17. PackViewModel paints last-good, splits reasons, and never names a channel.
 #include "TpNoModalDialogs.h"
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 
 #include <QtTest>
 #include <QFile>

@@ -1,7 +1,7 @@
 // SessionAttach.cpp: the two attachTo overloads live in app so Host never
 // includes a ViewModel header. Cross-attach cases belong here, not in host.
 #include "TpNoModalDialogs.h"
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 
 #include <QtTest>
 #include <QCoreApplication>

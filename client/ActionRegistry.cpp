@@ -1,5 +1,5 @@
 #include "ActionRegistry.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "ActionCatalogue.h"
 #include "platform/ICapabilities.h"

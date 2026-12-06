@@ -1,7 +1,7 @@
 #include "AppServices.h"
 #include "LaunchOptions.h"
 #include "platform/WinFolderDialog.h"
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>

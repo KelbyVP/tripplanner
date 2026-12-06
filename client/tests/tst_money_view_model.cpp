@@ -1,5 +1,5 @@
 #include <QtTest>
-#include "ui/SessionInstall.h"
+#include "SessionInstall.h"
 #include <QDate>
 #include <QFile>
 #include <QJsonArray>

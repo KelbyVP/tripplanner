@@ -188,7 +188,7 @@ $walkCheck = Join-Path $ClientTools "walk_pack_check.ps1"
     -TripPath (Join-Path $ClientRoot "fixtures\escape_day6.json")
 if ($LASTEXITCODE -ne 0) { Write-Fail "walk pack" }
 
-# The hero ladder ends in a plate named for the day kind (features/today/HeroResolve.cpp),
+# The hero ladder ends in a plate named for the day kind (kit/HeroResolve.cpp),
 # so the plate set has to be total over the vocabulary. It was four names typed
 # by hand while every day kind was a cruise day kind; Phase G added `drive` and
 # `rest` and nothing here noticed, so a road-trip day resolved HeroTier::Empty

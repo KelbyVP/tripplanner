@@ -1,7 +1,7 @@
 #include "PackViewModel.h"
 #include "PackRowsBuilder.h"
-#include "ui/QmlSingleton.h"
-#include "ui/SessionInstall.h"
+#include "QmlSingleton.h"
+#include "SessionInstall.h"
 
 #include "TravelerId.h"
 

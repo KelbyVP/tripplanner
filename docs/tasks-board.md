@@ -208,9 +208,9 @@ Epic EP-09: Verified C++ Core Services (Foundation Complete)
 | **TASK-CORE-06** | Route metrics & Haversine walk/taxi service | `features/leave-by/RouteMetricsService.h`, `RouteMetricsService.cpp` | `features/leave-by/tests/tst_route_metrics.cpp` | DONE |
 | **TASK-CORE-07** | Port agent offline directory & 112/999 contacts | `client/PortAgentDirectory.h`, `client/PortAgentDirectory.cpp` | `client/tests/tst_port_agent_directory.cpp` | DONE |
 | **TASK-CORE-08** | Offline currency converter & tipping etiquette | `client/CurrencyConverterService.h`, `CurrencyConverterService.cpp` | `client/tests/tst_currency_converter.cpp` | DONE |
-| **TASK-CORE-09** | Luggage allowance weight & balance calculator | `client/pack/LuggageBalanceCalculator.h`, `LuggageBalanceCalculator.cpp` | `client/tests/tst_luggage_balance.cpp` | DONE |
+| **TASK-CORE-09** | Luggage allowance weight & balance calculator | `client/prepare/LuggageBalanceCalculator.h`, `LuggageBalanceCalculator.cpp` | `client/tests/tst_luggage_balance.cpp` | DONE |
 | **TASK-CORE-10** | Ship clock horizon & Atlantic timezone change adviser | `client/ShipClockHorizonService.h`, `ShipClockHorizonService.cpp` | `client/tests/tst_ship_clock_horizon.cpp` | DONE |
-| **TASK-CORE-11** | October port climate baselines & clothing adviser | `client/pack/PortClimateAdvisoryService.h`, `PortClimateAdvisoryService.cpp` | `client/tests/tst_port_climate_advisory.cpp` | DONE |
+| **TASK-CORE-11** | October port climate baselines & clothing adviser | `client/prepare/PortClimateAdvisoryService.h`, `PortClimateAdvisoryService.cpp` | `client/tests/tst_port_climate_advisory.cpp` | DONE |
 | **TASK-CORE-12** | Offline port phrasebook service (ES, PT, FR, EN) | `client/PortPhrasebookService.h`, `PortPhrasebookService.cpp` | `client/tests/tst_port_phrasebook.cpp` | DONE |
 | **TASK-CORE-13** | Schedule occasion category filter & next occasion | `features/today/OccasionFilterService.h`, `OccasionFilterService.cpp` | `features/today/tests/tst_occasion_filter.cpp` | DONE |
 | **TASK-CORE-14** | Voyage nautical miles & country summary engine | `client/memories/VoyageStatsService.h`, `VoyageStatsService.cpp` | `client/tests/tst_voyage_stats.cpp` | DONE |

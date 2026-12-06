@@ -4,16 +4,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import TripPlanner.Skin
 import TripPlanner.Travel
-import TripPlanner.Today
 
 Column {
     id: section
     spacing: 8
+    property string dateIso
 
     readonly property var items: {
         var _rev = Travel.revision;
         var _filter = Travel.activeFilter;
-        var _date = Today.currentDateIso;
+        var _date = dateIso;
         return Travel.itemsForDate(_date);
     }
 
@@ -95,7 +95,7 @@ Column {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: section.openTravelNew(Today.currentDateIso, "flight")
+                    onClicked: section.openTravelNew(section.dateIso, "flight")
                 }
             }
 
@@ -117,7 +117,7 @@ Column {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: section.openTravelNew(Today.currentDateIso, "hotel")
+                    onClicked: section.openTravelNew(section.dateIso, "hotel")
                 }
             }
         }

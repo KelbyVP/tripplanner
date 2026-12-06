@@ -792,7 +792,7 @@ void TstLeaveByCache::theHeaderRecordsThatTheInterimStoreIsRetired()
     // into a store. It has, so neither may still call itself an interim store -
     // a stale note is how the next reader decides a done step is open - and
     // both must still name the step that moved them.
-    for (const QString &path : {QStringLiteral("features/leave-by/LeaveByCache.h"),
+    for (const QString &path : {QStringLiteral("client/LeaveByCache.h"),
                                 QStringLiteral("client/DayIdentityCache.h")}) {
         const QString header = readSource(path);
         QVERIFY2(!header.isEmpty(), qPrintable(path));

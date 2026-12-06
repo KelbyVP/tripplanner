@@ -1,5 +1,5 @@
 #include "CurrencyConverterService.h"
-#include "ui/QmlSingleton.h"
+#include "QmlSingleton.h"
 
 #include "PackReader.h"
 

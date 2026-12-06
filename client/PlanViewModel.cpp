@@ -1,6 +1,6 @@
 #include "PlanViewModel.h"
-#include "ui/QmlSingleton.h"
-#include "ui/SessionInstall.h"
+#include "QmlSingleton.h"
+#include "SessionInstall.h"
 
 #include "SegmentEditor.h"
 #include "TripGateViewModel.h"

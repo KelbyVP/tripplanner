@@ -5,8 +5,8 @@
 #include "AppMode.h"
 #include "ShipClockHorizonService.h"
 #include "StartupClock.h"
-#include "ui/QmlSingleton.h"
-#include "ui/SessionInstall.h"
+#include "QmlSingleton.h"
+#include "SessionInstall.h"
 
 #include "SemanticPalette.h"
 #include "capture/CaptureClock.h"

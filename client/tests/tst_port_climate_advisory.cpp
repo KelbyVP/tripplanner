@@ -1,5 +1,5 @@
 #include <QtTest>
-#include "pack/PortClimateAdvisoryService.h"
+#include "prepare/PortClimateAdvisoryService.h"
 
 class tst_port_climate_advisory : public QObject {
     Q_OBJECT
