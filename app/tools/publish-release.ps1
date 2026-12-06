@@ -25,6 +25,17 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path $PSScriptRoot "version-code.ps1")
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+# The phone publish and the pre-push hook share one gate. A push that skipped
+# the hook still cannot build an APK. System32, not the first powershell on PATH.
+$gate = Join-Path $repoRoot "tools\local-gate.ps1"
+$sysPs = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+if (-not (Test-Path -LiteralPath $sysPs)) {
+    throw "System32 PowerShell is missing at $sysPs"
+}
+& $sysPs -NoProfile -ExecutionPolicy Bypass -File $gate
+if ($LASTEXITCODE -ne 0) {
+    throw "local gate failed ($LASTEXITCODE)"
+}
 $cmakeLists = Join-Path $repoRoot "CMakeLists.txt"
 if (-not (Test-Path -LiteralPath $cmakeLists)) {
     throw "Missing CMakeLists.txt at $cmakeLists"

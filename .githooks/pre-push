@@ -1,0 +1,19 @@
+#!/bin/sh
+# Git runs this file with its own sh. Do not invoke a shell from PATH.
+# The house PATH has a WSL shell ahead of Git's.
+set -eu
+root=$(git rev-parse --show-toplevel)
+cd "$root" || exit 1
+
+ps=""
+if [ -n "${SYSTEMROOT:-}" ]; then
+  ps="$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe"
+elif [ -n "${WINDIR:-}" ]; then
+  ps="$WINDIR/System32/WindowsPowerShell/v1.0/powershell.exe"
+fi
+
+if [ -n "$ps" ] && [ -f "$ps" ]; then
+  exec "$ps" -NoProfile -ExecutionPolicy Bypass -File "$root/tools/local-gate.ps1"
+fi
+
+exec node "$root/tools/local-gate.mjs" --with-skips
