@@ -55,6 +55,7 @@
     "tools/verify.ps1",
     "tools/verify-ui.ps1",
     "tools/toolchain.ps1",
+    "tools/qt-kit.ps1",
     "tools/build.ps1",
     "tools/coverage.ps1",
     "tools/gates/",
