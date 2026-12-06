@@ -13,6 +13,8 @@ export const structuralTests = [
   "host/tests/schema/hook_entry_shape.test.js",
   "host/tests/tools/test_list.test.js",
   "host/tests/reminders/pr3_wire.test.js",
+  "host/tests/reminders/fcm_copy.test.js",
+  "host/tests/schema/date_home.test.js",
   "host/tests/tools/local_gate.test.js",
 ]
 

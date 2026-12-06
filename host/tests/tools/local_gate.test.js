@@ -80,6 +80,8 @@ describe("local pre-push gate", () => {
       "host/tests/docs/state_truth.test.js",
       "host/tests/tools/test_list.test.js",
       "host/tests/tools/local_gate.test.js",
+      "host/tests/reminders/fcm_copy.test.js",
+      "host/tests/schema/date_home.test.js",
     ]) {
       assert.ok(structuralTests.includes(rel), rel + " is not in the structural list")
     }
