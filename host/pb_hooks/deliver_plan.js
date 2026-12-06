@@ -9,13 +9,6 @@ var ids = require("./shared/ids_lib.js")
 
 var RESEND_AFTER_DAYS = 3
 
-function daysBetween(a, b) {
-  var da = dateLib.parseUTC(a)
-  var db = dateLib.parseUTC(b)
-  if (!da || !db) return null
-  return Math.round((db - da) / 86400000)
-}
-
 function shouldResend(task, today, resendAfterDays) {
   var row = task || {}
   var state = row.state || (row.get && row.get("state"))
@@ -26,7 +19,7 @@ function shouldResend(task, today, resendAfterDays) {
   if (!last) return true
   var lastDay = String(last).slice(0, 10)
   var n = typeof resendAfterDays === "number" ? resendAfterDays : RESEND_AFTER_DAYS
-  var gap = daysBetween(lastDay, today)
+  var gap = dateLib.daysBetween(lastDay, today)
   if (gap === null) return true
   return gap >= n
 }
