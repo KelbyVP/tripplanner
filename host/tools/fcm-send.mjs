@@ -9,8 +9,13 @@
 import { readFileSync, existsSync } from "node:fs"
 import { createSign } from "node:crypto"
 
-/** Lock-screen safe copy for every source (Brief 03). */
+/** The only sentence a lock screen may show. A document name or a date stays off it. */
 export const FCM_GENERIC_COPY = "Something needs your attention"
+
+/** Caller arguments are ignored. The lock screen is shared. */
+export function notificationText() {
+  return FCM_GENERIC_COPY
+}
 
 function b64url(input) {
   return Buffer.from(input)
@@ -60,7 +65,7 @@ async function getAccessToken(sa) {
   return json.access_token
 }
 
-export async function sendFcm({ serviceAccountPath, deviceToken, title, body }) {
+export async function sendFcm({ serviceAccountPath, deviceToken }) {
   const sa = loadSa(serviceAccountPath)
   if (!sa) {
     return { outcome: "dry_run", detail: "no service account file" }
@@ -72,14 +77,13 @@ export async function sendFcm({ serviceAccountPath, deviceToken, title, body }) 
   const access = await getAccessToken(sa)
   const projectId = sa.project_id
   const url = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`
-  // Lock-screen safe: no document names, no dates, no private module.
+  const copy = notificationText()
   const payload = {
     message: {
       token: deviceToken,
       notification: {
-        // title===body locked: lock-screen must stay generic non-PII for every source.
-        title: title || FCM_GENERIC_COPY,
-        body: body || FCM_GENERIC_COPY,
+        title: copy,
+        body: copy,
       },
       data: {
         kind: "reminder",
