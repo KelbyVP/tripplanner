@@ -78,6 +78,7 @@ describe("local pre-push gate", () => {
     assert.match(mjs, /SKIP tools\/verify-ui\.ps1/)
     for (const rel of [
       "host/tests/docs/state_truth.test.js",
+      "host/tests/docs/phase4_capture.test.js",
       "host/tests/tools/test_list.test.js",
       "host/tests/tools/local_gate.test.js",
       "host/tests/reminders/fcm_copy.test.js",
