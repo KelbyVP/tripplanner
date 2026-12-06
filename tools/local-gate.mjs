@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 export const structuralTests = [
   "host/tests/docs/state_truth.test.js",
+  "host/tests/docs/phase4_capture.test.js",
   "host/tests/schema/source_encoding.test.js",
   "host/tests/schema/hook_entry_shape.test.js",
   "host/tests/tools/test_list.test.js",
