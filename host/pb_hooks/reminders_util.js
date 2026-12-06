@@ -63,10 +63,7 @@ function todayUTC(d) {
 }
 
 function daysBetween(a, b) {
-  var da = parseUTC(a)
-  var db = parseUTC(b)
-  if (!da || !db) return null
-  return Math.round((db - da) / 86400000)
+  return loadHook("shared/date_lib.js").daysBetween(a, b)
 }
 
 /**

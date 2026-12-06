@@ -27,6 +27,13 @@ function formatUTC(dt) {
   return y + "-" + m + "-" + d
 }
 
+function daysBetween(a, b) {
+  var da = parseUTC(a)
+  var db = parseUTC(b)
+  if (!da || !db) return null
+  return Math.round((db - da) / 86400000)
+}
+
 function addDays(iso, days) {
   var dt = parseUTC(iso)
   if (!dt) return null
@@ -45,6 +52,7 @@ function cmpDate(a, b) {
 module.exports = {
   parseUTC: parseUTC,
   formatUTC: formatUTC,
+  daysBetween: daysBetween,
   addDays: addDays,
   cmpDate: cmpDate,
 }
