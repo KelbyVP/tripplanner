@@ -107,13 +107,13 @@ describe("brief03 pr3 wire", () => {
     assert.notEqual(sets.authority, "")
   })
 
-  it("FCM title===body locked to generic copy", () => {
+  it("FCM notification text does not read a caller title or body", () => {
     const fcmSrc = readFileSync(join(root, "host/tools/fcm-send.mjs"), "utf8")
     const deliverSrc = readFileSync(join(root, "host/tools/deliver-notices.mjs"), "utf8")
-    assert.match(fcmSrc, /title===body locked/)
-    assert.match(deliverSrc, /title===body locked/)
+    assert.match(fcmSrc, /function notificationText\(\)/)
+    assert.doesNotMatch(fcmSrc, /title\s*\|\|\s*FCM_GENERIC_COPY/)
+    assert.doesNotMatch(fcmSrc, /body\s*\|\|\s*FCM_GENERIC_COPY/)
     assert.equal(FCM_GENERIC_COPY, "Something needs your attention")
-    // deliver path passes the same constant for both fields
     assert.match(deliverSrc, /title:\s*FCM_GENERIC_COPY/)
     assert.match(deliverSrc, /body:\s*FCM_GENERIC_COPY/)
   })

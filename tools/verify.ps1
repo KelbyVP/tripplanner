@@ -280,6 +280,7 @@ function Invoke-ServerTests {
     "host/tests/tools/publish_copy_task.test.js",
     "host/tests/tools/worker_secret.test.js",
     "host/tests/reminders/evaluate.test.js",
+    "host/tests/reminders/fcm_copy.test.js",
     "host/tests/reminders/eval_wired_io.test.js",
     "host/tests/reminders/upsert_membership.test.js",
     "host/tests/reminders/util_cutover.test.js",

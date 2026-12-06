@@ -120,7 +120,6 @@ export async function run(opts = {}) {
       const result = await deliverPush({
         serviceAccountPath: SA,
         deviceToken: tok.token,
-        // title===body locked (generic non-PII).
         title: FCM_GENERIC_COPY,
         body: FCM_GENERIC_COPY,
       })
