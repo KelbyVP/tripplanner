@@ -1,6 +1,6 @@
 #pragma once
 
-#include "CaptureRecord.h"
+#include "media/CaptureRecord.h"
 
 #include <QByteArray>
 #include <QString>

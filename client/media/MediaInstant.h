@@ -7,6 +7,8 @@
 #include <QDateTime>
 #include <QString>
 
+#include <functional>
+
 enum class InstantConfidence { None, Low, Medium, High };
 
 struct MediaInstantInput {
@@ -17,6 +19,7 @@ struct MediaInstantInput {
     QDate tripStart;
     QDate tripEnd;
     TripWindow trip;
+    std::function<bool(const QDateTime &, const QDateTime &)> daysDiffer;
 };
 
 struct MediaInstant {

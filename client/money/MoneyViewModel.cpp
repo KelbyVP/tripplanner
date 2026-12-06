@@ -14,12 +14,17 @@
 #include <QVariantMap>
 #include <algorithm>
 
+// Qt's Q_INIT_RESOURCE declares inside the calling namespace; these callers sit in an anonymous one.
+int qInitResources_cashdefaults();
+int qInitResources_currencyrates();
+int qInitResources_vocabularypack();
+
 namespace {
 
 const QJsonObject &cashPack()
 {
     static const QJsonObject pack = [] {
-        Q_INIT_RESOURCE(cashdefaults);
+        ::qInitResources_cashdefaults();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/cash_defaults/packs/2026.08.1.json"));
         if (!read.ok())
@@ -32,7 +37,7 @@ const QJsonObject &cashPack()
 const QJsonObject &vocabularyPack()
 {
     static const QJsonObject pack = [] {
-        Q_INIT_RESOURCE(vocabularypack);
+        ::qInitResources_vocabularypack();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/vocabulary/packs/2026.09.1.json"));
         if (!read.ok())
@@ -45,7 +50,7 @@ const QJsonObject &vocabularyPack()
 const QJsonObject &ratePack()
 {
     static const QJsonObject pack = [] {
-        Q_INIT_RESOURCE(currencyrates);
+        ::qInitResources_currencyrates();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/currency_rates/packs/2026.09.1.json"));
         if (!read.ok())

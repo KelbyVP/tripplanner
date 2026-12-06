@@ -143,7 +143,7 @@ bool OccasionChannel::occasionListIsFresh(const QString &dateKey) const
     const QDateTime listedAt = m_owner->m_occasionListedAt.value(dateKey);
     if (!listedAt.isValid())
         return false;
-    return listedAt.msecsTo(now()) < occasionRefreshMs();
+    return listedAt.msecsTo(m_owner->m_core.now()) < occasionRefreshMs();
 }
 
 int OccasionChannel::occasionRefreshMs() const
@@ -207,7 +207,7 @@ void OccasionChannel::storeOccasionList(const QString &dateKey, const QString &d
                                      const QJsonArray &items)
 {
     m_owner->m_descriptor.occasions.cacheWrite(m_owner->m_cacheRoot, dateKey, dayId, items);
-    m_owner->m_occasionListedAt.insert(dateKey, now());
+    m_owner->m_occasionListedAt.insert(dateKey, m_owner->m_core.now());
 }
 
 void OccasionChannel::prefetchOccasions(const QDate &date, const QString &dayId)
@@ -226,7 +226,7 @@ void OccasionChannel::prefetchOccasions(const QDate &date, const QString &dayId)
         return; // K23: one request per date
     QJsonArray cachedItems;
     if (m_owner->m_descriptor.occasions.cacheRead && m_owner->m_descriptor.occasions.cacheRead(m_owner->m_cacheRoot, key, id, &cachedItems)) {
-        m_owner->m_occasionListedAt.insert(key, now());
+        m_owner->m_occasionListedAt.insert(key, m_owner->m_core.now());
         return;
     }
     m_owner->m_occasionPrefetching.insert(key);

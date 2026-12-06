@@ -33,6 +33,17 @@ void QSettingsStore::setValue(const QString &key, const QVariant &value)
     settings.setValue(key, value);
 }
 
+void QSettingsStore::remove(const QString &key)
+{
+    if (m_named) {
+        QSettings settings(m_org, m_app);
+        settings.remove(key);
+        return;
+    }
+    QSettings settings;
+    settings.remove(key);
+}
+
 QVariant MemorySettingsStore::value(const QString &key, const QVariant &fallback) const
 {
     return m_values.value(key, fallback);

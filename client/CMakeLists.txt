@@ -22,7 +22,7 @@ qt_add_library(TripPlannerPlatform STATIC
     platform/ICapabilities.h
 )
 target_include_directories(TripPlannerPlatform PUBLIC ${TP_CLIENT_INCLUDES})
-target_link_libraries(TripPlannerPlatform PUBLIC Qt6::Core)
+target_link_libraries(TripPlannerPlatform PUBLIC Qt6::Core TripPlannerCoreKernel)
 tp_forbid_network(TripPlannerPlatform)
 
 qt_add_library(TripPlannerDeviceStore STATIC
@@ -175,7 +175,8 @@ qt_add_library(TripPlannerSkin STATIC
     platform/PlatformCapabilities.cpp
     platform/WinFolderDialog.cpp
 )
-target_include_directories(TripPlannerSkin PUBLIC ${TP_CLIENT_INCLUDES})
+target_include_directories(TripPlannerSkin PUBLIC ${TP_CLIENT_INCLUDES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 target_link_libraries(TripPlannerSkin PUBLIC
     TripPlannerCaptureCore TripPlannerScreeningCore TripPlannerSyncChannel
     Qt6::Core Qt6::Gui Qt6::Qml)
@@ -372,7 +373,7 @@ target_link_libraries(TripPlannerRouteMap PUBLIC
 tp_forbid_network(TripPlannerRouteMap)
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/features/travel/qml/FlightRouteMap.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/FlightRouteMap.qml")
+    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/FlightRouteMap.qml" QT_QML_SKIP_CACHEGEN ON)
 qt_add_qml_module(TripPlannerRouteMap
     URI TripPlanner.RouteMap
     VERSION 1.0
@@ -395,13 +396,13 @@ target_link_libraries(TripPlannerOverlays PUBLIC
 tp_forbid_network(TripPlannerOverlays)
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/features/onboarding/qml/OnboardingOverlay.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/onboarding/OnboardingOverlay.qml")
+    PROPERTIES QT_RESOURCE_ALIAS "qml/onboarding/OnboardingOverlay.qml" QT_QML_SKIP_CACHEGEN ON)
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/features/update/qml/UpdateDialog.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/update/UpdateDialog.qml")
+    PROPERTIES QT_RESOURCE_ALIAS "qml/update/UpdateDialog.qml" QT_QML_SKIP_CACHEGEN ON)
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemSheet.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/TravelItemSheet.qml")
+    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/TravelItemSheet.qml" QT_QML_SKIP_CACHEGEN ON)
 qt_add_qml_module(TripPlannerOverlays
     URI TripPlanner.Overlays
     VERSION 1.0

@@ -157,3 +157,10 @@ BindResult bindDay(const QDateTime &utc, const TripWindow &trip,
     out.needsDay = out.inWindow;
     return out;
 }
+
+bool bindingsDiffer(const QDateTime &a, const QDateTime &b, const TripWindow &trip)
+{
+    const BindResult first = bindDay(a, trip);
+    const BindResult second = bindDay(b, trip);
+    return first.dayId != second.dayId || first.needsDay || second.needsDay;
+}

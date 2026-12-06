@@ -6,12 +6,16 @@
 #include <QJsonObject>
 #include <QJsonValue>
 
+// Qt's Q_INIT_RESOURCE declares inside the calling namespace; these callers sit in an anonymous one.
+int qInitResources_portcoordinates();
+int qInitResources_portphrases();
+
 namespace {
 
 const QJsonObject &coordinatePack()
 {
     static const QJsonObject pack = [] {
-        Q_INIT_RESOURCE(portcoordinates);
+        ::qInitResources_portcoordinates();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/port_coordinates/packs/2026.09.1.json"));
         if (!read.ok())
@@ -24,7 +28,7 @@ const QJsonObject &coordinatePack()
 const QJsonObject &phrasePack()
 {
     static const QJsonObject pack = [] {
-        Q_INIT_RESOURCE(portphrases);
+        ::qInitResources_portphrases();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/port_phrases/packs/2026.09.1.json"));
         if (!read.ok())

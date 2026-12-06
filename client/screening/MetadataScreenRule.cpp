@@ -14,6 +14,9 @@
 
 #include <algorithm>
 
+// Qt's Q_INIT_RESOURCE declares inside the calling namespace; these callers sit in an anonymous one.
+int qInitResources_screenpanels();
+
 namespace {
 
 /// The 16 device panels live in kit/data/screen_panels. A screenshot is
@@ -22,7 +25,7 @@ namespace {
 const QVector<QPair<int, int>> &deviceScreens()
 {
     static const QVector<QPair<int, int>> screens = [] {
-        Q_INIT_RESOURCE(screenpanels);
+        ::qInitResources_screenpanels();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/screen_panels/packs/2026.09.1.json"));
         QVector<QPair<int, int>> out;

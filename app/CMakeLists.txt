@@ -53,7 +53,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/TpOnnxRuntime.cmake")
 
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemSection.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/components/TravelItemSection.qml")
+    PROPERTIES QT_RESOURCE_ALIAS "qml/components/TravelItemSection.qml" QT_QML_SKIP_CACHEGEN ON)
 qt_add_qml_module(TripPlannerCore
     URI TripPlanner
     VERSION 1.0

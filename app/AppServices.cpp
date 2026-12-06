@@ -172,7 +172,7 @@ int AppServices::run(int argc, char *argv[])
     // choice with a plain string search, the way tst_models pins the backend.
     m_late->screenMedia = std::make_unique<QtScreenMedia>();
 #ifdef Q_OS_ANDROID
-    auto *androidPicker = new AndroidPhotoPicker(&app);
+    auto *androidPicker = new AndroidPhotoPicker();
     CaptureController::instance()->setPicker(androidPicker);
 #else
     m_late->folderPicker = std::make_unique<FolderPhotoPicker>();

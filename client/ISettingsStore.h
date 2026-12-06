@@ -20,6 +20,7 @@ public:
 
     QVariant value(const QString &key, const QVariant &fallback = {}) const override;
     void setValue(const QString &key, const QVariant &value) override;
+    void remove(const QString &key);
 
 private:
     QString m_org;

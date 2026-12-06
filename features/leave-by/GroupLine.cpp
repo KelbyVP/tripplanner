@@ -69,7 +69,7 @@ QVector<GroupLineRow> render(const QHash<QString, CheckinFact> &newest,
         if (fact.created.date() != now.date())
             continue;
         const qint64 ageMin = fact.created.secsTo(now) / 60;
-        if (ageMin > kDropFromMin)
+        if (ageMin > GroupLine::kDropFromMin)
             continue;
 
         const QString shape = templateFor(fact.status);
@@ -87,7 +87,7 @@ QVector<GroupLineRow> render(const QHash<QString, CheckinFact> &newest,
         painted.dot = painted.hasSlack ? ladderOf(painted.slackMinutes)
                                        : QStringLiteral("ok");
 
-        if (ageMin > kStaleFromMin) {
+        if (ageMin > GroupLine::kStaleFromMin) {
             painted.line = QString(kLastSeen)
                                .arg(name, QString(kAgo).arg(QString::number(ageMin)));
             if (painted.dot != QLatin1String("alert"))

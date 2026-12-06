@@ -366,9 +366,7 @@ MediaInstant resolveVideo(const MediaInstantInput &in)
                     out.hasAlt = true;
                     out.altUtc = v4;
                     if (!in.trip.days.isEmpty()) {
-                        const BindResult a = bindDay(v3, in.trip);
-                        const BindResult b = bindDay(v4, in.trip);
-                        if (a.dayId != b.dayId || a.needsDay || b.needsDay)
+                        if (in.daysDiffer && in.daysDiffer(v3, v4))
                             out.forceNeedsDay = true;
                     } else if (in.tripStart.isValid() && v3.date() != v4.date()) {
                         out.forceNeedsDay = true;

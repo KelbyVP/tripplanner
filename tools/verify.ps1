@@ -426,6 +426,7 @@ function Invoke-ServerTests {
     "host/tests/schema/today_leaveby_split.test.js",
     "host/tests/schema/memories_split.test.js",
     "host/tests/schema/money_prepare_split.test.js",
+    "host/tests/schema/platform_links_kernel.test.js",
     "host/tests/schema/navigation_state.test.js",
     "host/tests/schema/contested_wire.test.js",
     "host/tests/schema/port_emergency_sheet.test.js",

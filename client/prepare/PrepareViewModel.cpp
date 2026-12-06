@@ -356,7 +356,7 @@ QString PrepareViewModel::climateTempLine(const QString &portName) const
 {
     const PortClimate climate = m_climate->climateForPort(portName);
     return QString::number(climate.tempMinC) + QString::fromUtf8("\xC2\xB0\xE2\x80\x93")
-        + QString::number(climate.tempMaxC) + QString::fromUtf8("\xC2\xB0C");
+        + QString::number(climate.tempMaxC) + QString::fromUtf8("\xC2\xB0" "C");
 }
 
 QString PrepareViewModel::climateAdvisoryText(const QString &portName) const

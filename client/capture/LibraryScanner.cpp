@@ -56,13 +56,14 @@ bool watermarkKeeps(const LibraryItem &item, LibraryScanner &scanner, ScanState 
 /// only as far as the detector's own letterbox edge, so the second decode this costs is a
 /// fraction of a full one. K38: enumerate is allowed to leave bytes empty, so the frame comes
 /// through the same seam approve opens.
-QByteArray eyeStageBytesFor(const ScanOffer &offer, LibraryScanner *scanner)
+QByteArray eyeStageBytesFor(const ScanOffer &offer, LibraryScanner *scanner,
+                           const IEyeClassifier &eye)
 {
     if (!offer.item.bytes.isEmpty())
-        return eyeStageImage(offer.item.bytes);
+        return eye.stageImage(offer.item.bytes);
     if (!scanner)
         return {};
-    return eyeStageImage(scanner->loadBytes(offer.key));
+    return eye.stageImage(scanner->loadBytes(offer.key));
 }
 
 DayStamp stampFrom(const BindResult &bind, const MediaInstant &instant)
@@ -198,6 +199,9 @@ ScanGateResult LibraryScan::open()
         in.tripStart = m_trip.start;
         in.tripEnd = m_trip.end;
         in.trip = m_trip;
+        in.daysDiffer = [trip = m_trip](const QDateTime &a, const QDateTime &b) {
+            return bindingsDiffer(a, b, trip);
+        };
         const MediaInstant instant = item.prefixInstant.valid
             ? item.prefixInstant
             : resolveMediaInstant(in);
@@ -261,7 +265,7 @@ ScanGateResult LibraryScan::open()
             s.bytes = offer.item.bytesSize;
             s.instant = offer.instant.utc;
             if (eyeCanMove)
-                s.closedEye = m_eye->hasClosedEye(eyeStageBytesFor(offer, m_scanner));
+                s.closedEye = m_eye->hasClosedEye(eyeStageBytesFor(offer, m_scanner, *m_eye));
             scores.append(s);
         }
         const FrameSuggestion sug = suggestFrames(scores);

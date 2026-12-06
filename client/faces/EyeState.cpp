@@ -97,3 +97,8 @@ bool EyeState::hasClosedEye(const QByteArray &image) const
     }
     return false;
 }
+
+QByteArray EyeState::stageImage(const QByteArray &full) const
+{
+    return eyeStageImage(full);
+}

@@ -386,6 +386,7 @@ void TstMediaInstant::v3SameUtcDateDifferentShipDayNeedsADay()
     in.bytes = mp4WithMvhd(v3);
     in.dateTakenMs = v4.toMSecsSinceEpoch();
     in.trip = trip;
+    in.daysDiffer = [trip](const QDateTime &a, const QDateTime &b) { return bindingsDiffer(a, b, trip); };
     in.tripStart = trip.start;
     in.tripEnd = trip.end;
     const MediaInstant r = resolveMediaInstant(in);
@@ -685,6 +686,7 @@ void TstMediaInstant::coverageEdges()
     oneIn.dateTakenMs =
         QDateTime(QDate(2026, 9, 28), QTime(1, 0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
     oneIn.trip = oneDay;
+    oneIn.daysDiffer = [oneDay](const QDateTime &a, const QDateTime &b) { return bindingsDiffer(a, b, oneDay); };
     QVERIFY(resolveMediaInstant(oneIn).forceNeedsDay);
 
     QByteArray typeWrong;

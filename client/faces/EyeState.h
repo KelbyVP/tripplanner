@@ -27,6 +27,7 @@ public:
     void setClassifier(EyeClassifier *classifier);
     bool hasFace(const QByteArray &image) const;
     bool hasClosedEye(const QByteArray &image) const override;
+    QByteArray stageImage(const QByteArray &full) const override;
 
 private:
     FaceDetector *m_detector{nullptr};

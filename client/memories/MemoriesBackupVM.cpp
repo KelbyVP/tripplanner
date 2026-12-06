@@ -78,8 +78,8 @@ void MemoriesBackupVM::connectDrive()
         // The completion carries no token and the plan's connect is no longer
         // called here: consent is the wire's to have completed, and the one
         // thing this lambda does is hand the plan the finished consent.
-        if (guard && guard->m_owner.m_drive)
-            guard->m_owner.m_drive->completeConsent(scopeId, accountId, folderId, ok);
+        if (guard && guard->m_drive)
+            guard->m_drive->completeConsent(scopeId, accountId, folderId, ok);
         if (guard)
             emit guard->driveChanged();
     });

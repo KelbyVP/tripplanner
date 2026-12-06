@@ -7,12 +7,15 @@
 
 #include <cmath>
 
+// Qt's Q_INIT_RESOURCE declares inside the calling namespace; these callers sit in an anonymous one.
+int qInitResources_currencyrates();
+
 namespace {
 
 const QJsonObject &ratePack()
 {
     static const QJsonObject pack = [] {
-        Q_INIT_RESOURCE(currencyrates);
+        ::qInitResources_currencyrates();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/currency_rates/packs/2026.09.1.json"));
         if (!read.ok())

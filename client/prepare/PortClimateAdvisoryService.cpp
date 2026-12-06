@@ -9,12 +9,15 @@
 
 #include <cmath>
 
+// Qt's Q_INIT_RESOURCE declares inside the calling namespace; these callers sit in an anonymous one.
+int qInitResources_portclimate();
+
 namespace {
 
 const QJsonObject &portClimatePack()
 {
     static const QJsonObject pack = [] {
-        Q_INIT_RESOURCE(portclimate);
+        ::qInitResources_portclimate();
         const PackRead read = PackReader::shipped(QStringLiteral(
             ":/qt/qml/TripPlanner/kit/data/port_climate/packs/2026.09.1.json"));
         if (!read.ok())

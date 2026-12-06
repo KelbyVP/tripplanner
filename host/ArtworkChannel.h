@@ -5,6 +5,8 @@
 #include <QDate>
 #include <QString>
 
+class AssetChannel;
+
 /// Postcard and occasion-plate walk. The channel object still answers the public calls.
 class ArtworkChannel
 {

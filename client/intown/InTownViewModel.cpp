@@ -1,6 +1,9 @@
 #include "InTownViewModel.h"
 #include "QmlSingleton.h"
 
+// Qt's Q_INIT_RESOURCE declares inside the calling namespace; these callers sit in an anonymous one.
+int qInitResources_intownpack();
+
 InTownViewModel *InTownViewModel::s_instance = nullptr;
 
 InTownViewModel::InTownViewModel(const QString &profileStorageDir, QObject *parent)
@@ -87,7 +90,7 @@ void InTownViewModel::refresh()
 void InTownViewModel::ensurePackLoaded()
 {
     if (!m_packLoaded) {
-        Q_INIT_RESOURCE(intownpack);
+        ::qInitResources_intownpack();
         m_pack = InTownPack::load(m_packPath);
         m_packLoaded = true;
     }
