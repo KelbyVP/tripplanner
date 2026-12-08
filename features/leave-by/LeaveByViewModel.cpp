@@ -159,10 +159,10 @@ QString refusalLine(ShareRefusal row)
 
 } // namespace
 
-LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
+LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
     StartupClock::instance().mark(QStringLiteral("leaveby_create"));
-    auto *viewModel = qmlFreshInstance<LeaveByViewModel>(nullptr);
+    auto *viewModel = qmlFreshInstance<LeaveByViewModel>(engine);
     productionLeaveBy() = viewModel;
     // K4. The composition root names the one place last-good leave-by
     // snapshots live, the same writable location every other cache on this

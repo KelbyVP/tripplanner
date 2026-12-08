@@ -28,6 +28,8 @@
 #include "ITripRepository.h"
 #include "LeaveByViewModel.h"
 #include "PackViewModel.h"
+#include "PlanViewModel.h"
+#include "money/MoneyViewModel.h"
 #include "prepare/PrepareViewModel.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
@@ -94,6 +96,8 @@ private slots:
     void attachInstalledHandsEachKindOfViewModelTheSessionsRepository();
     void attachInstalledHandsMemoriesAndScreeningTheIndex();
     void attachInstalledIgnoresAnObjectItDoesNotKnow();
+    void planAndMoneyRePointAcrossAttachOrdersAndSessionTeardown();
+    void freshInstancesSurviveQmlGarbageCollectionAndDieWithTheirEngine();
 };
 
 namespace {
@@ -1153,6 +1157,14 @@ void TstSessionAttach::attachInstalledHandsEachKindOfViewModelTheSessionsReposit
     ArtworkSession::attachInstalled(&prepare);
     QCOMPARE(prepare.tripRepository(), session->tripRepository());
 
+    PlanViewModel plan(static_cast<QObject *>(nullptr));
+    ArtworkSession::attachInstalled(&plan);
+    QCOMPARE(plan.tripRepository(), session->tripRepository());
+
+    MoneyViewModel money(static_cast<QObject *>(nullptr));
+    ArtworkSession::attachInstalled(&money);
+    QCOMPARE(money.tripRepository(), session->tripRepository());
+
     FrameViewModel frame(nullptr);
     ArtworkSession::attachInstalled(&frame);
     QCOMPARE(frame.tripRepository(), session->tripRepository());
@@ -1189,6 +1201,61 @@ void TstSessionAttach::attachInstalledIgnoresAnObjectItDoesNotKnow()
     QObject stranger;
     ArtworkSession::attachInstalled(&stranger);
     QVERIFY(stranger.children().isEmpty());
+}
+
+void TstSessionAttach::planAndMoneyRePointAcrossAttachOrdersAndSessionTeardown()
+{
+    ArtworkSession::attachTo(static_cast<PlanViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<MoneyViewModel *>(nullptr));
+
+    PlanViewModel plan(static_cast<QObject *>(nullptr));
+    MoneyViewModel money(static_cast<QObject *>(nullptr));
+    ArtworkSession::attachTo(&plan);
+    ArtworkSession::attachTo(&money);
+    QCOMPARE(plan.tripRepository(), nullptr);
+    QCOMPARE(money.tripRepository(), nullptr);
+
+    {
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+        QCOMPARE(plan.tripRepository(), session->tripRepository());
+        QCOMPARE(money.tripRepository(), session->tripRepository());
+    }
+
+    QCOMPARE(plan.tripRepository(), nullptr);
+    QCOMPARE(money.tripRepository(), nullptr);
+}
+
+void TstSessionAttach::freshInstancesSurviveQmlGarbageCollectionAndDieWithTheirEngine()
+{
+    SessionInstall::arm(&ServerSession::attachInstalled);
+    QPointer<TodayViewModel> todayPtr;
+    QPointer<LeaveByViewModel> leaveByPtr;
+    QPointer<ArtworkSession> sessionPtr;
+    {
+        QQmlEngine engine;
+        todayPtr = TodayViewModel::create(&engine, &engine);
+        leaveByPtr = LeaveByViewModel::create(&engine, &engine);
+        QVERIFY(todayPtr);
+        QVERIFY(leaveByPtr);
+        QCOMPARE(todayPtr->parent(), &engine);
+        QCOMPARE(leaveByPtr->parent(), &engine);
+        QCOMPARE(QQmlEngine::objectOwnership(todayPtr), QQmlEngine::CppOwnership);
+        QCOMPARE(QQmlEngine::objectOwnership(leaveByPtr), QQmlEngine::CppOwnership);
+        sessionPtr = todayPtr->findChild<ArtworkSession *>();
+        QVERIFY(sessionPtr);
+        engine.collectGarbage();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(todayPtr);
+        QVERIFY(leaveByPtr);
+        QVERIFY(sessionPtr);
+    }
+    QVERIFY(!todayPtr);
+    QVERIFY(!leaveByPtr);
+    QVERIFY(!sessionPtr);
+    SessionInstall::arm(nullptr);
 }
 
 QTEST_MAIN(TstSessionAttach)

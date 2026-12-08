@@ -6,9 +6,12 @@
 /// Today and Leave-by use this. A cached instance would hand a second
 /// engine the session the first engine already destroyed.
 template <typename T>
-T *qmlFreshInstance(QQmlEngine *)
+T *qmlFreshInstance(QQmlEngine *engine)
 {
-    return new T(nullptr);
+    auto *instance = new T(engine);
+    if (engine)
+        QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
+    return instance;
 }
 
 /// A QML singleton callback that returns one C++-owned instance.

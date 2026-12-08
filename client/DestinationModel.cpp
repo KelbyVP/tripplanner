@@ -101,13 +101,13 @@ void DestinationModel::setLastDestination(const QString &dest)
 {
     if (dest.isEmpty())
         return;
-    QSettingsStore settings(QStringLiteral("KelbyVP"), QStringLiteral("TripPlanner"));
+    QSettingsStore settings;
     settings.setValue(QStringLiteral("last_destination"), dest);
 }
 
 QString DestinationModel::lastDestination()
 {
-    QSettingsStore settings(QStringLiteral("KelbyVP"), QStringLiteral("TripPlanner"));
+    QSettingsStore settings;
     return settings.value(QStringLiteral("last_destination"), QStringLiteral("today")).toString();
 }
 

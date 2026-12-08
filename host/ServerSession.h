@@ -6,7 +6,9 @@ class AssetChannel;
 class IPipelineLog;
 class ITripRepository;
 class LeaveByViewModel;
+class MoneyViewModel;
 class PackViewModel;
+class PlanViewModel;
 class PortsViewModel;
 class FrameViewModel;
 class MemoriesViewModel;
@@ -50,6 +52,8 @@ public:
     static void attachTo(PortsViewModel *viewModel);
     static void attachTo(PackViewModel *viewModel);
     static void attachTo(PrepareViewModel *viewModel);
+    static void attachTo(PlanViewModel *viewModel);
+    static void attachTo(MoneyViewModel *viewModel);
     static void attachTo(MemoriesViewModel *viewModel);
     static void attachTo(FrameViewModel *viewModel);
     /// Brief 19 PR 5. Screening reads this device's capture index and

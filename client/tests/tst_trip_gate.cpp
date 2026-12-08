@@ -2,6 +2,7 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
@@ -13,7 +14,11 @@ class TstTripGate : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase();
     void anEmptyCatalogNeedsTheEmptyPlate();
+
+private:
+    QTemporaryDir m_settingsDir;
     void seedingEscapeThenLastOpenActivatesIt();
     void createTripPersistsAndActivates();
     void selectTripWritesLastOpen();
@@ -35,6 +40,15 @@ private slots:
     void closeSheetsNoOpWhenAlreadyClosed();
     void setActiveTripIdSameValueIsNoOp();
 };
+
+void TstTripGate::initTestCase()
+{
+    QVERIFY(m_settingsDir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+    QCoreApplication::setOrganizationName(QStringLiteral("TripPlannerTest"));
+    QCoreApplication::setApplicationName(QStringLiteral("TripGate"));
+}
 
 void TstTripGate::anEmptyCatalogNeedsTheEmptyPlate()
 {

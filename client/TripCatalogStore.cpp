@@ -67,7 +67,7 @@ void TripCatalogStore::removeTrip(const QString &id)
         return;
     if (m_lastTripId == id) {
         m_lastTripId.clear();
-        QSettingsStore settings(settingsOrg(), settingsApp());
+        QSettingsStore settings;
         settings.remove(QStringLiteral("last_trip_id"));
         emit lastTripIdChanged();
     }
@@ -80,7 +80,7 @@ void TripCatalogStore::clear()
     m_trips.clear();
     m_lastTripId.clear();
     save();
-    QSettingsStore settings(settingsOrg(), settingsApp());
+    QSettingsStore settings;
     settings.remove(QStringLiteral("last_trip_id"));
     emit tripsChanged();
     emit lastTripIdChanged();
@@ -96,7 +96,7 @@ void TripCatalogStore::setLastTripId(const QString &id)
     if (m_lastTripId == id)
         return;
     m_lastTripId = id;
-    QSettingsStore settings(settingsOrg(), settingsApp());
+    QSettingsStore settings;
     if (id.isEmpty())
         settings.remove(QStringLiteral("last_trip_id"));
     else
@@ -117,7 +117,7 @@ void TripCatalogStore::load()
         }
     }
 
-    QSettingsStore settings(settingsOrg(), settingsApp());
+    QSettingsStore settings;
     m_lastTripId = settings.value(QStringLiteral("last_trip_id")).toString();
 }
 
@@ -136,12 +136,3 @@ QString TripCatalogStore::defaultStoragePath() const
     return AppPaths::appData() + QStringLiteral("/trip_catalog.json");
 }
 
-QString TripCatalogStore::settingsOrg() const
-{
-    return QStringLiteral("KelbyVP");
-}
-
-QString TripCatalogStore::settingsApp() const
-{
-    return QStringLiteral("TripPlanner");
-}

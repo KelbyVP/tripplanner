@@ -170,7 +170,7 @@ void CaptureController::setSources(MediaSource *media, ClockSource *clock,
 void CaptureController::setProductionMedia(MediaSource *media)
 {
     m_productionMedia = media;
-    if (m_wired && media)
+    if (m_wired)
         m_session.setMedia(media);
 }
 

@@ -159,6 +159,7 @@ void TstCaptureVoice::productionMediaInjectionSeam()
     cap->stopVoice();
 
     cap->setProductionMedia(nullptr);
+    QCOMPARE(cap->level(), 0.0);
     cap->setIndex(nullptr);
     cap->setSources(nullptr, nullptr, nullptr, nullptr);
     CaptureController::setProductionRootForTest(QString());

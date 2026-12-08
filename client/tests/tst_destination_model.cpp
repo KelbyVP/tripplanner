@@ -4,6 +4,8 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QSettings>
+#include <QTemporaryDir>
 
 #include "DestinationCatalogue.h"
 #include "DestinationModel.h"
@@ -13,7 +15,11 @@ class TstDestinationModel : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase();
     void tabsProjectEveryColumnQmlReads();
+
+private:
+    QTemporaryDir m_settingsDir;
     void tabsAreInBarOrder();
     void destinationsCarryTheirShortcutOrdinal();
     void tabOfAnUnknownIdIsEmpty();
@@ -26,6 +32,15 @@ private slots:
     void projectionMatchesTheCatalogue();
     void persistsAndRestoresLastDestination();
 };
+
+void TstDestinationModel::initTestCase()
+{
+    QVERIFY(m_settingsDir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+    QCoreApplication::setOrganizationName(QStringLiteral("TripPlannerTest"));
+    QCoreApplication::setApplicationName(QStringLiteral("DestinationModel"));
+}
 
 void TstDestinationModel::tabsProjectEveryColumnQmlReads()
 {
@@ -152,22 +167,20 @@ void TstDestinationModel::projectionMatchesTheCatalogue()
 
 void TstDestinationModel::persistsAndRestoresLastDestination()
 {
-    QSettings settings(QStringLiteral("KelbyVP"), QStringLiteral("TripPlanner"));
-    const QString orig = settings.value(QStringLiteral("last_destination")).toString();
+    QSettings settings;
+    settings.clear();
+    QCOMPARE(DestinationModel::lastDestination(), QStringLiteral("today"));
 
     DestinationModel model(nullptr);
     model.setLastDestination(QStringLiteral("ports"));
     QCOMPARE(model.lastDestination(), QStringLiteral("ports"));
     QCOMPARE(DestinationModel::lastDestination(), QStringLiteral("ports"));
+    QCOMPARE(settings.value(QStringLiteral("last_destination")).toString(),
+             QStringLiteral("ports"));
 
     // Empty does not overwrite
     model.setLastDestination(QString());
     QCOMPARE(model.lastDestination(), QStringLiteral("ports"));
-
-    if (orig.isEmpty())
-        settings.remove(QStringLiteral("last_destination"));
-    else
-        settings.setValue(QStringLiteral("last_destination"), orig);
 }
 
 QTEST_MAIN(TstDestinationModel)

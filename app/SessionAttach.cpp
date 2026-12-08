@@ -7,7 +7,9 @@
 #include "LeaveByViewModel.h"
 #include "MemoriesDescriptor.h"
 #include "PackViewModel.h"
+#include "PlanViewModel.h"
 #include "PortsViewModel.h"
+#include "money/MoneyViewModel.h"
 #include "TodayViewModel.h"
 #include "capture/CaptureController.h"
 #include "backup/DriveBackupController.h"
@@ -42,6 +44,8 @@ struct SessionGraph {
     QPointer<PortsViewModel> ports;
     QPointer<PackViewModel> pack;
     QPointer<PrepareViewModel> prepare;
+    QPointer<PlanViewModel> plan;
+    QPointer<MoneyViewModel> money;
     QPointer<MemoriesViewModel> memories;
     QPointer<FrameViewModel> frame;
     QMetaObject::Connection memoriesConn;
@@ -179,6 +183,20 @@ void pointPrepareAt(ArtworkSession *session)
     graph().prepare->setTripRepository(session ? session->tripRepository() : nullptr);
 }
 
+void pointPlanAt(ArtworkSession *session)
+{
+    if (!graph().plan)
+        return;
+    graph().plan->setTripRepository(session ? session->tripRepository() : nullptr);
+}
+
+void pointMoneyAt(ArtworkSession *session)
+{
+    if (!graph().money)
+        return;
+    graph().money->setTripRepository(session ? session->tripRepository() : nullptr);
+}
+
 void pointMemoriesAt(ArtworkSession *session)
 {
     if (!graph().memories)
@@ -288,6 +306,8 @@ void onSessionWillDestroy(ArtworkSession *session)
         pointPortsAt(nullptr);
         pointPackAt(nullptr);
         pointPrepareAt(nullptr);
+        pointPlanAt(nullptr);
+        pointMoneyAt(nullptr);
         pointMemoriesAt(nullptr);
     }
 }
@@ -329,6 +349,8 @@ void ArtworkSession::attachTo(TodayViewModel *viewModel)
     pointPortsAt(session);
     pointPackAt(session);
     pointPrepareAt(session);
+    pointPlanAt(session);
+    pointMoneyAt(session);
     pointMemoriesAt(session);
     pointFrameAt(session);
 }
@@ -370,6 +392,24 @@ void ArtworkSession::attachTo(PrepareViewModel *viewModel)
     pointPrepareAt(graph().session);
 }
 
+void ArtworkSession::attachTo(PlanViewModel *viewModel)
+{
+    if (!viewModel)
+        return;
+    setWillDestroyHook(&onSessionWillDestroy);
+    graph().plan = viewModel;
+    pointPlanAt(graph().session);
+}
+
+void ArtworkSession::attachTo(MoneyViewModel *viewModel)
+{
+    if (!viewModel)
+        return;
+    setWillDestroyHook(&onSessionWillDestroy);
+    graph().money = viewModel;
+    pointMoneyAt(graph().session);
+}
+
 void ArtworkSession::attachTo(MemoriesViewModel *viewModel)
 {
     if (!viewModel)
@@ -400,6 +440,10 @@ void ArtworkSession::attachInstalled(QObject *object)
         attachTo(pack);
     else if (auto *prepare = qobject_cast<PrepareViewModel *>(object))
         attachTo(prepare);
+    else if (auto *plan = qobject_cast<PlanViewModel *>(object))
+        attachTo(plan);
+    else if (auto *money = qobject_cast<MoneyViewModel *>(object))
+        attachTo(money);
     else if (auto *memories = qobject_cast<MemoriesViewModel *>(object))
         attachTo(memories);
     else if (auto *frame = qobject_cast<FrameViewModel *>(object))

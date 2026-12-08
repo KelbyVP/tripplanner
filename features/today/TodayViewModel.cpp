@@ -147,10 +147,10 @@ TodayViewModel::TodayViewModel(QObject *parent)
             &m_occasions, &OccasionModel::refreshColors);
 }
 
-TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
+TodayViewModel *TodayViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
     StartupClock::instance().mark(QStringLiteral("today_create"));
-    auto *viewModel = qmlFreshInstance<TodayViewModel>(nullptr);
+    auto *viewModel = qmlFreshInstance<TodayViewModel>(engine);
     auto *repo = FixtureRepository::instance();
     StartupClock::instance().mark(QStringLiteral("fixture_ready"));
     viewModel->setTripRepository(repo);

@@ -49,8 +49,6 @@ private:
     void load();
     void save() const;
     QString defaultStoragePath() const;
-    QString settingsOrg() const;
-    QString settingsApp() const;
 
     QVector<TripCatalogEntry> m_trips;
     QString m_storagePath;

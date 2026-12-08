@@ -133,8 +133,7 @@ void CaptureSession::setSources(MediaSource *media, ClockSource *clock,
 
 void CaptureSession::setMedia(MediaSource *media)
 {
-    if (media)
-        m_media = media;
+    m_media = media;
 }
 
 void CaptureSession::setLocation(LocationSource *location)
