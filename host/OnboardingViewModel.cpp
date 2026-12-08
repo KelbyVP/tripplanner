@@ -5,6 +5,7 @@
 #include "FixtureRepository.h"
 #include "InviteCode.h"
 #include "OnboardingService.h"
+#include "platform/NotificationPermission.h"
 
 #include <QCoreApplication>
 #include <QPointer>
@@ -130,6 +131,7 @@ void OnboardingViewModel::selectTraveler(const QString &travelerKey)
     m_isOnboarded = true;
     emit isOnboardedChanged();
     emit currentTravelerChanged();
+    NotificationPermission::ensureNotificationPermission();
     emit registrationSucceeded();
 }
 
@@ -228,6 +230,7 @@ void OnboardingViewModel::handleRegistrationSuccess()
     emit errorMessageChanged();
     m_isOnboarded = true;
     emit isOnboardedChanged();
+    NotificationPermission::ensureNotificationPermission();
     emit registrationSucceeded();
 }
 

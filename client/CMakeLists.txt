@@ -19,6 +19,8 @@ tp_forbid_network(TripPlannerMedia)
 qt_add_library(TripPlannerPlatform STATIC
     platform/PlatformServices.cpp
     platform/SleepCounters.cpp
+    platform/NotificationPermission.cpp
+    platform/NotificationPermission.h
     platform/ICapabilities.h
 )
 target_include_directories(TripPlannerPlatform PUBLIC ${TP_CLIENT_INCLUDES})

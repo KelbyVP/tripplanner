@@ -7,11 +7,20 @@
 #include <QString>
 #include <QUrl>
 
+enum class UpdatePlatform
+{
+    AndroidArm64,
+    WindowsX64,
+    Unsupported
+};
+
 struct UpdateArtifact
 {
     QUrl url;
     QString sha256;
     qint64 size{0};
+
+    bool isValid() const { return url.isValid() && !url.isEmpty(); }
 };
 
 struct UpdateInfo
@@ -21,6 +30,25 @@ struct UpdateInfo
     QString releasedAt;
     QString notes;
     UpdateArtifact androidArtifact;
+    UpdateArtifact windowsArtifact;
+
+    bool hasAnyPlatformArtifact() const
+    {
+        return androidArtifact.isValid() || windowsArtifact.isValid();
+    }
+
+    UpdateArtifact artifactForPlatform(UpdatePlatform platform) const
+    {
+        switch (platform) {
+        case UpdatePlatform::AndroidArm64:
+            return androidArtifact;
+        case UpdatePlatform::WindowsX64:
+            return windowsArtifact;
+        case UpdatePlatform::Unsupported:
+            break;
+        }
+        return {};
+    }
 };
 
 class UpdateService : public QObject
@@ -40,12 +68,17 @@ public:
     void checkForUpdate();
     void downloadUpdate(const UpdateArtifact &artifact, const QString &targetPath);
 
+    static UpdatePlatform currentPlatform();
     static bool isNewerVersion(const QString &remoteVer, const QString &currentVer);
     static bool isNewerVersionCode(int remoteCode, int currentCode);
     static int versionCodeFrom(const QString &version);
     static bool isUpdateAvailable(const UpdateInfo &remote,
                                   const QString &installedVersion,
                                   int installedCode);
+    static bool isUpdateAvailableForPlatform(const UpdateInfo &remote,
+                                             const QString &installedVersion,
+                                             int installedCode,
+                                             UpdatePlatform platform);
 
 signals:
     void updateChecked(bool updateAvailable, const UpdateInfo &info);

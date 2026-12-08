@@ -19,6 +19,7 @@ private slots:
     void manifestOmitsUsesSdk();
     void manifestDeclaresRequiredPermissions();
     void manifestRefusesForbiddenPermissions();
+    void notificationPermissionHelperRequestsPostNotificationsOnApi33Plus();
     void gradleFilesExist();
     void gradleDeclaresOnnxRuntimeCoordinate();
     void gradleRequiresTpOnnxRuntimeVersionProperty();
@@ -123,6 +124,25 @@ void TstAndroidManifest::manifestRefusesForbiddenPermissions()
     QVERIFY(!text.contains("WRITE_EXTERNAL_STORAGE"));
     QVERIFY(!text.contains("ACCESS_BACKGROUND_LOCATION"));
     QVERIFY(!text.contains("ACCESS_MEDIA_LOCATION"));
+}
+
+void TstAndroidManifest::notificationPermissionHelperRequestsPostNotificationsOnApi33Plus()
+{
+    const QString helperPath = QDir(androidDir()).filePath(
+        QStringLiteral("src/com/kelbyvp/tripplanner/NotificationPermission.java"));
+    QVERIFY2(QFileInfo(helperPath).isFile(),
+             "NotificationPermission.java must sit under android/src/com/kelbyvp/tripplanner/");
+    QFile helper(helperPath);
+    QVERIFY(helper.open(QIODevice::ReadOnly));
+    const QByteArray src = helper.readAll();
+    QVERIFY(src.contains("package com.kelbyvp.tripplanner;"));
+    QVERIFY(src.contains("android.permission.POST_NOTIFICATIONS"));
+    QVERIFY(src.contains("Build.VERSION.SDK_INT"));
+    QVERIFY(src.contains("33"));
+    QVERIFY(src.contains("checkSelfPermission"));
+    QVERIFY(src.contains("PackageManager.PERMISSION_GRANTED"));
+    QVERIFY(src.contains("requestPermissions"));
+    QVERIFY(src.contains("Looper.getMainLooper()"));
 }
 
 void TstAndroidManifest::gradleFilesExist()

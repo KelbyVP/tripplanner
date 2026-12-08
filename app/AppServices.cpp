@@ -44,6 +44,7 @@
 #include "screening/ScreeningViewModel.h"
 #include "screening/Tier0Screen.h"
 #include "platform/ISleepCounters.h"
+#include "platform/NotificationPermission.h"
 #include "speech/SpeechController.h"
 #include "TravelItemEditor.h"
 #include "TravelItemViewModel.h"
@@ -57,14 +58,43 @@
 #include <QThreadPool>
 #include <QTimer>
 
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <utility>
+
 #ifdef Q_OS_ANDROID
 #include "capture/AndroidPhotoPicker.h"
 #endif
 
+namespace {
+
+struct LateGate {
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::atomic<bool> stopping{false};
+    bool taskInFlight = false;
+
+    void stopAndWait()
+    {
+        std::unique_lock<std::mutex> lock(mutex);
+        stopping.store(true, std::memory_order_release);
+        cv.wait(lock, [this] { return !taskInFlight; });
+    }
+};
+
+} // namespace
+
 struct AppServices::Late {
+    std::shared_ptr<LateGate> gate = std::make_shared<LateGate>();
     std::unique_ptr<SleepProbe> sleepProbe;
     std::unique_ptr<QtScreenMedia> screenMedia;
+#ifdef Q_OS_ANDROID
+    std::unique_ptr<AndroidPhotoPicker> androidPicker;
+#else
     std::unique_ptr<FolderPhotoPicker> folderPicker;
+#endif
     std::unique_ptr<OnnxFaceBackend> onnx;
     std::unique_ptr<FaceIndex> faces;
     std::unique_ptr<OcecEyeBackend> ocec;
@@ -73,6 +103,25 @@ struct AppServices::Late {
     std::unique_ptr<Tier0Screen> tier0;
     std::unique_ptr<ScreeningService> screening;
     std::unique_ptr<AndroidLibraryScanner> libraryScanner;
+
+    void resetServices()
+    {
+        libraryScanner.reset();
+        screening.reset();
+        tier0.reset();
+        screenBackend.reset();
+        eye.reset();
+        ocec.reset();
+        faces.reset();
+        onnx.reset();
+#ifdef Q_OS_ANDROID
+        androidPicker.reset();
+#else
+        folderPicker.reset();
+#endif
+        screenMedia.reset();
+        sleepProbe.reset();
+    }
 };
 
 AppServices::AppServices()
@@ -80,12 +129,20 @@ AppServices::AppServices()
 {
 }
 
-AppServices::~AppServices() = default;
+AppServices::~AppServices()
+{
+    if (m_late && m_late->gate)
+        m_late->gate->stopAndWait();
+}
 
 int AppServices::run(int argc, char *argv[])
 {
     StartupClock::instance().start();
     StartupClock::instance().mark(QStringLiteral("main_start"));
+
+    if (m_late->gate)
+        m_late->gate->stopAndWait();
+    m_late->gate = std::make_shared<LateGate>();
 
     // Prefer Basic on Android. build-android.ps1 drops the other Controls
     // styles and Qt Test from libs.xml and from libs/ before gradle. Deleting
@@ -141,6 +198,33 @@ int AppServices::run(int argc, char *argv[])
     QtLocationSource productionLocation;
     CaptureController::instance()->setLocationSource(&productionLocation);
     LeaveByViewModel::setProductionLocation(&productionLocation);
+
+    struct RunCleanup {
+        Late *late;
+        std::function<void()> join;
+        ~RunCleanup()
+        {
+            if (late && late->gate)
+                late->gate->stopAndWait();
+            if (join)
+                join();
+            auto *cap = CaptureController::instance();
+            cap->setProductionMedia(nullptr);
+            cap->setSpeech(nullptr);
+            cap->setLocationSource(nullptr);
+            cap->setPicker(nullptr);
+            cap->setFaceIndex(nullptr);
+            cap->setEye(nullptr);
+            cap->setScanner(nullptr);
+            LeaveByViewModel::setProductionLocation(nullptr);
+            ScreeningViewModel::setProductionParts(nullptr, nullptr);
+            MemoriesViewModel::setProductionScreening(nullptr);
+            ContestedSheetModel::install(nullptr);
+            if (late)
+                late->resetServices();
+        }
+    } runCleanup{m_late.get(), joinProbe};
+
     AppPaths::resolve();
     const QString appData = AppPaths::appData();
     // Brief 15 W4 (K-7). The measurement the ladder was waiting for, taken by
@@ -161,7 +245,7 @@ int AppServices::run(int argc, char *argv[])
     m_late->sleepProbe->sample(systemClock().utcNow().toMSecsSinceEpoch());
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app,
                      [this](Qt::ApplicationState state) {
-                         if (state == Qt::ApplicationActive)
+                         if (state == Qt::ApplicationActive && m_late->sleepProbe)
                              m_late->sleepProbe->sample(systemClock().utcNow().toMSecsSinceEpoch());
                      });
 
@@ -172,8 +256,8 @@ int AppServices::run(int argc, char *argv[])
     // choice with a plain string search, the way tst_models pins the backend.
     m_late->screenMedia = std::make_unique<QtScreenMedia>();
 #ifdef Q_OS_ANDROID
-    auto *androidPicker = new AndroidPhotoPicker();
-    CaptureController::instance()->setPicker(androidPicker);
+    m_late->androidPicker = std::make_unique<AndroidPhotoPicker>();
+    CaptureController::instance()->setPicker(m_late->androidPicker.get());
 #else
     m_late->folderPicker = std::make_unique<FolderPhotoPicker>();
     m_late->folderPicker->setSelectFolder(&nativeWinFolderPick);
@@ -287,6 +371,8 @@ int AppServices::run(int argc, char *argv[])
                 QTimer::singleShot(0, startupWindow, [probeWorker]() {
                     CaptureController::releaseStartupScan();
                     ArtworkSession::releaseAfterFirstFrame();
+                    if (OnboardingViewModel::instance()->isOnboarded())
+                        NotificationPermission::ensureNotificationPermission();
 #ifdef Q_OS_ANDROID
                     if (probeWorker && !probeWorker->isRunning())
                         probeWorker->start();
@@ -314,39 +400,64 @@ int AppServices::run(int argc, char *argv[])
     // heavy construction to a pool thread, and the finished objects are wired
     // on the GUI thread. Nothing before the engine.load above may construct
     // any of them; the pool lambda owns them from then on.
-    QTimer::singleShot(0, &app, [this]() {
-        QThreadPool::globalInstance()->start([this]() {
+    const std::shared_ptr<LateGate> gate = m_late->gate;
+    QTimer::singleShot(0, &app, [this, gate]() {
+        {
+            std::lock_guard<std::mutex> lock(gate->mutex);
+            if (gate->stopping.load(std::memory_order_acquire))
+                return;
+            gate->taskInFlight = true;
+        }
+        QThreadPool::globalInstance()->start([this, gate]() {
+            struct FlightGuard {
+                std::shared_ptr<LateGate> g;
+                ~FlightGuard()
+                {
+                    std::lock_guard<std::mutex> lock(g->mutex);
+                    g->taskInFlight = false;
+                    g->cv.notify_all();
+                }
+            } flight{gate};
+            if (gate->stopping.load(std::memory_order_acquire))
+                return;
             const QString appData = AppPaths::appData();
-            m_late->onnx = std::make_unique<OnnxFaceBackend>();
-            m_late->faces = std::make_unique<FaceIndex>(appData, QStringLiteral("personal"));
-            m_late->ocec = std::make_unique<OcecEyeBackend>();
-            m_late->eye = std::make_unique<EyeState>();
+            auto onnx = std::make_unique<OnnxFaceBackend>();
+            if (gate->stopping.load(std::memory_order_acquire))
+                return;
+            auto faces = std::make_unique<FaceIndex>(appData, QStringLiteral("personal"));
+            auto ocec = std::make_unique<OcecEyeBackend>();
+            auto eye = std::make_unique<EyeState>();
+            if (gate->stopping.load(std::memory_order_acquire))
+                return;
             // Brief 19, the screening composition root.
-            //
-            // On a clean clone with no ONNX Runtime and no weights,
-            // OnnxScreenBackend reports ready() == false and CannotClassify
-            // for every still - so `Proposed` stays empty and share stays
-            // unavailable (K3, K7). A build carrying both starts screening
-            // with no further edit to this file.
-            //
-            // No face oracle is installed. K8's OtherChildren rule is an AND
-            // with the face index, and with no oracle the category fires on
-            // the image alone, which is the fail-closed half of that AND. An
-            // oracle built on a face stack that cannot run here would answer
-            // "no unmatched face" for every still and quietly switch the
-            // category off, which is the one direction this brief must never
-            // drift in - see IScreenFaceOracle.h.
-            m_late->screenBackend = std::make_unique<OnnxScreenBackend>();
-            if (!m_late->screenBackend->ready()) {
+            auto screenBackend = std::make_unique<OnnxScreenBackend>();
+            if (!screenBackend->ready()) {
                 qInfo("Screening unavailable: %s",
-                      qUtf8Printable(m_late->screenBackend->refuseReason()));
+                      qUtf8Printable(screenBackend->refuseReason()));
             }
-            m_late->tier0 = std::make_unique<Tier0Screen>();
-            m_late->screening = std::make_unique<ScreeningService>(*m_late->screenBackend);
-            // The eye is the one built above for the capture path, passed by
-            // pointer. A second OcecEyeBackend would load the same model twice
-            // and let the two halves of the app disagree about the same frame.
-            QMetaObject::invokeMethod(QCoreApplication::instance(), [this]() {
+            auto tier0 = std::make_unique<Tier0Screen>();
+            auto screening = std::make_unique<ScreeningService>(*screenBackend);
+            {
+                std::lock_guard<std::mutex> lock(gate->mutex);
+                if (gate->stopping.load(std::memory_order_acquire))
+                    return;
+                m_late->onnx = std::move(onnx);
+                m_late->faces = std::move(faces);
+                m_late->ocec = std::move(ocec);
+                m_late->eye = std::move(eye);
+                m_late->screenBackend = std::move(screenBackend);
+                m_late->tier0 = std::move(tier0);
+                m_late->screening = std::move(screening);
+            }
+            QCoreApplication *coreApp = QCoreApplication::instance();
+            if (!coreApp)
+                return;
+            QMetaObject::invokeMethod(coreApp, [this, gate]() {
+                std::lock_guard<std::mutex> lock(gate->mutex);
+                if (gate->stopping.load(std::memory_order_acquire) || !m_late->faces
+                    || !m_late->onnx || !m_late->eye || !m_late->ocec || !m_late->tier0
+                    || !m_late->screening)
+                    return;
                 m_late->faces->setDetector(m_late->onnx.get());
                 m_late->faces->setEmbedder(m_late->onnx.get());
                 CaptureController::instance()->setFaceIndex(m_late->faces.get());
@@ -358,9 +469,6 @@ int AppServices::run(int argc, char *argv[])
                 CaptureController::instance()->setScanner(m_late->libraryScanner.get());
                 ScreeningViewModel::setProductionParts(m_late->screening.get(),
                                                        m_late->screenMedia.get());
-                // Brief 19 PR 6, K4. The share control and the gallery it opens
-                // read the same service. Two services would let the control
-                // claim a readiness the page then contradicts.
                 MemoriesViewModel::setProductionScreening(m_late->screening.get());
             }, Qt::QueuedConnection);
         });

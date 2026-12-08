@@ -154,9 +154,11 @@ Popup {
                     font.weight: Font.DemiBold
                 }
 
+                opacity: (!Update.isDownloading && Update.canDownload) ? 1.0 : 0.5
+
                 MouseArea {
                     anchors.fill: parent
-                    enabled: !Update.isDownloading
+                    enabled: !Update.isDownloading && Update.canDownload
                     onClicked: Update.downloadAndInstall()
                 }
             }

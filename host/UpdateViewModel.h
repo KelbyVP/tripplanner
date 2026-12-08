@@ -13,6 +13,7 @@ class UpdateViewModel : public QObject
     QML_SINGLETON
 
     Q_PROPERTY(bool hasUpdate READ hasUpdate NOTIFY updateStateChanged)
+    Q_PROPERTY(bool canDownload READ canDownload NOTIFY updateStateChanged)
     Q_PROPERTY(QString latestVersion READ latestVersion NOTIFY updateStateChanged)
     Q_PROPERTY(QString currentVersion READ currentVersion NOTIFY updateStateChanged)
     Q_PROPERTY(QString notes READ notes NOTIFY updateStateChanged)
@@ -25,12 +26,15 @@ public:
     static UpdateViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
     bool hasUpdate() const { return m_hasUpdate; }
+    bool canDownload() const;
     QString latestVersion() const { return m_info.version; }
     QString currentVersion() const;
     QString notes() const { return m_info.notes; }
     bool isDownloading() const { return m_isDownloading; }
     qreal downloadProgress() const { return m_progress; }
     QString statusMessage() const { return m_statusMessage; }
+
+    QUrl resolvedDownloadUrl() const;
 
     Q_INVOKABLE void checkForUpdate();
     Q_INVOKABLE void downloadAndInstall();
@@ -44,6 +48,8 @@ signals:
     void statusChanged();
 
 private:
+    UpdateArtifact activeArtifact() const;
+
     UpdateService *m_service{nullptr};
     UpdateInfo m_info;
     bool m_hasUpdate{false};

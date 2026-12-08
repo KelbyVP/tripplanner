@@ -154,7 +154,12 @@ Flickable {
         MediaPlayer {
             id: tileVoice
             objectName: "memoriesRowVoice"
-            source: row.fileUrl
+            audioOutput: AudioOutput {}
+            source: row.kind === "voice" ? row.fileUrl : ""
+            onPlaybackStateChanged: {
+                if (tileVoice.playbackState === MediaPlayer.StoppedState && row.playing)
+                    row.playing = false
+            }
         }
 
         // Voice tiles have no poster; show the stored transcript.

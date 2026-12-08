@@ -53,6 +53,17 @@ int UpdateService::versionCodeFrom(const QString &version)
     return AppVersion::versionCodeFrom(version);
 }
 
+UpdatePlatform UpdateService::currentPlatform()
+{
+#if defined(Q_OS_ANDROID)
+    return UpdatePlatform::AndroidArm64;
+#elif defined(Q_OS_WIN)
+    return UpdatePlatform::WindowsX64;
+#else
+    return UpdatePlatform::Unsupported;
+#endif
+}
+
 bool UpdateService::isUpdateAvailable(const UpdateInfo &remote,
                                       const QString &installedVersion,
                                       int installedCode)
@@ -64,6 +75,20 @@ bool UpdateService::isUpdateAvailable(const UpdateInfo &remote,
     if (remote.versionCode > 0 && installedCode > 0)
         return isNewerVersionCode(remote.versionCode, installedCode);
     return false;
+}
+
+bool UpdateService::isUpdateAvailableForPlatform(const UpdateInfo &remote,
+                                                 const QString &installedVersion,
+                                                 int installedCode,
+                                                 UpdatePlatform platform)
+{
+    if (!isUpdateAvailable(remote, installedVersion, installedCode))
+        return false;
+    if (!remote.hasAnyPlatformArtifact())
+        return true;
+    if (platform == UpdatePlatform::Unsupported)
+        return false;
+    return remote.artifactForPlatform(platform).isValid();
 }
 
 void UpdateService::checkForUpdate()
@@ -122,7 +147,10 @@ void UpdateService::checkForUpdate()
             return;
         }
 
-        const bool available = isUpdateAvailable(info, m_currentVersion, m_currentVersionCode);
+        const UpdatePlatform platform = currentPlatform();
+        const bool available = (platform == UpdatePlatform::Unsupported)
+            ? isUpdateAvailable(info, m_currentVersion, m_currentVersionCode)
+            : isUpdateAvailableForPlatform(info, m_currentVersion, m_currentVersionCode, platform);
 
         qInfo() << "[UpdateService] Update checked. Available:" << available
                 << "remote:" << info.version << "installed:" << m_currentVersion

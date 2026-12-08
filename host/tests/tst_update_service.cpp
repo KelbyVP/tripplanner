@@ -107,6 +107,7 @@ private slots:
     void trailingSlashStillReadsLatestJson();
     void downloadUpdateRejectsUnwritablePart();
     void downloadUpdateRejectsRenameOntoDirectory();
+    void manifestParsesWindowsAndAndroidPlatformArtifacts();
 };
 
 void TstUpdateService::testVersionCompare()
@@ -511,6 +512,56 @@ void TstUpdateService::downloadUpdateRejectsRenameOntoDirectory()
     service.downloadUpdate(artifact, target);
     QVERIFY(failSpy.wait(5000));
     QCOMPARE(failSpy.at(0).at(0).toString(), QStringLiteral("Failed to rename downloaded file"));
+}
+
+void TstUpdateService::manifestParsesWindowsAndAndroidPlatformArtifacts()
+{
+    QJsonObject android;
+    android.insert(QStringLiteral("url"), QStringLiteral("https://example.com/tp.apk"));
+    android.insert(QStringLiteral("sha256"), QStringLiteral("AA11"));
+    android.insert(QStringLiteral("size"), 1234);
+    QJsonObject windows;
+    windows.insert(QStringLiteral("url"), QStringLiteral("https://example.com/tp-win64.exe"));
+    windows.insert(QStringLiteral("sha256"), QStringLiteral("BB22"));
+    windows.insert(QStringLiteral("size"), 5678);
+    QJsonObject platforms;
+    platforms.insert(QStringLiteral("android-arm64"), android);
+    platforms.insert(QStringLiteral("windows-x64"), windows);
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), QStringLiteral("0.7.0"));
+    root.insert(QStringLiteral("versionCode"), 700);
+    root.insert(QStringLiteral("platforms"), platforms);
+
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
+                QJsonDocument(root).toJson(QJsonDocument::Compact));
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.6.41"));
+    UpdateService svc;
+    svc.setUpdateBaseUrl(http.baseUrl().toString());
+    UpdateInfo captured;
+    bool gotSignal = false;
+    QObject::connect(&svc, &UpdateService::updateChecked, [&captured, &gotSignal](bool, const UpdateInfo &info) {
+        captured = info;
+        gotSignal = true;
+    });
+    QSignalSpy spy(&svc, &UpdateService::updateChecked);
+    svc.checkForUpdate();
+    QVERIFY(spy.wait(5000));
+    QVERIFY(gotSignal);
+    QCOMPARE(captured.androidArtifact.url, QUrl(QStringLiteral("https://example.com/tp.apk")));
+    QCOMPARE(captured.androidArtifact.sha256, QStringLiteral("aa11"));
+    QCOMPARE(captured.windowsArtifact.url, QUrl(QStringLiteral("https://example.com/tp-win64.exe")));
+    QCOMPARE(captured.windowsArtifact.sha256, QStringLiteral("bb22"));
+    QVERIFY(UpdateService::isUpdateAvailableForPlatform(captured, QStringLiteral("0.6.41"), 641, UpdatePlatform::AndroidArm64));
+    QVERIFY(UpdateService::isUpdateAvailableForPlatform(captured, QStringLiteral("0.6.41"), 641, UpdatePlatform::WindowsX64));
+
+    UpdateInfo androidOnly;
+    androidOnly.version = QStringLiteral("0.7.0");
+    androidOnly.versionCode = 700;
+    androidOnly.androidArtifact = captured.androidArtifact;
+    QVERIFY(UpdateService::isUpdateAvailableForPlatform(androidOnly, QStringLiteral("0.6.41"), 641, UpdatePlatform::AndroidArm64));
+    QVERIFY(!UpdateService::isUpdateAvailableForPlatform(androidOnly, QStringLiteral("0.6.41"), 641, UpdatePlatform::WindowsX64));
 }
 
 QTEST_MAIN(TstUpdateService)

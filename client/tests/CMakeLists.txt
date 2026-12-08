@@ -55,6 +55,8 @@ tp_add_cpp_test(tst_device_identity tst_device_identity.cpp
 tp_add_cpp_test(tst_platform_capabilities tst_platform_capabilities.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_notification_permission tst_notification_permission.cpp
+    LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_action_registry tst_action_registry.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
@@ -210,6 +212,32 @@ target_sources(tst_screen_backend PRIVATE
     "${CMAKE_SOURCE_DIR}/client/vision-onnx/OnnxScreenBackend.cpp"
     "${CMAKE_SOURCE_DIR}/client/vision-onnx/OrtSession.cpp"
     "${CMAKE_SOURCE_DIR}/client/vision-onnx/OrtRuntime.cpp")
+
+set(_tp_ort_test_res "${CMAKE_CURRENT_BINARY_DIR}/ort_test_resources")
+file(WRITE "${_tp_ort_test_res}/models/ocec.onnx" "WEIGHTS_OCEC")
+file(WRITE "${_tp_ort_test_res}/models/sface.onnx" "WEIGHTS_SFACE")
+file(WRITE "${_tp_ort_test_res}/models/yunet.onnx" "WEIGHTS_YUNET")
+file(WRITE "${_tp_ort_test_res}/models/my_yunet.onnx" "WEIGHTS_DECOY_MY_YUNET")
+file(WRITE "${_tp_ort_test_res}/models/clip_vision_int8.onnx" "WEIGHTS_CLIP")
+file(WRITE "${_tp_ort_test_res}/models/screen_prompts.json" "{\"prompts_version\":\"test\"}")
+file(WRITE "${_tp_ort_test_res}/models/shared.onnx" "WEIGHTS_MODELS_SHARED")
+file(WRITE "${_tp_ort_test_res}/alt/shared.onnx" "WEIGHTS_ALT_SHARED")
+tp_add_cpp_test(tst_ort_session tst_ort_session.cpp
+    LIBRARIES TripPlannerClient)
+target_sources(tst_ort_session PRIVATE
+    "${CMAKE_SOURCE_DIR}/client/vision-onnx/OrtSession.cpp")
+qt_add_resources(tst_ort_session tp_ort_session_models
+    PREFIX "/tp_ort_test"
+    BASE "${_tp_ort_test_res}"
+    FILES
+        "${_tp_ort_test_res}/models/ocec.onnx"
+        "${_tp_ort_test_res}/models/sface.onnx"
+        "${_tp_ort_test_res}/models/yunet.onnx"
+        "${_tp_ort_test_res}/models/my_yunet.onnx"
+        "${_tp_ort_test_res}/models/clip_vision_int8.onnx"
+        "${_tp_ort_test_res}/models/screen_prompts.json"
+        "${_tp_ort_test_res}/models/shared.onnx"
+        "${_tp_ort_test_res}/alt/shared.onnx")
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 tp_add_cpp_test(tst_capture_take_park tst_capture_take_park.cpp

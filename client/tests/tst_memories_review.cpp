@@ -19,6 +19,7 @@ private slots:
     void trashOpenBindsTrashItems();
     void restoreActsOnATrashRow();
     void detailPaintsSelectedSourceOrPoster();
+    void voiceTileBindsAudioOutputAndGuardsNonVoiceSource();
     void memoriesPageRoutesCaptureThroughSingleton();
     void kindFilterNarrowsVisibleRows();
 };
@@ -152,6 +153,25 @@ void TstMemoriesReview::detailPaintsSelectedSourceOrPoster()
     QVERIFY2(stillBlock.lastIndexOf("return Memories.selectedPoster")
                  > qMax(sourceFallback, 0),
              "the non-photo leg of the photo Image returns the poster only");
+}
+
+void TstMemoriesReview::voiceTileBindsAudioOutputAndGuardsNonVoiceSource()
+{
+    QFile region(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/qml/MemoriesListRegion.qml"));
+    QVERIFY(region.open(QIODevice::ReadOnly));
+    const QByteArray qml = region.readAll();
+    const int playerAt = qml.indexOf("MediaPlayer");
+    QVERIFY2(playerAt >= 0, "MemoriesListRegion must carry the voice MediaPlayer");
+    const int afterPlayer = qml.indexOf("// Voice tiles", playerAt);
+    const QByteArray playerBlock = qml.mid(
+        playerAt, (afterPlayer > playerAt ? afterPlayer : qml.size()) - playerAt);
+    QVERIFY2(playerBlock.contains("objectName: \"memoriesRowVoice\""),
+             "voice MediaPlayer must keep objectName memoriesRowVoice");
+    QVERIFY2(playerBlock.contains("audioOutput: AudioOutput"),
+             "Qt 6 MediaPlayer requires an explicit AudioOutput binding");
+    QVERIFY2(playerBlock.contains("row.kind === \"voice\" ? row.fileUrl : \"\""),
+             "voice MediaPlayer must not bind photo or video URLs");
 }
 
 void TstMemoriesReview::memoriesPageRoutesCaptureThroughSingleton()

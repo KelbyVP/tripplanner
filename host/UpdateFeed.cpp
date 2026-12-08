@@ -6,6 +6,25 @@
 
 namespace UpdateFeed {
 
+namespace {
+
+UpdateArtifact parsePlatformArtifact(const QJsonObject &obj, const QString &fallbackUrl)
+{
+    UpdateArtifact out;
+    if (obj.isEmpty()) {
+        const QString trimmed = fallbackUrl.trimmed();
+        if (!trimmed.isEmpty())
+            out.url = QUrl(trimmed);
+        return out;
+    }
+    out.url = QUrl(obj.value(QStringLiteral("url")).toString().trimmed());
+    out.sha256 = obj.value(QStringLiteral("sha256")).toString().trimmed().toLower();
+    out.size = static_cast<qint64>(obj.value(QStringLiteral("size")).toDouble(0));
+    return out;
+}
+
+} // namespace
+
 bool fromManifest(const QByteArray &bytes, UpdateInfo *info, QString *error)
 {
     const QJsonDocument doc = QJsonDocument::fromJson(bytes);
@@ -24,18 +43,12 @@ bool fromManifest(const QByteArray &bytes, UpdateInfo *info, QString *error)
     info->notes = root.value(QStringLiteral("notes")).toString();
 
     const QJsonObject platforms = root.value(QStringLiteral("platforms")).toObject();
-    const QJsonObject androidObj = platforms.value(QStringLiteral("android-arm64")).toObject();
-    if (androidObj.isEmpty()) {
-        const QString fallbackUrl = root.value(QStringLiteral("apkUrl")).toString();
-        if (!fallbackUrl.isEmpty())
-            info->androidArtifact.url = QUrl(fallbackUrl);
-    } else {
-        info->androidArtifact.url = QUrl(androidObj.value(QStringLiteral("url")).toString());
-        info->androidArtifact.sha256 =
-            androidObj.value(QStringLiteral("sha256")).toString().trimmed().toLower();
-        info->androidArtifact.size =
-            static_cast<qint64>(androidObj.value(QStringLiteral("size")).toDouble(0));
-    }
+    info->androidArtifact = parsePlatformArtifact(
+        platforms.value(QStringLiteral("android-arm64")).toObject(),
+        root.value(QStringLiteral("apkUrl")).toString());
+    info->windowsArtifact = parsePlatformArtifact(
+        platforms.value(QStringLiteral("windows-x64")).toObject(),
+        root.value(QStringLiteral("windowsUrl")).toString());
     return true;
 }
 
