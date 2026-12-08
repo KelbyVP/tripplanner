@@ -145,6 +145,16 @@ updateRule = @request.auth.id != "" && scope.owners.id ?= @request.auth.id
 deleteRule = @request.auth.id != "" && scope.owners.id ?= @request.auth.id
 ```
 
+**T3O — Owner only.** Destination credentials and references only a scope owner may read or write.
+
+```
+listRule   = @request.auth.id != "" && scope.owners.id ?= @request.auth.id
+viewRule   = @request.auth.id != "" && scope.owners.id ?= @request.auth.id
+createRule = @request.auth.id != "" && scope.owners.id ?= @request.auth.id
+updateRule = @request.auth.id != "" && scope.owners.id ?= @request.auth.id
+deleteRule = @request.auth.id != "" && scope.owners.id ?= @request.auth.id
+```
+
 **T4 — Author only.** The row is invisible to the rest of the scope until the author
 promotes it. Sensitive media before consent lands here.
 
@@ -367,7 +377,7 @@ second scope. Invariant I5 makes the empty state the correct result, not a defec
 | Collection | Template | Notes |
 |---|---|---|
 | `conflicts` | T6 | Narrowed by migration `020` to the participants and the scope owners; T1 showed a contested row to the whole scope. `participants` is denormalized from `versions[].by` by `assertConflictParticipants` (§6, TDD-01 §6.9), because the rule references the field |
-| `backup_targets` | T3 | Owner-only. One row per scope, held by a unique index on `scope`. A destination is a cloud account, not a file path. Fields `provider` (`google_drive`), `account_id`, `folder_id`, `token_ref` (a reference to the stored OAuth token, never the token), `encrypt`, `key_ref`, `last_run_at`, `last_verified_at`. A scope with no row is reported as unbacked, never defaulted to another person's destination. TDD-01 §6.8.7 |
+| `backup_targets` | T3O | Owner-only (narrowed from T3 by migration `025` so non-owner members cannot read Drive references). One row per scope, held by a unique index on `scope`. A destination is a cloud account, not a file path. Fields `provider` (`google_drive`), `account_id`, `folder_id`, `token_ref` (a reference to the stored OAuth token, never the token), `encrypt`, `key_ref`, `last_run_at`, `last_verified_at`. A scope with no row is reported as unbacked, never defaulted to another person's destination. TDD-01 §6.8.7 |
 | `claims` | T5 | Plane 3b. Many source claims on one `(subject_ref, key)` coexist, which is the constraint `facts` must not have. `AFTER_WRITE` `assertSourceLicense` runs on `sources`, not here |
 | `ships` | T5 | Plane 3b reference data |
 | `decks` | T5 | Plane 3b reference data |

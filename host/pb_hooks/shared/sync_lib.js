@@ -112,6 +112,8 @@ function rowContext(envelope, server) {
     serverRev: serverRev,
     by: String(env.user_id || ""),
     at: String(env.updated_at || ""),
+    serverAuthor: String(srv.author || "").trim(),
+    serverAt: String(srv.updated_at || ""),
   }
 }
 
@@ -159,6 +161,14 @@ function decideChangedFields(ctx) {
     })
     if (outcome === CONFLICT) {
       conflicts.push(field)
+      if (ctx.serverAuthor && ctx.serverAuthor !== ctx.by) {
+        versions.push({
+          field: field,
+          by: ctx.serverAuthor,
+          at: ctx.serverAt,
+          value: ctx.serverValues[field],
+        })
+      }
       versions.push({ field: field, by: ctx.by, at: ctx.at, value: entry.value })
       continue
     }
@@ -422,11 +432,16 @@ function isPushable(collection) {
  * @returns {string[][]|null}
  */
 function pushConjuncts(template, action) {
-  if (action !== "update" && action !== "delete") return null
+  if (action !== "create" && action !== "update" && action !== "delete") return null
   var rules = require("../collection_rules.js")
   var spec = rules.RULES[template]
   if (!spec) return null
-  var rule = action === "update" ? spec.updateRule : spec.deleteRule
+  var rule =
+    action === "create"
+      ? spec.createRule
+      : action === "update"
+      ? spec.updateRule
+      : spec.deleteRule
   if (!rule) return null
   return ruleConjuncts(rule, ruleAtoms(rules))
 }

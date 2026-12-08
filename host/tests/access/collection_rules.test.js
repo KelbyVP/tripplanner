@@ -122,6 +122,12 @@ describe("collection_rules RULES", () => {
     assert.equal(RULES.T3.updateRule, AUTH + " && " + SO)
     assert.equal(RULES.T3.deleteRule, AUTH + " && " + SO)
 
+    assert.equal(RULES.T3O.listRule, AUTH + " && " + SO)
+    assert.equal(RULES.T3O.viewRule, AUTH + " && " + SO)
+    assert.equal(RULES.T3O.createRule, AUTH + " && " + SO)
+    assert.equal(RULES.T3O.updateRule, AUTH + " && " + SO)
+    assert.equal(RULES.T3O.deleteRule, AUTH + " && " + SO)
+
     assert.equal(RULES.T4.listRule, AUTH + " && " + BY)
     assert.equal(RULES.T4.viewRule, AUTH + " && " + BY)
     assert.equal(RULES.T4.createRule, AUTH + " && " + SM)

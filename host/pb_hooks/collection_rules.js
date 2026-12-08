@@ -41,6 +41,16 @@ var RULES = {
     updateRule: AUTH + " && " + SO,
     deleteRule: AUTH + " && " + SO,
   },
+  // T3O - owner-only read and write. Used for backup_targets (migration 025) so
+  // non-owner scope members cannot read a partner's connected Google Drive
+  // account_id, folder_id, token_ref, or key_ref.
+  T3O: {
+    listRule: AUTH + " && " + SO,
+    viewRule: AUTH + " && " + SO,
+    createRule: AUTH + " && " + SO,
+    updateRule: AUTH + " && " + SO,
+    deleteRule: AUTH + " && " + SO,
+  },
   T4: {
     listRule: AUTH + " && " + BY,
     viewRule: AUTH + " && " + BY,
@@ -166,7 +176,7 @@ var TEMPLATE_OF = {
   invites: "T5",
   published_media: "T1",
   album_exclusions: "T3",
-  backup_targets: "T3",
+  backup_targets: "T3O",
   claims: "T5",
   ships: "T5",
   decks: "T5",

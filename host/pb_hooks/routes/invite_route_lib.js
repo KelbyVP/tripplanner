@@ -24,12 +24,20 @@ function ownedScopeIds(app, userId) {
 }
 
 /**
- * POST /api/tp/invite - mint an invite (step 1.7).
- *
- * Transactional in the sense 6.4.14 asks for: the ownership check runs over
- * every named scope BEFORE anything is created, so a request naming one scope
- * the caller does not own creates no user, no membership and no invite.
+ * Mint a dedicated personal home scope owned by the invitee at invite time so a
+ * partner does not end up writing T4 rows into the inviter's personal scope.
  */
+function createPersonalScope(app, inviteeId, labelHint) {
+  var record = new Record(app.findCollectionByNameOrId("scopes"))
+  var label = String(labelHint || "Personal").trim().slice(0, 120) || "Personal"
+  record.set("label", label)
+  record.set("owners", [String(inviteeId)])
+  record.set("editors", [String(inviteeId)])
+  record.set("members", [String(inviteeId)])
+  app.save(record)
+  return record
+}
+
 function postInvite(e) {
   var userId = callerId(e)
   if (!userId) throw new ForbiddenError("authentication required")
@@ -40,38 +48,40 @@ function postInvite(e) {
   var email = String(body.email).trim()
   var invitee = findUserByEmail(e.app, email)
   if (!invitee) invitee = createUser(e.app, email, String(body.name || ""))
+  var inviteeId = String(invitee.id)
 
-  var scopes = [String(body.home_scope)].concat(
-    Array.isArray(body.granted_scopes) ? body.granted_scopes : []
-  )
+  var homeScope = String(body.home_scope || "").trim()
+  if (inviteLib.wantsAutoHomeScope(body)) {
+    var hint = String(body.home_scope_label || body.name || email.split("@")[0] || "Personal")
+    homeScope = String(createPersonalScope(e.app, inviteeId, hint).id)
+  }
+
+  var granted = inviteLib.cleanScopeIds(body.granted_scopes)
+  var scopes = inviteLib.cleanScopeIds([homeScope].concat(granted))
   for (var i = 0; i < scopes.length; i++) {
-    addMember(e.app, String(scopes[i]), String(invitee.id))
+    addMember(e.app, scopes[i], inviteeId)
+  }
+  var editorScopes = inviteLib.editorScopesFor(body)
+  for (var j = 0; j < editorScopes.length; j++) {
+    addEditor(e.app, editorScopes[j], inviteeId)
   }
 
   var invite = new Record(e.app.findCollectionByNameOrId("invites"))
   invite.set("code", mintUniqueCode(e.app))
   invite.set("user", invitee.id)
-  invite.set("home_scope", String(body.home_scope))
-  invite.set("granted_scopes", body.granted_scopes || [])
+  invite.set("home_scope", homeScope)
+  invite.set("granted_scopes", granted)
   invite.set("redeemed", false)
   invite.set("created_by", userId)
   e.app.save(invite)
 
   return e.json(200, {
     code: invite.get("code"),
-    user: String(invitee.id),
-    home_scope: String(body.home_scope),
+    user: inviteeId,
+    home_scope: homeScope,
   })
 }
 
-/**
- * A code no invite already carries. The unique index is the real guard.
- *
- * `rand` is an argument rather than a module binding a test can swap: a
- * CommonJS export reassigned from outside does not change the call inside this
- * function, so a stubbed `routes.randomInt` would have looked stubbed and run
- * the real one.
- */
 function mintUniqueCode(app, rand) {
   var draw = typeof rand === "function" ? rand : randomInt
   for (var attempt = 0; attempt < 8; attempt++) {
@@ -116,12 +126,27 @@ function addMember(app, scopeId, userId) {
   return true
 }
 
+/** Grant editor standing (and membership) on a scope at mint. */
+function addEditor(app, scopeId, userId) {
+  var scope = app.findRecordById("scopes", scopeId)
+  var members = scopeLib.asIdList(scope.get("members"))
+  var editors = scopeLib.asIdList(scope.get("editors"))
+  var changed = false
+  if (members.indexOf(userId) < 0) {
+    scope.set("members", members.concat([userId]))
+    changed = true
+  }
+  if (editors.indexOf(userId) < 0) {
+    scope.set("editors", editors.concat([userId]))
+    changed = true
+  }
+  if (changed) app.save(scope)
+  return changed
+}
+
 /**
- * POST /api/tp/register - redeem a code and create the device (step 1.8).
- *
- * The one path that creates a `devices` row. It checks `redeemed` and nothing
- * else: no expiry (D25), and no membership work at all, because 7.5 forbids the
- * route from acting on `home_scope` or `granted_scopes`.
+ * POST /api/tp/register - redeem a code, create the device, and issue a live
+ * PocketBase user auth JWT so passwordless invitees can immediately sync.
  */
 function postRegister(e) {
   var body = bodyOf(e)
@@ -133,9 +158,11 @@ function postRegister(e) {
   )
   if (errors.length) badRequest(errors)
 
+  var userId = scopeLib.asId(invite.get("user"))
+  var homeScope = scopeLib.asId(invite.get("home_scope"))
   var values = inviteLib.deviceBodyFor(body, {
-    user: invite.get("user"),
-    home_scope: invite.get("home_scope"),
+    user: userId,
+    home_scope: homeScope,
   })
   var device = new Record(e.app.findCollectionByNameOrId("devices"))
   for (var key in values) device.set(key, values[key])
@@ -145,26 +172,33 @@ function postRegister(e) {
   invite.set("redeemed_on", new Date().toISOString())
   e.app.save(invite)
 
-  return e.json(200, { device: String(device.id), user: String(invite.get("user")) })
-}
+  var token = ""
+  try {
+    var userRec = e.app.findRecordById("users", userId)
+    if (userRec && typeof userRec.newAuthToken === "function") {
+      token = String(userRec.newAuthToken() || "")
+    }
+  } catch (err) {
+    token = ""
+  }
 
-/**
- * POST /api/tp/sync/push - the merge route (step 1.14).
- *
- * 6.9: merge runs only here, because model hooks have no request body and a
- * three-way merge needs the value the writer started from. The route checks
- * membership itself - the model kernel enforces scope derivation and
- * immutability on the save it makes, but membership needs a requester and is a
- * request-level question.
- */
+  return e.json(200, {
+    device: String(device.id),
+    user: userId,
+    home_scope: homeScope,
+    token: token,
+  })
+}
 
 module.exports = {
   ownedScopeIds: ownedScopeIds,
+  createPersonalScope: createPersonalScope,
   mintUniqueCode: mintUniqueCode,
   findInviteByCode: findInviteByCode,
   findUserByEmail: findUserByEmail,
   createUser: createUser,
   addMember: addMember,
+  addEditor: addEditor,
   postInvite: postInvite,
   postRegister: postRegister,
   randomInt: randomInt,

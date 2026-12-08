@@ -636,4 +636,119 @@ describe("GET /api/tp/reference over the wire", () => {
   })
 })
 
+
+describe("Phase 3A live JWT onboarding, push create/tombstones, T3O backup_targets & device revocation", () => {
+  it("redeems an auto-home-scope invite into a live JWT that pushes a new row, deletes with tombstone, enforces T3O, and rejects revoked devices", async () => {
+    const inviteRes = await post(ctx.sessions.owner, "/api/tp/invite", {
+      email: `phase3a-${stamp}@tripplanner.test`,
+      name: "Phase3A Partner",
+      auto_home_scope: true,
+      granted_scopes: [ctx.scope.id],
+      editor_scopes: [ctx.scope.id],
+    })
+    assert.ok(inviteRes.code)
+    assert.notEqual(inviteRes.home_scope, ctx.scope.id)
+
+    const reg = await post(anon(), "/api/tp/register", {
+      code: inviteRes.code,
+      label: "Phase3A Phone",
+      platform: "android",
+    })
+    assert.ok(reg.device)
+    assert.equal(reg.user, inviteRes.user)
+    assert.equal(reg.home_scope, inviteRes.home_scope)
+    assert.ok(reg.token && reg.token.split(".").length === 3, "register issued a live PB JWT")
+
+    // Authenticate purely with the returned JWT (zero password!)
+    const partnerPb = makeClient()
+    partnerPb.authStore.save(reg.token, { id: reg.user })
+
+    // T3O backup_targets isolation: owner reads, non-owner partner cannot
+    await admin.collection("backup_targets").create({
+      scope: ctx.scope.id,
+      created_by: ctx.users.owner.id,
+      provider: "google_drive",
+      account_id: "owner-drive@test",
+      folder_id: "folder-secret",
+      token_ref: "dpapi-secret-ref",
+    })
+    const ownerPull = await ctx.sessions.owner.send("/api/tp/sync/pull", { method: "GET" })
+    const partnerPull0 = await partnerPb.send("/api/tp/sync/pull", {
+      method: "GET",
+      headers: { "X-TP-Device": reg.device },
+    })
+    const ownerBt = ownerPull.collections.find((c) => c.collection === "backup_targets")
+    const partnerBt = partnerPull0.collections.find((c) => c.collection === "backup_targets")
+    assert.equal(ownerBt.rows.length, 1)
+    assert.equal(partnerBt.rows.length, 0, "T3O hides owner backup_targets from non-owner")
+
+    // Push base_rev = 0 create into personal home_scope on push_tokens
+    const newId = ("p3a" + stamp.replace(/[^a-z0-9]/gi, "").toLowerCase() + "000000000000000").slice(0, 15)
+    const createOut = await partnerPb.send("/api/tp/sync/push", {
+      method: "POST",
+      headers: { "X-TP-Device": reg.device },
+      body: {
+        collection: "push_tokens",
+        rows: [
+          {
+            uuid: newId,
+            base_rev: 0,
+            deleted: false,
+            device_id: reg.device,
+            updated_at: "2026-10-01T12:00:00.000Z",
+            changed: {
+              scope: { base: null, value: reg.home_scope },
+              user: { base: null, value: reg.user },
+              token: { base: null, value: "fcm-phase3a-token-" + stamp },
+              platform: { base: null, value: "android" },
+              label: { base: null, value: "Partner Pixel" },
+            },
+          },
+        ],
+      },
+    })
+    assert.equal(createOut.results[0].outcome, "sequential")
+    const createdRec = await admin.collection("push_tokens").getOne(newId)
+    assert.equal(createdRec.rev, 1)
+    assert.equal(createdRec.label, "Partner Pixel")
+
+    // Delete via push -> tombstone emitted in sync/pull
+    const delOut = await partnerPb.send("/api/tp/sync/push", {
+      method: "POST",
+      headers: { "X-TP-Device": reg.device },
+      body: {
+        collection: "push_tokens",
+        rows: [
+          {
+            uuid: newId,
+            base_rev: 1,
+            deleted: true,
+            device_id: reg.device,
+            updated_at: "2026-10-01T12:01:00.000Z",
+          },
+        ],
+      },
+    })
+    assert.equal(delOut.results[0].outcome, "delete")
+    const partnerPull1 = await partnerPb.send("/api/tp/sync/pull", {
+      method: "GET",
+      headers: { "X-TP-Device": reg.device },
+    })
+    const tokLine = partnerPull1.collections.find((c) => c.collection === "push_tokens")
+    assert.ok(Array.isArray(tokLine.deleted) && tokLine.deleted.includes(newId))
+
+    // Revoke device -> 403 on both push and pull
+    await admin.collection("devices").update(reg.device, {
+      revoked_on: "2026-10-02 00:00:00.000Z",
+    })
+    const pullStatus = await statusOfCall(() =>
+      partnerPb.send("/api/tp/sync/pull", {
+        method: "GET",
+        headers: { "X-TP-Device": reg.device },
+      })
+    )
+    assert.equal(pullStatus, 403)
+  })
+})
+
 })

@@ -25,12 +25,13 @@ const syncedPack = require(join(root, "host/pb_hooks/synced_collections_pack.js"
 /** A record stand-in: a values bag with the PocketBase getters. */
 function makeRecord(collection, values) {
   const data = { ...values }
-  return {
+  const rec = {
     id: data.id || "",
     collectionName: collection,
     get: (k) => data[k],
     set: (k, v) => {
       data[k] = v
+      if (k === "id") rec.id = String(v || "")
     },
     setRandomPassword: () => {
       data.password = "generated"
@@ -38,6 +39,7 @@ function makeRecord(collection, values) {
     collection: () => ({ name: collection }),
     data,
   }
+  return rec
 }
 
 /** A PocketBase app stand-in holding rows in memory. */
@@ -89,23 +91,33 @@ function makeApp(seed) {
     },
     findRecordsByFilter(collection, filter, sort, limit, offset, params) {
       const list = this.list(collection)
-      if (String(filter).trim() === "") {
-        return list.slice()
+      const f = String(filter || "").trim()
+      let matched
+      if (f === "") {
+        matched = list.slice()
+      } else if (f.indexOf("owners.id ?=") === 0) {
+        matched = list.filter((r) => (r.get("owners") || []).includes(params.u))
+      } else if (f.indexOf("members.id ?=") === 0) {
+        matched = list.filter((r) => (r.get("members") || []).includes(params.u))
+      } else if (f.indexOf("scope = {:") === 0) {
+        const wanted = new Set(Object.values(params || {}).map(String))
+        matched = list.filter((r) => wanted.has(String(r.get("scope"))))
+      } else {
+        const field = f.split(" ")[0]
+        matched = list.filter((r) => String(r.get(field)) === String(params.r))
       }
-      if (filter.indexOf("owners.id ?=") === 0) {
-        return list.filter((r) => (r.get("owners") || []).includes(params.u))
-      }
-      const field = filter.split(" ")[0]
-      return list.filter((r) => String(r.get(field)) === String(params.r))
+      const start = Number(offset) > 0 ? Number(offset) : 0
+      const end = Number(limit) > 0 ? start + Number(limit) : matched.length
+      return matched.slice(start, end)
     },
     save(record) {
       if (!record.id) {
         record.id = "new" + nextId++
         record.data.id = record.id
-        const name = record.collectionName
-        if (!rows.has(name)) rows.set(name, [])
-        rows.get(name).push(record)
       }
+      const name = record.collectionName
+      if (!rows.has(name)) rows.set(name, [])
+      if (!rows.get(name).includes(record)) rows.get(name).push(record)
       saved.push(record)
     },
     delete(record) {
@@ -118,13 +130,13 @@ function makeApp(seed) {
 }
 
 /** A route event stand-in. `json` records what the route answered. */
-function makeEvent(app, { auth, body, query } = {}) {
+function makeEvent(app, { auth, body, query, headers } = {}) {
   const answered = []
   return {
     app,
     auth: auth === undefined ? null : auth,
     answered,
-    requestInfo: () => ({ body: body || {}, query: query || {} }),
+    requestInfo: () => ({ body: body || {}, query: query || {}, headers: headers || {} }),
     json(status, payload) {
       answered.push({ status, payload })
       return { status, payload }
@@ -1074,13 +1086,13 @@ describe("GET /api/tp/sync/pull", () => {
     assert.equal(rowsOf(pull(app, "kelby"), "packing_plans").length, 1)
     assert.equal(rowsOf(pull(app, "kelby"), "push_tokens").length, 1)
     assert.equal(rowsOf(pull(app, "kelby"), "backup_targets").length, 1)
-    // jill is a member and nothing else: the T1 plan and the T3 backup target
-    // read on membership, but the T4 token reads on authorship - hers to read
-    // only if she authored it, and she did not.
+    // jill is a member and nothing else: the T1 plan reads on membership,
+    // while T3O backup_targets reads on ownership and T4 push_tokens reads on
+    // authorship - neither is hers to read.
     const jill = pull(app, "jill")
     assert.equal(rowsOf(jill, "packing_plans").length, 1)
     assert.deepEqual(rowsOf(jill, "push_tokens"), [])
-    assert.equal(rowsOf(jill, "backup_targets").length, 1)
+    assert.deepEqual(rowsOf(jill, "backup_targets"), [])
   })
 
   it("carries uuid, rev and the row's values, with the json column read as a value (expected)", () => {
@@ -1235,5 +1247,191 @@ describe("route helpers", () => {
     const app = makeApp({ scopes: [{ id: "s1", members: ["a"] }] })
     assert.equal(routes.addMember(app, "s1", "b"), true)
     assert.equal(routes.addMember(app, "s1", "b"), false)
+  })
+})
+
+describe("Phase 3A auth, sync create/tombstone, device revocation & scoped paginated pull", () => {
+  it("mints a personal home_scope + editor grants and issues a JWT on register", () => {
+    const app = makeApp({
+      users: [{ id: "kelby", email: "kelby@test" }],
+      scopes: [
+        { id: "tripScope", label: "Trip", owners: ["kelby"], editors: ["kelby"], members: ["kelby"] },
+      ],
+      invites: [],
+      devices: [],
+    })
+    const inviteOut = routes.postInvite(
+      makeEvent(app, {
+        auth: authUser("kelby"),
+        body: {
+          email: "jill@test",
+          name: "Jill",
+          auto_home_scope: true,
+          granted_scopes: ["tripScope"],
+          editor_scopes: ["tripScope"],
+        },
+      })
+    )
+    assert.equal(inviteOut.status, 200)
+    const homeScopeId = inviteOut.payload.home_scope
+    assert.notEqual(homeScopeId, "tripScope")
+    const personal = app.findRecordById("scopes", homeScopeId)
+    assert.deepEqual(personal.get("owners"), [inviteOut.payload.user])
+    assert.ok(app.findRecordById("scopes", "tripScope").get("editors").includes(inviteOut.payload.user))
+
+    const jillUser = app.findRecordById("users", inviteOut.payload.user)
+    jillUser.newAuthToken = () => "jwt-token-for-jill"
+
+    const regOut = routes.postRegister(
+      makeEvent(app, {
+        body: { code: inviteOut.payload.code, label: "Jill Pixel", platform: "android" },
+      })
+    )
+    assert.equal(regOut.status, 200)
+    assert.equal(regOut.payload.user, inviteOut.payload.user)
+    assert.equal(regOut.payload.home_scope, homeScopeId)
+    assert.equal(regOut.payload.token, "jwt-token-for-jill")
+  })
+
+  it("rejects revoked or cross-user devices on push and pull", () => {
+    const app = makeApp({
+      scopes: [{ id: "scopeA", owners: ["kelby"], editors: ["kelby"], members: ["kelby"] }],
+      devices: [
+        { id: "dev-revoked", user: "kelby", revoked_on: "2026-10-01 00:00:00.000Z" },
+        { id: "dev-other", user: "jill", revoked_on: "" },
+      ],
+      packing_plans: [],
+    })
+    assert.throws(
+      () =>
+        routes.postSyncPush(
+          makeEvent(app, {
+            auth: authUser("kelby"),
+            headers: { "X-TP-Device": "dev-revoked" },
+            body: { collection: "packing_plans", rows: [] },
+          })
+        ),
+      /device revoked or unauthorized/
+    )
+    assert.throws(
+      () =>
+        routes.getSyncPull(
+          makeEvent(app, {
+            auth: authUser("kelby"),
+            headers: { "X-TP-Device": "dev-other" },
+          })
+        ),
+      /device revoked or unauthorized/
+    )
+  })
+
+  it("creates base_rev=0 rows, records both conflict authors, emits delete tombstones, and paginates >500 scoped rows", () => {
+    const manyTokens = []
+    for (let i = 0; i < 520; i++) {
+      manyTokens.push({
+        id: "tok_" + i,
+        scope: "scopeA",
+        created_by: "kelby",
+        rev: 1,
+        token: "t" + i,
+      })
+    }
+    manyTokens.push({
+      id: "tok_foreign_scope",
+      scope: "scopeForeign",
+      created_by: "stranger",
+      rev: 1,
+      token: "foreign",
+    })
+    const app = makeApp({
+      scopes: [
+        { id: "scopeA", owners: ["kelby"], editors: ["kelby", "jill"], members: ["kelby", "jill"] },
+        { id: "scopeForeign", owners: ["stranger"], editors: ["stranger"], members: ["stranger"] },
+      ],
+      packing_plans: [
+        {
+          id: "planExisting123",
+          scope: "scopeA",
+          created_by: "kelby",
+          updated: "2026-09-28T10:00:00Z",
+          rev: 3,
+          notes: "kelby-standing",
+          status: "active",
+        },
+      ],
+      push_tokens: manyTokens,
+      conflicts: [],
+      sync_log: [],
+    })
+
+    // 1) base_rev = 0 create
+    const createRes = routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser("kelby"),
+        body: {
+          collection: "packing_plans",
+          rows: [
+            {
+              uuid: "plancreated0001",
+              base_rev: 0,
+              deleted: false,
+              changed: {
+                scope: { base: null, value: "scopeA" },
+                status: { base: null, value: "active" },
+                item_states: { base: null, value: { i1: "packed" } },
+              },
+            },
+          ],
+        },
+      })
+    )
+    assert.equal(createRes.payload.results[0].outcome, "sequential")
+    assert.equal(app.findRecordById("packing_plans", "plancreated0001").get("rev"), 1)
+
+    // 2) Conflict includes both standing server author ("kelby") and incoming writer ("jill")
+    const conflictRes = routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser("jill"),
+        body: {
+          collection: "packing_plans",
+          rows: [
+            {
+              uuid: "planExisting123",
+              base_rev: 1,
+              updated_at: "2026-09-28T11:00:00Z",
+              changed: { notes: { base: "initial", value: "jill-incoming" } },
+            },
+          ],
+        },
+      })
+    )
+    assert.equal(conflictRes.payload.results[0].outcome, "conflict")
+    const cRow = app.list("conflicts")[0]
+    assert.deepEqual(
+      syncLib.participantsFrom(cRow.get("versions")),
+      ["kelby", "jill"]
+    )
+
+    // 3) Delete writes tombstone to sync_log and pull returns deleted: ["plancreated0001"]
+    const delRes = routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser("kelby"),
+        body: {
+          collection: "packing_plans",
+          rows: [{ uuid: "plancreated0001", base_rev: 1, deleted: true }],
+        },
+      })
+    )
+    assert.equal(delRes.payload.results[0].outcome, "delete")
+
+    const pullOut = routes.getSyncPull(makeEvent(app, { auth: authUser("kelby") }))
+    const plansLine = pullOut.payload.collections.find((l) => l.collection === "packing_plans")
+    assert.deepEqual(plansLine.deleted, ["plancreated0001"])
+    const tokensLine = pullOut.payload.collections.find((l) => l.collection === "push_tokens")
+    assert.equal(tokensLine.rows.length, 520)
+    assert.equal(
+      tokensLine.rows.some((r) => r.uuid === "tok_foreign_scope"),
+      false
+    )
   })
 })

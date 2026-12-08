@@ -2,48 +2,18 @@
 /**
  * The invite and register routes, pure half (TDD 6.4.14, D13, D25, gap C12).
  *
- * Two routes and one reason for both. `devices` is T7 since migration 020, and
- * T7's `createRule` is `null` - not an oversight: a device that has not
- * registered yet holds no auth token, and every rule form fails closed for a
- * caller with no identity, so no rule can admit the create. A route writes the
- * row with server privilege instead, and contract 7.5 names that bypass here
- * and nowhere else.
- *
  * A REDEEMED INVITE NEVER CHANGES SCOPE MEMBERSHIP. `home_scope` and
  * `granted_scopes` are a record of what the owner already granted on the
  * `scopes` record at mint. `decideRegister` below reads neither, and that is
  * the assertion contract 7.5 makes: two paths to membership would be two places
  * to audit, and the private-module containment argument depends on one.
- *
- * No database, no clock, no network. `randomInt` and the wordlist come in as
- * arguments, so a test mints a code it can predict.
  */
 
-/** Words per code. Four, per D13. */
 var CODE_WORDS = 4
-
-/** The separator. A hyphen reads over a phone; a space does not survive a form. */
 var CODE_SEPARATOR = "-"
-
-/**
- * The `devices.platform` values, exported so this file is not a second home.
- *
- * `decideRegister` refuses a platform the column would refuse anyway, and it
- * used to do so from a literal typed out beside the migration's own list. That
- * is the S25 shape, one enumeration stated twice; `vocabulary_twin.test.js`
- * now holds this array to the replayed `devices.platform` column.
- */
 var DEVICE_PLATFORMS = ["android", "desktop", "camera", "other"]
-
-/** What a device that names no platform is recorded as. One of the above. */
 var DEFAULT_PLATFORM = "other"
 
-/**
- * A code, from a wordlist and a random-integer source.
- *
- * @param {string[]} words the wordlist
- * @param {(n:number)=>number} randomInt returns 0 <= i < n
- */
 function mintCode(words, randomInt) {
   if (!Array.isArray(words) || words.length < 16) {
     throw new Error("mintCode: the wordlist is too short to draw a code from")
@@ -62,7 +32,6 @@ function mintCode(words, randomInt) {
   return picked.join(CODE_SEPARATOR)
 }
 
-/** A submitted code, in the one shape a lookup may use. */
 function normalizeCode(value) {
   return String(value == null ? "" : value)
     .trim()
@@ -70,18 +39,31 @@ function normalizeCode(value) {
     .replace(/\s+/g, CODE_SEPARATOR)
 }
 
-/**
- * Why this mint request may not be served. Empty is the pass.
- *
- * `ownedScopes` is the set of scope ids the CALLER owns, read by the wired
- * half. The rule is the transactional one from 6.4.14: reject unless the caller
- * owns every named scope. It is checked before anything is created, so a
- * request that names one scope too many creates no user and no invite.
- *
- * @param {object} body
- * @param {string[]} ownedScopes
- * @returns {string[]}
- */
+function wantsAutoHomeScope(body) {
+  var v = body && typeof body === "object" && !Array.isArray(body) ? body : {}
+  var home = String(v.home_scope || "").trim()
+  if (v.auto_home_scope === true && (!home || home === "auto")) return true
+  if (home === "auto" && v.auto_home_scope !== false) return true
+  return false
+}
+
+function cleanScopeIds(list) {
+  if (!Array.isArray(list)) return []
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var id = String(list[i] || "").trim()
+    if (id && out.indexOf(id) < 0) out.push(id)
+  }
+  return out
+}
+
+function editorScopesFor(body) {
+  var v = body && typeof body === "object" && !Array.isArray(body) ? body : {}
+  var explicit = cleanScopeIds(v.editor_scopes)
+  var granted = v.grant_editor === true ? cleanScopeIds(v.granted_scopes) : []
+  return cleanScopeIds(explicit.concat(granted))
+}
+
 function decideInvite(body, ownedScopes) {
   var v = body && typeof body === "object" && !Array.isArray(body) ? body : {}
   var owned = Array.isArray(ownedScopes) ? ownedScopes : []
@@ -90,20 +72,27 @@ function decideInvite(body, ownedScopes) {
   if (!email || email.indexOf("@") < 1) {
     errors.push("invite: email is required")
   }
+  var autoHome = wantsAutoHomeScope(v)
   var home = String(v.home_scope || "").trim()
-  if (!home) errors.push("invite: home_scope is required")
+  if (!autoHome && !home) errors.push("invite: home_scope is required")
   var granted = v.granted_scopes
   if (granted != null && !Array.isArray(granted)) {
     errors.push("invite: granted_scopes must be a list of scope ids")
     granted = []
   }
-  granted = Array.isArray(granted) ? granted : []
+  var editors = v.editor_scopes
+  if (editors != null && !Array.isArray(editors)) {
+    errors.push("invite: editor_scopes must be a list of scope ids")
+    editors = []
+  }
+  granted = cleanScopeIds(granted)
+  editors = cleanScopeIds(editors)
   var named = []
   var i
-  if (home) named.push(home)
-  for (i = 0; i < granted.length; i++) {
-    var id = String(granted[i] || "").trim()
-    if (id && named.indexOf(id) < 0) named.push(id)
+  if (!autoHome && home) named.push(home)
+  var extras = granted.concat(editors)
+  for (i = 0; i < extras.length; i++) {
+    if (named.indexOf(extras[i]) < 0) named.push(extras[i])
   }
   for (i = 0; i < named.length; i++) {
     if (owned.indexOf(named[i]) < 0) {
@@ -113,17 +102,6 @@ function decideInvite(body, ownedScopes) {
   return errors
 }
 
-/**
- * Why this register request may not be served. Empty is the pass.
- *
- * It checks `redeemed` and nothing else about the invite - no expiry, because
- * D25 removes it, and no scope check, because 7.5 forbids the route from acting
- * on `home_scope` or `granted_scopes`.
- *
- * @param {object} body
- * @param {object|null} invite the invites row the code resolved to, or null
- * @returns {string[]}
- */
 function decideRegister(body, invite) {
   var v = body && typeof body === "object" && !Array.isArray(body) ? body : {}
   var errors = []
@@ -145,7 +123,6 @@ function decideRegister(body, invite) {
   return errors
 }
 
-/** The `devices` row a redeemed invite creates. The route saves it. */
 function deviceBodyFor(body, invite) {
   var v = body && typeof body === "object" ? body : {}
   return {
@@ -164,6 +141,9 @@ module.exports = {
   DEFAULT_PLATFORM: DEFAULT_PLATFORM,
   mintCode: mintCode,
   normalizeCode: normalizeCode,
+  wantsAutoHomeScope: wantsAutoHomeScope,
+  cleanScopeIds: cleanScopeIds,
+  editorScopesFor: editorScopesFor,
   decideInvite: decideInvite,
   decideRegister: decideRegister,
   deviceBodyFor: deviceBodyFor,

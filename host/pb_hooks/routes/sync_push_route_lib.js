@@ -7,10 +7,13 @@ var common = require("./route_common.js")
 var callerId = common.callerId
 var bodyOf = common.bodyOf
 var badRequest = common.badRequest
+var deviceHeaderOf = common.deviceHeaderOf
+var assertActiveDevice = common.assertActiveDevice
 
 function postSyncPush(e) {
   var userId = callerId(e)
   if (!userId) throw new ForbiddenError("authentication required")
+  assertActiveDevice(e.app, userId, deviceHeaderOf(e))
   var body = bodyOf(e)
   var collection = String(body.collection || "").trim()
   if (!collection) badRequest(["push: collection is required"])
@@ -127,16 +130,93 @@ function serverValueOf(record, field) {
   return packLib.recordValue(record, field)
 }
 
+function createFromPush(app, userId, collection, id, changed) {
+  var scopeEntry = changed.scope && typeof changed.scope === "object" ? changed.scope : null
+  var scopeId = scopeEntry ? scopeLib.asId(scopeEntry.value) : ""
+  if (!scopeId) return null
+  var candidate = new Record(app.findCollectionByNameOrId(collection))
+  if (/^[a-z0-9]{15}$/.test(id)) candidate.set("id", id)
+  candidate.set("scope", scopeId)
+  candidate.set("created_by", userId)
+  var facts = callerFacts(app, userId, candidate, scopeId)
+  if (!mayPush(collection, "create", facts)) {
+    return { uuid: id, outcome: "forbidden" }
+  }
+  var applied = []
+  var names = Object.keys(changed)
+  for (var i = 0; i < names.length; i++) {
+    var field = names[i]
+    if (field === "id" || field === "rev" || field === "contested_fields" || field === "created_by") {
+      continue
+    }
+    var entry = changed[field] || {}
+    candidate.set(field, entry.value)
+    applied.push(field)
+  }
+  candidate.set("contested_fields", [])
+  app.save(candidate)
+  if (!Number(candidate.get("rev"))) candidate.set("rev", 1)
+  return {
+    uuid: String(candidate.id || id),
+    outcome: syncLib.SEQUENTIAL,
+    rev: candidate.get("rev"),
+    applied: applied,
+    contested: [],
+    proposed: [],
+    settled: [],
+  }
+}
+
+function writeDeleteTombstone(app, userId, collection, id, scopeId, record, deviceId) {
+  var col = null
+  try {
+    col = app.findCollectionByNameOrId("sync_log")
+  } catch (err) {
+    col = null
+  }
+  if (!col) return
+  var logRow = new Record(col)
+  logRow.set("scope", scopeId)
+  logRow.set("created_by", userId)
+  var dev = String(deviceId || "").trim()
+  if (dev) {
+    try {
+      if (app.findRecordById("devices", dev)) logRow.set("device", dev)
+    } catch (err) {}
+  }
+  logRow.set("status", "ok")
+  logRow.set(
+    "detail",
+    JSON.stringify({
+      op: "delete",
+      collection: collection,
+      uuid: id,
+      row_created_by: scopeLib.asId(record.get("created_by")),
+    })
+  )
+  app.save(logRow)
+}
+
 /** One envelope. Returns the line the caller gets back for it. */
 function pushOne(app, userId, collection, envelope) {
+  assertActiveDevice(app, userId, String(envelope.device_id || ""))
   var id = String(envelope.uuid || "")
+  var changed = envelope.changed && typeof envelope.changed === "object"
+    ? envelope.changed
+    : {}
   var record = null
   try {
     record = app.findRecordById(collection, id)
   } catch (err) {
     record = null
   }
-  if (!record) return { uuid: id, outcome: "missing" }
+  if (!record) {
+    if (!envelope.deleted && envelope.base_rev === 0) {
+      var created = createFromPush(app, userId, collection, id, changed)
+      if (created) return created
+    }
+    return { uuid: id, outcome: "missing" }
+  }
 
   var scopeId = scopeLib.asId(record.get("scope"))
   // Read once. The gate asks about members, editors, authorship and the device
@@ -146,9 +226,6 @@ function pushOne(app, userId, collection, envelope) {
     return { uuid: id, outcome: "forbidden" }
   }
 
-  var changed = envelope.changed && typeof envelope.changed === "object"
-    ? envelope.changed
-    : {}
   var serverValues = {}
   for (var field in changed) serverValues[field] = serverValueOf(record, field)
 
@@ -156,6 +233,8 @@ function pushOne(app, userId, collection, envelope) {
     rev: record.get("rev"),
     deleted: false,
     values: serverValues,
+    author: scopeLib.asId(record.get("updated_by") || record.get("created_by")),
+    updated_at: String(record.get("updated") || ""),
   })
 
   var who = {
@@ -178,6 +257,7 @@ function pushOne(app, userId, collection, envelope) {
     // write, since every proposal is a write to the row that no longer exists.
     // That is the D-3 defect in its permanent form.
     closeAllConflicts(app, entityRef(collection, record), who)
+    writeDeleteTombstone(app, userId, collection, id, scopeId, record, envelope.device_id)
     app.delete(record)
     return { uuid: id, outcome: syncLib.DELETE }
   }
@@ -206,7 +286,7 @@ function pushOne(app, userId, collection, envelope) {
   app.save(record)
 
   if (decided.conflicts.length) {
-    writeConflicts(app, collection, record, decided)
+    writeConflicts(app, collection, record, decided, userId)
   }
   return {
     uuid: id,
@@ -321,16 +401,18 @@ function closeAllConflicts(app, ref, who) {
  * that field, and setting it in two places is exactly the drift the AFTER_WRITE
  * table exists to prevent.
  */
-function writeConflicts(app, collection, record, decided) {
+function writeConflicts(app, collection, record, decided, writerId) {
   var conflictsCollection = app.findCollectionByNameOrId("conflicts")
   for (var i = 0; i < decided.conflicts.length; i++) {
     var field = decided.conflicts[i]
+    var fieldVersions = decided.versions.filter(byField(field))
+    var lastAuthor = fieldVersions.length ? fieldVersions[fieldVersions.length - 1].by : ""
     var row = new Record(conflictsCollection)
     row.set("scope", scopeLib.asId(record.get("scope")))
-    row.set("created_by", decided.versions[i].by)
+    row.set("created_by", String(writerId || lastAuthor || ""))
     row.set("entity_ref", entityRef(collection, record))
     row.set("field", field)
-    row.set("versions", decided.versions.filter(byField(field)))
+    row.set("versions", fieldVersions)
     app.save(row)
   }
 }
