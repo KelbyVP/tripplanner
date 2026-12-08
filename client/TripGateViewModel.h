@@ -76,9 +76,14 @@ public:
 
     static TripGateViewModel *instance();
     static TripGateViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+    static TripCatalogStore *defaultStore();
 
     void setStore(TripCatalogStore *store);
     TripCatalogStore *store() const { return m_store; }
+
+    void setSyncFixtureTrip(bool enabled) { m_syncFixture = enabled; }
+    bool syncFixtureTrip() const { return m_syncFixture; }
+    Q_INVOKABLE void syncActiveTripToFixture();
 
     bool hasTrips() const;
     bool needsEmptyPlate() const;
@@ -143,4 +148,5 @@ private:
     bool m_createOpen{false};
     bool m_aboutOpen{false};
     bool m_gateResolved{false};
+    bool m_syncFixture{false};
 };

@@ -1,0 +1,624 @@
+#include "CatalogRemote.h"
+
+#include "ArtworkEnsure.h"
+#include "AssetDescriptor.h"
+#include "AssetLoginPool.h"
+#include "AssetReplyRouter.h"
+#include "RecordId.h"
+
+#include <kvp/auth/session.h>
+
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPointer>
+#include <QUrlQuery>
+
+namespace {
+
+bool replyFailed(const ArtworkReply &reply, QString *why)
+{
+    if (reply.status != 0 && reply.status < 400)
+        return false;
+    if (why)
+        *why = reply.error.isEmpty() ? QStringLiteral("HTTP %1").arg(reply.status) : reply.error;
+    return true;
+}
+
+QDate parsePbIsoDate(const QString &raw)
+{
+    const QString trimmed = raw.trimmed();
+    if (trimmed.size() < 10)
+        return {};
+    return QDate::fromString(trimmed.left(10), Qt::ISODate);
+}
+
+} // namespace
+
+CatalogRemote::CatalogRemote(QObject *parent)
+    : QObject(parent)
+{
+}
+
+CatalogRemote::~CatalogRemote() = default;
+
+void CatalogRemote::setTransport(IAssetTransport *transport)
+{
+    m_router.reset();
+    if (transport)
+        m_router = std::make_unique<AssetReplyRouter>(*transport);
+}
+
+void CatalogRemote::setLoginPool(AssetLoginPool *pool)
+{
+    m_pool = pool;
+}
+
+void CatalogRemote::setBaseUrl(const QString &baseUrl)
+{
+    m_baseUrl = baseUrl.trimmed();
+    m_cachedScopeId.clear();
+}
+
+void CatalogRemote::setIdentity(const QString &email, const QString &password)
+{
+    m_email = email.trimmed();
+    m_password = password;
+}
+
+void CatalogRemote::setBearerFallback(std::function<QString()> fn)
+{
+    m_bearerFallback = std::move(fn);
+}
+
+void CatalogRemote::setScopeFallback(std::function<QString()> fn)
+{
+    m_scopeFallback = std::move(fn);
+}
+
+bool CatalogRemote::hasEndpoint() const
+{
+    return !m_baseUrl.isEmpty() && m_router != nullptr;
+}
+
+void CatalogRemote::syncStoreSnapshots()
+{
+    m_knownTripIds.clear();
+    if (m_trips) {
+        for (const TripCatalogEntry &t : m_trips->trips())
+            m_knownTripIds.insert(t.id);
+    }
+    m_knownSegmentIds.clear();
+    if (m_segments) {
+        for (const SegmentCatalogEntry &s : m_segments->segments())
+            m_knownSegmentIds.insert(s.id);
+    }
+    m_knownEventIds.clear();
+    if (m_events) {
+        for (const DayEventEntry &e : m_events->events())
+            m_knownEventIds.insert(e.id);
+    }
+}
+
+void CatalogRemote::bindStores(TripCatalogStore *trips, SegmentCatalogStore *segments,
+                               DayEventStore *events)
+{
+    if (m_trips)
+        disconnect(m_trips, nullptr, this, nullptr);
+    if (m_segments)
+        disconnect(m_segments, nullptr, this, nullptr);
+    if (m_events)
+        disconnect(m_events, nullptr, this, nullptr);
+
+    m_trips = trips;
+    m_segments = segments;
+    m_events = events;
+    syncStoreSnapshots();
+
+    if (m_trips) {
+        connect(m_trips, &TripCatalogStore::tripsChanged, this, [this]() {
+            if (m_applyingRemote || !m_trips)
+                return;
+            QSet<QString> current;
+            for (const TripCatalogEntry &t : m_trips->trips()) {
+                current.insert(t.id);
+                if (!m_knownTripIds.contains(t.id) && t.fixtureKey.isEmpty() && isPbRecordId(t.id))
+                    pushTrip(t);
+            }
+            m_knownTripIds = current;
+        });
+    }
+    if (m_segments) {
+        connect(m_segments, &SegmentCatalogStore::segmentsChanged, this, [this]() {
+            if (m_applyingRemote || !m_segments)
+                return;
+            QSet<QString> current;
+            for (const SegmentCatalogEntry &s : m_segments->segments()) {
+                current.insert(s.id);
+                if (!m_knownSegmentIds.contains(s.id) && isPbRecordId(s.id) && isPbRecordId(s.tripId))
+                    pushSegment(s);
+            }
+            m_knownSegmentIds = current;
+        });
+    }
+    if (m_events) {
+        connect(m_events, &DayEventStore::eventsChanged, this, [this]() {
+            if (m_applyingRemote || !m_events)
+                return;
+            QSet<QString> current;
+            for (const DayEventEntry &e : m_events->events()) {
+                current.insert(e.id);
+                if (!m_knownEventIds.contains(e.id) && isPbRecordId(e.id) && isPbRecordId(e.tripId))
+                    pushDayEvent(e);
+            }
+            for (const QString &oldId : std::as_const(m_knownEventIds)) {
+                if (!current.contains(oldId) && isPbRecordId(oldId))
+                    deleteRemoteOccasion(oldId);
+            }
+            m_knownEventIds = current;
+        });
+    }
+}
+
+void CatalogRemote::withAuth(
+    std::function<void(const QString &bearer, bool ok, const QString &error)> next)
+{
+    if (!hasEndpoint()) {
+        if (next)
+            next({}, false, QStringLiteral("no endpoint"));
+        return;
+    }
+    if (m_password.isEmpty() || !m_pool) {
+        const QString jwt = m_bearerFallback ? m_bearerFallback().trimmed() : QString();
+        if (jwt.isEmpty()) {
+            if (next)
+                next({}, false, QStringLiteral("not authenticated"));
+            return;
+        }
+        if (next)
+            next(jwt, true, {});
+        return;
+    }
+
+    AssetLogin &login = m_pool->loginFor(m_baseUrl, m_email, m_password);
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    if (login.session.authenticated(now)) {
+        if (next)
+            next(login.session.token(now), true, {});
+        return;
+    }
+    if (!login.gate.join([&login, next](bool ok) {
+            if (!next)
+                return;
+            if (!ok) {
+                next({}, false, login.error.isEmpty() ? QStringLiteral("login failed") : login.error);
+                return;
+            }
+            next(login.session.token(QDateTime::currentDateTimeUtc()), true, {});
+        }))
+        return;
+
+    QUrl authUrl(m_baseUrl);
+    authUrl.setPath(QStringLiteral("/api/collections/users/auth-with-password"));
+    QJsonObject body;
+    body.insert(QStringLiteral("identity"), m_email);
+    body.insert(QStringLiteral("password"), m_password);
+    m_router->post(
+        authUrl, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact),
+        [this, &login](const ArtworkReply &auth) {
+            if (auth.status != 200) {
+                login.session.clear();
+                login.error = auth.error.isEmpty() ? QStringLiteral("login failed") : auth.error;
+                login.gate.settle(false);
+                return;
+            }
+            const QJsonObject rec = QJsonDocument::fromJson(auth.body).object();
+            const QString token = rec.value(QStringLiteral("token")).toString();
+            const QString userId = rec.value(QStringLiteral("record")).toObject()
+                                       .value(QStringLiteral("id")).toString();
+            const kvp::Result<void> taken = login.session.adopt(
+                token, kvp::auth::AuthIdentity{userId, m_email},
+                kvp::auth::AuthMethod::Password, QDateTime::currentDateTimeUtc());
+            if (!taken.ok()) {
+                login.session.clear();
+                login.error = QStringLiteral("login failed");
+                login.gate.settle(false);
+                return;
+            }
+            login.error.clear();
+            login.gate.settle(true);
+        },
+        AssetReplyRouter::Lifetime::Kept);
+}
+
+void CatalogRemote::withAuthAndScope(
+    std::function<void(const QString &bearer, const QString &scopeId,
+                       bool ok, const QString &error)> next)
+{
+    const QPointer<CatalogRemote> self(this);
+    withAuth([self, next](const QString &bearer, bool ok, const QString &error) {
+        if (!self || !ok) {
+            if (next)
+                next({}, {}, false, error);
+            return;
+        }
+        const QString explicitScope = self->m_scopeFallback ? self->m_scopeFallback().trimmed() : QString();
+        if (!explicitScope.isEmpty()) {
+            if (next)
+                next(bearer, explicitScope, true, {});
+            return;
+        }
+        if (!self->m_cachedScopeId.isEmpty()) {
+            if (next)
+                next(bearer, self->m_cachedScopeId, true, {});
+            return;
+        }
+        QUrl url = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("scopes"));
+        QUrlQuery q;
+        q.addQueryItem(QStringLiteral("perPage"), QStringLiteral("50"));
+        url.setQuery(q);
+        self->m_router->get(url, bearer, [self, bearer, next](const ArtworkReply &reply) {
+            if (!self)
+                return;
+            QString why;
+            if (replyFailed(reply, &why)) {
+                if (next)
+                    next({}, {}, false, why);
+                return;
+            }
+            const QJsonArray items = QJsonDocument::fromJson(reply.body).object()
+                                         .value(QStringLiteral("items")).toArray();
+            QString picked;
+            for (const QJsonValue &v : items) {
+                const QString id = v.toObject().value(QStringLiteral("id")).toString().trimmed();
+                if (!id.isEmpty()) {
+                    picked = id;
+                    break;
+                }
+            }
+            if (picked.isEmpty()) {
+                if (next)
+                    next({}, {}, false, QStringLiteral("no accessible scope"));
+                return;
+            }
+            self->m_cachedScopeId = picked;
+            if (next)
+                next(bearer, picked, true, {});
+        });
+    });
+}
+
+void CatalogRemote::pushTrip(const TripCatalogEntry &trip,
+                             std::function<void(bool ok, const QString &error)> done)
+{
+    if (!trip.fixtureKey.isEmpty() || !isPbRecordId(trip.id)) {
+        if (done)
+            done(false, QStringLiteral("non-syncable trip id"));
+        return;
+    }
+    const QPointer<CatalogRemote> self(this);
+    withAuthAndScope([self, trip, done](const QString &bearer, const QString &scopeId,
+                                        bool ok, const QString &error) {
+        if (!self || !ok) {
+            if (done)
+                done(false, error);
+            return;
+        }
+        const QDate start = trip.start.isValid() ? trip.start : QDate::currentDate();
+        const QDate end = (trip.end.isValid() && trip.end >= start) ? trip.end : start;
+        QJsonObject body;
+        body.insert(QStringLiteral("id"), trip.id);
+        body.insert(QStringLiteral("scope"), scopeId);
+        body.insert(QStringLiteral("type"), trip.kind);
+        body.insert(QStringLiteral("name"), trip.name);
+        body.insert(QStringLiteral("start"), start.toString(Qt::ISODate));
+        body.insert(QStringLiteral("end"), end.toString(Qt::ISODate));
+
+        const QUrl url = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("trips"));
+        self->m_router->post(
+            url, bearer, QJsonDocument(body).toJson(QJsonDocument::Compact),
+            [done](const ArtworkReply &reply) {
+                QString why;
+                if (replyFailed(reply, &why)) {
+                    if (done)
+                        done(false, why);
+                    return;
+                }
+                if (done)
+                    done(true, {});
+            });
+    });
+}
+
+void CatalogRemote::pushSegment(const SegmentCatalogEntry &segment,
+                                std::function<void(bool ok, const QString &error)> done)
+{
+    if (!isPbRecordId(segment.id) || !isPbRecordId(segment.tripId)) {
+        if (done)
+            done(false, QStringLiteral("non-syncable segment id"));
+        return;
+    }
+    const QPointer<CatalogRemote> self(this);
+    withAuthAndScope([self, segment, done](const QString &bearer, const QString &scopeId,
+                                           bool ok, const QString &error) {
+        if (!self || !ok) {
+            if (done)
+                done(false, error);
+            return;
+        }
+        QJsonObject body;
+        body.insert(QStringLiteral("id"), segment.id);
+        body.insert(QStringLiteral("scope"), scopeId);
+        body.insert(QStringLiteral("trip"), segment.tripId);
+        body.insert(QStringLiteral("kind"), segment.kind);
+        if (!segment.operatorName.trimmed().isEmpty())
+            body.insert(QStringLiteral("operator"), segment.operatorName.trimmed());
+        if (segment.start.isValid())
+            body.insert(QStringLiteral("start"), segment.start.toString(Qt::ISODate));
+        if (segment.end.isValid())
+            body.insert(QStringLiteral("end"), segment.end.toString(Qt::ISODate));
+
+        const QUrl url = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("segments"));
+        self->m_router->post(
+            url, bearer, QJsonDocument(body).toJson(QJsonDocument::Compact),
+            [done](const ArtworkReply &reply) {
+                QString why;
+                if (replyFailed(reply, &why)) {
+                    if (done)
+                        done(false, why);
+                    return;
+                }
+                if (done)
+                    done(true, {});
+            });
+    });
+}
+
+void CatalogRemote::ensureDayRecord(
+    const QString &bearer, const QString &scopeId, const QString &tripId, const QDate &date,
+    std::function<void(const QString &dayId, const QString &error)> next)
+{
+    const QString iso = date.toString(Qt::ISODate);
+    QUrl listUrl = recordsUrl(QUrl(m_baseUrl), QStringLiteral("days"));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("filter"),
+                   QStringLiteral("(trip=") + ArtworkEnsure::quoteFilter(tripId)
+                       + QStringLiteral(" && date~") + ArtworkEnsure::quoteFilter(iso)
+                       + QStringLiteral(")"));
+    q.addQueryItem(QStringLiteral("perPage"), QStringLiteral("1"));
+    listUrl.setQuery(q);
+
+    const QPointer<CatalogRemote> self(this);
+    m_router->get(listUrl, bearer, [self, bearer, scopeId, tripId, iso, next](const ArtworkReply &reply) {
+        if (!self)
+            return;
+        QString why;
+        if (!replyFailed(reply, &why)) {
+            const QJsonArray items = QJsonDocument::fromJson(reply.body).object()
+                                         .value(QStringLiteral("items")).toArray();
+            if (!items.isEmpty()) {
+                const QString existingId = items.first().toObject().value(QStringLiteral("id")).toString();
+                if (!existingId.isEmpty()) {
+                    if (next)
+                        next(existingId, {});
+                    return;
+                }
+            }
+        }
+        QJsonObject dayBody;
+        dayBody.insert(QStringLiteral("scope"), scopeId);
+        dayBody.insert(QStringLiteral("trip"), tripId);
+        dayBody.insert(QStringLiteral("date"), iso);
+        dayBody.insert(QStringLiteral("kind"), QStringLiteral("rest"));
+        dayBody.insert(QStringLiteral("segment_time_offset_min"), 0);
+        const QUrl createUrl = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("days"));
+        self->m_router->post(
+            createUrl, bearer, QJsonDocument(dayBody).toJson(QJsonDocument::Compact),
+            [next](const ArtworkReply &created) {
+                QString createWhy;
+                if (replyFailed(created, &createWhy)) {
+                    if (next)
+                        next({}, createWhy);
+                    return;
+                }
+                const QString newId = QJsonDocument::fromJson(created.body).object()
+                                          .value(QStringLiteral("id")).toString();
+                if (next)
+                    next(newId, newId.isEmpty() ? QStringLiteral("missing day id") : QString());
+            });
+    });
+}
+
+void CatalogRemote::pushDayEvent(const DayEventEntry &event,
+                                 std::function<void(bool ok, const QString &error)> done)
+{
+    if (!isPbRecordId(event.id) || !isPbRecordId(event.tripId) || !event.date.isValid()) {
+        if (done)
+            done(false, QStringLiteral("non-syncable day event"));
+        return;
+    }
+    const QPointer<CatalogRemote> self(this);
+    withAuthAndScope([self, event, done](const QString &bearer, const QString &scopeId,
+                                         bool ok, const QString &error) {
+        if (!self || !ok) {
+            if (done)
+                done(false, error);
+            return;
+        }
+        self->ensureDayRecord(
+            bearer, scopeId, event.tripId, event.date,
+            [self, bearer, scopeId, event, done](const QString &dayId, const QString &dayErr) {
+                if (!self || dayId.isEmpty()) {
+                    if (done)
+                        done(false, dayErr);
+                    return;
+                }
+                QJsonObject occ;
+                occ.insert(QStringLiteral("id"), event.id);
+                occ.insert(QStringLiteral("scope"), scopeId);
+                occ.insert(QStringLiteral("day"), dayId);
+                occ.insert(QStringLiteral("kind"),
+                           event.kind.trimmed().isEmpty() ? QStringLiteral("other") : event.kind);
+                occ.insert(QStringLiteral("start"), event.start);
+                occ.insert(QStringLiteral("label"), event.name);
+                occ.insert(QStringLiteral("note"), event.note);
+                occ.insert(QStringLiteral("detail"), event.detail.isEmpty() ? event.note : event.detail);
+
+                const QUrl url = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("occasions"));
+                self->m_router->post(
+                    url, bearer, QJsonDocument(occ).toJson(QJsonDocument::Compact),
+                    [done](const ArtworkReply &reply) {
+                        QString why;
+                        if (replyFailed(reply, &why)) {
+                            if (done)
+                                done(false, why);
+                            return;
+                        }
+                        if (done)
+                            done(true, {});
+                    });
+            });
+    });
+}
+
+void CatalogRemote::deleteRemoteOccasion(const QString &occasionId,
+                                         std::function<void(bool ok, const QString &error)> done)
+{
+    if (!isPbRecordId(occasionId)) {
+        if (done)
+            done(false, QStringLiteral("non-syncable occasion id"));
+        return;
+    }
+    const QPointer<CatalogRemote> self(this);
+    withAuth([self, occasionId, done](const QString &bearer, bool ok, const QString &error) {
+        if (!self || !ok) {
+            if (done)
+                done(false, error);
+            return;
+        }
+        QUrl url = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("occasions"));
+        url.setPath(url.path() + QLatin1Char('/') + occasionId);
+        self->m_router->destroy(url, bearer, [done](const ArtworkReply &reply) {
+            QString why;
+            if (replyFailed(reply, &why)) {
+                if (done)
+                    done(false, why);
+                return;
+            }
+            if (done)
+                done(true, {});
+        });
+    });
+}
+
+void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> done)
+{
+    const QPointer<CatalogRemote> self(this);
+    withAuth([self, done](const QString &bearer, bool ok, const QString &error) {
+        if (!self || !ok) {
+            if (done)
+                done(false, error);
+            return;
+        }
+        QUrl tripsUrl = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("trips"));
+        QUrlQuery q;
+        q.addQueryItem(QStringLiteral("perPage"), QStringLiteral("200"));
+        tripsUrl.setQuery(q);
+        self->m_router->get(tripsUrl, bearer, [self, bearer, q, done](const ArtworkReply &tReply) {
+            if (!self)
+                return;
+            QString why;
+            if (replyFailed(tReply, &why)) {
+                if (done)
+                    done(false, why);
+                return;
+            }
+            const QJsonArray remoteTrips = QJsonDocument::fromJson(tReply.body).object()
+                                               .value(QStringLiteral("items")).toArray();
+
+            QUrl segUrl = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("segments"));
+            segUrl.setQuery(q);
+            self->m_router->get(segUrl, bearer, [self, bearer, q, remoteTrips, done](const ArtworkReply &sReply) {
+                if (!self)
+                    return;
+                const QJsonArray remoteSegs = (sReply.status >= 200 && sReply.status < 300)
+                    ? QJsonDocument::fromJson(sReply.body).object().value(QStringLiteral("items")).toArray()
+                    : QJsonArray();
+
+                QUrl occUrl = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("occasions"));
+                QUrlQuery occQ = q;
+                occQ.addQueryItem(QStringLiteral("expand"), QStringLiteral("day"));
+                occUrl.setQuery(occQ);
+                self->m_router->get(
+                    occUrl, bearer,
+                    [self, remoteTrips, remoteSegs, done](const ArtworkReply &oReply) {
+                        if (!self)
+                            return;
+                        const QJsonArray remoteOccs = (oReply.status >= 200 && oReply.status < 300)
+                            ? QJsonDocument::fromJson(oReply.body).object()
+                                  .value(QStringLiteral("items")).toArray()
+                            : QJsonArray();
+
+                        self->m_applyingRemote = true;
+                        if (self->m_trips) {
+                            for (const QJsonValue &v : remoteTrips) {
+                                const QJsonObject obj = v.toObject();
+                                TripCatalogEntry t;
+                                t.id = obj.value(QStringLiteral("id")).toString();
+                                t.name = obj.value(QStringLiteral("name")).toString();
+                                t.kind = obj.value(QStringLiteral("type")).toString();
+                                t.start = parsePbIsoDate(obj.value(QStringLiteral("start")).toString());
+                                t.end = parsePbIsoDate(obj.value(QStringLiteral("end")).toString());
+                                if (!t.id.isEmpty() && !t.name.isEmpty())
+                                    self->m_trips->saveTrip(t);
+                            }
+                        }
+                        if (self->m_segments) {
+                            for (const QJsonValue &v : remoteSegs) {
+                                const QJsonObject obj = v.toObject();
+                                SegmentCatalogEntry s;
+                                s.id = obj.value(QStringLiteral("id")).toString();
+                                s.tripId = obj.value(QStringLiteral("trip")).toString();
+                                s.kind = obj.value(QStringLiteral("kind")).toString();
+                                s.operatorName = obj.value(QStringLiteral("operator")).toString();
+                                if (s.operatorName.isEmpty())
+                                    s.operatorName = obj.value(QStringLiteral("vehicle_name")).toString();
+                                s.start = parsePbIsoDate(obj.value(QStringLiteral("start")).toString());
+                                s.end = parsePbIsoDate(obj.value(QStringLiteral("end")).toString());
+                                if (!s.id.isEmpty() && !s.tripId.isEmpty() && !s.kind.isEmpty())
+                                    self->m_segments->saveSegment(s);
+                            }
+                        }
+                        if (self->m_events) {
+                            for (const QJsonValue &v : remoteOccs) {
+                                const QJsonObject obj = v.toObject();
+                                const QJsonObject dayObj = obj.value(QStringLiteral("expand")).toObject()
+                                                               .value(QStringLiteral("day")).toObject();
+                                const QString tripId = dayObj.value(QStringLiteral("trip")).toString();
+                                const QDate date = parsePbIsoDate(dayObj.value(QStringLiteral("date")).toString());
+                                const QString label = obj.value(QStringLiteral("label")).toString();
+                                if (tripId.isEmpty() || !date.isValid() || label.trimmed().isEmpty())
+                                    continue;
+                                DayEventEntry ev;
+                                ev.id = obj.value(QStringLiteral("id")).toString();
+                                ev.tripId = tripId;
+                                ev.date = date;
+                                ev.start = obj.value(QStringLiteral("start")).toString();
+                                ev.name = label;
+                                ev.note = obj.value(QStringLiteral("note")).toString();
+                                ev.detail = obj.value(QStringLiteral("detail")).toString();
+                                ev.kind = obj.value(QStringLiteral("kind")).toString(QStringLiteral("other"));
+                                ev.scope = QStringLiteral("Trip");
+                                self->m_events->saveEvent(ev);
+                            }
+                        }
+                        self->syncStoreSnapshots();
+                        self->m_applyingRemote = false;
+                        if (done)
+                            done(true, {});
+                    });
+            });
+        });
+    });
+}

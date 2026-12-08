@@ -145,6 +145,11 @@ TodayViewModel::TodayViewModel(QObject *parent)
     connect(&m_diary, &DiaryVM::eventsChanged, this, &TodayViewModel::paintDiary);
     connect(skinSurface(), &SkinController::skinChanged,
             &m_occasions, &OccasionModel::refreshColors);
+    if (TripGateViewModel *gate = TripGateViewModel::instance()) {
+        connect(gate, &TripGateViewModel::activeTripChanged, this, [this]() {
+            notifyAll();
+        });
+    }
 }
 
 TodayViewModel *TodayViewModel::create(QQmlEngine *engine, QJSEngine *)
@@ -155,7 +160,7 @@ TodayViewModel *TodayViewModel::create(QQmlEngine *engine, QJSEngine *)
     StartupClock::instance().mark(QStringLiteral("fixture_ready"));
     viewModel->setTripRepository(repo);
     StartupClock::instance().mark(QStringLiteral("repo_bound"));
-    viewModel->setDayEventStore(new DayEventStore(viewModel));
+    viewModel->setDayEventStore(DayEventStore::defaultStore());
     SessionInstall::fire(viewModel);
     StartupClock::instance().mark(QStringLiteral("today_created"));
     return viewModel;
@@ -197,7 +202,7 @@ QString TodayViewModel::addEvent(const QString &startHhmm, const QString &name,
         return {};
 
     DayEventEntry event;
-    event.id = newRecordId();
+    event.id = newPbRecordId();
     event.tripId = TripGateViewModel::instance()->activeTripId();
     event.date = day->date;
     event.start = startHhmm.trimmed();

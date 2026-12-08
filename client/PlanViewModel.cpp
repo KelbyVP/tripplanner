@@ -108,10 +108,27 @@ SegmentCatalogStore &ownedSegments()
 }
 } // namespace
 
+SegmentCatalogStore *PlanViewModel::defaultSegmentStore()
+{
+    return &ownedSegments();
+}
+
 PlanViewModel::PlanViewModel(QObject *parent)
     : PlanViewModel(&ownedSegments(), parent)
 {
     m_ownsSegments = false;
+    TripGateViewModel *gate = TripGateViewModel::instance();
+    if (gate) {
+        auto syncFromGate = [this, gate]() {
+            if (!gate->activeTripId().isEmpty()) {
+                setActiveTrip(gate->activeTripId(), gate->activeTripName(),
+                              gate->activeTripKind(), gate->activeTripStart(),
+                              gate->activeTripEnd());
+            }
+        };
+        connect(gate, &TripGateViewModel::activeTripChanged, this, syncFromGate);
+        syncFromGate();
+    }
 }
 
 PlanViewModel::PlanViewModel(SegmentCatalogStore *segments, QObject *parent)
@@ -268,9 +285,25 @@ QString PlanViewModel::addDriveSegment()
     return addSegment(QStringLiteral("drive"), QString());
 }
 
+bool PlanViewModel::removeSegment(const QString &id)
+{
+    if (!m_segments || id.trimmed().isEmpty())
+        return false;
+    const int before = m_segments->segments().size();
+    m_segments->removeSegment(id.trimmed());
+    return m_segments->segments().size() < before;
+}
+
 QString PlanViewModel::addSegment(const QString &kind, const QString &operatorName)
 {
-    return SegmentEditor::add(m_segments, m_activeTripId, kind, operatorName);
+    const QString id = SegmentEditor::add(m_segments, m_activeTripId, kind, operatorName);
+    if (!id.isEmpty() && !operatorName.trimmed().isEmpty() && m_segments == &ownedSegments()) {
+        if (TripGateViewModel *gate = TripGateViewModel::instance()) {
+            if (gate->syncFixtureTrip() && gate->activeTripId() == m_activeTripId)
+                gate->syncActiveTripToFixture();
+        }
+    }
+    return id;
 }
 
 void PlanViewModel::reloadSegments()

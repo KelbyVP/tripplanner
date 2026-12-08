@@ -1,9 +1,10 @@
 #include "TripGateViewModel.h"
 #include "QmlSingleton.h"
 
+#include "FixtureTrip.h"
+#include "PlanViewModel.h"
 #include "RecordId.h"
 
-#include <QUuid>
 #include <QVariantMap>
 
 namespace {
@@ -75,10 +76,16 @@ QHash<int, QByteArray> TripListModel::roleNames() const
     };
 }
 
+TripCatalogStore *TripGateViewModel::defaultStore()
+{
+    return &ownedStore();
+}
+
 TripGateViewModel::TripGateViewModel(QObject *parent)
     : TripGateViewModel(&ownedStore(), parent)
 {
     m_ownsStore = false;
+    m_syncFixture = true;
 }
 
 TripGateViewModel::TripGateViewModel(TripCatalogStore *store, QObject *parent)
@@ -282,7 +289,7 @@ QString TripGateViewModel::createTrip(const QString &name, const QString &kind,
         return {};
 
     TripCatalogEntry trip;
-    trip.id = newRecordId();
+    trip.id = newPbRecordId();
     trip.name = trimmed;
     trip.kind = kind;
     trip.start = QDate::fromString(startIso, Qt::ISODate);
@@ -302,10 +309,36 @@ void TripGateViewModel::reloadModel()
     emit gateChanged();
 }
 
+void TripGateViewModel::syncActiveTripToFixture()
+{
+    if (!m_store)
+        return;
+    const QString id = activeTripId();
+    if (id.isEmpty())
+        return;
+    const TripCatalogEntry entry = m_store->find(id);
+    if (entry.id.isEmpty())
+        return;
+    QString vehicle;
+    if (SegmentCatalogStore *segStore = PlanViewModel::defaultSegmentStore()) {
+        for (const SegmentCatalogEntry &seg : segStore->forTrip(entry.id)) {
+            if (!seg.operatorName.trimmed().isEmpty()) {
+                vehicle = seg.operatorName.trimmed();
+                break;
+            }
+        }
+    }
+    FixtureTrip::instance()->applyCatalogTrip(entry.id, entry.name, entry.kind,
+                                              entry.start, entry.end,
+                                              entry.fixtureKey, vehicle);
+}
+
 void TripGateViewModel::setActiveTripId(const QString &id)
 {
     if (!m_active.select(id))
         return;
+    if (m_syncFixture)
+        syncActiveTripToFixture();
     emit activeTripChanged();
     emit tripActivated(id);
 }

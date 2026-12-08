@@ -17,7 +17,7 @@ QString add(SegmentCatalogStore *store, const QString &tripId, const QString &ki
         return {};
 
     SegmentCatalogEntry seg;
-    seg.id = newRecordId();
+    seg.id = newPbRecordId();
     seg.tripId = tripId;
     seg.kind = kind;
     seg.operatorName = operatorName;

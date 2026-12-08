@@ -42,6 +42,7 @@ tp_forbid_network(TripPlannerHost)
 
 set(TP_NETWORK_SOURCES
     ServerSession.cpp
+    CatalogRemote.cpp
     SyncWiring.cpp
     QNetworkArtworkTransport.cpp
     DriveHttp.cpp

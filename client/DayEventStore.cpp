@@ -48,6 +48,12 @@ Occasion DayEventEntry::toOccasion() const
     return o;
 }
 
+DayEventStore *DayEventStore::defaultStore()
+{
+    static DayEventStore store;
+    return &store;
+}
+
 DayEventStore::DayEventStore(QObject *parent)
     : QObject(parent)
     , m_backend(QStringLiteral("events"), QStringLiteral("events"))

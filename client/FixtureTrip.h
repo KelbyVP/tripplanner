@@ -44,6 +44,14 @@ public:
     /// Asynchronously parses fixture off the GUI thread and emits tripChanged() when ready.
     void loadAsync(const QString &path);
 
+    /// Projects a catalog trip entry onto the fallback calendar. When
+    /// `fixtureKey` is non-empty (Escape), loads the bundled Escape journey;
+    /// otherwise synthesizes day rows across `[start, end]` without Escape ports.
+    void applyCatalogTrip(const QString &id, const QString &name, const QString &kind,
+                          const QDate &start, const QDate &end,
+                          const QString &fixtureKey = QString(),
+                          const QString &vehicleName = QString());
+
     const TripData &data() const { return m_data; }
     const QVector<TripData> &days() const { return m_days; }
     const QHash<QString, ArtworkEntry> &manifest() const { return m_artwork.entries(); }

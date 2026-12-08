@@ -3,6 +3,7 @@
 #include "FixtureTripLoader.h"
 #include "TripDataParser.h"
 
+#include <QFile>
 #include <QJsonObject>
 #include <QMetaObject>
 #include <QThreadPool>
@@ -66,6 +67,61 @@ void FixtureTrip::loadAsync(const QString &path)
             applyParsedPayload(payload);
         }, Qt::QueuedConnection);
     });
+}
+
+void FixtureTrip::applyCatalogTrip(const QString &id, const QString &name, const QString &kind,
+                                   const QDate &start, const QDate &end,
+                                   const QString &fixtureKey, const QString &vehicleName)
+{
+    Q_UNUSED(id);
+    if (!fixtureKey.trimmed().isEmpty()) {
+        const QString fullJourney = QStringLiteral(":/qt/qml/TripPlanner/fixtures/escape_full_journey.json");
+        if (QFile::exists(fullJourney) && load(fullJourney))
+            return;
+        load(QString::fromLatin1(kFixturePath));
+        return;
+    }
+
+    const QString displayName = name.trimmed().isEmpty() ? QStringLiteral("Trip") : name.trimmed();
+    const QString shortVehicle = vehicleName.trimmed().isEmpty() ? displayName : vehicleName.trimmed();
+    const QDate today = m_clock->utcNow().date();
+    const QDate first = start.isValid() ? start : today;
+    QDate last = (end.isValid() && end >= first) ? end : first;
+    if (first.daysTo(last) > 89)
+        last = first.addDays(89);
+    const int count = int(first.daysTo(last)) + 1;
+
+    QString dayKind = QStringLiteral("rest");
+    if (kind == QLatin1String("cruise"))
+        dayKind = QStringLiteral("sea");
+    else if (kind == QLatin1String("road"))
+        dayKind = QStringLiteral("drive");
+
+    ParsedTripPayload payload;
+    payload.valid = true;
+    payload.header.label = displayName;
+    payload.header.shipShortName = shortVehicle;
+    payload.header.dayCount = count;
+    payload.header.liveDate = (today >= first && today <= last) ? today : first;
+    payload.days.reserve(count);
+
+    for (int i = 0; i < count; ++i) {
+        TripData day;
+        day.date = first.addDays(i);
+        day.liveDate = payload.header.liveDate;
+        day.dayNumber = i + 1;
+        day.dayCount = count;
+        day.label = displayName;
+        day.shipShortName = shortVehicle;
+        day.dayKind = dayKind;
+        day.portTitle = displayName;
+        day.locationTitle = displayName;
+        day.segmentTimeOffsetMin = 0;
+        day.journeyProgress = count > 1 ? double(i) / double(count - 1) : 1.0;
+        payload.days.append(day);
+    }
+
+    applyParsedPayload(payload);
 }
 
 void FixtureTrip::applyParsedPayload(const ParsedTripPayload &payload)

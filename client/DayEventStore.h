@@ -33,6 +33,7 @@ class DayEventStore : public QObject
 
 public:
     explicit DayEventStore(QObject *parent = nullptr);
+    static DayEventStore *defaultStore();
 
     void setStoragePath(const QString &path);
     QString storagePath() const;

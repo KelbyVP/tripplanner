@@ -7,6 +7,8 @@
 #include <QTemporaryDir>
 
 #include "TripCatalogStore.h"
+#include "FixtureTrip.h"
+#include "RecordId.h"
 #include "TripGateViewModel.h"
 
 class TstTripGate : public QObject
@@ -16,9 +18,6 @@ class TstTripGate : public QObject
 private slots:
     void initTestCase();
     void anEmptyCatalogNeedsTheEmptyPlate();
-
-private:
-    QTemporaryDir m_settingsDir;
     void seedingEscapeThenLastOpenActivatesIt();
     void createTripPersistsAndActivates();
     void selectTripWritesLastOpen();
@@ -39,6 +38,10 @@ private:
     void activeTripGettersWhenUnset();
     void closeSheetsNoOpWhenAlreadyClosed();
     void setActiveTripIdSameValueIsNoOp();
+    void nonEscapeTripSynthesizesCalendarWithoutEscapePorts();
+
+private:
+    QTemporaryDir m_settingsDir;
 };
 
 void TstTripGate::initTestCase()
@@ -470,6 +473,26 @@ void TstTripGate::setActiveTripIdSameValueIsNoOp()
     // selectTrip still closes sheets / emits; setActiveTripId alone no-ops on same id
     gate.setStore(&store);
     QCOMPARE(gate.activeTripId(), id);
+}
+
+
+void TstTripGate::nonEscapeTripSynthesizesCalendarWithoutEscapePorts()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TripCatalogStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("trips.json")));
+    store.clear();
+
+    TripGateViewModel gate(&store);
+    gate.setSyncFixtureTrip(true);
+    const QString id = gate.createTrip(QStringLiteral("Alaska Road"), QStringLiteral("road"),
+                                       QStringLiteral("2026-07-10"), QStringLiteral("2026-07-14"));
+    QVERIFY(isPbRecordId(id));
+    QCOMPARE(FixtureTrip::instance()->days().size(), 5);
+    QCOMPARE(FixtureTrip::instance()->data().shipShortName, QStringLiteral("Alaska Road"));
+    QCOMPARE(FixtureTrip::instance()->days().first().date, QDate(2026, 7, 10));
+    QCOMPARE(FixtureTrip::instance()->days().first().dayKind, QStringLiteral("drive"));
 }
 
 QTEST_MAIN(TstTripGate)

@@ -7,6 +7,11 @@
 #include "conflict/ContestedSheetModel.h"
 #include "AssetLoginPool.h"
 #include "ArtworkPipelineLog.h"
+#include "CatalogRemote.h"
+#include "DayEventStore.h"
+#include "PlanViewModel.h"
+#include "RecordId.h"
+#include "TripGateViewModel.h"
 #include "CheckinDescriptor.h"
 #include "DayIdentityDescriptor.h"
 #include "DayIdentityProject.h"
@@ -65,6 +70,7 @@ public:
     std::optional<WriteQueue> writes;
     std::optional<SyncPushChannel> push;
     std::optional<SyncPullChannel> pull;
+    CatalogRemote catalogRemote;
 
     /// Every channel this session owns. Defect D-16 wires them onto `logins`
     /// through this list, and `ArtworkSession::channel(descriptor)` resolves
@@ -129,6 +135,16 @@ void ArtworkSession::configureFromEnvironment()
     const QString onboardToken = onboardingSvc ? onboardingSvc->authToken() : QString();
     const QString onboardUser = onboardingSvc ? onboardingSvc->userId() : QString();
     const QString onboardDevice = onboardingSvc ? onboardingSvc->deviceId() : QString();
+    const QString onboardHomeScope = onboardingSvc ? onboardingSvc->homeScopeId() : QString();
+    const QString scopeKey = !onboardUser.isEmpty() ? onboardUser : QStringLiteral("default");
+    TripGateViewModel::defaultStore()->setScopeId(scopeKey);
+    PlanViewModel::defaultSegmentStore()->setScopeId(scopeKey);
+    DayEventStore::defaultStore()->setScopeId(scopeKey);
+
+    const QString gateTripId = TripGateViewModel::instance()->activeTripId();
+    const QString effectiveTripId = !config.tripId.isEmpty()
+        ? config.tripId
+        : (isPbRecordId(gateTripId) ? gateTripId : QString());
     const QString email = config.artworkEmail.isEmpty()
         ? QStringLiteral("artwork-client@tripplanner.local")
         : config.artworkEmail;
@@ -170,7 +186,7 @@ void ArtworkSession::configureFromEnvironment()
         m_impl->packing.setCacheRoot(appData + QLatin1StringView("/packing/"));
         m_impl->packing.setBearerToken(onboardToken, onboardUser);
     }
-    m_impl->packing.setTripId(config.tripId);
+    m_impl->packing.setTripId(effectiveTripId);
 
     ChannelIdentityPolicy::applySeparate(&m_impl->memories, url, config.memoriesEmail,
                                          config.memoriesPassword,
@@ -183,7 +199,7 @@ void ArtworkSession::configureFromEnvironment()
 
     // K17: the trip pick and the voyage date are env only. No production URL,
     // trip id, or reservation is compiled in, and K8 forbids the device clock.
-    m_impl->identity.setTripId(config.tripId);
+    m_impl->identity.setTripId(effectiveTripId);
     m_impl->identity.setReservation(config.reservation);
     m_impl->identity.setLiveDateOverride(DayIdentityProject::parsePbDate(config.liveDate));
     // Trip item creates copy scope off this channel, the calendar the session
@@ -230,6 +246,40 @@ void ArtworkSession::configureFromEnvironment()
         SyncPushChannel *m_push = &(*m_impl->push);
         QObject::connect(sheet, &ContestedSheetModel::proposalQueued, this,
                          [m_push](const QString &) { m_push->flush(); });
+    }
+
+    m_impl->catalogRemote.setTransport(&m_impl->transport);
+    m_impl->catalogRemote.setLoginPool(&m_impl->logins);
+    m_impl->catalogRemote.setBaseUrl(url);
+    m_impl->catalogRemote.setIdentity(email, password);
+    m_impl->catalogRemote.setBearerFallback(resolveSyncBearer);
+    m_impl->catalogRemote.setScopeFallback([onboardHomeScope]() {
+        if (OnboardingService *svc = OnboardingService::instance()) {
+            const QString live = svc->homeScopeId();
+            if (!live.isEmpty())
+                return live;
+        }
+        return onboardHomeScope;
+    });
+    m_impl->catalogRemote.bindStores(TripGateViewModel::defaultStore(),
+                                     PlanViewModel::defaultSegmentStore(),
+                                     DayEventStore::defaultStore());
+    if (!url.isEmpty() && (!password.isEmpty() || !onboardToken.isEmpty()))
+        m_impl->catalogRemote.refresh();
+
+    if (TripGateViewModel *gate = TripGateViewModel::instance()) {
+        QObject::disconnect(gate, &TripGateViewModel::tripActivated, this, nullptr);
+        const QString envTrip = config.tripId;
+        QObject::connect(gate, &TripGateViewModel::tripActivated, this,
+                         [this, envTrip](const QString &activatedId) {
+                             const QString nextId = !envTrip.isEmpty()
+                                 ? envTrip
+                                 : (isPbRecordId(activatedId) ? activatedId : QString());
+                             m_impl->identity.setTripId(nextId);
+                             m_impl->packing.setTripId(nextId);
+                             if (m_impl->pull)
+                                 m_impl->pull->pull();
+                         });
     }
 
     if (OnboardingViewModel *onboardingVm = OnboardingViewModel::instance()) {

@@ -93,6 +93,7 @@ public:
     explicit PlanViewModel(SegmentCatalogStore *segments, QObject *parent = nullptr);
 
     static PlanViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+    static SegmentCatalogStore *defaultSegmentStore();
 
     void setTripRepository(ITripRepository *repo);
     ITripRepository *tripRepository() const { return m_trips; }
@@ -134,6 +135,7 @@ public:
     Q_INVOKABLE QString addStaySegment();
     /// Other → segments.kind drive.
     Q_INVOKABLE QString addDriveSegment();
+    Q_INVOKABLE bool removeSegment(const QString &id);
 
     static bool isKnownSegmentKind(const QString &kind);
     static QString segmentKindLabel(const QString &kind);
