@@ -37,10 +37,12 @@
 function Clear-LocalPocketBasePort {
   param([Parameter(Mandatory = $true)][int]$Port)
 
-  Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue |
-    ForEach-Object {
-      try { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } catch {}
-    }
+  if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
+    Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue |
+      ForEach-Object {
+        try { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } catch {}
+      }
+  }
 }
 
 <#
@@ -141,9 +143,32 @@ function Ensure-LocalPocketBase {
 
   if (Test-Path $PbExe) { return }
 
-  $zipName = "pocketbase_0.39.5_windows_amd64.zip"
-  $url = "https://github.com/pocketbase/pocketbase/releases/download/v0.39.5/pocketbase_0.39.5_windows_amd64.zip"
-  $sha = "2da1b17debb29c969765cf60cbd466b32f4d425d551396354da6bf3997de2a02"
+  $isWinHost = ($env:OS -eq "Windows_NT")
+  $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower()
+  if ($isWinHost) {
+    $zipName = "pocketbase_0.39.5_windows_amd64.zip"
+    $sha = "2da1b17debb29c969765cf60cbd466b32f4d425d551396354da6bf3997de2a02"
+    $binLeaf = "pocketbase.exe"
+  } elseif ([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::OSX)) {
+    if ($arch -eq "arm64") {
+      $zipName = "pocketbase_0.39.5_darwin_arm64.zip"
+      $sha = "c28f6a59dc51c1073688f2ec14e386f9e00a62c5c203c37c20376cc0eaff3a10"
+    } else {
+      $zipName = "pocketbase_0.39.5_darwin_amd64.zip"
+      $sha = "a0a3115ec1ca95b92019b9ba6dd801d1a5b00139cb1a9c2766e8084fda08d0b8"
+    }
+    $binLeaf = "pocketbase"
+  } else {
+    if ($arch -eq "arm64") {
+      $zipName = "pocketbase_0.39.5_linux_arm64.zip"
+      $sha = "83b79cae15452673c83269d1676eb41f90cf42854c00b0ea53d33c5e3290d10d"
+    } else {
+      $zipName = "pocketbase_0.39.5_linux_amd64.zip"
+      $sha = "be407d824bcc41468b99051f356fbba9af7f0efd9b46c168482ae25296e799c7"
+    }
+    $binLeaf = "pocketbase"
+  }
+  $url = "https://github.com/pocketbase/pocketbase/releases/download/v0.39.5/$zipName"
 
   $destDir = Split-Path -Parent $PbExe
   if ($destDir -and -not (Test-Path $destDir)) {
@@ -170,12 +195,13 @@ function Ensure-LocalPocketBase {
     }
     Move-Item -Force -Path $part -Destination $zip
     Expand-Archive -Path $zip -DestinationPath $staging -Force
-    $found = Get-ChildItem -Path $staging -Filter "pocketbase.exe" -Recurse |
+    $found = Get-ChildItem -Path $staging -Filter $binLeaf -Recurse |
       Select-Object -First 1
     if (-not $found) {
       throw "pocketbase.exe missing from the 0.39.5 archive"
     }
     Copy-Item -Force -Path $found.FullName -Destination $PbExe
+    if (-not $isWinHost) { & chmod +x $PbExe }
   } catch {
     if ($_.Exception.Message -match "sha256 mismatch|missing from the 0.39.5") {
       throw $_.Exception.Message
@@ -245,7 +271,7 @@ function Start-LocalPocketBase {
 
   $pbProc = Start-Process -FilePath $PbExe -ArgumentList $pbArgs `
     -RedirectStandardOutput $LogFile -RedirectStandardError $ErrFile `
-    -PassThru -WindowStyle Hidden
+    -PassThru
 
   $baseUrl = "http://127.0.0.1:$Port"
   $healthy = $false

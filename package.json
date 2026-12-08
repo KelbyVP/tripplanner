@@ -1,11 +1,15 @@
 {
   "name": "tripplanner",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.6.41",
   "type": "module",
-  "description": "TripPlanner — access-control foundation tests",
+  "description": "TripPlanner server & schema verification suite",
+  "engines": {
+    "node": ">=22.5.0"
+  },
   "scripts": {
-    "test:access": "node --test tests/access/*.js"
+    "test:access": "node --test host/tests/access/*.test.js",
+    "verify:server": "node host/tools/verify-server.mjs"
   },
   "dependencies": {
     "pocketbase": "^0.26.2"

@@ -23,6 +23,7 @@ function Test-TpQtConfig([string]$Prefix) {
 function Resolve-TpQtPrefix {
     param([string]$Preferred = "")
     if ($Preferred -and (Test-TpQtConfig $Preferred)) { return $Preferred }
+    if ($env:QT_ROOT_DIR -and (Test-TpQtConfig $env:QT_ROOT_DIR)) { return $env:QT_ROOT_DIR }
     foreach ($cand in $TpQtKitCandidates) {
         if (Test-TpQtConfig $cand) { return $cand }
     }

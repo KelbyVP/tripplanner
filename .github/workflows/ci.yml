@@ -1,8 +1,12 @@
-# The one product CI gate. Features join through CMakeLists.txt, not this file.
+# Product CI gate: fast Linux Keel + PocketBase server gate, then cached Windows Qt 6.11 + ONNX client gate.
 name: CI
 
-# Manual dispatch only: verification runs locally on Dad2023 to avoid burning GitHub-hosted Windows minutes.
 on:
+  push:
+    branches:
+      - master
+      - main
+  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -10,20 +14,74 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  gate:
-    runs-on: windows-2022
-    timeout-minutes: 120
+  server-gate:
+    name: Keel & Server Gate (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Layer 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Cache PocketBase 0.39.5 binary
+        uses: actions/cache@v4
+        with:
+          path: _work/pb-cache
+          key: pb-0.39.5-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Layer 2 Keel architecture check
         shell: pwsh
         run: ./tools/keel-check.ps1
 
-      - name: Server
-        shell: powershell
+      - name: Server migrations, hooks, pack twins, duplication & coverage gate
+        shell: pwsh
         run: ./tools/verify.ps1
 
-      - name: Client
-        shell: powershell
-        run: ./tools/verify-ui.ps1
+  client-gate:
+    name: Qt 6.11 & ONNX Client Gate (Windows)
+    needs: server-gate
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install cached Qt 6.11.1 (MSVC 2022 x64)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.1'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtmultimedia qtshadertools qtimageformats'
+          cache: true
+
+      - name: Cache ONNX Runtime & CLIP screening weights
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.LOCALAPPDATA }}/TripPlanner/ort-cache
+            app/assets/models/clip_vision_int8.onnx
+          key: ort-models-win64-${{ hashFiles('app/tools/fetch-models.ps1', 'app/cmake/TpOnnxRuntime.cmake') }}
+
+      - name: Cache Ninja & OpenCppCoverage tools
+        uses: actions/cache@v4
+        with:
+          path: _work/tools
+          key: win-build-tools-v1-${{ hashFiles('tools/toolchain.ps1', 'tools/coverage.ps1') }}
+
+      - name: Fetch ONNX Runtime & model weights
+        shell: pwsh
+        run: ./app/tools/fetch-models.ps1
+
+      - name: Client static checks, QML cachegen/qmllint, CTest & coverage gate
+        shell: pwsh
+        run: ./tools/verify-ui.ps1 -QtPrefix $env:QT_ROOT_DIR

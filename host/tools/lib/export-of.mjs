@@ -143,6 +143,7 @@ export const EXPORT_OF = {
   "sync-vendored.mjs": { scope: "never", why: "vendored source sync; reads no row" },
   "sync-comfy-client.mjs": { scope: "never", why: "vendored source sync; reads no row" },
   "verify-prod.mjs": { scope: "never", why: "read-only probe; rules, counts and id hashes" },
+  "verify-server.mjs": { scope: "never", why: "hermetic local test gate runner; reads no production scope row" },
   "restore-rehearsal.mjs": { scope: "never", why: "restores a pb_data copy; reads no rows" },
   "migrate-up.mjs": { scope: "never", why: "applies schema migrations; reads no rows" },
   "serve-guard.mjs": {

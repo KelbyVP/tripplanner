@@ -42,10 +42,11 @@ $ErrorActionPreference = "Stop"
 # callers. host/tools/run-local.ps1 is the other. ASCII only, on both sides: 5.1
 # reads a BOM-less dot-sourced file as ANSI.
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
-. (Join-Path $Root "host\tools\pb-local.ps1")
-$PbExe = Join-Path $Root "host\pocketbase.exe"
-$MigDir = Join-Path $Root "host\pb_migrations"
-$HookDir = Join-Path $Root "host\pb_hooks"
+$pbLeaf = if ($env:OS -eq "Windows_NT") { "pocketbase.exe" } else { "pocketbase" }
+. ([IO.Path]::Combine($Root, "host", "tools", "pb-local.ps1"))
+$PbExe = [IO.Path]::Combine($Root, "_work", "pb-cache", $pbLeaf)
+$MigDir = [IO.Path]::Combine($Root, "host", "pb_migrations")
+$HookDir = [IO.Path]::Combine($Root, "host", "pb_hooks")
 $TmpRoot = Join-Path $Root "_verify"
 $DataDir = Join-Path $TmpRoot ("pb_data_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $LogFile = Join-Path $TmpRoot "pocketbase.log"
@@ -86,8 +87,8 @@ function Assert-PackTwin {
 
 function Invoke-VerifyNpm {
   if (
-    -not (Test-Path (Join-Path $Root "node_modules\pocketbase")) -or
-    -not (Test-Path (Join-Path $Root "node_modules\.bin\jscpd.cmd"))
+    -not (Test-Path ([IO.Path]::Combine($Root, "node_modules", "pocketbase"))) -or
+    -not (Test-Path ([IO.Path]::Combine($Root, "node_modules", "jscpd", "run-jscpd.js")))
   ) {
     npm install --silent 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
@@ -243,232 +244,13 @@ function Invoke-ServerTests {
   if ($coverageIncludes.Count -lt 1) {
     Write-Fail "coverage include list is empty"
   }
-  $testFiles = @(
-    "host/tests/support/support.test.js",
-    "host/tests/access/scope_lib.test.js",
-    "host/tests/access/isolation.test.js",
-    "host/tests/access/collection_rules.test.js",
-    "host/tests/access/asset_worker_rules.test.js",
-    "host/tests/access/after_write.test.js",
-    "host/tests/access/pack_twin.test.js",
-    "host/tests/access/scope_kernel_model_hook.test.js",
-    "host/tests/access/kernel_single_run.test.js",
-    "host/tests/access/create_author_membership.test.js",
-    "host/tests/access/tasks_after_write.test.js",
-    "host/tests/access/dispatch_split.test.js",
-    "host/tests/access/lifecycle_libs.test.js",
-    "host/tests/access/likeness_consent.test.js",
-    "host/tests/access/face_enrollment.test.js",
-    "host/tests/access/rule_freeze.test.js",
-    "host/tests/access/phase1_after_write.test.js",
-    "host/tests/access/sync_lib.test.js",
-    "host/tests/access/license_lib.test.js",
-    "host/tests/access/invite_lib.test.js",
-    "host/tests/access/reference_lib.test.js",
-    "host/tests/access/routes_lib.test.js",
-    "host/tests/access/routes_live.test.js",
-    "host/tests/schema/delete_outcomes.test.js",
-    "host/tests/schema/stored_json.test.js",
-    "host/tests/schema/source_encoding.test.js",
-    "host/tests/tools/orphan_audit.test.js",
-    "host/tests/tools/script_repo_root.test.js",
-    "host/tests/tools/publish_stage.test.js",
-    "host/tests/tools/android_build_split.test.js",
-    "host/tests/tools/asset_watch.test.js",
-    "host/tests/tools/provision_worker_live.test.js",
-    "host/tests/tools/publish_copy_limits.test.js",
-    "host/tests/tools/publish_copy_task.test.js",
-    "host/tests/tools/worker_secret.test.js",
-    "host/tests/reminders/evaluate.test.js",
-    "host/tests/reminders/fcm_copy.test.js",
-    "host/tests/reminders/eval_wired_io.test.js",
-    "host/tests/reminders/upsert_membership.test.js",
-    "host/tests/reminders/util_cutover.test.js",
-    "host/tests/reminders/notice_map.test.js",
-    "host/tests/reminders/task_policy.test.js",
-    "host/tests/reminders/pr3_wire.test.js",
-    "host/tests/reminders/task_status_model_hook.test.js",
-    "host/tests/reminders/integration.test.js",
-    "host/tests/entry/entry_rules.test.js",
-    "host/tests/entry/prepare_display.test.js",
-    "host/tests/entry/lib_gaps.test.js",
-    "host/tests/entry/pack_vocabulary.test.js",
-    "host/tests/entry/shared_pack_shape.test.js",
-    "host/tests/entry/seed_bundle.test.js",
-    "host/tests/cash/cash_planner.test.js",
-    "host/tests/cash/envelope_vectors.test.js",
-    "host/tests/cash/planner_gaps.test.js",
-    "host/tests/cash/integration.test.js",
-    "host/tests/timeline/timeline.test.js",
-    "host/tests/timeline/lib_gaps.test.js",
-    "host/tests/timeline/ship_time_offset.test.js",
-    "host/tests/timeline/occasion_pack.test.js",
-    "host/tests/timeline/fixture_diary.test.js",
-    "host/tests/timeline/segment_drafts.test.js",
-    "host/tests/packing/covers_branches.test.js",
-    "host/tests/packing/climate.test.js",
-    "host/tests/packing/formality.test.js",
-    "host/tests/packing/quota_target.test.js",
-    "host/tests/packing/recommend_toy.test.js",
-    "host/tests/packing/recommend_input.test.js",
-    "host/tests/packing/recommend_stages_cd.test.js",
-    "host/tests/packing/recommend_stages_ef.test.js",
-    "host/tests/packing/recommend_stages_ghi.test.js",
-    "host/tests/packing/merge.test.js",
-    "host/tests/packing/prompts.test.js",
-    "host/tests/packing/validate.test.js",
-    "host/tests/packing/integration.test.js",
-    "host/tests/packing/seed_tasks.test.js",
-    "host/tests/packing/sync_twin.test.js",
-    "host/tests/artwork/coverage_gaps.test.js",
-    "host/tests/artwork/style_pack.test.js",
-    "host/tests/artwork/catalog.test.js",
-    "host/tests/artwork/prompt_facts.test.js",
-    "host/tests/artwork/prompt_resolve.test.js",
-    "host/tests/artwork/prompt_fill.test.js",
-    "host/tests/artwork/convert.test.js",
-    "host/tests/artwork/integration_hooks.test.js",
-    "host/tests/artwork/integration_request.test.js",
-    "host/tests/artwork/worker_helpers.test.js",
-    "host/tests/artwork/comfy_lifecycle.test.js",
-    "host/tests/artwork/worker_lease.test.js",
-    "host/tests/artwork/worker_queue.test.js",
-    "host/tests/artwork/provider.test.js",
-    "host/tests/artwork/export.test.js",
-    "host/tests/artwork/worker_export.test.js",
-    "host/tests/artwork/seed_request.test.js",
-    "host/tests/artwork/days_request.test.js",
-    "host/tests/artwork/occasions_request.test.js",
-    "host/tests/artwork/occasion_stamp.test.js",
-    "host/tests/artwork/occasion_content_key.test.js",
-    "host/tests/artwork/enqueue_fail_closed.test.js",
-    "host/tests/artwork/seed_client.test.js",
-    "host/tests/caption/coverage_gaps.test.js",
-    "host/tests/caption/voice_pack.test.js",
-    "host/tests/caption/facts_pack.test.js",
-    "host/tests/caption/lib_punctuate.test.js",
-    "host/tests/caption/lib_unique.test.js",
-    "host/tests/caption/lib_prompt.test.js",
-    "host/tests/caption/lib_fill.test.js",
-    "host/tests/caption/lib_branches.test.js",
-    "host/tests/caption/catalog.test.js",
-    "host/tests/caption/integration_hooks.test.js",
-    "host/tests/caption/days_enqueue.test.js",
-    "host/tests/caption/enqueue_fail_closed.test.js",
-    "host/tests/caption/integration_request.test.js",
-    "host/tests/caption/worker_queue.test.js",
-    "host/tests/caption/worker_scope.test.js",
-    "host/tests/caption/worker_lease.test.js",
-    "host/tests/caption/provider.test.js",
-    "host/tests/caption/export.test.js",
-    "host/tests/caption/generate.test.js",
-    "kit/tests/comfy_client.test.js",
-    "host/tests/tools/coverage_gaps.test.js",
-    "host/tests/tools/generated_code.test.js",
-    "host/tests/tools/deliver_notices.test.js",
-    "host/tests/tools/task_author_admission.test.js",
-    "host/tests/tools/coverage_includes.test.js",
-    "host/tests/tools/coverage_branches.test.js",
-    "host/tests/tools/content_manifest.test.js",
-    "host/tests/tools/append_only_table.test.js",
-    "host/tests/tools/verify_prod.test.js",
-    "host/tests/tools/restore_rehearsal.test.js",
-    "host/tests/caption/export_republish.test.js",
-    "host/tests/tools/legacy_tiebreak.test.js",
-    "host/tests/tools/asset_shared.test.js",
-    "host/tests/tools/pb_bootstrap.test.js",
-    "host/tests/tools/topology.test.js",
-    "host/tests/tools/tool_imports.test.js",
-    "host/tests/tools/request_cli.test.js",
-    "host/tests/tools/export_of.test.js",
-    "host/tests/tools/twin_parity.test.js",
-    "host/tests/tools/ops_file_list.test.js",
-    "host/tests/tools/test_list.test.js",
-    "host/tests/tools/gate_summary_parse.test.js",
-    "host/tests/tools/verify_ui_native_calls.test.js",
-    "host/tests/tools/verify_ui_fail_closed.test.js",
-    "host/tests/tools/domain_pack_validators.test.js",
-    "host/tests/tools/pack_schema.test.js",
-    "host/tests/tools/duplication_gate.test.js",
-    "host/tests/tools/cpp_duplication_gate.test.js",
-    "host/tests/tools/local_instance.test.js",
-    "host/tests/tools/local_gate.test.js",
-    "host/tests/tools/qt_kit.test.js",
-    "host/tests/tools/qml_singleton_factory.test.js",
-    "host/tests/schema/cmake_targets.test.js",
-    "host/tests/tools/pocketbase_exe.test.js",
-    "host/tests/tools/provider_registry.test.js",
-    "host/tests/tools/seed_report.test.js",
-    "host/tests/tools/seed_escape_deadlines.test.js",
-    "host/tests/tools/seed_local_worker.test.js",
-    "host/tests/tools/migrate_up.test.js",
-    "host/tests/tools/serve_guard.test.js",
-    "host/tests/tools/keel_dag.test.js",
-    "host/tests/tools/keel_leftover.test.js",
-    "host/tests/tools/hook_boot_errors.test.js",
-    "host/tests/tools/vendor_sync.test.js",
-    "host/tests/tools/sync_envelope_twin.test.js",
-    "host/tests/docs/state_truth.test.js",
-    "host/tests/docs/phase4_capture.test.js",
-    "host/tests/schema/comparator_fields.test.js",
-    "host/tests/schema/date_home.test.js",
-    "host/tests/schema/hook_entry_shape.test.js",
-    "host/tests/schema/keel_verify_stages.test.js",
-    "host/tests/schema/shared_hooks.test.js",
-    "host/tests/schema/vocabulary_twin.test.js",
-    "host/tests/schema/day_kind_flags.test.js",
-    "host/tests/schema/schema_vocabulary.test.js",
-    "host/tests/roadtrip/pipeline.test.js",
-    "host/tests/schema/synced_collections_twin.test.js",
-    "host/tests/schema/client_collection_targets.test.js",
-    "host/tests/schema/asset_channel_split.test.js",
-    "host/tests/schema/composition_root.test.js",
-    "host/tests/schema/host_view_models.test.js",
-    "host/tests/schema/skin_view_models.test.js",
-    "host/tests/schema/skin_plan_frame.test.js",
-    "host/tests/schema/today_leaveby_split.test.js",
-    "host/tests/schema/memories_split.test.js",
-    "host/tests/schema/money_prepare_split.test.js",
-    "host/tests/schema/platform_links_kernel.test.js",
-    "host/tests/schema/navigation_state.test.js",
-    "host/tests/schema/contested_wire.test.js",
-    "host/tests/schema/port_emergency_sheet.test.js",
-    "host/tests/schema/occasion_filter_wire.test.js",
-    "host/tests/schema/leaveby_demo_wire.test.js",
-    "host/tests/schema/verify_ui_modules.test.js",
-    "host/tests/schema/rule_exports_called.test.js",
-    "host/tests/pipeline/contract.test.js",
-    "host/tests/pipeline/resolve.test.js",
-    "host/tests/pipeline/load.test.js",
-    "host/tests/pipeline/coalesce.test.js",
-    "host/tests/pipeline/enqueue_engine.test.js",
-    "host/tests/pipeline/caption_engine.test.js",
-    "host/tests/pipeline/intown_provider.test.js",
-    "host/tests/pipeline/intown_worker.test.js",
-    "host/tests/routes/intown_commit.test.js",
-    "host/tests/walk/contract.test.js",
-    "host/tests/walk/catalog.test.js",
-    "host/tests/walk/method_pack.test.js",
-    "host/tests/walk/lib.test.js",
-    "host/tests/walk/preview.test.js",
-    "host/tests/walk/enqueue.test.js",
-    "host/tests/walk/after_write.test.js",
-    "host/tests/walk/request.test.js",
-    "host/tests/walk/worker_queue.test.js",
-    "host/tests/walk/worker_lease.test.js",
-    "host/tests/walk/review.test.js",
-    "host/tests/walk/provider.test.js",
-    "host/tests/walk/provider_ollama.test.js",
-    "host/tests/walk/geodesic.test.js",
-    "host/tests/walk/export.test.js",
-    "host/tests/occasions/display_fields.test.js",
-    "host/tests/ashore/lib.test.js",
-    "host/tests/ashore/hooks.test.js",
-    "host/tests/checkin/lib.test.js",
-    "host/tests/checkin/catalog.test.js",
-    "host/tests/checkin/integration_hooks.test.js",
-    "host/tests/timeline/ashore_drafts.test.js"
-  )
+  $hostTestsRoot = [IO.Path]::Combine($Root, "host", "tests")
+  $discovered = @(
+    Get-ChildItem -Path $hostTestsRoot -Recurse -File -Filter "*.test.js" | ForEach-Object {
+      ($_.FullName.Substring($Root.Path.Length).TrimStart("\", "/") -replace "\", "/")
+    }
+  ) + @("kit/tests/comfy_client.test.js")
+  $testFiles = @($discovered | Sort-Object -Unique)
   # Defect D-20. Keep the RAW per-process V8 coverage as well as node's own
   # table. Node runs each test file in its own child process, each child writes
   # coverage-<pid>-<ms>-0.json, and node merges those files in directory order -
@@ -514,9 +296,11 @@ function Invoke-ServerTests {
   # "... 6.9 pass 1" once set $passAssert to 1 over a green 3150/3150 run.
   $passAssert = $null
   $failAssert = $null
+  $skipAssert = 0
   $testsRun = $null
   if ($outText -match '(?m)^#\s*pass\s+(\d+)\s*$') { $passAssert = [int]$Matches[1] }
   if ($outText -match '(?m)^#\s*fail\s+(\d+)\s*$') { $failAssert = [int]$Matches[1] }
+  if ($outText -match '(?m)^#\s*skipped\s+(\d+)\s*$') { $skipAssert = [int]$Matches[1] }
   if ($outText -match '(?m)^#\s*tests\s+(\d+)\s*$') { $testsRun = [int]$Matches[1] }
 
   if ($null -eq $passAssert -or $null -eq $failAssert -or $null -eq $testsRun) {
@@ -524,12 +308,12 @@ function Invoke-ServerTests {
     Write-Fail "could not parse node:test pass/fail/tests summary (fail closed)"
   }
 
-  # All tests must pass; count must match (no magic "15").
+  # All tests must pass or explicitly skip by platform; zero failures allowed.
   if (
     $testProc.ExitCode -ne 0 -or
     $failAssert -ne 0 -or
     $testsRun -lt 1 -or
-    $passAssert -ne $testsRun
+    ($passAssert + $skipAssert) -ne $testsRun
   ) {
     # The first failing TAP line, or the counts. NOT the first "Error: " in the
     # output: that scrape once reported a diagnostic printed by a test that

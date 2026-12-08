@@ -1,6 +1,5 @@
 /**
- * Structural checks that do not need PocketBase, MSVC, or Qt.
- * tools/local-gate.ps1 runs this, then the full suites on Windows.
+ * Fast structural checks plus cross-platform server verification on non-Windows hosts.
  */
 import { spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
@@ -8,22 +7,17 @@ import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 export const structuralTests = [
-  "host/tests/docs/state_truth.test.js",
-  "host/tests/docs/phase4_capture.test.js",
   "host/tests/schema/source_encoding.test.js",
   "host/tests/schema/hook_entry_shape.test.js",
-  "host/tests/tools/test_list.test.js",
   "host/tests/reminders/pr3_wire.test.js",
   "host/tests/reminders/fcm_copy.test.js",
   "host/tests/schema/date_home.test.js",
-  "host/tests/tools/local_gate.test.js",
-  "host/tests/schema/cmake_targets.test.js",
 ]
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 
 export function main(argv = process.argv) {
-  const withSkips = argv.includes("--with-skips")
+  const runServer = argv.includes("--server") || (argv.includes("--with-skips") && process.platform !== "win32")
   const missing = structuralTests.filter((rel) => !existsSync(join(root, rel)))
   if (missing.length) {
     console.error("FAIL  structural test missing: " + missing.join(", "))
@@ -34,13 +28,12 @@ export function main(argv = process.argv) {
     stdio: "inherit",
   })
   if (run.status !== 0) process.exit(run.status == null ? 1 : run.status)
-  if (withSkips) {
-    console.log(
-      "SKIP tools/verify.ps1: this host is not running the Windows gate. The server suite starts pocketbase.exe 0.39.5 under Windows PowerShell 5.1 via tools/verify.ps1."
-    )
-    console.log(
-      "SKIP tools/verify-ui.ps1: this host has no MSVC and Qt kit. The client suite is tools/verify-ui.ps1 on the house PC."
-    )
+  if (runServer) {
+    const srv = spawnSync(process.execPath, ["host/tools/verify-server.mjs"], {
+      cwd: root,
+      stdio: "inherit",
+    })
+    if (srv.status !== 0) process.exit(srv.status == null ? 1 : srv.status)
   }
   process.exit(0)
 }

@@ -50,7 +50,7 @@ Invoke-Native {
 if ($LASTEXITCODE -ne 0) { Write-Fail "qt-runtime" }
 
 $shortcutScript = Join-Path $ClientTools "repair-start-menu-shortcut.ps1"
-if (Test-Path $shortcutScript) {
+if ((-not $env:CI) -and (Test-Path $shortcutScript)) {
     # -Exe is not optional here. Without it the shortcut writer resolved its own
     # build tree, found client/_work/build, and pinned the Start Menu tile to a
     # binary this gate never built - while printing PASS.
