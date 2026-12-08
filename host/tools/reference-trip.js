@@ -1,3 +1,5 @@
+import { File as NodeFile } from "node:buffer"
+const FileCtor = globalThis.File ?? NodeFile
 /**
  * Seed engine for the reference trip (product-spec.md §9.7).
  * Static tables: reference-trip-data.js
@@ -14,7 +16,7 @@ import {
 } from "./escape-timeline-drafts.mjs"
 
 function formFile(name, buf, type = "image/png") {
-  return new File([buf], name, { type })
+  return new FileCtor([buf], name, { type })
 }
 
 /** Prefer date lookup over days[i] (Brief 05 Appendix B). */

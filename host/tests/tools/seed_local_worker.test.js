@@ -155,7 +155,7 @@ function startPocketBase() {
   return url
 }
 
-describe("seed-local-trip asset worker", () => {
+describe("seed-local-trip asset worker", { skip: process.platform !== "win32" }, () => {
   after(() => {
     stopPocketBase()
   })

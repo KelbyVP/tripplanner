@@ -1,3 +1,5 @@
+import { File as NodeFile } from "node:buffer"
+const FileCtor = globalThis.File ?? NodeFile
 /**
  * Seam 4 — hook to PocketBase plus request/review cores (Brief 08).
  */
@@ -168,7 +170,7 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
   )
 
   function pngFile() {
-    return new File([PNG_DOT], "dot.png", { type: "image/png" })
+    return new FileCtor([PNG_DOT], "dot.png", { type: "image/png" })
   }
 
   it("editor creates an artworks row on the Scope A Halifax day (expected)", async () => {

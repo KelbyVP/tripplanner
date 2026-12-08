@@ -31,7 +31,7 @@ function provision(secrets, request) {
 
 const pw = () => randomBytes(32).toString("base64url")
 
-describe("provision-asset-worker.ps1 (live)", { skip: !hasPb }, () => {
+describe("provision-asset-worker.ps1 (live)", { skip: !hasPb || process.platform !== "win32" }, () => {
   let dir
   let secrets
   let admin
@@ -94,7 +94,7 @@ describe("provision-asset-worker.ps1 (live)", { skip: !hasPb }, () => {
   })
 })
 
-describe("provision url (no PocketBase)", () => {
+describe("provision url (no PocketBase)", { skip: process.platform !== "win32" }, () => {
   it("the url on the request wins over -Url", async () => {
     const server = createServer((req, res) => {
       res.statusCode = 400
@@ -120,6 +120,7 @@ describe("provision url (no PocketBase)", () => {
       let out = ""
       child.stdout.on("data", (d) => { out += d })
       child.stderr.on("data", (d) => { out += d })
+      child.on("error", (err) => resolve({ status: 1, out: String(err) }))
       child.on("close", (status) => resolve({ status, out }))
       child.stdin.write(request + "\n")
       child.stdin.end()

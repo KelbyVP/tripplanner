@@ -75,7 +75,7 @@ describe("one Qt kit for the Windows gate", () => {
     }
   })
 
-  it("Resolve-TpQtPrefix prefers D:\\SDKs when that kit exists (expected)", () => {
+  it("Resolve-TpQtPrefix prefers D:\\SDKs when that kit exists (expected)", { skip: process.platform !== "win32" }, () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-qt-kit-"))
     try {
       writeFileSync(

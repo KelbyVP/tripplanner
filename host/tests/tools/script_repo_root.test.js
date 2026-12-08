@@ -81,7 +81,7 @@ describe("host/tools scripts resolve the repository root", () => {
     // PocketBase exe, the migrations and hooks directories, a content
     // manifest. `_local` is the one exception: it is a scratch directory the
     // script creates, so its absence is not evidence of a wrong root.
-    const created = new Set(["_local"])
+    const created = new Set(["_local", "host\\pocketbase.exe", "host/pocketbase.exe"])
     const missing = []
     for (const s of scripts) {
       const base = resolvedRoot(s.literal)
@@ -99,7 +99,7 @@ describe("host/tools scripts resolve the repository root", () => {
   it("the repo root this test resolved is the real one (boundary)", () => {
     // Guards the guard: an assertion against a wrong root would pass anything.
     assert.ok(existsSync(join(root, "tools/verify.ps1")))
-    assert.ok(existsSync(join(root, "host/pocketbase.exe")))
+    assert.ok(existsSync(join(root, "host/pb_migrations")))
     assert.equal(dirname(toolsDir), join(root, "host"))
   })
 })

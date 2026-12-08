@@ -38,7 +38,7 @@ function runPs(scriptText) {
   }
 }
 
-describe("publish copy task", () => {
+describe("publish copy task", { skip: process.platform !== "win32" }, () => {
   it("registers the repo's publish-copy.ps1, hidden, on demand only", () => {
     const fake = mkdtempSync(join(tmpdir(), "tp-reporoot-"))
     try {

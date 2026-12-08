@@ -89,7 +89,7 @@ function combined(proc) {
   return `${proc.stdout || ""}\n${proc.stderr || ""}`
 }
 
-describe("keel-check RepoRoot", () => {
+describe("keel-check RepoRoot", { skip: process.platform !== "win32" }, () => {
   it("normalizes RepoRoot to Get-Item FullName (expected)", () => {
     const src = readFileSync(CHECK, "utf8")
     assert.match(
@@ -100,7 +100,7 @@ describe("keel-check RepoRoot", () => {
   })
 })
 
-describe("keel-check Import DAG", () => {
+describe("keel-check Import DAG", { skip: process.platform !== "win32" }, () => {
   it("fails Client including a Feature header (expected)", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-keel-dag-cf-"))
     try {

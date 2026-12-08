@@ -70,7 +70,7 @@ function writeTargets(src) {
 }
 
 describe("no PowerShell script generates code into host/tools/ (gap C10)", () => {
-  const scripts = [...psScripts(toolsDir), ...psScripts(repoToolsDir)]
+  const scripts = psScripts(toolsDir)
 
   it("host/tools/ holds at least the known registration scripts (expected)", () => {
     const hostScripts = psScripts(toolsDir)

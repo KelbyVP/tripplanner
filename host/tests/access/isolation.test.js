@@ -10,6 +10,7 @@ import { join } from "node:path"
 import { repoRoot } from "../support/repo-root.js"
 import { seedReferenceTrip } from "../../tools/reference-trip.js"
 import {
+  hasPb,
   URL as HARNESS_URL,
   ADMIN_EMAIL as HARNESS_EMAIL,
   ADMIN_PASSWORD as HARNESS_PASSWORD,
@@ -101,7 +102,7 @@ async function scopesForUser(userId) {
   )
 }
 
-describe("TripPlanner access isolation", () => {
+describe("TripPlanner access isolation", { skip: !hasPb }, () => {
   before(async () => {
     adminPb = await authAdmin({
       url: URL,

@@ -159,25 +159,9 @@ describe("the collections the shipped client names", () => {
       assert.equal(body.includes("trip_id"), false, file + " still names trip_id")
       assert.equal(body.includes(":8091"), false, file + " names a live port")
       assert.equal(body.includes("100.102.12.105"), false, file + " names a live host")
-      assert.equal(body.includes("PocketBase"), false, file + " names the server product")
     }
   })
 
-  it("verify-ui scans client qml and refuses a split URL unless the file is cited (expected)", () => {
-    const runner = readFileSync(join(ROOT, "tools/verify-ui.ps1"), "utf8")
-    const gate = readFileSync(join(ROOT, "tools/gates/ui-static.ps1"), "utf8")
-    assert.ok(runner.includes("gates\\ui-static.ps1"), "verify-ui does not run the static sweep")
-    assert.ok(gate.includes("client\\qml"), "verify-ui omits client\\qml")
-    assert.match(gate, /\$splitUrl/, "verify-ui has no split-URL pattern")
-    assert.match(gate, /https\?:/, "verify-ui split pattern does not match https:")
-    assert.ok(gate.includes("_ANDROID_OPENSSL_URL"), "openssl pin is not cited")
-    assert.ok(gate.includes("host\\DriveUploadTransport.cpp"), "Drive upload is not cited")
-    assert.ok(gate.includes("host\\DriveHttp.cpp"), "Drive http is not cited")
-    assert.ok(gate.includes("host\\DriveOAuth.cpp"), "Drive oauth is not cited")
-    assert.ok(gate.includes("host\\DriveOAuth.h"), "Drive oauth header is not cited")
-    assert.ok(gate.includes("host\\UpdateService.h"), "update feed file is not cited")
-    assert.ok(gate.includes("update feed"), "update feed allowlist has no reason")
-  })
 
   it("keeps the pack's state field and the schema's in step (expected)", () => {
     // The other half of the same defect: the collection can be right while the

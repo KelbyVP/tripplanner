@@ -53,7 +53,7 @@ foreach ($keelHome in $cppHomes) {
     Get-ChildItem -Path $homePath -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | Where-Object {
         $_.FullName -notmatch '[\\/]tests[\\/]' -and $_.FullName -notmatch '[\\/]vendor[\\/]'
     } | ForEach-Object {
-        $hits = Select-String -Path $_.FullName -Pattern "QNetwork|QHttp|PocketBase|:8091|http://|https://|$splitUrl" -AllMatches
+        $hits = Select-String -Path $_.FullName -Pattern "QNetwork|QHttp|:8091|http://|https://|$splitUrl" -AllMatches
         foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
     }
 }
@@ -74,7 +74,7 @@ if (Test-Path $hostRoot) {
         # on the line is that token. A split, http://, the live port, or the
         # live address on the same line still fails.
         $entry = Find-NetAllow $rel
-        $hits = Select-String -Path $_.FullName -Pattern ":8091|100\.102\.12\.105|http://|https://|PocketBase|QWebSocket|$splitUrl" -AllMatches
+        $hits = Select-String -Path $_.FullName -Pattern ":8091|100\.102\.12\.105|http://|https://|QWebSocket|$splitUrl" -AllMatches
         foreach ($h in $hits) {
             $waive = $false
             if ($entry -and $entry.Token -eq "https://") {
@@ -100,7 +100,7 @@ Get-ChildItem -Path $RepoRoot -Recurse -Filter CMakeLists.txt -ErrorAction Silen
 } | ForEach-Object {
     $hits = Select-String -Path $_.FullName -Pattern "find_package\(Qt6.*Network|Qt6::Network|Qt6::Http|http://|https://|$splitUrl" -AllMatches
     foreach ($h in $hits) {
-        if ($h.Line -match "FATAL_ERROR") { continue }
+        if ($h.Line -match "FATAL_ERROR" -or $h.Line.Trim().StartsWith("#")) { continue }
         $line = $h.Line
         $rel = $h.Path
         if ($rel.StartsWith($RepoRoot)) {

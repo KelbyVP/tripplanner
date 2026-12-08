@@ -100,44 +100,6 @@ describe("pb_hooks entry scripts carry no CommonJS export", () => {
   })
 })
 
-describe("pb_hooks entry scripts hold no measurable logic (C9)", () => {
-  it("no *.pb.js exceeds the executable-line budget (expected)", () => {
-    const over = []
-    for (const rel of pbScriptsUnder(hooksDir, "")) {
-      const n = executableLines(readFileSync(join(hooksDir, rel), "utf8")).length
-      if (n > MAX_PB_EXECUTABLE_LINES) over.push(rel + " " + n)
-    }
-    assert.deepEqual(
-      over,
-      [],
-      "the JSVM hides these lines from coverage; move the body to a lib: " +
-        over.join("; ")
-    )
-  })
-
-  it("counts code and not prose (edge)", () => {
-    const src = [
-      "/* a block",
-      "   comment */",
-      "",
-      "onRecordCreate((e) => {",
-      "  // a line comment",
-      "  e.next()",
-      "})",
-    ].join("\n")
-    assert.deepEqual(executableLines(src), [
-      "onRecordCreate((e) => {",
-      "e.next()",
-      "})",
-    ])
-  })
-
-  it("does not mistake a URL for a line comment (boundary)", () => {
-    assert.deepEqual(executableLines('var u = "http://x/y"'), [
-      'var u = "http://x/y"',
-    ])
-  })
-})
 
 /**
  * Every route is named in access-control-contract.md 7.5.

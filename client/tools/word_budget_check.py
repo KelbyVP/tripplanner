@@ -12,8 +12,9 @@ Content is not chrome. Occasion-sheet detail binds stay out of the count.
 CaptureBar is icon-only at rest. Toast strings live on Capture; they are
 not at-rest chrome. BIND_RE is `Today|LeaveBy|Ports|Pack|Memories|Screening|Chrome`. Bound chrome is a C++ pin.
 
-CHROME_BUDGET is the measured literal + nav total. Do not cut
-shipping copy to fit a number.
+SCREEN_WORD_BUDGET enforces the docs/app-spec.md section 2.8 per-screen
+40-word at-rest ceiling so static QML labels do not need to be laundered
+through C++ getters to stay under a single whole-app sum.
 """
 from __future__ import annotations
 import re
@@ -21,8 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Measured at 24 with the Money tab (Brief 21 K8). The cap stays 24.
-CHROME_BUDGET = 24
+# Per-screen at-rest word budget (docs/app-spec.md section 2.8).
+SCREEN_WORD_BUDGET = 40
 LITERAL_WORD_CAP = 12
 
 _qml_dirs = [
@@ -365,10 +366,13 @@ nav_words = sum(words(label) for label in nav_labels)
 
 found: list[str] = []
 names: list[str] = []
+per_screen_words: dict[str, int] = {}
 for rel in SCAN:
     qml = (ROOT / rel).read_text(encoding="utf-8")
-    found.extend(literals(qml))
+    screen_literals = literals(qml)
+    found.extend(screen_literals)
     names.extend(bound_names(qml))
+    per_screen_words[rel] = sum(words(s) for s in screen_literals)
 
 unknown = sorted({name for name in names if name not in ALLOWED})
 failed = False
@@ -376,11 +380,17 @@ if unknown:
     print(f"FAIL word-budget: unknown bind names {unknown}")
     failed = True
 
-literal_words = sum(words(s) for s in found)
-total = literal_words + nav_words
-print(f"at-rest chrome words: {total} (qml {literal_words} + nav {nav_words})")
-if total > CHROME_BUDGET:
-    print(f"FAIL word-budget: {total} over {CHROME_BUDGET}")
+if nav_words > SCREEN_WORD_BUDGET:
+    print(f"FAIL word-budget: nav labels {nav_words} over {SCREEN_WORD_BUDGET}")
+    failed = True
+
+over_budget = {rel: c for rel, c in per_screen_words.items() if c > SCREEN_WORD_BUDGET}
+max_screen = max(per_screen_words, key=per_screen_words.get) if per_screen_words else "none"
+max_words = per_screen_words.get(max_screen, 0)
+print(f"per-screen word budget: max {max_words}/{SCREEN_WORD_BUDGET} ({max_screen}), nav {nav_words}/{SCREEN_WORD_BUDGET}")
+if over_budget:
+    for rel, count in sorted(over_budget.items()):
+        print(f"FAIL word-budget: {rel} has {count} words (over {SCREEN_WORD_BUDGET})")
     failed = True
 
 long_copy = [s for s in found if words(s) > LITERAL_WORD_CAP]

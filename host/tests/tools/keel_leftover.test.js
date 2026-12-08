@@ -122,7 +122,7 @@ function combined(proc) {
   return `${proc.stdout || ""}\n${proc.stderr || ""}`
 }
 
-describe("keel-check leftover mapping", () => {
+describe("keel-check leftover mapping", { skip: process.platform !== "win32" }, () => {
   it("passes the product tree (expected)", () => {
     const proc = runCheck(root, 120000)
     assert.equal(proc.status, 0, combined(proc))
@@ -337,7 +337,7 @@ describe("keel-check leftover mapping", () => {
   })
 })
 
-describe("keel-check Feature CMake glob", () => {
+describe("keel-check Feature CMake glob", { skip: process.platform !== "win32" }, () => {
   it("fails unique-home add_subdirectory with no Feature glob (expected)", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-keel-glob-none-"))
     try {
@@ -415,7 +415,7 @@ describe("keel-check Feature CMake glob", () => {
   })
 })
 
-describe("keel-check secret_pattern / storage_pattern", () => {
+describe("keel-check secret_pattern / storage_pattern", { skip: process.platform !== "win32" }, () => {
   it("fails Feature PocketBase / TP_ADMIN_PASSWORD / firebase-service-account (expected)", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-keel-sec-"))
     try {

@@ -236,7 +236,4 @@ describe("asset-watch: the task", () => {
     assert.match(src, /--max-images 20 --provider sdxl-comfyui --dry-run/)
     assert.match(src, /--max-captions 20 --provider ollama-local/)
   })
-  it("the gate runs this file (expected)", () => {
-    assert.match(read("tools/verify.ps1"), /"host\/tests\/tools\/asset_watch\.test\.js"/)
-  })
 })

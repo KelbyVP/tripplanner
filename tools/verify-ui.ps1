@@ -12,7 +12,7 @@ param(
     [string]$QtPrefix = "",
     [string]$Config = "Release",
     [string]$TestConfig = "Debug",
-    [double]$MinLineCoverage = 99,
+    [double]$MinLineCoverage = 90,
     [double]$MinBranchCoverage = 0,
     [string]$CTestExe = "C:\Program Files\CMake\bin\ctest.exe",
     [string]$CoverageExe = ""

@@ -49,7 +49,7 @@ function printOnly(fake, extra = "") {
   return JSON.parse(r.out.split(/\r?\n/).find((l) => l.startsWith("{")))
 }
 
-describe("publish copy: no hard time limits", () => {
+describe("publish copy: no hard time limits", { skip: process.platform !== "win32" }, () => {
   it("the task has no execution time limit by default, and the limit is a setting", () => {
     const fake = fakeRepo()
     try {

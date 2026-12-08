@@ -145,7 +145,7 @@ function withDirs(fn) {
   }
 }
 
-describe("worker account without a prompt", () => {
+describe("worker account without a prompt", { skip: process.platform !== "win32" }, () => {
   it("never prompts and takes no password from stdin or the environment", () => {
     for (const rel of [
       "host/tools/register-asset-worker.ps1",
@@ -244,7 +244,7 @@ describe("worker account without a prompt", () => {
   })
 })
 
-describe("worker password storage", () => {
+describe("worker password storage", { skip: process.platform !== "win32" }, () => {
   it("the runner holds no password and reads it from a DPAPI file", () => withDirs((fake, dir) => {
     const r = register(fake, dir)
     assert.equal(r.status, 0, r.out)

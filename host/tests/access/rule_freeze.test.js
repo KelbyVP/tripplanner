@@ -23,6 +23,7 @@ import { join } from "node:path"
 import { deriveCollectionFields } from "../schema/derive_fields.js"
 import { repoRoot } from "../support/repo-root.js"
 import {
+  hasPb,
   URL as HARNESS_URL,
   ADMIN_EMAIL as HARNESS_EMAIL,
   ADMIN_PASSWORD as HARNESS_PASSWORD,
@@ -47,17 +48,16 @@ function normalizeRule(value) {
 
 let live = new Map()
 
-before(async () => {
-  const pb = await authAdmin(ADMIN_EMAIL, ADMIN_PASSWORD, URL)
-  const list = await pb.collections.getFullList({ batch: 200 })
-  for (const collection of list) {
-    if (String(collection.name).startsWith("_")) continue
-    if (String(collection.type) === "view") continue
-    live.set(String(collection.name), collection)
-  }
-})
-
-describe("live rules equal the migrations (C8, step 1.4)", () => {
+describe("live rules equal the migrations (C8, step 1.4)", { skip: !hasPb }, () => {
+  before(async () => {
+    const pb = await authAdmin({ url: URL, email: ADMIN_EMAIL, password: ADMIN_PASSWORD })
+    const list = await pb.collections.getFullList({ batch: 200 })
+    for (const collection of list) {
+      if (String(collection.name).startsWith("_")) continue
+      if (String(collection.type) === "view") continue
+      live.set(String(collection.name), collection)
+    }
+  })
   it("serves every collection the migrations create, and no other (expected)", () => {
     const served = [...live.keys()].filter((n) => n !== "users").sort()
     const built = [...specs.keys()].filter((n) => n !== "users").sort()

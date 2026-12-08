@@ -22,9 +22,7 @@ describe("brief03 pr3 wire", () => {
     const fcmSrc = readFileSync(join(root, "host/tools/fcm-send.mjs"), "utf8")
     const deliverSrc = readFileSync(join(root, "host/tools/deliver-notices.mjs"), "utf8")
     const finishSrc = readFileSync(join(root, "host/tools/finish-fcm.mjs"), "utf8")
-    const readme = readFileSync(join(root, "README.md"), "utf8")
     assert.match(fcmSrc, /Something needs your attention/)
-    assert.match(readme, /Something needs your attention/)
     for (const src of [fcmSrc, deliverSrc, finishSrc]) {
       assert.match(src, /FCM_GENERIC_COPY/)
       assert.doesNotMatch(src, /A document needs attention/)

@@ -4,7 +4,7 @@
  */
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { dirname, join, resolve, win32 as win32Path } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
   compareCounts,
@@ -73,7 +73,8 @@ export function isProductionPbData(p, io) {
   const target = normalizeWinPath(PRODUCTION_PB_DATA)
   if (normalizeWinPath(p) === target) return true
   const cwd = (io && io.cwd) || process.cwd()
-  if (normalizeWinPath(resolve(cwd, String(p))) === target) return true
+  const resolver = /^[A-Za-z]:[\\/]/.test(String(cwd)) || /^[A-Za-z]:[\\/]/.test(PRODUCTION_PB_DATA) ? win32Path.resolve : resolve
+  if (normalizeWinPath(resolver(String(cwd), String(p))) === target) return true
   const realFn = io && typeof io.realpathSync === "function" ? io.realpathSync : null
   if (!realFn) return false
   try {

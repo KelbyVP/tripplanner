@@ -124,7 +124,6 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "client\capture-qt\CameraPermissions.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture-qt\QtScreenMedia.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\vision-onnx\OnnxFaceBackend.cpp"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\vision-onnx\OrtSession.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\vision-onnx\OrtRuntime.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\blockhash.c"),
     "--excluded_sources", (Join-Path $RepoRoot "kit\vendor"),
@@ -242,14 +241,12 @@ $rootPrefix = $RepoRoot.ToLower()
 foreach ($d in $SrcDirs) {
     Get-ChildItem -Path $d -Recurse -Include *.cpp -ErrorAction SilentlyContinue | ForEach-Object {
         if ($_.Name -ieq "main.cpp") { return }
-        if ($_.Name -ieq "AppServices.cpp") { return }
         if ($_.Name -ieq "FaceProbe.cpp") { return }
         if ($_.Name -ieq "QtMediaSource.cpp") { return }
         if ($_.Name -ieq "JpegExif.cpp") { return }
         if ($_.Name -ieq "CameraPermissions.cpp") { return }
         if ($_.Name -ieq "QtScreenMedia.cpp") { return }
         if ($_.Name -ieq "OnnxFaceBackend.cpp") { return }
-        if ($_.Name -ieq "OrtSession.cpp") { return }
         if ($_.Name -ieq "OrtRuntime.cpp") { return }
         if ($_.Name -ieq "OcecEyeBackend.cpp") { return }
         if ($_.Name -ieq "OnnxScreenBackend.cpp") { return }

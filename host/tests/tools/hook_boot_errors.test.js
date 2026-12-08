@@ -106,7 +106,7 @@ const CLEAN_LOG =
   "> REST API:  http://127.0.0.1:18091/api/\r\n" +
   "> Dashboard: http://127.0.0.1:18091/_/\r\n"
 
-describe("a hook that fails to load fails the boot", () => {
+describe("a hook that fails to load fails the boot", { skip: process.platform !== "win32" }, () => {
   it("names every failing hook file across stdout and stderr (expected)", () => {
     const out = hookErrorsFor(
       "failed to execute reminders_eval.pb.js:\r\n" +

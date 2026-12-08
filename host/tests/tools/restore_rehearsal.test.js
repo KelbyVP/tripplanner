@@ -1453,7 +1453,7 @@ describe("preflight", () => {
   })
 })
 
-describe("restore-rehearsal.ps1 wrapper", () => {
+describe("restore-rehearsal.ps1 wrapper", { skip: process.platform !== "win32" }, () => {
   it("the rehearsal script exists and is ASCII (expected)", () => {
     assert.equal(existsSync(ps1Path), true)
     const src = readFileSync(ps1Path, "utf8")

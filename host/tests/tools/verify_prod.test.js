@@ -793,7 +793,7 @@ describe("verify-prod CLI seams", () => {
   })
 })
 
-describe("verify-prod.ps1 wrapper", () => {
+describe("verify-prod.ps1 wrapper", { skip: process.platform !== "win32" }, () => {
   it("the probe script exists and is ASCII (expected)", () => {
     assert.equal(existsSync(ps1Path), true)
     const src = readFileSync(ps1Path, "utf8")

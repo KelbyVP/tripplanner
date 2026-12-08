@@ -66,7 +66,7 @@ function bytesOf(text, encoding) {
   return Buffer.from(out)
 }
 
-describe("publish stage", () => {
+describe("publish stage", { skip: process.platform !== "win32" }, () => {
   it("finds a needle that crosses a chunk, in each encoding, and leaves a missing one false", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-needles-"))
     const bin = join(dir, "hay.bin")

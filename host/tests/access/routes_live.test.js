@@ -72,13 +72,8 @@ let outsiderPb
 let outsiderScope
 let day
 
+describe("Phase 1 routes (live)", { skip: !hasPb }, () => {
 before(async () => {
-  if (!hasPb) {
-    throw new Error(
-      "routes_live needs TP_URL / TP_ADMIN_EMAIL / TP_ADMIN_PASSWORD - it is a " +
-        "live-seam suite and has nothing to prove without a server"
-    )
-  }
   ctx = await bootstrap({
     prefix: PREFIX,
     users: ["owner", "member"],
@@ -639,4 +634,6 @@ describe("GET /api/tp/reference over the wire", () => {
     )
     assert.equal(fact.source, `Halifax Port Authority ${stamp}`)
   })
+})
+
 })
