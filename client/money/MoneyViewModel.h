@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ExpenseStore.h"
 #include "ITripRepository.h"
 
 #include <QJsonObject>
@@ -25,10 +26,13 @@ class MoneyViewModel : public QObject
     Q_PROPERTY(QString tipCurrency READ tipCurrency WRITE setTipCurrency NOTIFY tipChanged)
     Q_PROPERTY(QString tipCategory READ tipCategory WRITE setTipCategory NOTIFY tipChanged)
     Q_PROPERTY(QString convertedLine READ convertedLine NOTIFY exchangeChanged)
-    Q_PROPERTY(QString rateSummaryLine READ rateSummaryLine CONSTANT)
+    Q_PROPERTY(QString rateSummaryLine READ rateSummaryLine NOTIFY exchangeChanged)
     Q_PROPERTY(double exchangeAmount READ exchangeAmount WRITE setExchangeAmount NOTIFY exchangeChanged)
     Q_PROPERTY(QString baseCurrency READ baseCurrency WRITE setBaseCurrency NOTIFY exchangeChanged)
     Q_PROPERTY(QString targetCurrency READ targetCurrency WRITE setTargetCurrency NOTIFY exchangeChanged)
+    Q_PROPERTY(QVariantList expenses READ expenses NOTIFY expensesChanged)
+    Q_PROPERTY(int expenseCount READ expenseCount NOTIFY expensesChanged)
+    Q_PROPERTY(QString expenseTotalLine READ expenseTotalLine NOTIFY expensesChanged)
 
 public:
     explicit MoneyViewModel(QObject *parent);
@@ -37,13 +41,17 @@ public:
     static MoneyViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
     /// What one pack line asks for, by its unit: `flat`, `per_person`,
-    /// `per_port_day` or `per_person_per_port_day`. The shipped pack uses only
-    /// the first and third; the others are in the brief and in the server's
-    /// planner, so this answers all four the same way.
+    /// `per_port_day` or `per_person_per_port_day`.
     static double lineAmount(const QJsonObject &line, int partySize, int portDays);
 
     void setTripRepository(ITripRepository *repo);
     ITripRepository *tripRepository() const { return m_repo; }
+
+    void setExpenseStore(ExpenseStore *store);
+    ExpenseStore *expenseStore() const { return m_expenseStore; }
+
+    void setActiveTripId(const QString &tripId);
+    QString activeTripId() const { return m_activeTripId; }
 
     int totalGbp() const;
     int totalEur() const;
@@ -67,6 +75,14 @@ public:
     Q_INVOKABLE void setBaseCurrency(const QString &currency);
     Q_INVOKABLE void setTargetCurrency(const QString &currency);
 
+    QVariantList expenses() const;
+    int expenseCount() const;
+    QString expenseTotalLine() const;
+    Q_INVOKABLE QString addExpense(double amount, const QString &currency,
+                                   const QString &note = QString(),
+                                   const QString &dateIso = QString());
+    Q_INVOKABLE void removeExpense(const QString &expenseId);
+
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void swapExchangeCurrencies();
 
@@ -75,12 +91,15 @@ signals:
     void plansChanged();
     void tipChanged();
     void exchangeChanged();
+    void expensesChanged();
 
 private slots:
     void onDaysChanged();
 
 private:
     ITripRepository *m_repo{nullptr};
+    ExpenseStore *m_expenseStore{nullptr};
+    QString m_activeTripId;
     QVariantList m_plans;
     int m_totalGbp = 0;
     int m_totalEur = 0;
@@ -92,5 +111,6 @@ private:
     QString m_baseCurrency{QStringLiteral("USD")};
     QString m_targetCurrency{QStringLiteral("EUR")};
 
+    void connectRateUpdates();
     void recompute();
 };

@@ -65,6 +65,10 @@ qt_add_library(TripPlannerTripCore STATIC
     SegmentCatalogStore.cpp
     DayEventStore.cpp
     DayEventCodec.cpp
+    ExpenseStore.cpp
+    ExpenseCodec.cpp
+    PackItemStore.cpp
+    PackItemCodec.cpp
     SegmentCatalogCodec.cpp
     TripCatalogCodec.cpp
     PortPhrasebookService.cpp
@@ -466,6 +470,7 @@ qt_add_qml_module(TripPlannerMoney
         qml/money/GlyphChip.qml
         qml/money/ExchangeRateCard.qml
         qml/money/TipCalculatorCard.qml
+        qml/money/ExpenseLedgerCard.qml
 )
 
 qt_add_qml_module(TripPlannerPrepare

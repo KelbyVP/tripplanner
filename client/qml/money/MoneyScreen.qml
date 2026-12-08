@@ -29,21 +29,11 @@ Item {
                 visible: !root.showingEmpty
             }
 
-            ExchangeRateCard {
-                width: parent.width
-                visible: !root.showingEmpty
-            }
-
-            TipCalculatorCard {
-                width: parent.width
-                visible: !root.showingEmpty
-            }
-
-            // Empty plate fallback
+            // Foreign cash order empty plate (tools below remain usable on every trip)
             Rectangle {
                 id: emptyPlate
                 width: parent.width
-                height: 120
+                height: 88
                 radius: 8
                 color: Skin.card
                 border.color: Skin.rule
@@ -57,6 +47,18 @@ Item {
                     font.pixelSize: Theme.sp(14)
                     color: Skin.muted
                 }
+            }
+
+            ExchangeRateCard {
+                width: parent.width
+            }
+
+            TipCalculatorCard {
+                width: parent.width
+            }
+
+            ExpenseLedgerCard {
+                width: parent.width
             }
         }
     }

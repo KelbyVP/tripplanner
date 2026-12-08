@@ -7,6 +7,8 @@
 #include "EntryRulesEvaluator.h"
 #include "TripRepositorySignals.h"
 
+#include <QSettings>
+
 RequirementListModel::RequirementListModel(QObject *parent)
     : QAbstractListModel(parent)
 {
@@ -137,6 +139,8 @@ PrepareViewModel *PrepareViewModel::create(QQmlEngine *engine, QJSEngine *)
     // delete the instance and leave the cached pointer dangling.
     return qmlSingleton<PrepareViewModel>(engine, [] {
         auto *instance = new PrepareViewModel(static_cast<QObject *>(nullptr));
+        instance->setProfilePersistenceEnabled(true);
+        instance->loadSavedProfile();
         SessionInstall::fire(instance);
         return instance;
     });
@@ -172,16 +176,76 @@ bool PrepareViewModel::isEmpty() const
     return !m_model || m_model->rowCount() == 0;
 }
 
+QString PrepareViewModel::passportExpiryIso() const
+{
+    return m_passportExpiry.isValid() ? m_passportExpiry.toString(Qt::ISODate) : QString();
+}
+
 void PrepareViewModel::setPassportExpiry(const QDate &expiry)
 {
+    if (m_passportExpiry == expiry) {
+        evaluate();
+        return;
+    }
     m_passportExpiry = expiry;
+    if (m_persistProfile)
+        saveProfile();
+    emit profileChanged();
     evaluate();
+}
+
+void PrepareViewModel::setPassportExpiryIso(const QString &isoDate)
+{
+    const QString trimmed = isoDate.trimmed();
+    const QDate parsed = trimmed.isEmpty() ? QDate() : QDate::fromString(trimmed.left(10), Qt::ISODate);
+    setPassportExpiry(parsed);
 }
 
 void PrepareViewModel::setNationality(const QString &nationality)
 {
-    m_nationality = nationality;
+    const QString cleaned = nationality.trimmed().isEmpty()
+        ? QStringLiteral("US")
+        : nationality.trimmed().toUpper();
+    if (m_nationality == cleaned) {
+        evaluate();
+        return;
+    }
+    m_nationality = cleaned;
+    if (m_persistProfile)
+        saveProfile();
+    emit profileChanged();
     evaluate();
+}
+
+void PrepareViewModel::loadSavedProfile()
+{
+    QSettings settings;
+    const QString savedNat = settings.value(QStringLiteral("prepare/nationality")).toString().trimmed();
+    const QString savedExp = settings.value(QStringLiteral("prepare/passport_expiry")).toString().trimmed();
+    bool changed = false;
+    if (!savedNat.isEmpty() && savedNat.toUpper() != m_nationality) {
+        m_nationality = savedNat.toUpper();
+        changed = true;
+    }
+    if (!savedExp.isEmpty()) {
+        const QDate parsed = QDate::fromString(savedExp.left(10), Qt::ISODate);
+        if (parsed.isValid() && parsed != m_passportExpiry) {
+            m_passportExpiry = parsed;
+            changed = true;
+        }
+    }
+    if (changed) {
+        emit profileChanged();
+        evaluate();
+    }
+}
+
+void PrepareViewModel::saveProfile() const
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("prepare/nationality"), m_nationality);
+    settings.setValue(QStringLiteral("prepare/passport_expiry"), passportExpiryIso());
+    settings.sync();
 }
 
 void PrepareViewModel::refresh()
@@ -243,10 +307,14 @@ void PrepareViewModel::evaluate()
         });
     }
 
-    // Brief 22 K6. Port calls for the climate rail: port and disembark days
-    // with a named port, deduplicated, in itinerary order.
+    // Brief 22 K6 + multi-trip destinations. Port calls and land destination
+    // days with a named stop, deduplicated, in itinerary order (excluding
+    // cruise embark and sea crossing rows).
     for (const auto &day : days) {
-        const bool portCall = (day.kind == "port" || day.kind == "disembark")
+        const bool portCall = (day.kind == QLatin1String("port")
+                               || day.kind == QLatin1String("disembark")
+                               || day.kind == QLatin1String("drive")
+                               || day.kind == QLatin1String("rest"))
             && !day.portName.trimmed().isEmpty();
         if (!portCall || portNames.contains(day.portName))
             continue;

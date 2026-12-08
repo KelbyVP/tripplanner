@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DayEventStore.h"
+#include "ExpenseStore.h"
 #include "IAssetTransport.h"
 #include "SegmentCatalogStore.h"
 #include "TripCatalogStore.h"
@@ -39,7 +40,7 @@ public:
     void setScopeFallback(std::function<QString()> fn);
 
     void bindStores(TripCatalogStore *trips, SegmentCatalogStore *segments,
-                    DayEventStore *events);
+                    DayEventStore *events, ExpenseStore *expenses = nullptr);
 
     bool hasEndpoint() const;
     bool isApplyingRemote() const { return m_applyingRemote; }
@@ -52,6 +53,10 @@ public:
                       std::function<void(bool ok, const QString &error)> done = {});
     void deleteRemoteOccasion(const QString &occasionId,
                               std::function<void(bool ok, const QString &error)> done = {});
+    void pushExpense(const ExpenseEntry &expense,
+                     std::function<void(bool ok, const QString &error)> done = {});
+    void deleteRemoteExpense(const QString &expenseId,
+                             std::function<void(bool ok, const QString &error)> done = {});
     void refresh(std::function<void(bool ok, const QString &error)> done = {});
 
 private:
@@ -77,8 +82,10 @@ private:
     TripCatalogStore *m_trips{nullptr};
     SegmentCatalogStore *m_segments{nullptr};
     DayEventStore *m_events{nullptr};
+    ExpenseStore *m_expenses{nullptr};
     QSet<QString> m_knownTripIds;
     QSet<QString> m_knownSegmentIds;
     QSet<QString> m_knownEventIds;
+    QSet<QString> m_knownExpenseIds;
     bool m_applyingRemote{false};
 };

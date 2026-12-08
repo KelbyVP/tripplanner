@@ -1,7 +1,9 @@
 #include "TpNoModalDialogs.h"
 
 #include "CatalogRemote.h"
+#include "CurrencyConverterService.h"
 #include "DayEventStore.h"
+#include "ExpenseStore.h"
 #include "RecordId.h"
 #include "SegmentCatalogStore.h"
 #include "TripCatalogStore.h"
@@ -32,6 +34,7 @@ class TstCatalogRemote : public QObject
 private slots:
     void localCreatesPushTripsSegmentsAndOccasionsWithJwt();
     void remoteRefreshMergesTripsSegmentsAndOccasionsWithoutEchoPush();
+    void expensesPushDeletePullAndLiveCurrencyFactsApply();
 };
 
 void TstCatalogRemote::localCreatesPushTripsSegmentsAndOccasionsWithJwt()
@@ -187,6 +190,113 @@ void TstCatalogRemote::remoteRefreshMergesTripsSegmentsAndOccasionsWithoutEchoPu
     QCOMPARE(events.forDate(QDate(2026, 11, 2), tripId).size(), 1);
     QCOMPARE(events.forDate(QDate(2026, 11, 2), tripId).first().name, QStringLiteral("Kaiseki Dinner"));
     QCOMPARE(fake.count(QStringLiteral("POST"), QStringLiteral("/api/collections/trips/records")), 0);
+}
+
+void TstCatalogRemote::expensesPushDeletePullAndLiveCurrencyFactsApply()
+{
+    CurrencyConverterService::instance()->clearLiveQuotes();
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    TripCatalogStore trips;
+    trips.setStoragePath(dir.filePath(QStringLiteral("trips.sqlite")));
+    trips.clear();
+    SegmentCatalogStore segments;
+    segments.setStoragePath(dir.filePath(QStringLiteral("segments.sqlite")));
+    segments.clear();
+    DayEventStore events;
+    events.setStoragePath(dir.filePath(QStringLiteral("events.sqlite")));
+    events.clear();
+    ExpenseStore expenses;
+    expenses.setStoragePath(dir.filePath(QStringLiteral("expenses.sqlite")));
+    expenses.clear();
+
+    const QString tripId = QStringLiteral("trp000000000009");
+    const QString localExpId = QStringLiteral("exp000000000001");
+    const QString remoteExpId = QStringLiteral("exp000000000002");
+
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/days/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    QJsonObject{{QStringLiteral("id"), QStringLiteral("day000000000009")}}
+                }}}));
+    fake.script(QStringLiteral("POST"), QStringLiteral("/api/collections/expenses/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("id"), localExpId}}));
+    fake.script(QStringLiteral("DELETE"),
+                QStringLiteral("/api/collections/expenses/records/") + localExpId,
+                jsonReply(204, QJsonObject{}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trips/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/segments/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/occasions/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/expenses/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    QJsonObject{
+                        {QStringLiteral("id"), remoteExpId},
+                        {QStringLiteral("trip"), tripId},
+                        {QStringLiteral("amount"), 42.50},
+                        {QStringLiteral("currency"), QStringLiteral("EUR")},
+                        {QStringLiteral("note"), QStringLiteral("Paella")},
+                        {QStringLiteral("expand"), QJsonObject{
+                            {QStringLiteral("day"), QJsonObject{
+                                {QStringLiteral("trip"), tripId},
+                                {QStringLiteral("date"), QStringLiteral("2026-10-08 00:00:00.000Z")},
+                            }}
+                        }}
+                    }
+                }}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/facts/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    QJsonObject{
+                        {QStringLiteral("subject_ref"), QStringLiteral("currency/USD")},
+                        {QStringLiteral("value"), QJsonObject{
+                            {QStringLiteral("quotes"), QJsonObject{
+                                {QStringLiteral("EUR"), QJsonObject{{QStringLiteral("per_usd"), 0.95}}}
+                            }}
+                        }}
+                    }
+                }}}));
+
+    CatalogRemote remote;
+    remote.setTransport(&fake);
+    remote.setBaseUrl(QStringLiteral("http://tp.test"));
+    remote.setBearerFallback([] { return QStringLiteral("jwt-onboard-token"); });
+    remote.setScopeFallback([] { return QStringLiteral("scope0000000001"); });
+    remote.bindStores(&trips, &segments, &events, &expenses);
+
+    ExpenseEntry localExp;
+    localExp.id = localExpId;
+    localExp.tripId = tripId;
+    localExp.date = QDate(2026, 10, 8);
+    localExp.amount = 18.0;
+    localExp.currency = QStringLiteral("EUR");
+    localExp.note = QStringLiteral("Churros");
+    expenses.saveExpense(localExp);
+
+    QTRY_COMPARE(fake.count(QStringLiteral("POST"), QStringLiteral("/api/collections/expenses/records")), 1);
+
+    expenses.removeExpense(localExpId);
+    QTRY_COMPARE(fake.count(QStringLiteral("DELETE"),
+                            QStringLiteral("/api/collections/expenses/records/") + localExpId), 1);
+
+    bool refreshed = false;
+    remote.refresh([&](bool ok, const QString &err) {
+        QVERIFY2(ok, qPrintable(err));
+        refreshed = true;
+    });
+    QTRY_VERIFY(refreshed);
+
+    QCOMPARE(expenses.forTrip(tripId).size(), 1);
+    QCOMPARE(expenses.forTrip(tripId).first().note, QStringLiteral("Paella"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), QStringLiteral("/api/collections/expenses/records")), 1);
+    QVERIFY(CurrencyConverterService::instance()->hasLiveQuotes());
+    QCOMPARE_LE(std::abs(CurrencyConverterService::instance()->convert(100.0, QStringLiteral("USD"),
+                                                                       QStringLiteral("EUR")) - 95.0), 0.01);
+
+    CurrencyConverterService::instance()->clearLiveQuotes();
 }
 
 QTEST_MAIN(TstCatalogRemote)

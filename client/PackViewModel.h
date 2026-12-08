@@ -88,8 +88,11 @@ private:
     QVector<PackGapView> m_rows;
 };
 
+class PackItemStore;
+
 /// Brief 17. Packing checklist. Painter only: ITripRepository is the one data
-/// seam. No network, no channel type, no item-name invention.
+/// seam, augmented by local custom items for non-solver trips. No network,
+/// no channel type, no item-name invention.
 class PackViewModel : public QObject
 {
     Q_OBJECT
@@ -123,6 +126,11 @@ public:
     void setTripRepository(ITripRepository *repo);
     ITripRepository *tripRepository() const { return m_trips; }
 
+    void setCustomStore(PackItemStore *store);
+    PackItemStore *customStore() const { return m_customStore; }
+    void setActiveTripId(const QString &tripId);
+    QString activeTripId() const { return m_activeTripId; }
+
     QAbstractItemModel *lines() const;
     QAbstractItemModel *leaveOut() const;
     QAbstractItemModel *gaps() const;
@@ -145,6 +153,9 @@ public:
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void setPacked(const QString &itemId, bool packed);
+    Q_INVOKABLE QString addCustomItem(const QString &name,
+                                      const QString &category = QStringLiteral("essential"));
+    Q_INVOKABLE void removeCustomItem(const QString &itemId);
     Q_INVOKABLE void toggleLeave();
     Q_INVOKABLE void openWhy(const QString &lead, const QString &rest);
     Q_INVOKABLE void closeWhy();
@@ -166,6 +177,8 @@ private:
     void paintPlans(const QJsonArray &plans, const QJsonObject &states);
 
     ITripRepository *m_trips{nullptr};
+    PackItemStore *m_customStore{nullptr};
+    QString m_activeTripId;
     PackLineModel m_lines;
     PackLeaveModel m_leave;
     PackGapModel m_gaps;

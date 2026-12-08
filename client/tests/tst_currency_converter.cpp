@@ -13,6 +13,7 @@ private slots:
     void testEtiquetteRules();
     void testEdgeCases();
     void testSingletonCreate();
+    void testLiveQuotesOverrideAndFallback();
 };
 
 void tst_CurrencyConverter::testConversions()
@@ -127,6 +128,30 @@ void tst_CurrencyConverter::testSingletonCreate()
     CurrencyConverterService *svc = CurrencyConverterService::create(nullptr, nullptr);
     QVERIFY(svc != nullptr);
     QCOMPARE_LE(std::abs(svc->convert(100.0, "USD", "CAD") - 135.0), 0.01);
+}
+
+void tst_CurrencyConverter::testLiveQuotesOverrideAndFallback()
+{
+    CurrencyConverterService svc(nullptr);
+    svc.clearLiveQuotes();
+    QVERIFY(!svc.hasLiveQuotes());
+
+    QSignalSpy spy(CurrencyConverterService::instance(), &CurrencyConverterService::ratesChanged);
+    QJsonObject live;
+    live.insert(QStringLiteral("EUR"), QJsonObject{{QStringLiteral("per_usd"), 1.00}});
+    live.insert(QStringLiteral("CAD"), 1.40);
+    svc.applyLiveQuotes(live);
+
+    QVERIFY(svc.hasLiveQuotes());
+    QVERIFY(spy.count() >= 1);
+    QCOMPARE_LE(std::abs(svc.convert(100.0, "USD", "EUR") - 100.0), 0.01);
+    QCOMPARE_LE(std::abs(svc.convert(100.0, "USD", "CAD") - 140.0), 0.01);
+    // GBP was omitted from live quotes and must fall back to shipped 2026.09.1 pack
+    QCOMPARE_LE(std::abs(svc.convert(125.0, "USD", "GBP") - 100.0), 0.01);
+
+    svc.clearLiveQuotes();
+    QVERIFY(!svc.hasLiveQuotes());
+    QCOMPARE_LE(std::abs(svc.convert(110.0, "USD", "EUR") - 100.0), 0.01);
 }
 
 QTEST_MAIN(tst_CurrencyConverter)

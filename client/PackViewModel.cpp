@@ -3,10 +3,15 @@
 #include "QmlSingleton.h"
 #include "SessionInstall.h"
 
+#include "PackItemStore.h"
+#include "RecordId.h"
 #include "TravelerId.h"
+#include "TripGateViewModel.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
+
+#include <algorithm>
 
 PackLineModel::PackLineModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -162,9 +167,40 @@ PackViewModel *PackViewModel::create(QQmlEngine *engine, QJSEngine *)
     // destructor delete it and leave the cached pointer dangling.
     return qmlSingleton<PackViewModel>(engine, [] {
         auto *instance = new PackViewModel(nullptr);
+        instance->setCustomStore(PackItemStore::defaultStore());
+        if (TripGateViewModel *gate = TripGateViewModel::instance()) {
+            instance->setActiveTripId(gate->activeTripId());
+            QObject::connect(gate, &TripGateViewModel::tripActivated, instance,
+                             [instance](const QString &tripId) {
+                                 instance->setActiveTripId(tripId);
+                             });
+        }
         SessionInstall::fire(instance);
         return instance;
     });
+}
+
+void PackViewModel::setCustomStore(PackItemStore *store)
+{
+    if (m_customStore == store)
+        return;
+    if (m_customStore)
+        QObject::disconnect(m_customStore, nullptr, this, nullptr);
+    m_customStore = store;
+    if (m_customStore) {
+        QObject::connect(m_customStore, &PackItemStore::itemsChanged, this,
+                         [this] { applySnapshot(); });
+    }
+    applySnapshot();
+}
+
+void PackViewModel::setActiveTripId(const QString &tripId)
+{
+    const QString trimmed = tripId.trimmed();
+    if (m_activeTripId == trimmed)
+        return;
+    m_activeTripId = trimmed;
+    applySnapshot();
 }
 
 
@@ -263,7 +299,9 @@ QString PackViewModel::packState() const
 
 bool PackViewModel::canEdit() const
 {
-    return m_canEdit;
+    if (m_canEdit)
+        return true;
+    return m_customStore != nullptr && !m_customStore->forTrip(m_activeTripId).isEmpty();
 }
 
 QString PackViewModel::writeMessage() const
@@ -285,9 +323,34 @@ void PackViewModel::refresh()
 
 void PackViewModel::setPacked(const QString &itemId, bool packed)
 {
+    if (m_customStore && m_customStore->contains(itemId)) {
+        m_customStore->setPacked(itemId, packed);
+        return;
+    }
     if (!m_trips || !m_canEdit)
         return;
     m_trips->setPacked(itemId, packed);
+}
+
+QString PackViewModel::addCustomItem(const QString &name, const QString &category)
+{
+    if (!m_customStore || name.trimmed().isEmpty())
+        return {};
+    CustomPackItem item;
+    item.id = newPbRecordId();
+    item.tripId = m_activeTripId;
+    item.name = name.trimmed();
+    item.category = category.trimmed().isEmpty() ? QStringLiteral("essential") : category.trimmed();
+    item.packed = false;
+    m_customStore->saveItem(item);
+    return item.id;
+}
+
+void PackViewModel::removeCustomItem(const QString &itemId)
+{
+    if (!m_customStore || itemId.trimmed().isEmpty())
+        return;
+    m_customStore->removeItem(itemId.trimmed());
 }
 
 void PackViewModel::toggleLeave()
@@ -331,7 +394,13 @@ void PackViewModel::switchTraveler()
 void PackViewModel::applySnapshot()
 {
     if (!m_trips) {
+        m_canEdit = false;
+        m_writeMessage.clear();
+        m_packState = QStringLiteral("idle");
         paintPlans({}, {});
+        emit canEditChanged();
+        emit writeMessageChanged();
+        emit packStateChanged();
         return;
     }
     m_canEdit = m_trips->canEditChecklist();
@@ -346,7 +415,30 @@ void PackViewModel::applySnapshot()
 void PackViewModel::paintPlans(const QJsonArray &plans, const QJsonObject &states)
 {
     const QString travelerId = m_trips ? m_trips->packingTravelerId() : QString();
-    const PackRows rows = PackRowsBuilder::build(plans, states, travelerId);
+    PackRows rows = PackRowsBuilder::build(plans, states, travelerId);
+    if (m_customStore) {
+        const QVector<CustomPackItem> custom = m_customStore->forTrip(m_activeTripId);
+        for (const CustomPackItem &item : custom) {
+            PackLineView line;
+            line.itemId = item.id;
+            line.name = item.name;
+            line.category = item.category;
+            line.packed = item.packed;
+            line.worn = false;
+            line.coverCount = 1;
+            rows.lines.append(line);
+        }
+        if (!custom.isEmpty()) {
+            std::sort(rows.lines.begin(), rows.lines.end(),
+                      [](const PackLineView &a, const PackLineView &b) {
+                          if (a.category != b.category)
+                              return a.category < b.category;
+                          if (a.name != b.name)
+                              return a.name < b.name;
+                          return a.itemId < b.itemId;
+                      });
+        }
+    }
     m_travelerLabel = rows.travelerLabel;
     m_hasOtherTraveler = rows.hasOtherTraveler;
     m_emptyKind = rows.emptyKind;

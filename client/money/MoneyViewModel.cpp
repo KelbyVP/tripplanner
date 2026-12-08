@@ -4,6 +4,8 @@
 #include "SessionInstall.h"
 
 #include "PackReader.h"
+#include "RecordId.h"
+#include "TripGateViewModel.h"
 #include "TripRepositorySignals.h"
 
 #include <QJsonArray>
@@ -91,15 +93,27 @@ QString normalizeCountry(const QString &raw)
 
 } // namespace
 
+void MoneyViewModel::connectRateUpdates()
+{
+    if (CurrencyConverterService *svc = CurrencyConverterService::instance()) {
+        connect(svc, &CurrencyConverterService::ratesChanged,
+                this, &MoneyViewModel::exchangeChanged, Qt::UniqueConnection);
+        connect(svc, &CurrencyConverterService::ratesChanged,
+                this, &MoneyViewModel::expensesChanged, Qt::UniqueConnection);
+    }
+}
+
 MoneyViewModel::MoneyViewModel(QObject *parent)
     : QObject(parent), m_repo(nullptr)
 {
+    connectRateUpdates();
     recompute();
 }
 
 MoneyViewModel::MoneyViewModel(ITripRepository *repo, QObject *parent)
     : QObject(parent), m_repo(repo)
 {
+    connectRateUpdates();
     if (m_repo) {
         connect(&m_repo->notifier(), &TripRepositorySignals::changed,
                 this, &MoneyViewModel::onDaysChanged);
@@ -124,9 +138,40 @@ MoneyViewModel *MoneyViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
     return qmlSingleton<MoneyViewModel>(engine, [] {
         auto *instance = new MoneyViewModel(static_cast<QObject *>(nullptr));
+        instance->setExpenseStore(ExpenseStore::defaultStore());
+        if (TripGateViewModel *gate = TripGateViewModel::instance()) {
+            instance->setActiveTripId(gate->activeTripId());
+            QObject::connect(gate, &TripGateViewModel::tripActivated, instance,
+                             [instance](const QString &tripId) {
+                                 instance->setActiveTripId(tripId);
+                             });
+        }
         SessionInstall::fire(instance);
         return instance;
     });
+}
+
+void MoneyViewModel::setExpenseStore(ExpenseStore *store)
+{
+    if (m_expenseStore == store)
+        return;
+    if (m_expenseStore)
+        disconnect(m_expenseStore, nullptr, this, nullptr);
+    m_expenseStore = store;
+    if (m_expenseStore) {
+        connect(m_expenseStore, &ExpenseStore::expensesChanged,
+                this, &MoneyViewModel::expensesChanged);
+    }
+    emit expensesChanged();
+}
+
+void MoneyViewModel::setActiveTripId(const QString &tripId)
+{
+    const QString trimmed = tripId.trimmed();
+    if (m_activeTripId == trimmed)
+        return;
+    m_activeTripId = trimmed;
+    emit expensesChanged();
 }
 
 
@@ -235,6 +280,7 @@ void MoneyViewModel::setBaseCurrency(const QString &currency)
         return;
     m_baseCurrency = currency;
     emit exchangeChanged();
+    emit expensesChanged();
 }
 
 void MoneyViewModel::setTargetCurrency(const QString &currency)
@@ -251,6 +297,90 @@ void MoneyViewModel::swapExchangeCurrencies()
     m_baseCurrency = m_targetCurrency;
     m_targetCurrency = held;
     emit exchangeChanged();
+    emit expensesChanged();
+}
+
+QVariantList MoneyViewModel::expenses() const
+{
+    QVariantList out;
+    if (!m_expenseStore)
+        return out;
+    const QVector<ExpenseEntry> list = m_expenseStore->forTrip(m_activeTripId);
+    out.reserve(list.size());
+    for (const ExpenseEntry &e : list) {
+        QVariantMap row;
+        row.insert(QStringLiteral("id"), e.id);
+        row.insert(QStringLiteral("tripId"), e.tripId);
+        row.insert(QStringLiteral("amount"), e.amount);
+        row.insert(QStringLiteral("currency"), e.currency);
+        row.insert(QStringLiteral("note"), e.note);
+        const QString dateStr = e.date.isValid() ? e.date.toString(Qt::ISODate) : QString();
+        row.insert(QStringLiteral("dateIso"), dateStr);
+        row.insert(QStringLiteral("amountLine"),
+                   QStringLiteral("%1 %2").arg(moneyFixed(e.amount), e.currency));
+        row.insert(QStringLiteral("labelLine"),
+                   !e.note.trimmed().isEmpty()
+                       ? e.note.trimmed()
+                       : (!dateStr.isEmpty() ? dateStr : e.currency));
+        out.append(row);
+    }
+    return out;
+}
+
+int MoneyViewModel::expenseCount() const
+{
+    return m_expenseStore ? m_expenseStore->forTrip(m_activeTripId).size() : 0;
+}
+
+QString MoneyViewModel::expenseTotalLine() const
+{
+    const QString target = m_baseCurrency.trimmed().isEmpty()
+        ? QStringLiteral("USD")
+        : m_baseCurrency.trimmed().toUpper();
+    if (!m_expenseStore)
+        return QStringLiteral("0.00 %1").arg(target);
+
+    double sum = 0.0;
+    for (const ExpenseEntry &e : m_expenseStore->forTrip(m_activeTripId)) {
+        const double converted = rates().convert(e.amount, e.currency, target);
+        if (converted > 0.0 || e.currency == target)
+            sum += converted;
+    }
+    return QStringLiteral("%1 %2").arg(moneyFixed(sum), target);
+}
+
+QString MoneyViewModel::addExpense(double amount, const QString &currency,
+                                   const QString &note, const QString &dateIso)
+{
+    if (!m_expenseStore || amount <= 0.0)
+        return {};
+    const QString cleanCurr = currency.trimmed().isEmpty()
+        ? QStringLiteral("USD")
+        : currency.trimmed().toUpper();
+
+    ExpenseEntry entry;
+    entry.id = newPbRecordId();
+    entry.tripId = m_activeTripId;
+    entry.amount = amount;
+    entry.currency = cleanCurr;
+    entry.note = note.trimmed();
+    QDate parsed = !dateIso.trimmed().isEmpty()
+        ? QDate::fromString(dateIso.trimmed().left(10), Qt::ISODate)
+        : QDate();
+    if (!parsed.isValid() && m_repo && m_repo->visibleDay())
+        parsed = m_repo->visibleDay()->date;
+    if (!parsed.isValid())
+        parsed = QDate::currentDate();
+    entry.date = parsed;
+    m_expenseStore->saveExpense(entry);
+    return entry.id;
+}
+
+void MoneyViewModel::removeExpense(const QString &expenseId)
+{
+    if (!m_expenseStore || expenseId.trimmed().isEmpty())
+        return;
+    m_expenseStore->removeExpense(expenseId.trimmed());
 }
 
 void MoneyViewModel::refresh()

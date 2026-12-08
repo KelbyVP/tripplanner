@@ -7,7 +7,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSettings>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 
 #include "prepare/PrepareViewModel.h"
 #include "fake/FakeTripRepository.h"
@@ -56,6 +58,7 @@ private slots:
     void portModelEmptyWithoutRepositoryOrTrip();
     void goldenVectorsMatchThePack();
     void luggageAndClimateLines();
+    void persistedProfileLoadsAndLandDestinationsPopulateClimateRail();
 };
 
 namespace {
@@ -448,6 +451,39 @@ void TstPrepareViewModel::aWindyDryPortShowsTheWindBadge()
     // Ponta Delgada: 40% rain, 25 km/h. Under the rain line, over the wind line.
     QCOMPARE(model.climateBadgeText(QStringLiteral("Ponta Delgada")),
              QString::fromUtf8("\xF0\x9F\x92\xA8 25 km/h"));
+}
+
+void TstPrepareViewModel::persistedProfileLoadsAndLandDestinationsPopulateClimateRail()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+
+    {
+        PrepareViewModel writer(static_cast<ITripRepository *>(nullptr));
+        writer.setProfilePersistenceEnabled(true);
+        writer.setNationality(QStringLiteral("ca"));
+        writer.setPassportExpiryIso(QStringLiteral("2029-05-20"));
+        QCOMPARE(writer.nationality(), QStringLiteral("CA"));
+        QCOMPARE(writer.passportExpiryIso(), QStringLiteral("2029-05-20"));
+    }
+
+    FakeTripRepository roadTrip;
+    roadTrip.setDayRows({
+        day(QDate(2026, 8, 1), QStringLiteral("drive"), QStringLiteral("Halifax"), QStringLiteral("Canada")),
+        day(QDate(2026, 8, 2), QStringLiteral("rest"), QStringLiteral("Barcelona"), QStringLiteral("Spain")),
+    });
+
+    PrepareViewModel reader(&roadTrip);
+    reader.loadSavedProfile();
+    QCOMPARE(reader.nationality(), QStringLiteral("CA"));
+    QCOMPARE(reader.passportExpiryIso(), QStringLiteral("2029-05-20"));
+    QCOMPARE(reader.portModel()->rowCount(), 2);
+    QCOMPARE(reader.portModel()->data(reader.portModel()->index(0, 0), PortListModel::PortNameRole).toString(),
+             QStringLiteral("Halifax"));
+    QCOMPARE(reader.portModel()->data(reader.portModel()->index(1, 0), PortListModel::PortNameRole).toString(),
+             QStringLiteral("Barcelona"));
 }
 
 QTEST_MAIN(TstPrepareViewModel)

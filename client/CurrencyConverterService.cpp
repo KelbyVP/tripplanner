@@ -4,6 +4,7 @@
 #include "PackReader.h"
 
 #include <QJsonObject>
+#include <QJsonValue>
 
 #include <cmath>
 
@@ -11,6 +12,12 @@
 int qInitResources_currencyrates();
 
 namespace {
+
+QJsonObject &liveQuotesMap()
+{
+    static QJsonObject s_liveQuotes;
+    return s_liveQuotes;
+}
 
 const QJsonObject &ratePack()
 {
@@ -25,8 +32,43 @@ const QJsonObject &ratePack()
     return pack;
 }
 
+QJsonObject normalizeLiveQuote(const QJsonValue &val)
+{
+    if (val.isDouble()) {
+        const double perUsd = val.toDouble();
+        if (std::isfinite(perUsd) && perUsd > 0.0) {
+            QJsonObject obj;
+            obj.insert(QStringLiteral("per_usd"), perUsd);
+            return obj;
+        }
+        return {};
+    }
+    if (!val.isObject())
+        return {};
+    const QJsonObject obj = val.toObject();
+    const double usdPerUnit = obj.value(QStringLiteral("usd_per_unit")).toDouble();
+    if (std::isfinite(usdPerUnit) && usdPerUnit > 0.0) {
+        QJsonObject out;
+        out.insert(QStringLiteral("usd_per_unit"), usdPerUnit);
+        return out;
+    }
+    const double perUsd = obj.value(QStringLiteral("per_usd")).toDouble();
+    if (std::isfinite(perUsd) && perUsd > 0.0) {
+        QJsonObject out;
+        out.insert(QStringLiteral("per_usd"), perUsd);
+        return out;
+    }
+    return {};
+}
+
 QJsonObject quoteFor(const QString &code)
 {
+    const QJsonObject &live = liveQuotesMap();
+    if (live.contains(code)) {
+        const QJsonObject overrideQuote = live.value(code).toObject();
+        if (!overrideQuote.isEmpty())
+            return overrideQuote;
+    }
     return ratePack().value(QStringLiteral("quotes")).toObject().value(code).toObject();
 }
 
@@ -71,9 +113,18 @@ CurrencyConverterService::CurrencyConverterService(QObject *parent)
 {
 }
 
+CurrencyConverterService *CurrencyConverterService::instance()
+{
+    return qmlSingleton<CurrencyConverterService>(nullptr, [] {
+        return new CurrencyConverterService(nullptr);
+    });
+}
+
 CurrencyConverterService *CurrencyConverterService::create(QQmlEngine *engine, QJSEngine *)
 {
-    return qmlSingleton<CurrencyConverterService>(engine, [] { return new CurrencyConverterService(nullptr); });
+    return qmlSingleton<CurrencyConverterService>(engine, [] {
+        return new CurrencyConverterService(nullptr);
+    });
 }
 
 double CurrencyConverterService::convert(double amount, const QString &fromCurrency, const QString &toCurrency) const
@@ -111,4 +162,46 @@ QString CurrencyConverterService::etiquetteRule(const QString &currency, const Q
     return tipRule(currency.toUpper(), category.toLower())
         .value(QStringLiteral("etiquette"))
         .toString();
+}
+
+void CurrencyConverterService::applyLiveQuotes(const QJsonObject &quotes)
+{
+    const QJsonObject source = quotes.contains(QStringLiteral("quotes"))
+                                   && quotes.value(QStringLiteral("quotes")).isObject()
+        ? quotes.value(QStringLiteral("quotes")).toObject()
+        : quotes;
+
+    QJsonObject cleaned;
+    for (auto it = source.constBegin(); it != source.constEnd(); ++it) {
+        const QString code = it.key().trimmed().toUpper();
+        if (code.isEmpty())
+            continue;
+        const QJsonObject norm = normalizeLiveQuote(it.value());
+        if (!norm.isEmpty())
+            cleaned.insert(code, norm);
+    }
+    if (cleaned.isEmpty() || liveQuotesMap() == cleaned)
+        return;
+
+    liveQuotesMap() = cleaned;
+    emit ratesChanged();
+    CurrencyConverterService *singleton = instance();
+    if (singleton && singleton != this)
+        emit singleton->ratesChanged();
+}
+
+void CurrencyConverterService::clearLiveQuotes()
+{
+    if (liveQuotesMap().isEmpty())
+        return;
+    liveQuotesMap() = QJsonObject();
+    emit ratesChanged();
+    CurrencyConverterService *singleton = instance();
+    if (singleton && singleton != this)
+        emit singleton->ratesChanged();
+}
+
+bool CurrencyConverterService::hasLiveQuotes() const
+{
+    return !liveQuotesMap().isEmpty();
 }

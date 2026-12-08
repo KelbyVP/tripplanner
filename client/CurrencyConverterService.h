@@ -1,8 +1,9 @@
 #pragma once
 
-#include <QString>
+#include <QJsonObject>
 #include <QObject>
 #include <QQmlEngine>
+#include <QString>
 
 class CurrencyConverterService : public QObject
 {
@@ -13,10 +14,17 @@ class CurrencyConverterService : public QObject
 public:
     explicit CurrencyConverterService(QObject *parent);
 
+    static CurrencyConverterService *instance();
     static CurrencyConverterService *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
     Q_INVOKABLE double convert(double amount, const QString &fromCurrency, const QString &toCurrency) const;
     Q_INVOKABLE double suggestedTip(double amount, const QString &currency, const QString &category) const;
     Q_INVOKABLE QString etiquetteRule(const QString &currency, const QString &category) const;
-};
 
+    void applyLiveQuotes(const QJsonObject &quotes);
+    void clearLiveQuotes();
+    bool hasLiveQuotes() const;
+
+signals:
+    void ratesChanged();
+};

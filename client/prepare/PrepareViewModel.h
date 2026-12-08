@@ -92,6 +92,8 @@ class PrepareViewModel : public QObject
     Q_PROPERTY(bool checkedNearLimit READ checkedNearLimit NOTIFY readoutChanged)
     Q_PROPERTY(bool carryOnNearLimit READ carryOnNearLimit NOTIFY readoutChanged)
     Q_PROPERTY(QString luggageWhyLine READ luggageWhyLine NOTIFY readoutChanged)
+    Q_PROPERTY(QString nationality READ nationality WRITE setNationality NOTIFY profileChanged)
+    Q_PROPERTY(QString passportExpiryIso READ passportExpiryIso WRITE setPassportExpiryIso NOTIFY profileChanged)
 
 public:
     explicit PrepareViewModel(QObject *parent);
@@ -121,8 +123,17 @@ public:
     Q_INVOKABLE QString climateAdvisoryText(const QString &portName) const;
     Q_INVOKABLE QStringList climateLayers(const QString &portName) const;
 
+    QString nationality() const { return m_nationality; }
+    QDate passportExpiry() const { return m_passportExpiry; }
+    QString passportExpiryIso() const;
+
     Q_INVOKABLE void setPassportExpiry(const QDate &expiry);
+    Q_INVOKABLE void setPassportExpiryIso(const QString &isoDate);
     Q_INVOKABLE void setNationality(const QString &nationality);
+
+    void setProfilePersistenceEnabled(bool enabled) { m_persistProfile = enabled; }
+    Q_INVOKABLE void loadSavedProfile();
+    Q_INVOKABLE void saveProfile() const;
 
 public slots:
     void refresh();
@@ -130,6 +141,7 @@ public slots:
 signals:
     void requirementsChanged();
     void readoutChanged();
+    void profileChanged();
 
 private:
     void evaluate();
@@ -144,6 +156,7 @@ private:
     QDate m_passportExpiry;
     QString m_nationality;
     bool m_metric{true};
+    bool m_persistProfile{false};
     TripPlanner::LuggageBalanceCalculator *m_luggage{nullptr};
     PortClimateAdvisoryService *m_climate{nullptr};
 };

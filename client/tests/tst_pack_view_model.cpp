@@ -8,8 +8,10 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
+#include "PackItemStore.h"
 #include "PackViewModel.h"
 #include "fake/FakeTripRepository.h"
+#include <QTemporaryDir>
 
 class TstPackViewModel : public QObject
 {
@@ -35,6 +37,7 @@ private slots:
     void modelsRejectInvalidIndexes();
     void switchTravelerNoOpWhenOtherIdsAreEmpty();
     void sameCategoryAndNameSortsByItemId();
+    void customPackItemsPersistToggleAndIsolatePerTrip();
 };
 
 namespace {
@@ -462,6 +465,63 @@ void TstPackViewModel::sameCategoryAndNameSortsByItemId()
              QStringLiteral("i1"));
     QCOMPARE(vm.lines()->data(vm.lines()->index(1, 0), PackLineModel::ItemIdRole).toString(),
              QStringLiteral("i2"));
+}
+
+void TstPackViewModel::customPackItemsPersistToggleAndIsolatePerTrip()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString dbFile = dir.filePath(QStringLiteral("pack_items.sqlite"));
+
+    PackItemStore store;
+    store.setStoragePath(dbFile);
+    store.clear();
+
+    FakeTripRepository fake;
+    fake.setChecklistEditor(false);
+
+    PackViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    vm.setCustomStore(&store);
+    vm.setActiveTripId(QStringLiteral("trp000000000001"));
+
+    QVERIFY(vm.isEmpty());
+    QCOMPARE(vm.emptyLine(), QStringLiteral("No plan on the server."));
+
+    const QString item1 = vm.addCustomItem(QStringLiteral("Trail Runners"), QStringLiteral("shoes"));
+    const QString item2 = vm.addCustomItem(QStringLiteral("Passport"), QStringLiteral("essential"));
+    QVERIFY(!item1.isEmpty());
+    QVERIFY(!item2.isEmpty());
+
+    QVERIFY(!vm.isEmpty());
+    QVERIFY(vm.canEdit());
+    QCOMPARE(vm.lines()->rowCount(), 2);
+    QCOMPARE(vm.takeLabel(), QStringLiteral("Take 2"));
+
+    vm.setPacked(item2, true);
+    QCOMPARE(fake.setPackedCalls, 0);
+
+    bool sawPackedPassport = false;
+    for (int i = 0; i < vm.lines()->rowCount(); ++i) {
+        const QModelIndex idx = vm.lines()->index(i, 0);
+        if (vm.lines()->data(idx, PackLineModel::ItemIdRole).toString() == item2)
+            sawPackedPassport = vm.lines()->data(idx, PackLineModel::PackedRole).toBool();
+    }
+    QVERIFY(sawPackedPassport);
+
+    // Reload store from WAL SQLite to prove durability
+    PackItemStore reloaded;
+    reloaded.setStoragePath(dbFile);
+    QCOMPARE(reloaded.forTrip(QStringLiteral("trp000000000001")).size(), 2);
+
+    // Switching to another trip isolates custom items
+    vm.setActiveTripId(QStringLiteral("trp000000000002"));
+    QVERIFY(vm.isEmpty());
+
+    vm.setActiveTripId(QStringLiteral("trp000000000001"));
+    QCOMPARE(vm.lines()->rowCount(), 2);
+    vm.removeCustomItem(item1);
+    QCOMPARE(vm.lines()->rowCount(), 1);
 }
 
 QTEST_MAIN(TstPackViewModel)

@@ -9,6 +9,8 @@
 #include "ArtworkPipelineLog.h"
 #include "CatalogRemote.h"
 #include "DayEventStore.h"
+#include "ExpenseStore.h"
+#include "PackItemStore.h"
 #include "PlanViewModel.h"
 #include "RecordId.h"
 #include "TripGateViewModel.h"
@@ -140,6 +142,8 @@ void ArtworkSession::configureFromEnvironment()
     TripGateViewModel::defaultStore()->setScopeId(scopeKey);
     PlanViewModel::defaultSegmentStore()->setScopeId(scopeKey);
     DayEventStore::defaultStore()->setScopeId(scopeKey);
+    ExpenseStore::defaultStore()->setScopeId(scopeKey);
+    PackItemStore::defaultStore()->setScopeId(scopeKey);
 
     const QString gateTripId = TripGateViewModel::instance()->activeTripId();
     const QString effectiveTripId = !config.tripId.isEmpty()
@@ -265,7 +269,8 @@ void ArtworkSession::configureFromEnvironment()
     });
     m_impl->catalogRemote.bindStores(TripGateViewModel::defaultStore(),
                                      PlanViewModel::defaultSegmentStore(),
-                                     DayEventStore::defaultStore());
+                                     DayEventStore::defaultStore(),
+                                     ExpenseStore::defaultStore());
     if (!url.isEmpty() && (!password.isEmpty() || !onboardToken.isEmpty()))
         m_impl->catalogRemote.refresh();
 

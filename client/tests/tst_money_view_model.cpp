@@ -7,8 +7,12 @@
 #include <QJsonObject>
 #include <QVariantList>
 
+#include "CurrencyConverterService.h"
+#include "ExpenseStore.h"
+#include "RecordId.h"
 #include "money/MoneyViewModel.h"
 #include "fake/FakeTripRepository.h"
+#include <QTemporaryDir>
 #include "support/EscapeDays.h"
 
 class TstMoneyViewModel : public QObject
@@ -28,6 +32,7 @@ private slots:
     void everyUnitMultipliesByItsOwnRule();
     void daysWithNoUsableCountryOrInTheHomeCurrencyAddNoCashNeed();
     void theTipCurrencyAnnouncesOnlyWhenItChanges();
+    void expenseLedgerIsolatesActiveTripAndUpdatesTotalsOnLiveRates();
 };
 
 namespace {
@@ -325,6 +330,60 @@ void TstMoneyViewModel::theTipCurrencyAnnouncesOnlyWhenItChanges()
     QCOMPARE(model.tipCurrency(), QStringLiteral("GBP"));
     model.setTipCurrency(QStringLiteral("GBP"));
     QCOMPARE(changed.count(), 1);
+}
+
+void TstMoneyViewModel::expenseLedgerIsolatesActiveTripAndUpdatesTotalsOnLiveRates()
+{
+    CurrencyConverterService::instance()->clearLiveQuotes();
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    ExpenseStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("expenses.sqlite")));
+    store.clear();
+
+    MoneyViewModel model(static_cast<ITripRepository *>(nullptr));
+    model.setExpenseStore(&store);
+    model.setActiveTripId(QStringLiteral("trp000000000001"));
+
+    QCOMPARE(model.expenseCount(), 0);
+    QCOMPARE(model.expenseTotalLine(), QStringLiteral("0.00 USD"));
+
+    const QString id1 = model.addExpense(50.0, QStringLiteral("EUR"), QStringLiteral("Tapas"),
+                                         QStringLiteral("2026-10-08"));
+    QVERIFY(isPbRecordId(id1));
+    const QString id2 = model.addExpense(20.0, QStringLiteral("USD"), QStringLiteral("Taxi"),
+                                         QStringLiteral("2026-10-09"));
+    QVERIFY(isPbRecordId(id2));
+
+    // 50 EUR = 55.00 USD at baseline 1.10 usd_per_unit, plus 20.00 USD = 75.00 USD
+    QCOMPARE(model.expenseCount(), 2);
+    QCOMPARE(model.expenseTotalLine(), QStringLiteral("75.00 USD"));
+
+    // Isolate a second trip
+    model.setActiveTripId(QStringLiteral("trp000000000002"));
+    QCOMPARE(model.expenseCount(), 0);
+    model.addExpense(15.0, QStringLiteral("GBP"), QStringLiteral("Coffee"), QStringLiteral("2026-10-10"));
+    QCOMPARE(model.expenseCount(), 1);
+
+    model.setActiveTripId(QStringLiteral("trp000000000001"));
+    QCOMPARE(model.expenseCount(), 2);
+
+    // Applying live EUR quote (1 USD = 1.00 EUR) notifies exchangeChanged + expensesChanged
+    QSignalSpy exchangeSpy(&model, &MoneyViewModel::exchangeChanged);
+    QSignalSpy expenseSpy(&model, &MoneyViewModel::expensesChanged);
+    CurrencyConverterService::instance()->applyLiveQuotes(
+        QJsonObject{{QStringLiteral("EUR"), QJsonObject{{QStringLiteral("per_usd"), 1.00}}}});
+    QVERIFY(exchangeSpy.count() >= 1);
+    QVERIFY(expenseSpy.count() >= 1);
+    QVERIFY(model.rateSummaryLine().contains(QStringLiteral("1.00 EUR")));
+    QCOMPARE(model.expenseTotalLine(), QStringLiteral("70.00 USD"));
+
+    model.removeExpense(id1);
+    QCOMPARE(model.expenseCount(), 1);
+    QCOMPARE(model.expenseTotalLine(), QStringLiteral("20.00 USD"));
+
+    CurrencyConverterService::instance()->clearLiveQuotes();
 }
 
 QTEST_MAIN(TstMoneyViewModel)
