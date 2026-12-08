@@ -127,6 +127,7 @@ Column {
         model: section.items
 
         delegate: TravelItemCard {
+            required property var modelData
             width: section.width
             itemData: modelData
             onEditRequested: function(id) { section.openTravelEdit(id) }

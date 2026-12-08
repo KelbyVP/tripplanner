@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node D:/projects/tripplanner/tools/hook-require-model-tier.mjs",
+            "command": "node tools/hook-require-model-tier.mjs",
             "timeout": 15,
             "statusMessage": "Checking model tiers..."
           }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node D:/projects/tripplanner/tools/hook-block-destructive-git.mjs",
+            "command": "node tools/hook-block-destructive-git.mjs",
             "timeout": 15,
             "statusMessage": "Checking for working-tree discards..."
           }

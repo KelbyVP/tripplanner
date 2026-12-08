@@ -373,7 +373,7 @@ target_link_libraries(TripPlannerRouteMap PUBLIC
 tp_forbid_network(TripPlannerRouteMap)
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/features/travel/qml/FlightRouteMap.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/FlightRouteMap.qml" QT_QML_SKIP_CACHEGEN ON)
+    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/FlightRouteMap.qml")
 qt_add_qml_module(TripPlannerRouteMap
     URI TripPlanner.RouteMap
     VERSION 1.0
@@ -396,13 +396,13 @@ target_link_libraries(TripPlannerOverlays PUBLIC
 tp_forbid_network(TripPlannerOverlays)
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/features/onboarding/qml/OnboardingOverlay.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/onboarding/OnboardingOverlay.qml" QT_QML_SKIP_CACHEGEN ON)
+    PROPERTIES QT_RESOURCE_ALIAS "qml/onboarding/OnboardingOverlay.qml")
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/features/update/qml/UpdateDialog.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/update/UpdateDialog.qml" QT_QML_SKIP_CACHEGEN ON)
+    PROPERTIES QT_RESOURCE_ALIAS "qml/update/UpdateDialog.qml")
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemSheet.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/TravelItemSheet.qml" QT_QML_SKIP_CACHEGEN ON)
+    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/TravelItemSheet.qml")
 qt_add_qml_module(TripPlannerOverlays
     URI TripPlanner.Overlays
     VERSION 1.0

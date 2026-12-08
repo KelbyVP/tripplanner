@@ -46,7 +46,7 @@ Rectangle {
 
                 Text {
                     text: "Are We There Yet"
-                    font.family: Theme.sourceSerif
+                    font.family: Skin.fontSerif
                     font.pixelSize: Theme.sp(32)
                     font.weight: Font.Bold
                     color: Skin.frameInk
@@ -56,7 +56,7 @@ Rectangle {
 
                 Text {
                     text: "Norwegian Escape & Journey"
-                    font.family: Theme.inter
+                    font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(15)
                     color: Skin.frameStatusInk
                     horizontalAlignment: Text.AlignHCenter
@@ -78,7 +78,7 @@ Rectangle {
 
                 Text {
                     text: "Who is using this phone?"
-                    font.family: Theme.sourceSerif
+                    font.family: Skin.fontSerif
                     font.pixelSize: Theme.sp(22)
                     font.weight: Font.DemiBold
                     color: Skin.frameInk
@@ -88,7 +88,7 @@ Rectangle {
 
                 Text {
                     text: "Tap your name to load your personalized itinerary and wardrobe"
-                    font.family: Theme.inter
+                    font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(13)
                     color: Skin.frameStatusInk
                     horizontalAlignment: Text.AlignHCenter
@@ -114,7 +114,7 @@ Rectangle {
                         Layout.preferredHeight: 90
                         radius: 14
                         color: cardMouse.pressed ? Skin.shellSurround : Skin.shellSurroundPhone
-                        border.color: cardMouse.containsMouse ? Skin.penBlue : Skin.shellEdge
+                        border.color: cardMouse.containsMouse ? Skin.frameInk : Skin.shellEdge
                         border.width: cardMouse.containsMouse ? 2 : 1
 
                         Behavior on border.color {
@@ -128,7 +128,7 @@ Rectangle {
 
                             Text {
                                 text: card.modelData.name
-                                font.family: Theme.sourceSerif
+                                font.family: Skin.fontSerif
                                 font.pixelSize: Theme.sp(20)
                                 font.weight: Font.Bold
                                 color: Skin.frameInk
@@ -138,7 +138,7 @@ Rectangle {
 
                             Text {
                                 text: card.modelData.device
-                                font.family: Theme.inter
+                                font.family: Skin.fontSans
                                 font.pixelSize: Theme.sp(12)
                                 color: Skin.frameStatusInk
                                 horizontalAlignment: Text.AlignHCenter
@@ -166,10 +166,10 @@ Rectangle {
 
             Text {
                 text: root.showCodeInput ? "▲ Hide invite code" : "▼ Have a 4-word invite code?"
-                font.family: Theme.inter
+                font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(13)
                 font.weight: Font.Medium
-                color: Skin.penBlue
+                color: Skin.frameInk
                 horizontalAlignment: Text.AlignHCenter
                 Layout.fillWidth: true
 
@@ -190,14 +190,14 @@ Rectangle {
                     Layout.preferredHeight: 48
                     radius: 8
                     color: Skin.shellSurround
-                    border.color: codeInput.activeFocus ? Skin.penBlue : Skin.shellEdge
+                    border.color: codeInput.activeFocus ? Skin.frameInk : Skin.shellEdge
                     border.width: 1
 
                     TextInput {
                         id: codeInput
                         anchors.fill: parent
                         anchors.margins: 10
-                        font.family: Theme.inter
+                        font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(14)
                         color: Skin.frameInk
                         verticalAlignment: TextInput.AlignVCenter
@@ -207,7 +207,7 @@ Rectangle {
                             anchors.fill: parent
                             verticalAlignment: Text.AlignVCenter
                             text: "word1-word2-word3-word4"
-                            font.family: Theme.inter
+                            font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(14)
                             color: Skin.frameStatusInk
                             opacity: 0.5
@@ -221,7 +221,7 @@ Rectangle {
                     Layout.preferredHeight: 44
                     text: Onboarding.inFlight ? "Connecting..." : "Redeem Invite Code"
                     enabled: !Onboarding.inFlight && codeInput.text.trim().length > 0
-                    font.family: Theme.inter
+                    font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(14)
                     font.weight: Font.SemiBold
                     onClicked: {
@@ -231,7 +231,7 @@ Rectangle {
 
                 Text {
                     text: Onboarding.errorMessage
-                    font.family: Theme.inter
+                    font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(12)
                     color: Skin.penRed
                     visible: text.length > 0

@@ -1,66 +1,63 @@
 # TripPlanner
 
-Windows and Android trip app (Qt/QML/C++), PocketBase backend, offline-first.
-Norwegian Escape sailing 2026-09-26 → 2026-10-12 (New York → Barcelona).
+Offline-first Windows and Android trip companion (`0.6.41` on `master`), built with C++20, Qt `6.11.1` / QML, and a PocketBase `0.39.5` backend.
 
-## Status
+## Current Baseline (December 2026)
 
-The wave ledger lives in `CLAUDE.md`. A commit count, an open PR, and whether a ref is merged are commands, not sentences in this file:
+| Component | Baseline |
+|---|---|
+| Branch & Version | `master` at `0.6.41` (`CMakeLists.txt`) |
+| Client Toolchain | Qt `6.11.1` (`msvc2022_64` & `android_arm64_v8a`, API 33-35), C++20, ONNX Runtime `1.21.0` |
+| Backend Runtime | PocketBase `0.39.5`, **24 migrations** (`001_access_spine.js`-`024_asset_workers.js`), 51 collections |
+| Specifications | **26 design briefs** (`03`-`27` plus `06b`) alongside product, UI, ACL, TDD, and Keel specs |
+| Ship Roadmap | 6-phase v1.0 ship plan tracked in [`docs/HANDOFF.md`](docs/HANDOFF.md) and [`docs/tasks-board.md`](docs/tasks-board.md) |
 
-```
+Measure live git and GitHub state directly rather than hardcoding volatile counts:
+
+```bash
 git rev-list --count origin/master..HEAD
 gh pr list --state open
 git merge-base --is-ancestor <ref> origin/master
 ```
 
-Plan: `docs/tdd-01-architecture.md`. Screen steps: `docs/design-brief-*.md`.
-
-## Layout
+## Keel Repository Layout
 
 | Path | Role |
 |---|---|
-| `docs/` | Product, access-control, TDD, HANDOFF, design briefs |
-| `host/pb_migrations/` | Schema and API rules (git source; production copy dest stays `Z:\...\pb\`) |
-| `host/pb_hooks/` | Membership, denorm, reminders, entry, cash, packing, artwork, captions |
-| `kit/data/*/packs/` | Curated JSON packs (source of truth; JS twins under `host/pb_hooks/`) |
-| `host/tests/` | Server `node:test` suite |
-| `tools/verify.ps1` | Server gate |
-| `tools/verify-ui.ps1` | Client gate |
-| `host/tools/` | Host CLI (seed, sync, asset, ops, verify-prod, pb-local) |
-| `client/` | Durable device stores, Skin, fixtures. See `client/README.md` |
-| `features/` | Today and Leave-by screens and ViewModels |
-| `kit/` | TimeDomain, SlackLadder, packs, shared types |
-| `app/` | Startup, QML shell, Android, app-owned Qt tests, `app/tools/launch.ps1` |
+| [`kit/`](kit/) | Pure shared C++ kernel (`TimeDomain`, `SlackLadder`, `GroupFeed`, `SemanticPalette`, `SkinCatalogue`, `DestinationCatalogue`), vendored `kvp-shared` libraries, and curated JSON packs (`kit/data/*/packs/`) |
+| [`client/`](client/) | Local device stores, `SkinController`, capture/faces/screening/speech, sync queue, and destination ViewModels & QML (`Ports`, `Plan`, `Pack`, `Prepare`, `Money`, `InTown`, `Memories`, `Screening`) |
+| [`features/`](features/) | **5 feature directories** (`leave-by`, `onboarding`, `today`, `travel`, `update`), each with `CMakeLists.txt` and `verify.md` |
+| [`host/`](host/) | PocketBase `0.39.5` (`pb_migrations/` `001`-`024`, `pb_hooks/`), Qt network/asset/sync/Drive/travel/update channels (`TripPlannerHost`, `TripPlannerNetwork`), Host CLI (`host/tools/`), and Node test suites (`host/tests/`) |
+| [`app/`](app/) | Composition root (`main.cpp`, `AppServices.cpp`, `SessionAttach.cpp`), QML shell (`AppFrame.qml`), bundled fonts/icons/ONNX models, Android packaging, and `app/tools/launch.ps1` |
+| [`tools/`](tools/) | Verification gates (`keel-check.ps1`, `verify.ps1`, `verify-ui.ps1`, `local-gate.ps1`, `local-gate.mjs`) |
+| [`docs/`](docs/) | Authoritative specifications, access-control contract, design briefs `03`-`27`, and v1.0 release board |
 
-## Gates
+## Verification Gates
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-ui.ps1
+```bash
+# Cross-platform pure-Node live PocketBase 0.39.5 server gate (Linux / macOS / Windows)
+npm run verify:server
+
+# PowerShell 7 Keel + server + Windows Qt/QML client gates
+pwsh -NoProfile -File ./tools/keel-check.ps1
+pwsh -NoProfile -File ./tools/verify.ps1
+pwsh -NoProfile -File ./tools/verify-ui.ps1
 ```
 
-The coverage floors are the defaults of those two scripts. Do not lower the defaults to turn a red gate green.
-
-## Production (SERVER-2019)
+## Production (`SERVER-2019`)
 
 | Item | Value |
 |---|---|
 | Path | `Z:\Dad\Coding\TripPlanner\pb\` |
-| Port | **8091** (8090 is Health Tracker — do not touch) |
-| Bind | Tailscale only (`100.102.12.105:8091`) |
-| Superuser | `TP_ADMIN_EMAIL` / `TP_ADMIN_PASSWORD`, or `pb-superuser.secrets.json` |
+| Port | **8091** (8090 is Health Tracker — never touch) |
+| Bind | Tailscale (`100.102.12.105:8091`) |
+| Push Copy | Lock-screen notification copy is always `"Something needs your attention"` |
 
-Ops: `register-and-start.ps1` (add `-Restart` after a hook deploy), `check-foundation.ps1`.
-Scheduled task: `TripPlannerPocketBase` (SYSTEM, AtStartup).
-FCM service account: `pb/firebase-service-account.json` (gitignored). Lock-screen text is
-always "Something needs your attention".
+## Authoritative Specs
 
-## Specs
-
-- `docs/product-spec.md` — product
-- `docs/app-spec.md` — client UI
-- `docs/access-control-contract.md` — row rules
-- `docs/tdd-01-architecture.md` — architecture and wave plan
-- `docs/HANDOFF.md` — handoff
-- `docs/design-brief-*.md` — screen design + PR Plans (03–18)
-- `client/` — fixture Qt/QML core; look-lock `client/docs/look-lock/`
+- [`docs/product-spec.md`](docs/product-spec.md) — Product requirements and domain rules
+- [`docs/app-spec.md`](docs/app-spec.md) — Client UI, skins, breakpoints, and screen contracts
+- [`docs/access-control-contract.md`](docs/access-control-contract.md) — Scope isolation and collection templates (`T1`-`T8R`)
+- [`docs/tdd-01-architecture.md`](docs/tdd-01-architecture.md) — Architectural invariants and system seams
+- [`docs/HANDOFF.md`](docs/HANDOFF.md) — Operational rules, PR contract, and v1.0 milestone handoff
+- [`docs/tasks-board.md`](docs/tasks-board.md) — Master 6-phase v1.0 shipping board
