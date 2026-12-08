@@ -1,5 +1,7 @@
 #pragma once
 
+#include "store/ScopedCatalogStore.h"
+
 #include <QDate>
 #include <QJsonObject>
 #include <QObject>
@@ -28,6 +30,10 @@ public:
 
     void setStoragePath(const QString &path);
     QString storagePath() const;
+    QString databasePath() const;
+
+    void setScopeId(const QString &scopeId);
+    QString scopeId() const { return m_scopeId; }
 
     QVector<SegmentCatalogEntry> segments() const { return m_segments; }
     QVector<SegmentCatalogEntry> forTrip(const QString &tripId) const;
@@ -41,9 +47,10 @@ signals:
 
 private:
     void load();
-    void save() const;
     QString defaultStoragePath() const;
 
     QVector<SegmentCatalogEntry> m_segments;
     QString m_storagePath;
+    QString m_scopeId{QStringLiteral("default")};
+    mutable ScopedCatalogStore m_backend;
 };

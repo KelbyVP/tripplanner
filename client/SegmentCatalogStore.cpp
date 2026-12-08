@@ -1,14 +1,12 @@
 #include "SegmentCatalogStore.h"
 
-#include "JsonFileStore.h"
+#include "AppPaths.h"
 
 #include <algorithm>
 
-#include <QJsonArray>
-#include "AppPaths.h"
-
 SegmentCatalogStore::SegmentCatalogStore(QObject *parent)
     : QObject(parent)
+    , m_backend(QStringLiteral("segments"), QStringLiteral("segments"))
 {
     load();
 }
@@ -24,6 +22,21 @@ void SegmentCatalogStore::setStoragePath(const QString &path)
 QString SegmentCatalogStore::storagePath() const
 {
     return m_storagePath.isEmpty() ? defaultStoragePath() : m_storagePath;
+}
+
+QString SegmentCatalogStore::databasePath() const
+{
+    return m_backend.databasePath();
+}
+
+void SegmentCatalogStore::setScopeId(const QString &scopeId)
+{
+    const QString normalized = ScopedCatalogStore::normalizeScopeId(scopeId);
+    if (m_scopeId == normalized)
+        return;
+    m_scopeId = normalized;
+    load();
+    emit segmentsChanged();
 }
 
 QVector<SegmentCatalogEntry> SegmentCatalogStore::forTrip(const QString &tripId) const
@@ -50,7 +63,9 @@ void SegmentCatalogStore::saveSegment(const SegmentCatalogEntry &seg)
     }
     if (!found)
         m_segments.append(seg);
-    save();
+
+    m_backend.configure(storagePath(), m_scopeId);
+    m_backend.upsert(seg.id, seg.toJson());
     emit segmentsChanged();
 }
 
@@ -58,46 +73,37 @@ void SegmentCatalogStore::removeSegment(const QString &id)
 {
     const auto before = m_segments.size();
     m_segments.erase(std::remove_if(m_segments.begin(), m_segments.end(),
-                                     [&](const SegmentCatalogEntry &s) { return s.id == id; }),
+                                    [&](const SegmentCatalogEntry &s) { return s.id == id; }),
                      m_segments.end());
     if (m_segments.size() == before)
         return;
-    save();
+
+    m_backend.configure(storagePath(), m_scopeId);
+    m_backend.remove(id);
     emit segmentsChanged();
 }
 
 void SegmentCatalogStore::clear()
 {
     m_segments.clear();
-    save();
+    m_backend.configure(storagePath(), m_scopeId);
+    m_backend.clearScope();
     emit segmentsChanged();
 }
 
 void SegmentCatalogStore::load()
 {
     m_segments.clear();
-    QJsonObject body;
-    if (!JsonFileStore::read(storagePath(), &body))
-        return;
-    const QJsonArray arr = body.value(QStringLiteral("segments")).toArray();
-    for (const QJsonValue &v : arr) {
-        const SegmentCatalogEntry e = SegmentCatalogEntry::fromJson(v.toObject());
+    m_backend.configure(storagePath(), m_scopeId);
+    const QVector<QJsonObject> rows = m_backend.loadAll();
+    for (const QJsonObject &obj : rows) {
+        const SegmentCatalogEntry e = SegmentCatalogEntry::fromJson(obj);
         if (!e.id.isEmpty() && !e.tripId.isEmpty())
             m_segments.append(e);
     }
 }
 
-void SegmentCatalogStore::save() const
-{
-    QJsonArray arr;
-    for (const SegmentCatalogEntry &s : m_segments)
-        arr.append(s.toJson());
-    QJsonObject body;
-    body.insert(QStringLiteral("segments"), arr);
-    JsonFileStore::write(storagePath(), body);
-}
-
 QString SegmentCatalogStore::defaultStoragePath() const
 {
-    return AppPaths::appData() + QStringLiteral("/segment_catalog.json");
+    return AppPaths::appData() + QStringLiteral("/segment_catalog.sqlite");
 }

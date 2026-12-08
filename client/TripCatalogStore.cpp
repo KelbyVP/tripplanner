@@ -1,16 +1,13 @@
 #include "TripCatalogStore.h"
 
-#include "JsonFileStore.h"
+#include "AppPaths.h"
+#include "ISettingsStore.h"
 
 #include <algorithm>
 
-#include <QJsonArray>
-#include "AppPaths.h"
-#include "ISettingsStore.h"
-#include <QUuid>
-
 TripCatalogStore::TripCatalogStore(QObject *parent)
     : QObject(parent)
+    , m_backend(QStringLiteral("trips"), QStringLiteral("trips"))
 {
     load();
 }
@@ -26,6 +23,24 @@ void TripCatalogStore::setStoragePath(const QString &path)
 QString TripCatalogStore::storagePath() const
 {
     return m_storagePath.isEmpty() ? defaultStoragePath() : m_storagePath;
+}
+
+QString TripCatalogStore::databasePath() const
+{
+    return m_backend.databasePath();
+}
+
+void TripCatalogStore::setScopeId(const QString &scopeId)
+{
+    const QString normalized = ScopedCatalogStore::normalizeScopeId(scopeId);
+    if (m_scopeId == normalized)
+        return;
+    const QString prevLast = m_lastTripId;
+    m_scopeId = normalized;
+    load();
+    emit tripsChanged();
+    if (m_lastTripId != prevLast)
+        emit lastTripIdChanged();
 }
 
 TripCatalogEntry TripCatalogStore::find(const QString &id) const
@@ -53,7 +68,8 @@ void TripCatalogStore::saveTrip(const TripCatalogEntry &trip)
     if (!found)
         m_trips.append(trip);
 
-    save();
+    m_backend.configure(storagePath(), m_scopeId);
+    m_backend.upsert(trip.id, trip.toJson());
     emit tripsChanged();
 }
 
@@ -61,17 +77,19 @@ void TripCatalogStore::removeTrip(const QString &id)
 {
     const auto before = m_trips.size();
     m_trips.erase(std::remove_if(m_trips.begin(), m_trips.end(),
-                                  [&](const TripCatalogEntry &t) { return t.id == id; }),
+                                 [&](const TripCatalogEntry &t) { return t.id == id; }),
                   m_trips.end());
     if (m_trips.size() == before)
         return;
+
+    m_backend.configure(storagePath(), m_scopeId);
+    m_backend.remove(id);
+
     if (m_lastTripId == id) {
         m_lastTripId.clear();
-        QSettingsStore settings;
-        settings.remove(QStringLiteral("last_trip_id"));
+        persistLastTripId(QString());
         emit lastTripIdChanged();
     }
-    save();
     emit tripsChanged();
 }
 
@@ -79,9 +97,9 @@ void TripCatalogStore::clear()
 {
     m_trips.clear();
     m_lastTripId.clear();
-    save();
-    QSettingsStore settings;
-    settings.remove(QStringLiteral("last_trip_id"));
+    m_backend.configure(storagePath(), m_scopeId);
+    m_backend.clearScope();
+    persistLastTripId(QString());
     emit tripsChanged();
     emit lastTripIdChanged();
 }
@@ -96,43 +114,48 @@ void TripCatalogStore::setLastTripId(const QString &id)
     if (m_lastTripId == id)
         return;
     m_lastTripId = id;
-    QSettingsStore settings;
-    if (id.isEmpty())
-        settings.remove(QStringLiteral("last_trip_id"));
-    else
-        settings.setValue(QStringLiteral("last_trip_id"), id);
+    m_backend.configure(storagePath(), m_scopeId);
+    persistLastTripId(id);
     emit lastTripIdChanged();
+}
+
+void TripCatalogStore::persistLastTripId(const QString &id)
+{
+    m_backend.setMetaValue(QStringLiteral("last_trip_id"), id);
+    if (m_scopeId == QLatin1String("default")) {
+        QSettingsStore settings;
+        if (id.isEmpty())
+            settings.remove(QStringLiteral("last_trip_id"));
+        else
+            settings.setValue(QStringLiteral("last_trip_id"), id);
+    }
 }
 
 void TripCatalogStore::load()
 {
     m_trips.clear();
-    QJsonObject body;
-    if (JsonFileStore::read(storagePath(), &body)) {
-        const QJsonArray arr = body.value(QStringLiteral("trips")).toArray();
-        for (const QJsonValue &v : arr) {
-            const TripCatalogEntry e = TripCatalogEntry::fromJson(v.toObject());
-            if (!e.id.isEmpty() && !e.name.isEmpty())
-                m_trips.append(e);
-        }
+    m_backend.configure(storagePath(), m_scopeId);
+    const QVector<QJsonObject> rows = m_backend.loadAll();
+    for (const QJsonObject &obj : rows) {
+        const TripCatalogEntry e = TripCatalogEntry::fromJson(obj);
+        if (!e.id.isEmpty() && !e.name.isEmpty())
+            m_trips.append(e);
     }
 
-    QSettingsStore settings;
-    m_lastTripId = settings.value(QStringLiteral("last_trip_id")).toString();
-}
-
-void TripCatalogStore::save() const
-{
-    QJsonArray arr;
-    for (const TripCatalogEntry &t : m_trips)
-        arr.append(t.toJson());
-    QJsonObject body;
-    body.insert(QStringLiteral("trips"), arr);
-    JsonFileStore::write(storagePath(), body);
+    bool foundMeta = false;
+    const QString storedLast =
+        m_backend.metaValue(QStringLiteral("last_trip_id"), &foundMeta);
+    if (foundMeta) {
+        m_lastTripId = storedLast;
+    } else if (m_scopeId == QLatin1String("default")) {
+        QSettingsStore settings;
+        m_lastTripId = settings.value(QStringLiteral("last_trip_id")).toString();
+    } else {
+        m_lastTripId.clear();
+    }
 }
 
 QString TripCatalogStore::defaultStoragePath() const
 {
-    return AppPaths::appData() + QStringLiteral("/trip_catalog.json");
+    return AppPaths::appData() + QStringLiteral("/trip_catalog.sqlite");
 }
-

@@ -1,12 +1,13 @@
 #pragma once
 
+#include "TripData.h"
+#include "store/ScopedCatalogStore.h"
+
 #include <QDate>
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QVector>
-
-#include "TripData.h"
 
 /// Traveler-authored diary row (TP-15). Trip Scope A — whole party (TP-16).
 struct DayEventEntry {
@@ -35,6 +36,10 @@ public:
 
     void setStoragePath(const QString &path);
     QString storagePath() const;
+    QString databasePath() const;
+
+    void setScopeId(const QString &scopeId);
+    QString scopeId() const { return m_scopeId; }
 
     QVector<DayEventEntry> events() const { return m_events; }
     QVector<DayEventEntry> forDate(const QDate &date, const QString &tripId = QString()) const;
@@ -48,9 +53,10 @@ signals:
 
 private:
     void load();
-    void save() const;
     QString defaultStoragePath() const;
 
     QVector<DayEventEntry> m_events;
     QString m_storagePath;
+    QString m_scopeId{QStringLiteral("default")};
+    mutable ScopedCatalogStore m_backend;
 };

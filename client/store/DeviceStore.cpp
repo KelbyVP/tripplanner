@@ -7,9 +7,6 @@
 
 namespace {
 
-/// An empty root stays empty. `QFileInfo("").absoluteFilePath()` is the working
-/// directory, so normalising an empty root would turn "this store holds
-/// nothing" into "this store writes wherever the app happened to start".
 QString normalize(const QString &root)
 {
     if (root.isEmpty())
@@ -19,15 +16,28 @@ QString normalize(const QString &root)
 
 } // namespace
 
-DeviceStore::DeviceStore(const QString &root)
-    : m_root(normalize(root)), m_schema(), m_store(std::in_place, m_root, m_schema)
+DeviceStore::DeviceStore(const QString &root, Backend backend)
+    : m_root(normalize(root))
+    , m_backend(backend)
+    , m_schema()
 {
+    rebuild();
+}
+
+void DeviceStore::rebuild()
+{
+    m_fileStore.reset();
+    m_sqliteStore.reset();
+    if (m_backend == Backend::Sqlite)
+        m_sqliteStore.emplace(m_root, m_schema);
+    else
+        m_fileStore.emplace(m_root, m_schema);
 }
 
 void DeviceStore::setRoot(const QString &root)
 {
     m_root = normalize(root);
-    m_store.emplace(m_root, m_schema);
+    rebuild();
 }
 
 QString DeviceStore::root() const
@@ -35,17 +45,30 @@ QString DeviceStore::root() const
     return m_root;
 }
 
+QString DeviceStore::databasePath() const
+{
+    return m_sqliteStore ? m_sqliteStore->databasePath() : QString();
+}
+
 QString DeviceStore::pathFor(const QString &collection) const
 {
-    return m_store->pathFor(collection);
+    if (m_sqliteStore)
+        return m_sqliteStore->pathFor(collection);
+    if (m_root.isEmpty() || collection.isEmpty())
+        return QString();
+    return QDir(m_root).filePath(collection + QStringLiteral(".json"));
 }
 
 kvp::store::IRecordStore &DeviceStore::records()
 {
-    return *m_store;
+    if (m_sqliteStore)
+        return *m_sqliteStore;
+    return *m_fileStore;
 }
 
 const kvp::store::IRecordStore &DeviceStore::records() const
 {
-    return *m_store;
+    if (m_sqliteStore)
+        return *m_sqliteStore;
+    return *m_fileStore;
 }

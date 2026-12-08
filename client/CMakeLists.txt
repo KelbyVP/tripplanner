@@ -34,9 +34,14 @@ qt_add_library(TripPlannerDeviceStore STATIC
     store/DeviceSchema.cpp
     store/DeviceStore.cpp
     store/FileKeyValueStore.cpp
+    store/ScopedCatalogStore.cpp
+    store/SqliteConnection.cpp
+    store/SqliteKeyValueStore.cpp
+    store/SqliteRecordStore.cpp
 )
+find_package(Qt6 6.11 REQUIRED COMPONENTS Sql)
 target_include_directories(TripPlannerDeviceStore PUBLIC ${TP_CLIENT_INCLUDES})
-target_link_libraries(TripPlannerDeviceStore PUBLIC Qt6::Core TripPlannerKit)
+target_link_libraries(TripPlannerDeviceStore PUBLIC Qt6::Core Qt6::Sql TripPlannerKit)
 tp_forbid_network(TripPlannerDeviceStore)
 
 qt_add_library(TripPlannerTripCore STATIC

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "store/ScopedCatalogStore.h"
+
 #include <QDate>
 #include <QJsonObject>
 #include <QObject>
@@ -7,7 +9,6 @@
 #include <QVector>
 
 /// One device-local trip row for the trip gate (TP-13).
-/// Not a server trips row yet — create still lands here until sync write.
 struct TripCatalogEntry {
     QString id;
     QString name;
@@ -20,7 +21,7 @@ struct TripCatalogEntry {
     static TripCatalogEntry fromJson(const QJsonObject &obj);
 };
 
-/// Device-local trip list + last-open id. JsonFileStore only; no network.
+/// Device-local trip list + last-open id backed by scoped WAL SQLite; no network.
 class TripCatalogStore : public QObject
 {
     Q_OBJECT
@@ -30,6 +31,10 @@ public:
 
     void setStoragePath(const QString &path);
     QString storagePath() const;
+    QString databasePath() const;
+
+    void setScopeId(const QString &scopeId);
+    QString scopeId() const { return m_scopeId; }
 
     QVector<TripCatalogEntry> trips() const { return m_trips; }
     TripCatalogEntry find(const QString &id) const;
@@ -47,10 +52,12 @@ signals:
 
 private:
     void load();
-    void save() const;
+    void persistLastTripId(const QString &id);
     QString defaultStoragePath() const;
 
     QVector<TripCatalogEntry> m_trips;
     QString m_storagePath;
+    QString m_scopeId{QStringLiteral("default")};
     QString m_lastTripId;
+    mutable ScopedCatalogStore m_backend;
 };

@@ -1,12 +1,10 @@
 #include "DayEventStore.h"
 
-#include "JsonFileStore.h"
+#include "AppPaths.h"
+
+#include <QTime>
 
 #include <algorithm>
-
-#include <QJsonArray>
-#include "AppPaths.h"
-#include <QTime>
 
 namespace {
 
@@ -52,6 +50,7 @@ Occasion DayEventEntry::toOccasion() const
 
 DayEventStore::DayEventStore(QObject *parent)
     : QObject(parent)
+    , m_backend(QStringLiteral("events"), QStringLiteral("events"))
 {
     load();
 }
@@ -67,6 +66,21 @@ void DayEventStore::setStoragePath(const QString &path)
 QString DayEventStore::storagePath() const
 {
     return m_storagePath.isEmpty() ? defaultStoragePath() : m_storagePath;
+}
+
+QString DayEventStore::databasePath() const
+{
+    return m_backend.databasePath();
+}
+
+void DayEventStore::setScopeId(const QString &scopeId)
+{
+    const QString normalized = ScopedCatalogStore::normalizeScopeId(scopeId);
+    if (m_scopeId == normalized)
+        return;
+    m_scopeId = normalized;
+    load();
+    emit eventsChanged();
 }
 
 QVector<DayEventEntry> DayEventStore::forDate(const QDate &date, const QString &tripId) const
@@ -103,7 +117,9 @@ void DayEventStore::saveEvent(const DayEventEntry &event)
     }
     if (!found)
         m_events.append(event);
-    save();
+
+    m_backend.configure(storagePath(), m_scopeId);
+    m_backend.upsert(event.id, event.toJson());
     emit eventsChanged();
 }
 
@@ -111,46 +127,37 @@ void DayEventStore::removeEvent(const QString &id)
 {
     const auto before = m_events.size();
     m_events.erase(std::remove_if(m_events.begin(), m_events.end(),
-                                   [&](const DayEventEntry &e) { return e.id == id; }),
+                                  [&](const DayEventEntry &e) { return e.id == id; }),
                    m_events.end());
     if (m_events.size() == before)
         return;
-    save();
+
+    m_backend.configure(storagePath(), m_scopeId);
+    m_backend.remove(id);
     emit eventsChanged();
 }
 
 void DayEventStore::clear()
 {
     m_events.clear();
-    save();
+    m_backend.configure(storagePath(), m_scopeId);
+    m_backend.clearScope();
     emit eventsChanged();
 }
 
 void DayEventStore::load()
 {
     m_events.clear();
-    QJsonObject body;
-    if (!JsonFileStore::read(storagePath(), &body))
-        return;
-    const QJsonArray arr = body.value(QStringLiteral("events")).toArray();
-    for (const QJsonValue &v : arr) {
-        const DayEventEntry e = DayEventEntry::fromJson(v.toObject());
+    m_backend.configure(storagePath(), m_scopeId);
+    const QVector<QJsonObject> rows = m_backend.loadAll();
+    for (const QJsonObject &obj : rows) {
+        const DayEventEntry e = DayEventEntry::fromJson(obj);
         if (!e.id.isEmpty() && e.date.isValid() && e.scope == QLatin1String("Trip"))
             m_events.append(e);
     }
 }
 
-void DayEventStore::save() const
-{
-    QJsonArray arr;
-    for (const DayEventEntry &e : m_events)
-        arr.append(e.toJson());
-    QJsonObject body;
-    body.insert(QStringLiteral("events"), arr);
-    JsonFileStore::write(storagePath(), body);
-}
-
 QString DayEventStore::defaultStoragePath() const
 {
-    return AppPaths::appData() + QStringLiteral("/day_events.json");
+    return AppPaths::appData() + QStringLiteral("/day_events.sqlite");
 }
