@@ -6,8 +6,12 @@
 #include <kvp/sync/queue.h>
 #include <kvp/sync/registry.h>
 
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 /// TDD 01 Phase 3 step 3.6. The writer's side of `ITripRepository`, on the
@@ -85,6 +89,9 @@ public:
                const QString &deviceId,
                const QString &userId = QString());
 
+    /// The device id stamped onto outgoing envelopes.
+    QString deviceId() const;
+
     /// Queues one field change. Returns the writeId, or empty when refused -
     /// `lastRefusal()` then says why, in one sentence. Refused for: no device
     /// id, an undeclared collection, an empty row id or field, no base rev, a
@@ -98,29 +105,6 @@ public:
 
     /// Everything this device is still holding, over every collection the
     /// registry declares, in declaration order.
-    ///
-    /// Two states only, because those are the two a queue with no transport can
-    /// be in: `Queued` for an envelope waiting to go out, and `Rejected` for
-    /// one the server would not take, carrying the reason it gave. `Sent` and
-    /// `Settled` need a transport. `Conflicted` is answered by `contested()`
-    /// below rather than here: the library addresses a contested row by name
-    /// and publishes no way to enumerate them, and reading its own collection
-    /// from this file to build one would make a second author of its layout.
-    ///
-    /// A queue this device cannot READ answers with ONE `Rejected` receipt
-    /// carrying no writeId and the code `queue unreadable`, and with nothing
-    /// else at all.
-    ///
-    /// Never silence: an empty list would say nothing is waiting, which is the
-    /// one thing a broken store must not be allowed to claim. Never more than
-    /// one either, and never beside a partial list. Every collection reads the
-    /// same `sync_queue` store one layer down, so one broken file is one fact,
-    /// and a receipt per collection reported three failures for it - a number
-    /// every caller here counts into the sync chip. The gathered rows are
-    /// dropped with it, because this method promises everything the device is
-    /// holding and a caller cannot tell a short list from a whole one. The
-    /// receipt's `subject` names the read that failed and its `detail` carries
-    /// the store's own sentence.
     QVector<WriteReceipt> pending() const;
 
     /// Applies one line of the server's answer - the rest of section 6.9's
@@ -133,12 +117,6 @@ public:
 
     /// The value this device is still asserting for one field of one row, or
     /// an Undefined value when nothing is waiting for it.
-    ///
-    /// It exists so a screen can paint what the device wrote rather than what
-    /// the server last said, without keeping a second copy of the write beside
-    /// this one - which is exactly the hand-rolled queue D-1 deleted. `Null`
-    /// is a real answer here (a field cleared to nothing), so Undefined is the
-    /// only "nothing waiting", and a caller must tell the two apart.
     QJsonValue pendingValue(const QString &collection, const QString &uuid,
                             const QString &field) const;
 
@@ -146,29 +124,11 @@ public:
     QStringList contested(const QString &collection, const QString &uuid) const;
 
     /// The collections this device may push, in the pack's declaration order.
-    ///
-    /// A transport drains by asking for these rather than by naming one:
-    /// `SyncedCollections` builds the registry out of the twinned pack, and a
-    /// hand-written list here would be a second author of what may leave the
-    /// device (I1).
     QStringList collections() const;
 
     /// Everything waiting to go out for one collection, as the wire objects of
     /// section 6.9 - `{uuid, user_id, updated_at, deleted, device_id,
     /// base_rev, changed}`, built by `kvp::sync::ToJson`.
-    ///
-    /// `pending()` answers a SCREEN (how many writes is this device holding,
-    /// and did any come back refused); this answers a TRANSPORT. It is read off
-    /// the queue rather than rebuilt from whatever row the caller has in hand,
-    /// because the envelope on disk carries the base and the rev the writer
-    /// saw, and those two are what make the server's answer a merge rather
-    /// than an overwrite.
-    ///
-    /// Fail-closed the same way `pendingValue` is: a collection nothing
-    /// declares, and a queue this device cannot read, both offer NOTHING. An
-    /// envelope the server already refused is not offered again either - the
-    /// library holds it, and re-sending it would ask the same question that was
-    /// already answered.
     QVector<QJsonObject> outbound(const QString &collection) const;
 
     /// Why the last `enqueue` refused. Empty after one that was taken.
@@ -179,9 +139,30 @@ public:
     static QString writeIdFor(const QString &collection, const QString &uuid);
 
     /// Updates the baseline for a row from a remote push.
-    void applyRemote(const QString &collection, const QString &uuid, int remoteRev, const QJsonObject &remoteValues);
+    void applyRemote(const QString &collection, const QString &uuid, int remoteRev,
+                     const QJsonObject &remoteValues);
     int baseRev(const QString &collection, const QString &uuid) const;
     QJsonObject baseValues(const QString &collection, const QString &uuid) const;
+
+    /// Applies one collection's pulled wire rows (`{uuid, rev, values}`) and
+    /// optional deleted/tombstoned row ids. Preserves unpushed local edits as
+    /// pending overlays, settles pending fields when the server already holds
+    /// the matching value at `rev >= base_rev`, updates contested field marks,
+    /// and removes tombstoned rows.
+    void applyRemotePull(const QString &collection, const QJsonArray &rows,
+                         const QJsonArray &deletedIds = QJsonArray());
+
+    /// Applies a full pull bundle (`[{collection, rows, deleted?}, ...]`),
+    /// including reconciling open `conflicts` rows against local contested marks.
+    void applyPull(const QJsonArray &collections);
+
+    /// Pulled rows for one synced collection with pending local `FieldWrite`
+    /// overlays merged on top so unpushed local edits are never clobbered.
+    QJsonArray remoteRows(const QString &collection) const;
+
+    /// One pulled row (`{id, uuid, rev, ...fields}`) with pending local
+    /// `FieldWrite` overlays merged on top, or empty when absent/deleted.
+    QJsonObject remoteRow(const QString &collection, const QString &uuid) const;
 
 private:
     QString refuse(const QString &reason);
@@ -190,16 +171,21 @@ private:
     bool joinWaiting(const QVector<kvp::sync::PushEnvelope> &waiting, const FieldWrite &write,
                      kvp::sync::PushEnvelope *envelope, QString *refusal) const;
     static void setChangedField(kvp::sync::PushEnvelope *envelope, const FieldWrite &write);
+    void upsertContestedMark(const QString &collection, const QString &uuid,
+                             const QStringList &fields);
+    void clearContestedMark(const QString &collection, const QString &uuid);
 
     struct BaselineEntry {
         int rev{0};
         QJsonObject values;
     };
 
+    kvp::store::IRecordStore &m_store;
     const kvp::sync::CollectionRegistry &m_registry;
     kvp::sync::OfflineQueue m_queue;
     QString m_deviceId;
     QString m_userId;
     QString m_refusal;
     QHash<QString, BaselineEntry> m_baselines;
+    QHash<QString, QStringList> m_remoteOrder;
 };

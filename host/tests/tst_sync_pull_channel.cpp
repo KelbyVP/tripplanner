@@ -189,6 +189,7 @@ private slots:
     void pulledHookReportsTheAnswer();
     void bindingFeedsTheInstalledSheetEachLandedPull();
     void bindingWithoutASheetStillWiresAndPulls();
+    void bindingAppliesPulledRowsAndTombstonesIntoWriteQueue();
     void oneMalformedLineRefusesTheWholeAnswer_data();
     void oneMalformedLineRefusesTheWholeAnswer();
 
@@ -764,6 +765,55 @@ void TstSyncPullChannel::oneMalformedLineRefusesTheWholeAnswer()
     QVERIFY(pull.pullLastError().contains(QStringLiteral("without rows")));
     QVERIFY(pull.pulledCollections().isEmpty());
     QVERIFY(pull.pulledRows(QStringLiteral("packing_plans")).isEmpty());
+}
+
+
+void TstSyncPullChannel::bindingAppliesPulledRowsAndTombstonesIntoWriteQueue()
+{
+    QTemporaryDir dir;
+    FakeArtworkTransport fake;
+    scriptServer(fake, planBodyWithStates(QStringLiteral("owned"), 3));
+
+    QJsonObject states;
+    states.insert(QStringLiteral("i1"), QStringLiteral("packed"));
+    QJsonObject values;
+    values.insert(QStringLiteral("item_states"), states);
+    QJsonObject row;
+    row.insert(QStringLiteral("uuid"), QStringLiteral("p1"));
+    row.insert(QStringLiteral("rev"), 5);
+    row.insert(QStringLiteral("values"), values);
+
+    QJsonObject plansLine;
+    plansLine.insert(QStringLiteral("collection"), QStringLiteral("packing_plans"));
+    plansLine.insert(QStringLiteral("rows"), QJsonArray{row});
+    plansLine.insert(QStringLiteral("deleted"), QJsonArray{QStringLiteral("p-gone")});
+
+    QJsonObject pullPayload;
+    pullPayload.insert(QStringLiteral("collections"), QJsonArray{plansLine});
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/tp/sync/pull"),
+                jsonReply(200, pullPayload));
+
+    AssetChannel packing(fake, kPackingDescriptor);
+    configurePacking(packing, dir.path());
+    const kvp::sync::CollectionRegistry registry =
+        SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
+    DeviceStore store(dir.filePath(QStringLiteral("queue")), DeviceStore::Backend::Sqlite);
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-pull-1"));
+    queue.applyRemote(QStringLiteral("packing_plans"), QStringLiteral("p-gone"), 2,
+                      QJsonObject{{QStringLiteral("status"), QStringLiteral("active")}});
+    QCOMPARE(queue.baseRev(QStringLiteral("packing_plans"), QStringLiteral("p-gone")), 2);
+
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, nullptr, nullptr, nullptr, &packing);
+    SyncPushChannel push(fake, [&packing] { return packing.token(); });
+    SyncPullChannel pull(fake, [] { return QStringLiteral("tok"); }, &packing);
+
+    SyncWiring::bind(fake, packing, store, queue, push, pull, repo, kHost);
+
+    QTRY_COMPARE(queue.baseRev(QStringLiteral("packing_plans"), QStringLiteral("p1")), 5);
+    QCOMPARE(queue.baseRev(QStringLiteral("packing_plans"), QStringLiteral("p-gone")), 0);
+    QCOMPARE(fake.deviceId(), QStringLiteral("dev-pull-1"));
+    QCOMPARE(pull.pulledDeleted(QStringLiteral("packing_plans")).size(), 1);
 }
 
 QTEST_MAIN(TstSyncPullChannel)

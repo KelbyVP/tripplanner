@@ -94,6 +94,8 @@ void DeviceRegisterChannel::finish(const ArtworkReply &reply)
         const QJsonObject answer = QJsonDocument::fromJson(reply.body).object();
         registration.deviceId = answer.value(QStringLiteral("device")).toString();
         registration.userId = answer.value(QStringLiteral("user")).toString();
+        registration.homeScopeId = answer.value(QStringLiteral("home_scope")).toString();
+        registration.token = answer.value(QStringLiteral("token")).toString();
         if (registration.deviceId.isEmpty() || registration.userId.isEmpty()) {
             registration = {};
             m_lastError = QStringLiteral("invalid response format");

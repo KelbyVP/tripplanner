@@ -61,6 +61,12 @@ public:
     void setBaseUrl(const QString &url);
     void setEmail(const QString &email);
     void setPassword(const QString &password);
+    /// Seeds a pre-authenticated JWT bearer token (for example, from invite
+    /// onboarding) when no password login is configured.
+    void setBearerToken(const QString &token, const QString &userId = QString());
+    /// Applies pulled `{uuid, rev, values}` rows from the sync pull route onto
+    /// any loaded packing plans so screens reflect merged server revisions.
+    void applyPulledPackingPlans(const QJsonArray &rows);
     /// Puts this channel's login in a pool the other channels of a session
     /// share, so one identity signs in once (defect D-16). Passing nullptr
     /// returns the channel to the private login it starts with.
@@ -253,6 +259,9 @@ private:
     /// "is this still worth sending" belongs to the session, which knows the
     /// token's expiry. Cleared the moment the session stops answering yes.
     QString m_token;
+    bool m_seededBearer{false};
+    bool m_seededSyntheticEmail{false};
+    bool m_seededSyntheticPassword{false};
     /// Where this channel's login lives. Defect D-16: seven channels each held
     /// their own session, so the five that share one traveler's credentials
     /// signed that traveler in five times on a cold start. A channel that

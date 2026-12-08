@@ -53,6 +53,7 @@ public:
     explicit SyncPullChannel(AssetChannel *channel = nullptr);
 
     void setBaseUrl(const QString &url);
+    void setDeviceId(const QString &deviceId);
     void setChannel(AssetChannel *channel);
 
     /// Pack pull, then - when a bearer exists - the route GET.
@@ -73,6 +74,7 @@ public:
     /// One collection's rows from the last landed answer, each
     /// `{uuid, rev, values}`. Empty for a collection the answer did not carry.
     QJsonArray pulledRows(const QString &collection) const;
+    QJsonArray pulledDeleted(const QString &collection) const;
 
     /// Called once per landed route answer, after it is stored. Not owned, and
     /// it must outlive this: the caller that installs a hook is the caller
@@ -94,7 +96,9 @@ private:
     std::unique_ptr<AssetReplyRouter> m_router;
     bool m_routeInFlight{false};
     QString m_routeError;
+    QString m_deviceId;
     QStringList m_pulledNames;
     QMap<QString, QJsonArray> m_pulled;
+    QMap<QString, QJsonArray> m_pulledDeleted;
     std::function<void()> m_pulledHook;
 };

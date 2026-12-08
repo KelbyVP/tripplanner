@@ -95,6 +95,7 @@ private slots:
     void aFailedStatusIsNotSettledEvenWhenItsBodyLooksLikeAnAnswer();
     void aSecondFlushWhileTheFirstIsInFlightSendsNothingTwice();
     void aFailureOnOneCollectionSurvivesASiblingsCleanAnswer();
+    void pushPropagatesRegisteredDeviceId();
 
 private:
     QString queueWrite(WriteQueue &queue, int rev);
@@ -459,6 +460,26 @@ void TstSyncPushChannel::aFailureOnOneCollectionSurvivesASiblingsCleanAnswer()
     QCOMPARE(queue.pending().at(0).state, WriteState::Queued);
     QVERIFY2(!push.lastError().isEmpty(),
              "a clean sibling answer buried the send that never landed");
+}
+
+
+void TstSyncPushChannel::pushPropagatesRegisteredDeviceId()
+{
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("POST"), kPushPath,
+                answer(m_synced, QStringLiteral("sequential"),
+                       QStringList{QStringLiteral("item_states")}));
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-header-1"));
+    QVERIFY(!queueWrite(queue, 4).isEmpty());
+
+    SyncPushChannel push(fake, [] { return QStringLiteral("tok"); });
+    push.setBaseUrl(kHost);
+    push.setQueue(&queue);
+    push.flush();
+
+    QCOMPARE(fake.deviceId(), QStringLiteral("dev-header-1"));
+    QTRY_COMPARE(queue.pending().size(), 0);
 }
 
 QTEST_MAIN(TstSyncPushChannel)

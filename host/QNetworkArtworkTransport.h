@@ -17,6 +17,10 @@ public:
     QString get(const QUrl &url, const QString &bearer) override;
     QString post(const QUrl &url, const QString &bearer,
                  const QByteArray &json) override;
+    QString getWithDevice(const QUrl &url, const QString &bearer,
+                          const QString &deviceId) override;
+    QString postWithDevice(const QUrl &url, const QString &bearer,
+                           const QByteArray &json, const QString &deviceId) override;
     QString patch(const QUrl &url, const QString &bearer,
                   const QByteArray &json) override;
     QString destroy(const QUrl &url, const QString &bearer) override;
@@ -24,7 +28,7 @@ public:
 
 private:
     QString exchange(const QByteArray &verb, const QUrl &url, const QString &bearer,
-                     const QByteArray &json);
+                     const QByteArray &json, const QString &explicitDeviceId = QString());
     void onReplyFinished(const QString &id, QNetworkReply *reply);
 
     QNetworkAccessManager m_nam;

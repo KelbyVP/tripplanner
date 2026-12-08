@@ -7,11 +7,13 @@
 
 class IAssetTransport;
 
-/// Ids from a successful device register. Empty when the call failed.
+/// Ids and auth token from a successful device register. Empty when the call failed.
 struct Registration
 {
     QString deviceId;
     QString userId;
+    QString homeScopeId;
+    QString token;
 };
 
 /// Posts an invite code to the device-register route.

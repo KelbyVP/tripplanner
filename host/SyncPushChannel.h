@@ -49,6 +49,7 @@ public:
     /// sends nothing: this class never compiles in a URL (Brief 06b K17), and
     /// the no-network gate is why this sentence does not spell one either.
     void setBaseUrl(const QString &url);
+    void setDeviceId(const QString &deviceId);
 
     /// The queue to drain. Not owned; may be null, which sends nothing.
     void setQueue(WriteQueue *queue);

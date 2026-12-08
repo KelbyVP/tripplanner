@@ -22,11 +22,19 @@ SyncPushChannel::SyncPushChannel(IAssetTransport &transport,
     : m_router(transport)
     , m_bearer(std::move(bearer))
 {
+    m_router.setDeviceIdProvider([this]() {
+        return m_queue ? m_queue->deviceId() : QString();
+    });
 }
 
 void SyncPushChannel::setBaseUrl(const QString &url)
 {
     m_baseUrl = url;
+}
+
+void SyncPushChannel::setDeviceId(const QString &deviceId)
+{
+    m_router.setDeviceId(deviceId);
 }
 
 void SyncPushChannel::setQueue(WriteQueue *queue)

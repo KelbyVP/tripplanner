@@ -22,6 +22,26 @@ AssetReplyRouter::~AssetReplyRouter()
     m_kept.clear();
 }
 
+void AssetReplyRouter::setDeviceId(const QString &deviceId)
+{
+    m_deviceId = deviceId.trimmed();
+}
+
+void AssetReplyRouter::setDeviceIdProvider(std::function<QString()> provider)
+{
+    m_deviceIdProvider = std::move(provider);
+}
+
+QString AssetReplyRouter::deviceId() const
+{
+    if (m_deviceIdProvider) {
+        const QString dynamicId = m_deviceIdProvider().trimmed();
+        if (!dynamicId.isEmpty())
+            return dynamicId;
+    }
+    return m_deviceId;
+}
+
 void AssetReplyRouter::remember(const QString &id, std::function<void(ArtworkReply)> done,
                                 Lifetime lifetime)
 {
@@ -36,7 +56,10 @@ void AssetReplyRouter::remember(const QString &id, std::function<void(ArtworkRep
 QString AssetReplyRouter::get(const QUrl &url, const QString &bearer,
                               std::function<void(ArtworkReply)> done)
 {
-    const QString id = m_transport.get(url, bearer);
+    const QString dev = deviceId();
+    const QString id = dev.isEmpty()
+        ? m_transport.get(url, bearer)
+        : m_transport.getWithDevice(url, bearer, dev);
     remember(id, std::move(done), Lifetime::Cancellable);
     return id;
 }
@@ -44,7 +67,10 @@ QString AssetReplyRouter::get(const QUrl &url, const QString &bearer,
 QString AssetReplyRouter::post(const QUrl &url, const QString &bearer, const QByteArray &json,
                                std::function<void(ArtworkReply)> done, Lifetime lifetime)
 {
-    const QString id = m_transport.post(url, bearer, json);
+    const QString dev = deviceId();
+    const QString id = dev.isEmpty()
+        ? m_transport.post(url, bearer, json)
+        : m_transport.postWithDevice(url, bearer, json, dev);
     remember(id, std::move(done), lifetime);
     return id;
 }

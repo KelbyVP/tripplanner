@@ -47,12 +47,36 @@ public:
     /// transport that never removes a row stays compilable.
     virtual QString destroy(const QUrl &, const QString &) { return {}; }
 
+    /// Optional registered device id propagated as `X-TP-Device` on sync calls.
+    virtual void setDeviceId(const QString &deviceId) { m_deviceId = deviceId.trimmed(); }
+    virtual QString deviceId() const { return m_deviceId; }
+
+    /// Device-scoped GET/POST overloads. Default records the device id and
+    /// forwards to `get`/`post` so fake transports remain source-compatible.
+    virtual QString getWithDevice(const QUrl &url, const QString &bearer,
+                                  const QString &deviceId)
+    {
+        if (!deviceId.trimmed().isEmpty())
+            setDeviceId(deviceId);
+        return get(url, bearer);
+    }
+    virtual QString postWithDevice(const QUrl &url, const QString &bearer,
+                                   const QByteArray &json, const QString &deviceId)
+    {
+        if (!deviceId.trimmed().isEmpty())
+            setDeviceId(deviceId);
+        return post(url, bearer, json);
+    }
+
     virtual AssetTransportSignals *transportSignals() const = 0;
 
 protected:
     IAssetTransport() = default;
     IAssetTransport(const IAssetTransport &) = delete;
     IAssetTransport &operator=(const IAssetTransport &) = delete;
+
+private:
+    QString m_deviceId;
 };
 
 Q_DECLARE_METATYPE(ArtworkReply)

@@ -13,6 +13,8 @@
 #include "DayTripRepository.h"
 #include "FixtureRepository.h"
 #include "MemoriesDescriptor.h"
+#include "OnboardingService.h"
+#include "OnboardingViewModel.h"
 #include "OccasionDescriptor.h"
 #include "PackingDescriptor.h"
 #include "QNetworkArtworkTransport.h"
@@ -122,7 +124,11 @@ ServerSession::~ServerSession()
 void ArtworkSession::configureFromEnvironment()
 {
     const AppConfig config = AppConfig::fromEnvironment();
-    const QString url = config.url;
+    const QString url = !config.url.isEmpty() ? config.url : config.travelSyncUrl;
+    OnboardingService *onboardingSvc = OnboardingService::instance();
+    const QString onboardToken = onboardingSvc ? onboardingSvc->authToken() : QString();
+    const QString onboardUser = onboardingSvc ? onboardingSvc->userId() : QString();
+    const QString onboardDevice = onboardingSvc ? onboardingSvc->deviceId() : QString();
     const QString email = config.artworkEmail.isEmpty()
         ? QStringLiteral("artwork-client@tripplanner.local")
         : config.artworkEmail;
@@ -147,18 +153,33 @@ void ArtworkSession::configureFromEnvironment()
     for (const WiredChannel &row : wired) {
         ChannelIdentityPolicy::applyShared(row.channel, url, email, password,
                                            appData + row.cacheSubdir);
+        if (password.isEmpty() && !onboardToken.isEmpty() && !url.isEmpty()) {
+            row.channel->setBaseUrl(url);
+            row.channel->setCacheRoot(appData + row.cacheSubdir);
+            row.channel->setBearerToken(onboardToken, onboardUser);
+        }
     }
 
-    // Brief 17 K4. Packing is a separate identity. Never copy TP_ARTWORK_EMAIL,
-    // and artwork-client is a hard deny that leaves packing idle with no disk.
+    // Brief 17 K4. Packing is a separate identity when env credentials are set;
+    // otherwise adopt the onboarded user's persisted JWT.
     ChannelIdentityPolicy::applySeparate(&m_impl->packing, url, config.packingEmail,
                                          config.packingPassword,
                                          appData + QLatin1StringView("/packing/"));
+    if (config.packingPassword.isEmpty() && !onboardToken.isEmpty() && !url.isEmpty()) {
+        m_impl->packing.setBaseUrl(url);
+        m_impl->packing.setCacheRoot(appData + QLatin1StringView("/packing/"));
+        m_impl->packing.setBearerToken(onboardToken, onboardUser);
+    }
     m_impl->packing.setTripId(config.tripId);
 
     ChannelIdentityPolicy::applySeparate(&m_impl->memories, url, config.memoriesEmail,
                                          config.memoriesPassword,
                                          appData + QLatin1StringView("/memories/"));
+    if (config.memoriesPassword.isEmpty() && !onboardToken.isEmpty() && !url.isEmpty()) {
+        m_impl->memories.setBaseUrl(url);
+        m_impl->memories.setCacheRoot(appData + QLatin1StringView("/memories/"));
+        m_impl->memories.setBearerToken(onboardToken, onboardUser);
+    }
 
     // K17: the trip pick and the voyage date are env only. No production URL,
     // trip id, or reservation is compiled in, and K8 forbids the device clock.
@@ -179,14 +200,25 @@ void ArtworkSession::configureFromEnvironment()
     // it. The bearer is asked for at send time and is the PACKING channel's
     // token, because packing is its own identity (Brief 17 K4) and a copy taken
     // here would be the stale one by the first flush.
-    m_impl->writeStore.emplace(appData + QLatin1StringView("/sync/"));
+    const QString effectiveDeviceId = !onboardDevice.isEmpty()
+        ? onboardDevice
+        : platformServices()->deviceId();
+    m_impl->writeStore.emplace(appData + QLatin1StringView("/sync/"),
+                               DeviceStore::Backend::Sqlite);
     m_impl->writes.emplace(m_impl->writeStore->records(), m_impl->registry,
-                           platformServices()->deviceId());
-    m_impl->push.emplace(m_impl->transport,
-                         [this] { return m_impl->packing.token(); });
-    m_impl->pull.emplace(m_impl->transport,
-                         [this] { return m_impl->packing.token(); },
-                         &m_impl->packing);
+                           effectiveDeviceId, onboardUser);
+    auto resolveSyncBearer = [this]() {
+        if (!m_impl->packing.token().isEmpty())
+            return m_impl->packing.token();
+        if (OnboardingService *svc = OnboardingService::instance()) {
+            const QString jwt = svc->authToken();
+            if (!jwt.isEmpty())
+                return jwt;
+        }
+        return m_impl->channel.token();
+    };
+    m_impl->push.emplace(m_impl->transport, resolveSyncBearer);
+    m_impl->pull.emplace(m_impl->transport, resolveSyncBearer, &m_impl->packing);
     SyncWiring::bind(m_impl->transport, m_impl->packing, *m_impl->writeStore, *m_impl->writes,
                      *m_impl->push, *m_impl->pull, m_impl->repository, url);
 
@@ -198,6 +230,12 @@ void ArtworkSession::configureFromEnvironment()
         SyncPushChannel *m_push = &(*m_impl->push);
         QObject::connect(sheet, &ContestedSheetModel::proposalQueued, this,
                          [m_push](const QString &) { m_push->flush(); });
+    }
+
+    if (OnboardingViewModel *onboardingVm = OnboardingViewModel::instance()) {
+        QObject::disconnect(onboardingVm, &OnboardingViewModel::registrationSucceeded, this, nullptr);
+        QObject::connect(onboardingVm, &OnboardingViewModel::registrationSucceeded, this,
+                         [this]() { configureFromEnvironment(); });
     }
 
     m_impl->pipelineLog.setPath(ArtworkPipelineLog::defaultPath());

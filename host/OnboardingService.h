@@ -4,16 +4,22 @@
 
 #include <functional>
 
-/// Persists a Registration and starts the register call.
-/// The channel stays free of stored credentials.
+/// Persists a Registration (including JWT token and home_scope) and starts
+/// the register call. The channel stays free of stored credentials.
 class OnboardingService
 {
 public:
     explicit OnboardingService(DeviceRegisterChannel &channel);
+    static OnboardingService *instance();
 
     bool hasCredentials() const;
+    QString userId() const;
+    QString deviceId() const;
+    QString homeScopeId() const;
+    QString authToken() const;
     QString displayName() const;
     QString travelerKey() const;
+    void clearCredentials();
     void rememberOfflineTraveler(const QString &userId, const QString &deviceId,
                                  const QString &travelerKey, const QString &displayName,
                                  const QString &deviceModel);

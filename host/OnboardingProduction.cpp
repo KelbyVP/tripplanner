@@ -34,10 +34,19 @@ ProductionStack *stack()
 
 } // namespace
 
+OnboardingService *OnboardingService::instance()
+{
+    ProductionStack *live = stack();
+    const AppConfig cfg = AppConfig::fromEnvironment();
+    live->channel.setBaseUrl(!cfg.url.isEmpty() ? cfg.url : cfg.travelSyncUrl);
+    return &live->service;
+}
+
 OnboardingViewModel *OnboardingViewModel::instance()
 {
     ProductionStack *live = stack();
-    live->channel.setBaseUrl(AppConfig::fromEnvironment().url);
+    const AppConfig cfg = AppConfig::fromEnvironment();
+    live->channel.setBaseUrl(!cfg.url.isEmpty() ? cfg.url : cfg.travelSyncUrl);
     return &live->viewModel;
 }
 

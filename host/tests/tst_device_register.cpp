@@ -41,6 +41,7 @@ private slots:
     void cleanup();
 
     void successfulRegistration();
+    void successfulRegistrationWithTokenAndHomeScope();
     void rejectionOnMissingOrInvalidCode();
     void rejectionOnAlreadyRedeemedCode();
     void inFlightRequestSkipping();
@@ -209,6 +210,38 @@ void TstDeviceRegister::testEdgeCases()
 
     channel.registerDevice(QStringLiteral("validcode2"), QString(), QString());
     QTRY_COMPARE(channel.lastError(), QStringLiteral("invalid response format"));
+}
+
+
+void TstDeviceRegister::successfulRegistrationWithTokenAndHomeScope()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply reply;
+    reply.status = 200;
+    QJsonObject body;
+    body.insert(QStringLiteral("device"), QStringLiteral("device-jwt"));
+    body.insert(QStringLiteral("user"), QStringLiteral("user-jwt"));
+    body.insert(QStringLiteral("home_scope"), QStringLiteral("scope-personal"));
+    body.insert(QStringLiteral("token"), QStringLiteral("jwt.token.value"));
+    reply.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    fake.script(QStringLiteral("POST"), kRegisterPath, reply);
+
+    bool called = false;
+    Registration got;
+    DeviceRegisterChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.registerDevice(QStringLiteral("abcd-efgh-ijkl-mnop"), QStringLiteral("Pixel"),
+                           QStringLiteral("android"),
+                           [&](const Registration &registration, const QString &err) {
+                               called = true;
+                               got = registration;
+                               QVERIFY(err.isEmpty());
+                           });
+    QTRY_VERIFY(called);
+    QCOMPARE(got.deviceId, QStringLiteral("device-jwt"));
+    QCOMPARE(got.userId, QStringLiteral("user-jwt"));
+    QCOMPARE(got.homeScopeId, QStringLiteral("scope-personal"));
+    QCOMPARE(got.token, QStringLiteral("jwt.token.value"));
 }
 
 QTEST_MAIN(TstDeviceRegister)

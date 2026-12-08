@@ -78,6 +78,7 @@ private slots:
     void testUnknownTravelerSelect();
     void anIdleWatchSettlesImmediately();
     void pollWhileTheChannelIsBusyDoesNothing();
+    void testPersistsTokenAndHomeScope();
 };
 
 void TstOnboardingVm::initTestCase()
@@ -93,6 +94,8 @@ void TstOnboardingVm::init()
     QSettings settings;
     settings.remove(QStringLiteral("tp_device_id"));
     settings.remove(QStringLiteral("tp_user_id"));
+    settings.remove(QStringLiteral("tp_home_scope_id"));
+    settings.remove(QStringLiteral("tp_auth_token"));
     settings.sync();
     qputenv("TP_INVITE_CODE", "");
 }
@@ -102,6 +105,8 @@ void TstOnboardingVm::cleanup()
     QSettings settings;
     settings.remove(QStringLiteral("tp_device_id"));
     settings.remove(QStringLiteral("tp_user_id"));
+    settings.remove(QStringLiteral("tp_home_scope_id"));
+    settings.remove(QStringLiteral("tp_auth_token"));
     settings.sync();
     qputenv("TP_INVITE_CODE", "");
 }
@@ -422,6 +427,33 @@ void TstOnboardingVm::testUnknownTravelerSelect()
     QSettings settings;
     QCOMPARE(settings.value(QStringLiteral("tp_traveler_key")).toString(), QStringLiteral("guest"));
     QCOMPARE(settings.value(QStringLiteral("tp_device_model")).toString(), QStringLiteral("Android Phone"));
+}
+
+
+void TstOnboardingVm::testPersistsTokenAndHomeScope()
+{
+    OnboardingRig rig;
+    ArtworkReply reply;
+    reply.status = 200;
+    QJsonObject body;
+    body.insert(QStringLiteral("device"), QStringLiteral("dev-99"));
+    body.insert(QStringLiteral("user"), QStringLiteral("usr-99"));
+    body.insert(QStringLiteral("home_scope"), QStringLiteral("scope-99"));
+    body.insert(QStringLiteral("token"), QStringLiteral("pb-jwt-99"));
+    reply.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath, reply);
+
+    rig.vm.redeemCode(QStringLiteral("river nacho gulp plywood"));
+    QTRY_VERIFY(rig.vm.isOnboarded());
+    QCOMPARE(rig.service.deviceId(), QStringLiteral("dev-99"));
+    QCOMPARE(rig.service.userId(), QStringLiteral("usr-99"));
+    QCOMPARE(rig.service.homeScopeId(), QStringLiteral("scope-99"));
+    QCOMPARE(rig.service.authToken(), QStringLiteral("pb-jwt-99"));
+
+    rig.service.clearCredentials();
+    QVERIFY(!rig.service.hasCredentials());
+    QVERIFY(rig.service.authToken().isEmpty());
+    QVERIFY(rig.service.homeScopeId().isEmpty());
 }
 
 QTEST_MAIN(TstOnboardingVm)

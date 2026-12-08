@@ -41,6 +41,23 @@ QString QNetworkArtworkTransport::post(const QUrl &url, const QString &bearer,
     return exchange(QByteArrayLiteral("POST"), url, bearer, json);
 }
 
+QString QNetworkArtworkTransport::getWithDevice(const QUrl &url, const QString &bearer,
+                                                const QString &deviceId)
+{
+    if (!deviceId.trimmed().isEmpty())
+        setDeviceId(deviceId);
+    return exchange(QByteArrayLiteral("GET"), url, bearer, QByteArray(), deviceId);
+}
+
+QString QNetworkArtworkTransport::postWithDevice(const QUrl &url, const QString &bearer,
+                                                 const QByteArray &json,
+                                                 const QString &deviceId)
+{
+    if (!deviceId.trimmed().isEmpty())
+        setDeviceId(deviceId);
+    return exchange(QByteArrayLiteral("POST"), url, bearer, json, deviceId);
+}
+
 QString QNetworkArtworkTransport::patch(const QUrl &url, const QString &bearer,
                                         const QByteArray &json)
 {
@@ -54,11 +71,18 @@ QString QNetworkArtworkTransport::destroy(const QUrl &url, const QString &bearer
 
 QString QNetworkArtworkTransport::exchange(const QByteArray &verb, const QUrl &url,
                                            const QString &bearer,
-                                           const QByteArray &json)
+                                           const QByteArray &json,
+                                           const QString &explicitDeviceId)
 {
     QNetworkRequest req(url);
     req.setTransferTimeout(m_timeoutMs);
-    req.setRawHeader("Authorization", QByteArray("Bearer ") + bearer.toUtf8());
+    if (!bearer.trimmed().isEmpty())
+        req.setRawHeader("Authorization", QByteArray("Bearer ") + bearer.toUtf8());
+    const QString dev = !explicitDeviceId.trimmed().isEmpty()
+        ? explicitDeviceId.trimmed()
+        : deviceId().trimmed();
+    if (!dev.isEmpty())
+        req.setRawHeader("X-TP-Device", dev.toUtf8());
     QNetworkReply *reply = nullptr;
     if (verb == QByteArrayLiteral("GET")) {
         reply = m_nam.get(req);

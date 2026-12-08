@@ -32,6 +32,13 @@ void SyncPullChannel::setBaseUrl(const QString &url)
     m_baseUrl = url;
 }
 
+void SyncPullChannel::setDeviceId(const QString &deviceId)
+{
+    m_deviceId = deviceId.trimmed();
+    if (m_router)
+        m_router->setDeviceId(m_deviceId);
+}
+
 void SyncPullChannel::setChannel(AssetChannel *channel)
 {
     m_channel = channel;
@@ -69,6 +76,11 @@ QStringList SyncPullChannel::pulledCollections() const
 QJsonArray SyncPullChannel::pulledRows(const QString &collection) const
 {
     return m_pulled.value(collection);
+}
+
+QJsonArray SyncPullChannel::pulledDeleted(const QString &collection) const
+{
+    return m_pulledDeleted.value(collection);
 }
 
 void SyncPullChannel::pull()
@@ -123,6 +135,8 @@ void SyncPullChannel::pullRoute(const QString &bearer)
         // destructor is the one place that disconnects.
         m_router = std::make_unique<AssetReplyRouter>(
             m_transport ? *m_transport : m_channel->transport());
+        if (!m_deviceId.isEmpty())
+            m_router->setDeviceId(m_deviceId);
     }
 
     const QString base = !m_baseUrl.trimmed().isEmpty() ? m_baseUrl.trimmed()
@@ -145,6 +159,7 @@ void SyncPullChannel::finishRoute(const ArtworkReply &reply)
 
     if (reply.status != 200) {
         m_pulled.clear();
+        m_pulledDeleted.clear();
         m_pulledNames.clear();
         m_routeError = reply.error.isEmpty()
             ? QStringLiteral("the server answered %1; nothing pulled").arg(reply.status)
@@ -158,6 +173,7 @@ void SyncPullChannel::finishRoute(const ArtworkReply &reply)
         // A 200 whose body says nothing is not "nothing to pull". Dropping the
         // answer here would report a proxy's error page as an empty sync.
         m_pulled.clear();
+        m_pulledDeleted.clear();
         m_pulledNames.clear();
         m_routeError =
             QStringLiteral("the server's answer named no collection; nothing pulled");
@@ -166,13 +182,13 @@ void SyncPullChannel::finishRoute(const ArtworkReply &reply)
 
     QStringList names;
     QMap<QString, QJsonArray> pulled;
+    QMap<QString, QJsonArray> deletedByCollection;
     for (const QJsonValue &value : collections) {
         const QJsonObject line = value.toObject();
         const QString name = line.value(QStringLiteral("collection")).toString().trimmed();
         if (name.isEmpty() || !line.value(QStringLiteral("rows")).isArray()) {
-            // One malformed line refuses the whole answer: half-stored is the
-            // state a caller cannot tell from a whole one.
             m_pulled.clear();
+            m_pulledDeleted.clear();
             m_pulledNames.clear();
             m_routeError =
                 QStringLiteral("the server's answer named a collection without rows; nothing pulled");
@@ -180,9 +196,15 @@ void SyncPullChannel::finishRoute(const ArtworkReply &reply)
         }
         names.append(name);
         pulled.insert(name, line.value(QStringLiteral("rows")).toArray());
+        QJsonArray del = line.value(QStringLiteral("deleted")).toArray();
+        if (del.isEmpty())
+            del = line.value(QStringLiteral("tombstones")).toArray();
+        if (!del.isEmpty())
+            deletedByCollection.insert(name, del);
     }
     m_pulledNames = names;
     m_pulled = pulled;
+    m_pulledDeleted = deletedByCollection;
     m_routeError.clear();
 
     if (m_pulledHook)

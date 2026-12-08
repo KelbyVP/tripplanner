@@ -27,6 +27,10 @@ public:
     explicit AssetReplyRouter(IAssetTransport &transport);
     ~AssetReplyRouter();
 
+    void setDeviceId(const QString &deviceId);
+    void setDeviceIdProvider(std::function<QString()> provider);
+    QString deviceId() const;
+
     QString get(const QUrl &url, const QString &bearer,
                 std::function<void(ArtworkReply)> done);
     QString post(const QUrl &url, const QString &bearer, const QByteArray &json,
@@ -47,5 +51,7 @@ private:
     IAssetTransport &m_transport;
     QHash<QString, std::function<void(ArtworkReply)>> m_pending;
     QHash<QString, std::function<void(ArtworkReply)>> m_kept;
+    QString m_deviceId;
+    std::function<QString()> m_deviceIdProvider;
     QMetaObject::Connection m_conn;
 };
