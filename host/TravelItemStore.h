@@ -51,6 +51,9 @@ public:
     /// Last-good day calendar. Empty uses the session's days directory.
     void setIdentityCacheRoot(const QString &root);
 
+    void setActiveTripId(const QString &tripId);
+    QString activeTripId() const { return m_activeTripId; }
+
     QVector<TravelItem> items() const { return m_items; }
     QVector<TravelItem> itemsForDate(const QString &date, const QString &travelerId = QString(), bool includeAll = true) const;
 
@@ -86,5 +89,6 @@ private:
     bool m_isSyncing{false};
     QString m_storagePath;
     QString m_identityCacheRoot;
+    QString m_activeTripId;
     QString m_lastError;
 };

@@ -147,6 +147,7 @@ class TstTravelItemStore : public QObject
     Q_OBJECT
 
 private slots:
+    void testActiveTripIsolationFiltersItemsAcrossTrips();
     void init()
     {
         qunsetenv("TP_TRAVEL_SYNC_URL");
@@ -1767,6 +1768,39 @@ void TstTravelItemStore::identityScopeFallsThroughTheDayThenTheLiveDayThenAnySco
     QTRY_VERIFY(failSpy.count() >= 1);
     QVERIFY(store.lastError().contains(QStringLiteral("scope is required")));
     qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+
+void TstTravelItemStore::testActiveTripIsolationFiltersItemsAcrossTrips()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("multi_trip_items.json")));
+    store.clear();
+
+    store.setActiveTripId(QStringLiteral("trp000000000001"));
+    TravelItem flightA;
+    flightA.itemType = QStringLiteral("flight");
+    flightA.date = QStringLiteral("2026-07-10");
+    flightA.title = QStringLiteral("DL 101: LAX -> ANC");
+    store.saveItem(flightA);
+
+    store.setActiveTripId(QStringLiteral("trp000000000002"));
+    TravelItem flightB;
+    flightB.itemType = QStringLiteral("flight");
+    flightB.date = QStringLiteral("2026-07-10");
+    flightB.title = QStringLiteral("JL 61: LAX -> NRT");
+    store.saveItem(flightB);
+
+    QCOMPARE(store.itemsForDate(QStringLiteral("2026-07-10")).size(), 1);
+    QCOMPARE(store.itemsForDate(QStringLiteral("2026-07-10")).first().title,
+             QStringLiteral("JL 61: LAX -> NRT"));
+
+    store.setActiveTripId(QStringLiteral("trp000000000001"));
+    QCOMPARE(store.itemsForDate(QStringLiteral("2026-07-10")).size(), 1);
+    QCOMPARE(store.itemsForDate(QStringLiteral("2026-07-10")).first().title,
+             QStringLiteral("DL 101: LAX -> ANC"));
 }
 
 QTEST_MAIN(TstTravelItemStore)

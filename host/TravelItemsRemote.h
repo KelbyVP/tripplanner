@@ -25,12 +25,14 @@ public:
     void setLoginPool(AssetLoginPool *pool);
     void setBaseUrl(const QString &baseUrl);
     void setIdentity(const QString &email, const QString &password);
+    void setBearerFallback(std::function<QString()> fn);
     void setScopeId(const QString &scopeId);
     /// Scope for a create when the item and the override are both empty.
     /// `date` is the item date, YYYY-MM-DD. An empty result fails the create
     /// before any request.
     void setIdentityScope(std::function<QString(const QString &date)> source);
     void setTripId(const QString &tripId);
+    QString tripId() const { return m_tripId; }
     /// Full records URL. Tests point this at a local server; an empty value
     /// means the base URL's trip_items collection.
     void setRecordsUrlOverride(const QString &recordsUrl);
@@ -53,6 +55,7 @@ private:
     QString m_email;
     QString m_password;
     QString m_scopeId;
+    std::function<QString()> m_bearerFallback;
     std::function<QString(const QString &date)> m_identityScope;
     QString m_tripId{QStringLiteral("escape-2026")};
     QString m_recordsOverride;

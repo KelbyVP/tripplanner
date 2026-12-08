@@ -205,6 +205,8 @@ void ArtworkSession::configureFromEnvironment()
     // Trip item creates copy scope off this channel, the calendar the session
     // already loaded. The store does not open a second one.
     TravelItemStore::followIdentity(&m_impl->identity);
+    if (!gateTripId.isEmpty())
+        TravelItemStore::instance()->setActiveTripId(gateTripId);
 
     // I-2. The write side of the repository, wired here because this is the one
     // place that knows the server, the device and the disk. Without it every
@@ -277,6 +279,8 @@ void ArtworkSession::configureFromEnvironment()
                                  : (isPbRecordId(activatedId) ? activatedId : QString());
                              m_impl->identity.setTripId(nextId);
                              m_impl->packing.setTripId(nextId);
+                             TravelItemStore::instance()->setActiveTripId(activatedId);
+                             TravelItemStore::instance()->refreshRemote();
                              if (m_impl->pull)
                                  m_impl->pull->pull();
                          });

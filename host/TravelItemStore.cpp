@@ -4,7 +4,10 @@
 #include "AssetChannel.h"
 #include "AssetLoginPool.h"
 #include "DayIdentityCache.h"
+#include "OnboardingService.h"
 #include "QNetworkArtworkTransport.h"
+#include "TripGateViewModel.h"
+#include <QSet>
 
 #include <QDate>
 #include <QDebug>
@@ -161,6 +164,17 @@ void TravelItemStore::setIdentityCacheRoot(const QString &root)
     m_identityCacheRoot = root.trimmed();
 }
 
+void TravelItemStore::setActiveTripId(const QString &tripId)
+{
+    const QString trimmed = tripId.trimmed();
+    if (m_activeTripId == trimmed)
+        return;
+    m_activeTripId = trimmed;
+    if (!trimmed.isEmpty())
+        m_remote.setTripId(trimmed);
+    emit itemsChanged();
+}
+
 TravelItemStore::TravelItemStore(QObject *parent)
     : QObject(parent)
 {
@@ -168,8 +182,18 @@ TravelItemStore::TravelItemStore(QObject *parent)
     m_logins = std::make_unique<AssetLoginPool>();
     m_remote.setTransport(m_transport.get());
     m_remote.setLoginPool(m_logins.get());
+    m_remote.setBearerFallback([] {
+        if (OnboardingService *svc = OnboardingService::instance())
+            return svc->authToken();
+        return QString();
+    });
     m_remote.setIdentityScope([this](const QString &date) {
-        return heldIdentityScope(m_identityCacheRoot, date);
+        const QString dayScope = heldIdentityScope(m_identityCacheRoot, date);
+        if (!dayScope.isEmpty())
+            return dayScope;
+        if (OnboardingService *svc = OnboardingService::instance())
+            return svc->homeScopeId();
+        return QString();
     });
     const AppConfig config = AppConfig::fromEnvironment();
     if (!config.travelSyncUrl.isEmpty())
@@ -182,8 +206,10 @@ TravelItemStore::TravelItemStore(QObject *parent)
     if (!config.scopeId.isEmpty())
         m_remote.setScopeId(config.scopeId);
     const QString trip = config.tripId;
-    if (!trip.isEmpty())
+    if (!trip.isEmpty()) {
+        m_activeTripId = trip;
         m_remote.setTripId(trip);
+    }
     loadLocal();
     refreshRemote();
 }
@@ -255,6 +281,8 @@ QVector<TravelItem> TravelItemStore::itemsForDate(const QString &date, const QSt
 {
     QVector<TravelItem> result;
     for (const TravelItem &item : m_items) {
+        if (!m_activeTripId.isEmpty() && !item.tripId.isEmpty() && item.tripId != m_activeTripId)
+            continue;
         bool dateMatches = false;
         if (item.date == date) {
             dateMatches = true;
@@ -289,6 +317,10 @@ TravelItem TravelItemStore::findItem(const QString &id) const
 void TravelItemStore::saveItem(const TravelItem &newItem)
 {
     TravelItem item = newItem;
+    if (!m_activeTripId.isEmpty()
+        && (item.tripId.isEmpty() || item.tripId == QLatin1String("escape-2026"))) {
+        item.tripId = m_activeTripId;
+    }
     bool isNew = false;
     if (item.id.isEmpty()) {
         item.id = generateRandomId();

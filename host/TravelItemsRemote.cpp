@@ -55,6 +55,11 @@ void TravelItemsRemote::setIdentity(const QString &email, const QString &passwor
     m_password = password;
 }
 
+void TravelItemsRemote::setBearerFallback(std::function<QString()> fn)
+{
+    m_bearerFallback = std::move(fn);
+}
+
 void TravelItemsRemote::setScopeId(const QString &scopeId)
 {
     m_scopeId = scopeId.trimmed();
@@ -102,11 +107,15 @@ QJsonObject TravelItemsRemote::written(const QJsonObject &body) const
 void TravelItemsRemote::withAuth(
     std::function<void(const QString &bearer, bool ok, const QString &error)> next)
 {
-    // No password: the caller named a records URL (the local test server) and
-    // there is nothing to sign in with. An empty bearer still goes out.
+    // No password: use the onboarded JWT fallback when present (and when not
+    // pointed at an unauthenticated local test recordsUrl override); otherwise
+    // an empty bearer goes out for local test servers.
     if (!m_pool || m_password.isEmpty() || m_baseUrl.isEmpty()) {
+        const QString jwt = (m_recordsOverride.isEmpty() && m_bearerFallback)
+            ? m_bearerFallback().trimmed()
+            : QString();
         if (next)
-            next({}, true, {});
+            next(jwt, true, {});
         return;
     }
 

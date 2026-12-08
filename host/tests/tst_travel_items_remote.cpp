@@ -85,6 +85,7 @@ private slots:
     void aFailedLoginFailsASaveAndADeleteWithoutSendingThem();
     void aRefusedCreateAndAPatchRefusedNameTheirStatus();
     void aFailedLoginWithNoContinuationIsQuiet();
+    void onboardingJwtBearerFallbackAuthenticatesWithoutPassword();
 };
 
 void TstTravelItemsRemote::noEndpointRefusesBeforeARequest()
@@ -586,6 +587,51 @@ void TstTravelItemsRemote::aFailedLoginWithNoContinuationIsQuiet()
     });
     QTRY_VERIFY(after.called);
     QVERIFY(!after.ok);
+}
+
+
+void TstTravelItemsRemote::onboardingJwtBearerFallbackAuthenticatesWithoutPassword()
+{
+    FakeArtworkTransport fake;
+    script(fake, QStringLiteral("GET"), kRecordsPath, 200,
+           QByteArrayLiteral("{\"items\":[{\"id\":\"flt1\"}]}"));
+    script(fake, QStringLiteral("POST"), kRecordsPath, 200,
+           QByteArrayLiteral("{\"id\":\"flt2\"}"));
+
+    TravelItemsRemote remote;
+    remote.setTransport(&fake);
+    remote.setBaseUrl(QStringLiteral("http://records.example"));
+    remote.setBearerFallback([] { return QStringLiteral("jwt-onboard-bearer"); });
+    remote.setIdentityScope([](const QString &) { return QStringLiteral("scope-personal-1"); });
+    remote.setTripId(QStringLiteral("trp000000000001"));
+
+    Done refreshed;
+    remote.refresh([&](bool ok, const QString &err, const QJsonArray &items) {
+        refreshed.called = true;
+        refreshed.ok = ok;
+        refreshed.error = err;
+        refreshed.items = items;
+    });
+    QTRY_VERIFY(refreshed.called);
+    QVERIFY(refreshed.ok);
+    QCOMPARE(fake.calls().constLast().bearer, QStringLiteral("jwt-onboard-bearer"));
+
+    Done pushed;
+    QJsonObject body;
+    body.insert(QStringLiteral("item_type"), QStringLiteral("flight"));
+    body.insert(QStringLiteral("date"), QStringLiteral("2026-07-10"));
+    body.insert(QStringLiteral("traveler_id"), QStringLiteral("all"));
+    remote.push(body, QStringLiteral("flt2"), true, [&](bool ok, const QString &err) {
+        pushed.called = true;
+        pushed.ok = ok;
+        pushed.error = err;
+    });
+    QTRY_VERIFY(pushed.called);
+    QVERIFY2(pushed.ok, qPrintable(pushed.error));
+    QCOMPARE(fake.calls().constLast().bearer, QStringLiteral("jwt-onboard-bearer"));
+    const QJsonObject sent = QJsonDocument::fromJson(fake.calls().constLast().json).object();
+    QCOMPARE(sent.value(QStringLiteral("scope")).toString(), QStringLiteral("scope-personal-1"));
+    QCOMPARE(sent.value(QStringLiteral("trip")).toString(), QStringLiteral("trp000000000001"));
 }
 
 QTEST_MAIN(TstTravelItemsRemote)

@@ -8,6 +8,7 @@
 
 #include "TravelItemStore.h"
 #include "OnboardingViewModel.h"
+#include "TripGateViewModel.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -128,7 +129,18 @@ void TravelItemViewModel::setStore(TravelItemStore *store)
 
 TravelItemViewModel *TravelItemViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    return qmlSingleton<TravelItemViewModel>(engine, [] { return new TravelItemViewModel(static_cast<QObject *>(nullptr)); });
+    return qmlSingleton<TravelItemViewModel>(engine, [] {
+        auto *vm = new TravelItemViewModel(static_cast<QObject *>(nullptr));
+        if (TripGateViewModel *gate = TripGateViewModel::instance()) {
+            auto syncTrip = [vm, gate]() {
+                if (vm->m_store && !gate->activeTripId().isEmpty())
+                    vm->m_store->setActiveTripId(gate->activeTripId());
+            };
+            QObject::connect(gate, &TripGateViewModel::activeTripChanged, vm, syncTrip);
+            syncTrip();
+        }
+        return vm;
+    });
 }
 
 void TravelItemViewModel::setActiveFilter(const QString &filter)
@@ -315,10 +327,12 @@ void TravelItemViewModel::saveFlightWithLegs(const QString &id,
         item.id = id;
     }
 
+    if (!m_store->activeTripId().isEmpty())
+        item.tripId = m_store->activeTripId();
     item.itemType = QStringLiteral("flight");
     item.date = date;
     item.travelerId = travelerId.isEmpty() ? QStringLiteral("all") : travelerId;
-    item.authorId = m_activeTravelerId;
+    item.authorId = resolvedTravelerId();
 
     QString firstDep, firstDepTime, lastArr, lastArrTime;
     QStringList seatsList;
@@ -441,11 +455,13 @@ void TravelItemViewModel::saveHotel(const QString &id,
         item.id = id;
     }
 
+    if (!m_store->activeTripId().isEmpty())
+        item.tripId = m_store->activeTripId();
     item.itemType = QStringLiteral("hotel");
     item.date = checkInDate;
     item.endDate = checkOutDate;
     item.travelerId = travelerId.isEmpty() ? QStringLiteral("all") : travelerId;
-    item.authorId = m_activeTravelerId;
+    item.authorId = resolvedTravelerId();
 
     item.title = hotelName;
     item.details = address;
@@ -522,10 +538,11 @@ void TravelItemViewModel::shareItem(const QString &id)
     if (text.isEmpty())
         return;
 
-    // Always copy to clipboard
-    QClipboard *cb = QGuiApplication::clipboard();
-    if (cb)
-        cb->setText(text);
+    // Always copy to clipboard when a GUI application is running
+    if (qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        if (QClipboard *cb = QGuiApplication::clipboard())
+            cb->setText(text);
+    }
 
 #ifdef Q_OS_ANDROID
     QJniObject context = QNativeInterface::QAndroidApplication::context();
