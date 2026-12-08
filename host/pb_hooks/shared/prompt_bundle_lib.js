@@ -55,7 +55,8 @@ function buildTripPromptBundle(
     days,
     partyTravelers,
     partyDocuments,
-    entryPack
+    entryPack,
+    { allowUnmapped: true }
   )
   return relative.concat(cashPrompts).concat(passport).concat(entryPrompts)
 }

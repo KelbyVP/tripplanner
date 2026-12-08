@@ -172,8 +172,11 @@ function visitsForRegime(id, regime, matched) {
   return out
 }
 
-function resolveRegimeVisits(days, pack) {
+function resolveRegimeVisits(days, pack, opts) {
   pack = loadPack(pack)
+  opts = opts || {}
+  var onUnmapped = typeof opts.onUnmapped === "function" ? opts.onUnmapped : null
+  var allowUnmapped = opts.allowUnmapped === true || !!onUnmapped
   var list = Array.isArray(days) ? days.slice() : []
   list.sort(function (a, b) {
     return (
@@ -206,6 +209,10 @@ function resolveRegimeVisits(days, pack) {
       // A country the pack declares as no entry regime at all - the embark
       // origin - is skipped rather than thrown on. Pack data, not a literal.
       if (isNonRegimeCountry(country, pack)) continue
+      if (allowUnmapped) {
+        if (onUnmapped) onUnmapped(country, date)
+        continue
+      }
       throw new Error("unmapped country: " + JSON.stringify(country))
     }
     if (!daysByRegime[regimeId]) daysByRegime[regimeId] = []
@@ -635,6 +642,56 @@ function promptForCheck(tripPlain, tripId, traveler, nationality, passport, visi
   })
 }
 
+function unmappedCountrySlug(country, usedSlugs) {
+  var base =
+    packLib.truncate(
+      String(country || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, ""),
+      40
+    ) || "country"
+  var slug = base
+  var n = 2
+  while (Object.prototype.hasOwnProperty.call(usedSlugs, slug)) {
+    slug = base + "_" + n
+    n++
+  }
+  usedSlugs[slug] = true
+  return slug
+}
+
+function promptForUnmappedCountry(tripPlain, tripId, traveler, passport, unmappedVisit, pack) {
+  var travelerId = asId(traveler.id)
+  var label = unmappedVisit.country
+  return packLib.makeNotice({
+    concern_key: entryConcernKey(
+      tripId,
+      "unmapped_" + unmappedVisit.slug,
+      "manual_verify",
+      travelerId
+    ),
+    deadline: unmappedVisit.firstEntryDate,
+    remediation_days: 7,
+    buffer_days: 7,
+    title: packLib.truncate("Verify " + label + " entry requirements", 120),
+    module: "entry",
+    source: "entry",
+    traveler_id: travelerId,
+    document_id: null,
+    scope_id: resolveScopeId(tripPlain, traveler, passport),
+    authority: "check",
+    pack_version: pack.pack_version,
+    detail: packLib.truncate(
+      "No automated entry pack rules for " +
+        label +
+        ". Verify official entry requirements before travel. Checklist only; not legal advice.",
+      DETAIL_LIMIT
+    ),
+    offset_days: 0,
+  })
+}
+
 function metaPrompts(tripPlain, tripId, pack) {
   var prompts = []
   var metaChecks = Array.isArray(pack.trip_meta_checks) ? pack.trip_meta_checks : []
@@ -675,15 +732,37 @@ function metaPrompts(tripPlain, tripId, pack) {
   return prompts
 }
 
-function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
+function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack, opts) {
   pack = loadPack(pack)
+  opts = opts || {}
   tripPlain = tripPlain || {}
   var tripId = asId(tripPlain.id)
   if (!tripId) throw new Error("buildEntryPrompts: trip id required")
   var party = Array.isArray(partyTravelers) ? partyTravelers : []
   if (!party.length) return []
 
-  var visits = resolveRegimeVisits(days, pack)
+  var unmappedVisits = []
+  var seenUnmapped = {}
+  var usedSlugs = {}
+  var visitOpts =
+    opts.allowUnmapped === true
+      ? {
+          allowUnmapped: true,
+          onUnmapped: function (country, date) {
+            var folded = country.toLowerCase()
+            if (Object.prototype.hasOwnProperty.call(seenUnmapped, folded)) return
+            seenUnmapped[folded] = true
+            unmappedVisits.push({
+              country: country,
+              slug: unmappedCountrySlug(country, usedSlugs),
+              firstEntryDate: date,
+            })
+          },
+        }
+      : undefined
+
+  var visits = resolveRegimeVisits(days, pack, visitOpts)
+  var fallbackVisits = visits.length ? visits : unmappedVisits
   var regimes = regimeIndex(pack)
   var prompts = []
   for (var t = 0; t < party.length; t++) {
@@ -693,7 +772,7 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
     var nationality = normalizeNationality(traveler.nationality)
     var passport = findPassport(documents, travelerId)
     if (!nationality) {
-      prompts.push(nationalityNeeded(tripPlain, tripId, traveler, passport, visits, pack))
+      prompts.push(nationalityNeeded(tripPlain, tripId, traveler, passport, fallbackVisits, pack))
       continue
     }
     for (var v = 0; v < visits.length; v++) {
@@ -715,6 +794,11 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
         )
         if (prompt) prompts.push(prompt)
       }
+    }
+    for (var u = 0; u < unmappedVisits.length; u++) {
+      prompts.push(
+        promptForUnmappedCountry(tripPlain, tripId, traveler, passport, unmappedVisits[u], pack)
+      )
     }
   }
   var meta = metaPrompts(tripPlain, tripId, pack)

@@ -131,12 +131,17 @@ function seedApp() {
         members: ["alice", "bob", "charlie"],
       },
     ],
+    days: [
+      { id: "day_2026_08_11", scope: "trip1", date: "2026-08-11", kind: "port" },
+      { id: "day_2026_09_28", scope: "trip1", date: "2026-09-28", kind: "port" },
+    ],
     intown_windows: [
       {
         id: "win_halifax",
         scope: "trip1",
         place_name: "Halifax",
         country: "Canada",
+        day_ids: ["day_2026_08_11", "day_2026_09_28"],
       },
     ],
     intown_options: [
@@ -232,18 +237,21 @@ describe("POST /api/tp/intown/commit execution", () => {
     assert.equal(receipts[0].get("receipt")?.itinerary_id, receipts[0].id)
     assert.ok(receipts[0].get("receipt")?.itinerary_id)
 
-    // Check occasions and activities created
+    // Check occasions and activities created against real 002/008 schema
     const occasions = app.list("occasions")
     assert.equal(occasions.length, 1)
     assert.equal(occasions[0].get("created_by"), "bob")
-    assert.equal(occasions[0].get("title"), "Halifax Citadel")
-    assert.equal(occasions[0].get("status"), "planned")
+    assert.equal(occasions[0].get("day"), "day_2026_08_11")
+    assert.equal(occasions[0].get("kind"), "excursion")
+    assert.equal(occasions[0].get("label"), "Halifax Citadel")
+    assert.equal(occasions[0].get("start"), "10:00")
+    assert.equal(occasions[0].get("end"), "11:30")
 
     const activities = app.list("activities")
     assert.equal(activities.length, 1)
     assert.equal(activities[0].get("created_by"), "bob")
     assert.equal(activities[0].get("occasion"), occasions[0].id)
-    assert.deepEqual(activities[0].get("party"), ["alice", "bob"])
+    assert.equal(activities[0].get("name"), "Halifax Citadel")
     assert.equal(activities[0].get("status"), "planned")
   })
 
@@ -484,11 +492,40 @@ describe("commit edges the happy path does not touch", () => {
     )
   })
 
-  it("keeps a stop whose option row is gone and whose party was omitted", () => {
+  it("keeps a stop whose option row is gone and rejects missing or unseeded day dates atomically", () => {
     const app = seedApp()
     app.list("intown_options").push(
-      makeRecord("intown_options", { id: "blank-title", scope: "trip1", title: "" })
+      makeRecord("intown_options", { id: "blank-title", scope: "trip1", title: "", kind: "dining", tags: ["dinner"] })
     )
+    assert.throws(
+      () =>
+        intownLib.postCommit(
+          makeEvent(app, {
+            auth: authUser("alice"),
+            body: {
+              window: "win_halifax",
+              days: [{ stops: [{ optionId: "not-a-row" }] }],
+            },
+          })
+        ),
+      globalThis.BadRequestError
+    )
+    assert.equal(app.list("intown_itineraries").length, 0)
+    assert.throws(
+      () =>
+        intownLib.postCommit(
+          makeEvent(app, {
+            auth: authUser("alice"),
+            body: {
+              window: "win_halifax",
+              days: [{ date: "2026-12-31", stops: [{ optionId: "not-a-row" }] }],
+            },
+          })
+        ),
+      globalThis.NotFoundError
+    )
+    assert.equal(app.list("intown_itineraries").length, 0)
+
     const res = intownLib.postCommit(
       makeEvent(app, {
         auth: { id: "alice", collection: () => null },
@@ -496,14 +533,16 @@ describe("commit edges the happy path does not touch", () => {
           window: "win_halifax",
           days: [
             { date: "2026-09-28" },
-            { stops: [{ optionId: "not-a-row" }, { optionId: "blank-title" }] },
+            { date: "2026-09-28", stops: [{ optionId: "not-a-row" }, { optionId: "blank-title" }] },
           ],
         },
       })
     )
     assert.equal(res.payload.stops_committed, 2)
-    assert.equal(app.list("occasions")[0].get("title"), "In Town Activity")
-    assert.deepEqual(app.list("activities")[0].get("party"), [])
+    assert.equal(app.list("occasions")[0].get("day"), "day_2026_09_28")
+    assert.equal(app.list("occasions")[0].get("label"), "In Town Activity")
+    assert.equal(app.list("occasions")[1].get("kind"), "dinner")
+    assert.equal(app.list("activities")[0].get("name"), "In Town Activity")
     assert.equal(app.list("intown_itineraries")[0].get("total_score"), 0)
   })
 })

@@ -172,22 +172,29 @@ function assembleNotices(input) {
   var plainCashPlans = Array.isArray(input.cashPlans) ? input.cashPlans : []
   var daysByTrip = daysByTripOf(input.days)
   var tripsIn = Array.isArray(input.trips) ? input.trips : []
+  var onTripError = typeof input.onTripError === "function" ? input.onTripError : null
   var plainTrips = []
   var primaryByTrip = {}
   for (var k = 0; k < tripsIn.length; k++) {
-    var plain = plainTripOf(
-      tripsIn[k],
-      daysByTrip,
-      plainTrav,
-      plainScopes,
-      plainDocs,
-      plainCashPlans,
-      pack,
-      cash,
-      cashPack
-    )
-    primaryByTrip[plain.id] = plain.scope_id
-    plainTrips.push(plain)
+    var tr = tripsIn[k]
+    if (!tr || rem.isPastTrip(tr, input.today)) continue
+    try {
+      var plain = plainTripOf(
+        tr,
+        daysByTrip,
+        plainTrav,
+        plainScopes,
+        plainDocs,
+        plainCashPlans,
+        pack,
+        cash,
+        cashPack
+      )
+      primaryByTrip[plain.id] = plain.scope_id
+      plainTrips.push(plain)
+    } catch (tripErr) {
+      if (onTripError) onTripError(tr, tripErr)
+    }
   }
   var notices = rem.evaluate({
     today: input.today,
@@ -196,6 +203,14 @@ function assembleNotices(input) {
     trips: plainTrips,
   })
   return stampPrimaryScopes(notices, primaryByTrip)
+}
+
+function scopeMismatchReason(concernKey) {
+  var boundId = policy.scopeBoundIdOf(concernKey)
+  if (boundId) return boundId + "_scope_mismatch"
+  var rows = policy.policiesFor(concernKey)
+  var ns = rows.length ? rows[0].id : "task"
+  return ns + "_scope_mismatch"
 }
 
 function planTaskUpsert(existing, notice) {
@@ -212,12 +227,11 @@ function planTaskUpsert(existing, notice) {
   }
   var existScope = asId(existing.scope_id || existing.scope)
   var wantScope = asId(notice.scope_id)
-  var boundId = policy.scopeBoundIdOf(notice.concern_key)
-  if (boundId && existScope && wantScope && existScope !== wantScope) {
+  if (existScope && wantScope && existScope !== wantScope) {
     return {
       action: "delete_then_create",
       notice: notice,
-      reason: boundId + "_scope_mismatch",
+      reason: scopeMismatchReason(notice.concern_key),
     }
   }
   return { action: "update", notice: notice }

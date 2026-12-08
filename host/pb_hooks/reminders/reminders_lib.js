@@ -79,6 +79,15 @@ function watchConcernKey(docId, offset) {
   return "watch:" + asId(docId || "unknown") + ":" + offset
 }
 
+function isPastTrip(trip, today) {
+  if (!trip || typeof trip !== "object" || !today || !parseUTC(today)) return false
+  var end = trip.end ? String(trip.end).slice(0, 10) : ""
+  var start = trip.start ? String(trip.start).slice(0, 10) : ""
+  var cutoff = end && parseUTC(end) ? end : start && parseUTC(start) ? start : ""
+  if (!cutoff) return false
+  return cmpDate(cutoff, today) < 0
+}
+
 /**
  * @param {object} input
  * @param {object[]} input.travelers
@@ -100,18 +109,22 @@ function evaluate(input) {
   var trips = Array.isArray(input.trips) ? input.trips : []
 
   var notices = []
+  var docScopeById = {}
 
   // ---- Standing document watches ----
   for (var d = 0; d < documents.length; d++) {
     var doc = documents[d]
-    var expires = doc.expires_on
+    var docId = asId(doc && doc.id)
+    var docScope = asId(doc && (doc.scope_id || doc.scope))
+    if (docId && docScope) docScopeById[docId] = docScope
+
+    var expires = doc && doc.expires_on
     if (!expires) continue
     if (!parseUTC(expires)) continue
 
     var travId = asId(doc.traveler_id || doc.traveler)
     var offsets = watchOffsets(doc)
     var confirmed = doc.last_confirmed_on ? String(doc.last_confirmed_on).slice(0, 10) : ""
-    var docId = asId(doc.id)
 
     for (var o = 0; o < offsets.length; o++) {
       var offset = offsets[o]
@@ -141,6 +154,7 @@ function evaluate(input) {
   // ---- Trip-triggered prompts ----
   for (var p = 0; p < trips.length; p++) {
     var trip = trips[p]
+    if (!trip || isPastTrip(trip, today)) continue
     var prompts = Array.isArray(trip.prompts) ? trip.prompts : []
     for (var i = 0; i < prompts.length; i++) {
       var pr = prompts[i]
@@ -177,7 +191,10 @@ function evaluate(input) {
         traveler_id: tTrav || null,
         document_id: tDoc || null,
         trip_id: asId(trip.id) || null,
-        scope_id: asId(pr.scope_id || trip.scope_id || trip.scope) || null,
+        scope_id:
+          (tDoc && docScopeById[tDoc]) ||
+          asId(pr.scope_id || trip.scope_id || trip.scope) ||
+          null,
         module: pr.module || "timeline",
       })
       if (pr.authority) notice.authority = pr.authority
@@ -253,7 +270,7 @@ function buildPassportTripPrompts(tripPlain, documents) {
   var end = tripPlain.end ? String(tripPlain.end).slice(0, 10) : ""
   var deadline = end && parseUTC(end) ? end : start
   if (!deadline || !parseUTC(deadline)) return []
-  var scope = asId(tripPlain.scope_id || tripPlain.scope)
+  var tripScope = asId(tripPlain.scope_id || tripPlain.scope)
   var docs = Array.isArray(documents) ? documents : []
   var out = []
   for (var i = 0; i < docs.length; i++) {
@@ -262,6 +279,7 @@ function buildPassportTripPrompts(tripPlain, documents) {
     var docId = asId(doc.id)
     if (!docId) continue
     var travId = asId(doc.traveler_id || doc.traveler)
+    var docScope = asId(doc.scope_id || doc.scope) || tripScope
     var offsets = watchOffsets(doc)
     for (var o = 0; o < offsets.length; o++) {
       var offset = offsets[o]
@@ -273,7 +291,7 @@ function buildPassportTripPrompts(tripPlain, documents) {
         offset_days: offset,
         title: "Passport validity for this sailing",
         module: "documents",
-        scope_id: scope,
+        scope_id: docScope,
         traveler_id: travId || null,
         document_id: docId,
       }))
@@ -313,6 +331,7 @@ function noticeToTaskFields(notice) {
 
 module.exports = {
   evaluate: evaluate,
+  isPastTrip: isPastTrip,
   computeFireDate: computeFireDate,
   addDays: addDays,
   parseUTC: parseUTC,

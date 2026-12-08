@@ -343,6 +343,10 @@ function runEvaluation(app, today) {
     cashPlans: plainCashPlans,
     cash: cash,
     cashPack: cashPack,
+    onTripError: function (badTrip, err) {
+      var tid = (badTrip && badTrip.id) || "unknown"
+      console.log("reminders: trip evaluation failed for " + tid + ": " + err)
+    },
   })
 
   var written = 0
