@@ -84,8 +84,12 @@ tp_add_cpp_test(tst_travel_item_form tst_travel_item_form.cpp
 tp_add_cpp_test(tst_travel_items_remote tst_travel_items_remote.cpp
     LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml
     INCLUDES ${TP_HOST_FAKES})
+# ServerSession.cpp calls PlanViewModel::defaultSegmentStore. That symbol
+# lives in TripPlannerPlan. tst_session_attach reaches it through
+# TripPlannerCore, which links TripPlannerPlan. This test links the network
+# library directly, so it has to name TripPlannerPlan itself.
 tp_add_cpp_test(tst_catalog_remote tst_catalog_remote.cpp
-    LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml
+    LIBRARIES TripPlannerNetwork TripPlannerPlan Qt6::Network Qt6::Qml
     INCLUDES ${TP_HOST_FAKES})
 
 tp_add_cpp_test(tst_update_service tst_update_service.cpp
