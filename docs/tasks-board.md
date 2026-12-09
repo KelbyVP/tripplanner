@@ -5,7 +5,7 @@
 | **Project** | TripPlanner ("Are We There Yet") — Windows + Android (Qt `6.11.1` / C++20 / QML), PocketBase `0.39.5`, Offline-First |
 | **Release** | `1.0.0` (`TP_VERSION_CODE = 10000`, 25 migrations `001`-`025`, 51 ruled collections, 26 design briefs `03`-`27` + `06b`) |
 | **Target** | General Multi-Trip v1.0 Release (Cruises, Flights + Hotels, Road Trips, Rail) |
-| **Last Updated** | 2026-12-08 |
+| **Last Updated** | 2026-12-09 |
 
 ## Phase Execution Summary
 
@@ -17,6 +17,7 @@
 | **Phase 4** | Multi-trip calendar synthesis, `CatalogRemote`, trip-isolated `TravelItemStore`, `ExpenseStore` ledger & persistent `Prepare`/`Pack` | `4A`, `4B`, `4C` | **DONE** |
 | **Phase 5** | Memories JWT auth, `Tier0Screen` + late-init races, multi-photo SFace cosine search, YuNet->OCEC eye crops & Drive v3 hardening | `5A`, `5B`, `5C` | **DONE** |
 | **Phase 6** | Android v2/v3 release keystore signing, Windows x64 packager, dual-platform OTA manifest, post-Keel DPAPI ops & v1.0.0 cut | `6A`, `6B` | **DONE** |
+| **Phase 7** | Responsive full-viewport desktop/tablet shell, reachable Settings & 5-skin switcher, Ports->InTown + Back, per-row Prepare `?`, Brief 27 `VoyageStatsCard` & full-repo C++/QML/server verification | `7A`, `7B` | **DONE** |
 
 ## Completed Engineering Backlog
 
@@ -49,3 +50,16 @@
 ### Phase 6 — Release Tooling, DPAPI Ops & v1.0.0 Cut (DONE)
 - [x] **P6-01**: Added `TP_RELEASE_KEYSTORE_*` v2/v3 APK signing to [`app/tools/android-sign.ps1`](../app/tools/android-sign.ps1), Windows x64 Release packager [`app/tools/package-windows.ps1`](../app/tools/package-windows.ps1), and dual-platform `latest.json` publishing in [`app/tools/publish-release.ps1`](../app/tools/publish-release.ps1).
 - [x] **P6-02**: Fixed post-Keel `host/tools` resolution in [`host/tools/ops-common.ps1`](../host/tools/ops-common.ps1), added DPAPI `password_dpapi` support in [`host/tools/secrets.ps1`](../host/tools/secrets.ps1), bumped `CMakeLists.txt` to `1.0.0` (`TP_VERSION_CODE = 10000`), and reconciled all project documentation.
+
+### Phase 7 — Responsive Desktop/Tablet Shell, Reachability, Retrospective Card & Full-Repo Verification (DONE)
+- [x] **P7-01**: Removed the `400x852` desktop phone-bezel clamp in [`app/qml/AppFrame.qml`](../app/qml/AppFrame.qml) and [`app/qml/main.qml`](../app/qml/main.qml) (`1120x820` desktop default), centered content columns at `Theme.contentMaxWidth` (`840`) across `TodayScreen`, `PlanScreen` (`4`-column desktop grid), `PortsScreen`, `PrepareScreen`, `InTownScreen`, `MemoriesScreen`, and `SettingsScreen`, and constrained modal sheets to `Theme.dialogMaxWidth` (`520`).
+- [x] **P7-02**: Added live 5-skin chip switcher (`aboutSkinChoices`) and `"Theme map"` Settings launcher (`aboutThemeSettings`) to [`client/qml/trip/AboutSheet.qml`](../client/qml/trip/AboutSheet.qml), wired `"In Town"` (`portInTownAction`) on [`client/qml/PortsScreen.qml`](../client/qml/PortsScreen.qml) into `AppFrame.openInTownForPlace` plus `intownBack` + unblocked `Can't`/`Skip` buttons on [`client/qml/InTownScreen.qml`](../client/qml/InTownScreen.qml), wired per-row Prepare `?` explainability into centered [`client/qml/prepare/WhySheet.qml`](../client/qml/prepare/WhySheet.qml), and embedded Brief 27 [`client/qml/memories/VoyageStatsCard.qml`](../client/qml/memories/VoyageStatsCard.qml) in [`client/qml/MemoriesScreen.qml`](../client/qml/MemoriesScreen.qml).
+- [x] **P7-03**: Fixed C++ gate & teardown invariants (`SqliteConnection` `qAddPostRoutine` shutdown before `QtSql` static teardown, `FixtureTrip::applyCatalogTrip` Escape fixture preservation, `OnboardingProduction` `CppOwnership`, `TimeDomain` single-clock rule, `CaptureController.cpp` `< 500` line limit, `ServerSession` single-trip env refresh guard, and POSIX `tst_artwork_pipeline_log` path assertion); verified `158/158` C++ Qt6 test binaries, `4/4` live offscreen `QtQuickTest` QML suites (`233/233` QML tests), `663` Node tool tests, all UI/static/contrast/word-budget gates, and `3,313` live PocketBase `0.39.5` server tests (`0` clones).
+
+## Physical Machine & Production Cutover Sign-Off Checklist
+
+All in-repository engineering tasks are complete. Only physical hardware and production host cutover steps remain:
+
+- [ ] **H-01 (`Dad2023`)**: Apply `tripplanner-v1.0.0-all-phases-bundle.zip`, run `pwsh -NoProfile -File .\tools\verify-ui.ps1`, package Windows x64 (`.\app\tools\package-windows.ps1`), and push `master` to `origin`.
+- [ ] **H-02 (`Dad2023` + Physical ARM64 Android Handset)**: Set `TP_RELEASE_KEYSTORE_PATH` / `TP_RELEASE_KEYSTORE_PASSWORD` / `TP_RELEASE_KEY_ALIAS` and `TP_ANDROID_SERIAL`, build and sign the release APK via `.\app\tools\build-android.ps1`, and run physical camera/voice + Airplane-Mode ONNX (`yunet`/`sface`/`ocec`/`clip_vision_int8`) hardware sign-off (`K-8`).
+- [ ] **H-03 (`SERVER-2019` `:8091`)**: Back up `Z:\Dad\Coding\TripPlanner\pb\pb_data` (never touch `:8090`), stop `:8091`, apply migration `025_sync_rev_and_rules.js` (`node host/tools/migrate-up.mjs --data Z:\Dad\Coding\TripPlanner\pb\pb_data`), deploy `pb_hooks/` + `serve-guard.mjs`, restart via `host/tools/register-and-start.ps1 -Restart`, verify via `host/tools/verify-prod.ps1`, and publish OTA artifacts via `app/tools/publish-release.ps1`.

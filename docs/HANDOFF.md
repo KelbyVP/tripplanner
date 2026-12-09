@@ -8,11 +8,11 @@
 | Document | Owns |
 |---|---|
 | [`docs/product-spec.md`](product-spec.md) | Product requirements, multi-trip data model, privacy & offline invariants |
-| [`docs/app-spec.md`](app-spec.md) | Client UI layout, 5 skins, 3-pane desktop breakpoints, and screen rules |
+| [`docs/app-spec.md`](app-spec.md) | Client UI layout, 5 skins, responsive desktop/tablet breakpoints, and screen rules |
 | [`docs/access-control-contract.md`](access-control-contract.md) | Row-level access templates (`T1`-`T8R`) and scope membership rules |
 | [`docs/tdd-01-architecture.md`](tdd-01-architecture.md) | System invariants (`I1`-`I6`), pack twinning, and sync protocol |
 | [`CLAUDE.md`](../CLAUDE.md) | Working agreements, TDD/coverage rules, and `SERVER-2019` deploy sequence |
-| [`docs/tasks-board.md`](tasks-board.md) | Completed 6-phase v1.0 ship record and hardware/deploy sign-off checklist |
+| [`docs/tasks-board.md`](tasks-board.md) | Completed 7-phase v1.0 ship record and physical hardware/deploy sign-off checklist |
 
 ## 2. Verification & Release Packaging
 
@@ -42,9 +42,10 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `server-gate` (`keel-check.ps1`
 | **Phase 4** | Generalized Multi-Trip Core Loops (`CatalogRemote`, Scoped `TravelItemStore`, `ExpenseStore`, `Prepare`/`Pack`) | **Complete** |
 | **Phase 5** | Memories JWT Auth, Tier 0 + Late-Init Wiring, Multi-Photo SFace Search, YuNet->OCEC Eye Crops & Drive v3 Hardening | **Complete** |
 | **Phase 6** | Android v2/v3 Release Keystore Signing, Windows x64 Packager, Dual-Platform OTA Manifest, DPAPI Ops & v1.0.0 Cut | **Complete** |
+| **Phase 7** | Responsive Full-Viewport Desktop/Tablet Shell, Reachable Settings/Skins/InTown/WhySheet, Brief 27 `VoyageStatsCard` & Full-Repo Verification | **Complete** |
 
-## 4. Operator Deploy & Guardrails (`SERVER-2019` & Physical Handset)
+## 4. Operator Deploy & Guardrails (`Dad2023`, `SERVER-2019` & Physical Handset)
 
-1. **Android Production Signing**: Export `TP_RELEASE_KEYSTORE_PATH`, `TP_RELEASE_KEYSTORE_PASSWORD`, `TP_RELEASE_KEY_ALIAS` (and optional `TP_RELEASE_KEY_PASSWORD`) on `Dad2023` before running `app/tools/build-android.ps1` or `app/tools/publish-release.ps1` so `apksigner` signs with v2 + v3 schemes instead of the debug keystore fallback.
-2. **Physical Handset Sign-Off (`K-8`)**: Connect an ARM64 Android 13+ handset over USB and run `app/tools/build-android.ps1` with `TP_ANDROID_SERIAL` set to validate camera/voice capture and Airplane-Mode ONNX inference on hardware.
-3. **Production Server (`SERVER-2019`)**: Never touch port `8090` (Health Tracker). Take a pre-migration backup, stop the `:8091` listener, apply migration `025_sync_rev_and_rules.js` offline via `node host/tools/migrate-up.mjs --data Z:\Dad\Coding\TripPlanner\pb\pb_data`, deploy `pb_hooks/` and `serve-guard.mjs`, restart via `host/tools/register-and-start.ps1 -Restart`, and verify with `host/tools/verify-prod.ps1`.
+1. **Workstation Gate & Push (`Dad2023`)**: Apply the 19-commit `tripplanner-v1.0.0.bundle` onto `master`, run `pwsh -NoProfile -File .\tools\verify-ui.ps1` (covering Windows MSVC `QtMultimedia` `tst_qt_capture_sources` and live ONNX `tst_screen_runtime`), package Windows x64 via `app/tools/package-windows.ps1`, and push `master` to `origin`.
+2. **Android Production Signing & Handset Sign-Off (`K-8`)**: Export `TP_RELEASE_KEYSTORE_PATH`, `TP_RELEASE_KEYSTORE_PASSWORD`, `TP_RELEASE_KEY_ALIAS` (and optional `TP_RELEASE_KEY_PASSWORD`) plus `TP_ANDROID_SERIAL` on `Dad2023`, then run `app/tools/build-android.ps1` to sign with v2 + v3 schemes and validate physical camera/voice capture and Airplane-Mode ONNX inference on an ARM64 Android 13+ phone.
+3. **Production Server (`SERVER-2019`)**: Never touch port `8090` (Health Tracker). Back up `Z:\Dad\Coding\TripPlanner\pb\pb_data`, stop the `:8091` listener, apply migration `025_sync_rev_and_rules.js` offline via `node host/tools/migrate-up.mjs --data Z:\Dad\Coding\TripPlanner\pb\pb_data`, deploy `pb_hooks/` and `serve-guard.mjs`, restart via `host/tools/register-and-start.ps1 -Restart`, verify with `host/tools/verify-prod.ps1`, and publish dual-platform OTA artifacts via `app/tools/publish-release.ps1`.
