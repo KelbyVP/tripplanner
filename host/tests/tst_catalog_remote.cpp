@@ -35,6 +35,7 @@ private slots:
     void localCreatesPushTripsSegmentsAndOccasionsWithJwt();
     void remoteRefreshMergesTripsSegmentsAndOccasionsWithoutEchoPush();
     void expensesPushDeletePullAndLiveCurrencyFactsApply();
+    void scopeReloadDoesNotDeleteRemoteEventsOrExpenses();
 };
 
 void TstCatalogRemote::localCreatesPushTripsSegmentsAndOccasionsWithJwt()
@@ -297,6 +298,70 @@ void TstCatalogRemote::expensesPushDeletePullAndLiveCurrencyFactsApply()
                                                                        QStringLiteral("EUR")) - 95.0), 0.01);
 
     CurrencyConverterService::instance()->clearLiveQuotes();
+}
+
+void TstCatalogRemote::scopeReloadDoesNotDeleteRemoteEventsOrExpenses()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    TripCatalogStore trips;
+    trips.setStoragePath(dir.filePath(QStringLiteral("trips.json")));
+    trips.clear();
+    SegmentCatalogStore segments;
+    segments.setStoragePath(dir.filePath(QStringLiteral("segments.json")));
+    segments.clear();
+    DayEventStore events;
+    events.setStoragePath(dir.filePath(QStringLiteral("events.json")));
+    events.clear();
+    ExpenseStore expenses;
+    expenses.setStoragePath(dir.filePath(QStringLiteral("expenses.json")));
+    expenses.clear();
+
+    const QString tripId = QStringLiteral("trp000000000021");
+    const QString occId = QStringLiteral("occ000000000021");
+    const QString expId = QStringLiteral("exp000000000021");
+
+    events.setScopeId(QStringLiteral("scope0000000001"));
+    expenses.setScopeId(QStringLiteral("scope0000000001"));
+
+    DayEventEntry ev;
+    ev.id = occId;
+    ev.tripId = tripId;
+    ev.date = QDate(2026, 7, 11);
+    ev.start = QStringLiteral("09:30");
+    ev.name = QStringLiteral("Big Sur Hike");
+    ev.scope = QStringLiteral("Trip");
+    events.saveEvent(ev);
+
+    ExpenseEntry ex;
+    ex.id = expId;
+    ex.tripId = tripId;
+    ex.date = QDate(2026, 7, 11);
+    ex.amount = 18.0;
+    ex.currency = QStringLiteral("EUR");
+    expenses.saveExpense(ex);
+
+    FakeArtworkTransport fake;
+    CatalogRemote remote;
+    remote.setTransport(&fake);
+    remote.setBaseUrl(QStringLiteral("http://tp.test"));
+    remote.setBearerFallback([] { return QStringLiteral("jwt-onboard-token"); });
+    remote.setScopeFallback([] { return QStringLiteral("scope0000000001"); });
+    remote.bindStores(&trips, &segments, &events, &expenses);
+
+    QVERIFY(fake.calls().isEmpty());
+
+    // A scope change reloads the stores. That is not a user delete and must
+    // never remove the previous scope's server rows.
+    events.setScopeId(QStringLiteral("scope0000000002"));
+    expenses.setScopeId(QStringLiteral("scope0000000002"));
+
+    QCOMPARE(fake.count(QStringLiteral("DELETE"),
+                        QStringLiteral("/api/collections/occasions/records/") + occId), 0);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"),
+                        QStringLiteral("/api/collections/expenses/records/") + expId), 0);
+    QVERIFY(fake.calls().isEmpty());
 }
 
 QTEST_MAIN(TstCatalogRemote)
