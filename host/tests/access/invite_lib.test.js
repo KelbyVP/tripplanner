@@ -165,6 +165,21 @@ describe("decideInvite", () => {
   })
 })
 
+describe("bindConflict", () => {
+  it("refuses an existing account that is not the caller (error)", () => {
+    assert.equal(
+      invite.bindConflict("jill", "kelby"),
+      "invite: that email already belongs to another user"
+    )
+  })
+
+  it("allows the caller's own account and a brand-new email (expected)", () => {
+    assert.equal(invite.bindConflict("kelby", "kelby"), "")
+    assert.equal(invite.bindConflict("", "kelby"), "")
+    assert.equal(invite.bindConflict(null, "kelby"), "")
+  })
+})
+
 describe("decideRegister", () => {
   it("accepts an unredeemed code (expected)", () => {
     assert.deepEqual(
