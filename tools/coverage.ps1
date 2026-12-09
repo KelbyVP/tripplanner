@@ -241,6 +241,7 @@ $rootPrefix = $RepoRoot.ToLower()
 foreach ($d in $SrcDirs) {
     Get-ChildItem -Path $d -Recurse -Include *.cpp -ErrorAction SilentlyContinue | ForEach-Object {
         if ($_.Name -ieq "main.cpp") { return }
+        if ($_.Name -ieq "AppServices.cpp") { return }
         if ($_.Name -ieq "FaceProbe.cpp") { return }
         if ($_.Name -ieq "QtMediaSource.cpp") { return }
         if ($_.Name -ieq "JpegExif.cpp") { return }
