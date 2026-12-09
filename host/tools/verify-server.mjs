@@ -4,7 +4,7 @@
  * Works identically on Linux, macOS, and Windows with zero PowerShell required:
  *   1. Downloads & SHA-256 verifies PocketBase 0.39.5 into an executable workspace
  *      cache (_work/pb-cache by default, avoiding /tmp noexec mounts), upserts a
- *      temp superuser, boots on 127.0.0.1:18091 against host/pb_migrations and
+ *      temp superuser, boots on a free 127.0.0.1 port against host/pb_migrations and
  *      host/pb_hooks, waits for /api/health, and fails closed on any JSVM hook error.
  *   2. Runs host/tools/seed-escape-deadlines.mjs --dry-run.
  *   3. Runs all host/tools/sync-*.mjs pack-twin and vendor checks.
@@ -17,6 +17,7 @@ import { spawn } from "node:child_process"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import { createRequire } from "node:module"
+import net from "node:net"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import zlib from "node:zlib"
@@ -293,8 +294,29 @@ async function auditCollectionRules(baseUrl, adminEmail, adminPassword) {
   return appCols.length
 }
 
+/**
+ * A free loopback TCP port: bind 127.0.0.1:0, read the assigned port, release
+ * it. Same approach as Get-FreeLoopbackPort in host/tools/pb-local.ps1.
+ */
+export function getFreeLoopbackPort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer()
+    srv.unref()
+    srv.on("error", reject)
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address()
+      srv.close(() => resolve(port))
+    })
+  })
+}
+
 export async function runVerifyServer() {
-  const port = Number(process.env.TP_VERIFY_PORT || 18091)
+  // No fixed default port. A fixed 18091 collided with the PowerShell gate's
+  // old fixed port, and that gate used to stop whatever held it. Each run
+  // takes a free loopback port instead. TP_VERIFY_PORT still pins one.
+  const port = process.env.TP_VERIFY_PORT
+    ? Number(process.env.TP_VERIFY_PORT)
+    : await getFreeLoopbackPort()
   const adminEmail = "admin@tripplanner.test"
   const adminPassword = "AdminPass-TripPlanner-01!"
   const baseUrl = `http://127.0.0.1:${port}`
