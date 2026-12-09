@@ -174,6 +174,24 @@ if ($shareResult -ne "copied") {
 
 Write-Host ""
 Write-Host "==========================================================================" -ForegroundColor Green
+# Read back what landed on the share. The TripPlannerPublishCopy fallback used
+# to copy only the APKs and latest.json, so a release could report success while
+# the Windows zip it advertised was missing. Every staged file must be on the
+# share with the staged SHA-256, or the publish fails.
+$shareMismatch = @()
+foreach ($src in $shareSources) {
+    if (-not $src) { continue }
+    $name = [System.IO.Path]::GetFileName($src)
+    $onShare = Join-Path $ServerShare $name
+    if (-not (Test-Path -LiteralPath $onShare)) { $shareMismatch += "$name (missing on share)"; continue }
+    $a = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash
+    $b = (Get-FileHash -LiteralPath $onShare -Algorithm SHA256).Hash
+    if ($a -ne $b) { $shareMismatch += "$name (SHA-256 differs)" } else { Write-Host ("PASS  share {0} sha256={1}" -f $name, $a.ToLower()) }
+}
+if ($shareMismatch.Count -gt 0) {
+    Write-Host ("FAIL  share copy incomplete: " + ($shareMismatch -join ", "))
+    exit 3
+}
 Write-Host "TripPlanner Release Published Successfully!" -ForegroundColor Green
 Write-Host ("Version:        {0} (versionCode {1})" -f $Version, $versionCode)
 Write-Host ("SHA-256:        {0}" -f $sha256)
