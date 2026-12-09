@@ -101,22 +101,26 @@ describe("migrate-up sqlite suite (Node 22.5+)", { skip: !sqliteAvailable }, asy
       db.exec("CREATE TABLE probe (a INTEGER)")
       db.exec("INSERT INTO probe (a) VALUES (1)")
       assert.equal(existsSync(join(dir, "data.db-shm")), true)
-      assert.equal(dataDirIsHeldOpen(dir), true)
-      let spawned = 0
-      assert.throws(
-        () => runMigrateUp({
-          pbExe: process.execPath,
-          dataDir: dir,
-          migrationsDir: join(root, "host", "pb_migrations"),
-          hooksDir: join(root, "host", "pb_hooks"),
-          exec: () => {
-            spawned += 1
-            return { status: 0, stdout: "", stderr: "" }
-          },
-        }),
-        /server is running on this data dir/
-      )
-      assert.equal(spawned, 0)
+      // The held-dir probe is a rename, and only Windows refuses to rename an open
+      // SQLite file (migrate-up.mjs documents it as the Windows liveness probe).
+      if (process.platform === "win32") {
+        assert.equal(dataDirIsHeldOpen(dir), true)
+        let spawned = 0
+        assert.throws(
+          () => runMigrateUp({
+            pbExe: process.execPath,
+            dataDir: dir,
+            migrationsDir: join(root, "host", "pb_migrations"),
+            hooksDir: join(root, "host", "pb_hooks"),
+            exec: () => {
+              spawned += 1
+              return { status: 0, stdout: "", stderr: "" }
+            },
+          }),
+          /server is running on this data dir/
+        )
+        assert.equal(spawned, 0)
+      }
 
       db.close()
       closed = true
