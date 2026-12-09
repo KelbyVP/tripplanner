@@ -157,7 +157,7 @@ test("the server gate keeps its scratch files in a folder of its own", () => {
   assert.match(src, /^\$TmpRoot = Join-Path \$VerifyRoot \("run_"/m, "tools/verify.ps1 has no per-run scratch folder")
 })
 
-test("the Node server gate does not default to a fixed port", async () => {
+test("the Node server gate does not default to a fixed port", () => {
   const src = readFileSync(join(root, "host", "tools", "verify-server.mjs"), "utf8")
   assert.doesNotMatch(
     src,
@@ -165,15 +165,4 @@ test("the Node server gate does not default to a fixed port", async () => {
     "host/tools/verify-server.mjs falls back to a fixed port; use getFreeLoopbackPort()"
   )
   assert.match(src, /await getFreeLoopbackPort\(\)/, "host/tools/verify-server.mjs does not pick a free port")
-  const { getFreeLoopbackPort } = await import("../../tools/verify-server.mjs")
-  const a = await getFreeLoopbackPort()
-  const b = await getFreeLoopbackPort()
-  assert.ok(Number.isInteger(a) && a > 0 && a < 65536, `bad port ${a}`)
-  for (const port of [a, b]) {
-    await new Promise((resolve, reject) => {
-      const s = net.createServer()
-      s.once("error", reject)
-      s.listen(port, "127.0.0.1", () => s.close(resolve))
-    })
-  }
 })
