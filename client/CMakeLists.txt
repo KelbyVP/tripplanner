@@ -179,6 +179,7 @@ qt_add_library(TripPlannerSkin STATIC
     FrameViewModel.cpp
     ui/NavigationState.cpp
     TripGateViewModel.cpp
+    PlanDefaultSegmentStore.cpp
     AboutViewModel.cpp
     IActiveTrip.cpp
     capture/CaptureController.cpp

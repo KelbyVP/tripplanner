@@ -99,22 +99,10 @@ QHash<int, QByteArray> SegmentListModel::roleNames() const
     };
 }
 
-namespace {
-
-SegmentCatalogStore &ownedSegments()
-{
-    static SegmentCatalogStore store;
-    return store;
-}
-} // namespace
-
-SegmentCatalogStore *PlanViewModel::defaultSegmentStore()
-{
-    return &ownedSegments();
-}
+// defaultSegmentStore() is defined in PlanDefaultSegmentStore.cpp (TripPlannerSkin).
 
 PlanViewModel::PlanViewModel(QObject *parent)
-    : PlanViewModel(&ownedSegments(), parent)
+    : PlanViewModel(defaultSegmentStore(), parent)
 {
     m_ownsSegments = false;
     TripGateViewModel *gate = TripGateViewModel::instance();
@@ -297,7 +285,7 @@ bool PlanViewModel::removeSegment(const QString &id)
 QString PlanViewModel::addSegment(const QString &kind, const QString &operatorName)
 {
     const QString id = SegmentEditor::add(m_segments, m_activeTripId, kind, operatorName);
-    if (!id.isEmpty() && !operatorName.trimmed().isEmpty() && m_segments == &ownedSegments()) {
+    if (!id.isEmpty() && !operatorName.trimmed().isEmpty() && m_segments == defaultSegmentStore()) {
         if (TripGateViewModel *gate = TripGateViewModel::instance()) {
             if (gate->syncFixtureTrip() && gate->activeTripId() == m_activeTripId)
                 gate->syncActiveTripToFixture();
