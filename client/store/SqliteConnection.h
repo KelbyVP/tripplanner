@@ -41,6 +41,11 @@ public:
     bool commit(QString *errorOut = nullptr);
     void rollback();
 
+    /// Test seam: the next commit() reports failure without running COMMIT, so the
+    /// open transaction stays in place exactly as a busy or failed COMMIT leaves it.
+    /// One-shot. Production code never calls this.
+    void failNextCommitForTest() { m_failNextCommit = true; }
+
     static PathResolution resolveStoragePath(const QString &requestedPath);
     static bool hasSqliteHeader(const QString &filePath);
 
@@ -48,4 +53,5 @@ private:
     QString m_dbPath;
     QString m_connectionName;
     Qt::HANDLE m_ownerThread = nullptr;
+    bool m_failNextCommit = false;
 };

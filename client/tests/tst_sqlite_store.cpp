@@ -24,6 +24,7 @@ private slots:
     void initTestCase();
     void recordStoreEnablesWalAndAppliesAtomicUpsertAll();
     void recordStoreImportsLegacyJsonFilesOnce();
+    void aFailedTopLevelCommitDiscardsTheOpenTransaction();
     void keyValueStoreIsolatesScopesAndMigratesLegacyJson();
     void catalogStoresPersistAcrossReloadsAndIsolateScopes();
 
@@ -87,6 +88,52 @@ void TstSqliteStore::recordStoreImportsLegacyJsonFilesOnce()
                                                QStringLiteral("packing_plans|p1"));
     QVERIFY(got.ok());
     QCOMPARE(got.value().value(QStringLiteral("uuid")).toString(), QStringLiteral("p1"));
+}
+
+void TstSqliteStore::aFailedTopLevelCommitDiscardsTheOpenTransaction()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    DeviceSchema::Provider provider;
+    SqliteRecordStore records(dir.path(), provider);
+
+    QJsonObject committed;
+    committed.insert(QStringLiteral("id"), QStringLiteral("packing_plans|committed"));
+    committed.insert(QStringLiteral("collection"), QStringLiteral("packing_plans"));
+    committed.insert(QStringLiteral("uuid"), QStringLiteral("committed"));
+    committed.insert(QStringLiteral("fields"), QJsonArray{QStringLiteral("item_states")});
+    QVERIFY(records.upsert(QStringLiteral("sync_contested"), committed).ok());
+
+    QJsonObject discarded = committed;
+    discarded.insert(QStringLiteral("id"), QStringLiteral("packing_plans|discarded"));
+    discarded.insert(QStringLiteral("uuid"), QStringLiteral("discarded"));
+
+    QVERIFY(records.begin());
+    QVERIFY(records.upsert(QStringLiteral("sync_contested"), discarded).ok());
+
+    // A busy, locked or I/O-failed COMMIT leaves SQLite's transaction open; the
+    // injected failure is that same shape. commit() must report it.
+    records.connectionForTest().failNextCommitForTest();
+    QVERIFY(!records.commit());
+
+    // The uncommitted write is discarded rather than left in an open transaction
+    // the store no longer tracks by depth ...
+    QVERIFY(!records.get(QStringLiteral("sync_contested"),
+                         QStringLiteral("packing_plans|discarded"))
+                 .ok());
+    QVERIFY(records.get(QStringLiteral("sync_contested"),
+                        QStringLiteral("packing_plans|committed"))
+                .ok());
+
+    // ... and the connection can start a transaction again: BEGIN IMMEDIATE used
+    // to fail with "cannot start a transaction within a transaction".
+    QVERIFY(records.begin());
+    QVERIFY(records.upsert(QStringLiteral("sync_contested"), discarded).ok());
+    QVERIFY(records.commit());
+    QVERIFY(records.get(QStringLiteral("sync_contested"),
+                        QStringLiteral("packing_plans|discarded"))
+                .ok());
 }
 
 void TstSqliteStore::keyValueStoreIsolatesScopesAndMigratesLegacyJson()
