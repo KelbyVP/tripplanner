@@ -12,10 +12,13 @@
 /// One Ports row after C++ has filtered, sorted, and formatted it.
 struct PortRowView {
     QString name;
+    QString country;
     QString dateLine;
     QString window;
     bool isLive{false};
     QDate date;
+    int gangwayOpenMin{-1};
+    int allAboardMin{-1};
 };
 
 /// Typed land-day list owned by Ports. QML reads roles; it does not format.
@@ -29,7 +32,10 @@ public:
         DateLineRole,
         WindowRole,
         IsLiveRole,
-        DateRole
+        DateRole,
+        CountryRole,
+        GangwayOpenMinRole,
+        AllAboardMinRole
     };
 
     explicit PortRowModel(QObject *parent = nullptr);
@@ -58,6 +64,7 @@ class PortsViewModel : public QObject
     Q_PROPERTY(bool isEmpty READ isEmpty NOTIFY portsChanged)
     Q_PROPERTY(QString emptyLine READ emptyLine CONSTANT)
     Q_PROPERTY(QString emergencyLabel READ emergencyLabel CONSTANT)
+    Q_PROPERTY(QString inTownLabel READ inTownLabel CONSTANT)
     Q_PROPERTY(QString listState READ listState NOTIFY listStateChanged)
 
 public:
@@ -76,15 +83,19 @@ public:
     bool isEmpty() const;
     QString emptyLine() const;
     QString emergencyLabel() const;
+    QString inTownLabel() const;
     QString listState() const { return m_listState; }
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void activateRow(int i);
+    Q_INVOKABLE void openInTownRow(int i);
 
 signals:
     void portsChanged();
     void listStateChanged();
     void rowActivated(const QDate &date);
+    void inTownRequested(const QString &portName, const QString &country,
+                         int allAboardMin, int gangwayOpenMin);
 
 private:
     void applySnapshot();

@@ -27,7 +27,10 @@ Item {
     }
 
     ColumnLayout {
-        anchors.fill: parent
+        width: Math.min(parent.width, Theme.contentMaxWidth)
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
         spacing: 0
 
         Column {
@@ -66,7 +69,7 @@ Item {
             Layout.leftMargin: Theme.pageInset
             Layout.rightMargin: Theme.pageInset
             Layout.topMargin: Theme.sp(12)
-            columns: 2
+            columns: Viewport.compact ? 2 : 4
             columnSpacing: Theme.sp(10)
             rowSpacing: Theme.sp(10)
 

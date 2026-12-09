@@ -13,9 +13,7 @@ Item {
     id: root
 
     property string activeSubTab: "pack"
-    // K5. The weigh-in answers in the unit the traveler asks in.
     property bool isMetric: true
-    // K7. The reason never stands on the screen: the ? marks open this.
     property string whyTitle: ""
     property string whyBody: ""
 
@@ -124,7 +122,7 @@ Item {
                 Text {
                     objectName: "readinessEmpty"
                     anchors.centerIn: parent
-                    width: parent.width - 48
+                    width: Math.min(parent.width, Theme.contentMaxWidth) - 48
                     horizontalAlignment: Text.AlignHCenter
                     visible: Prepare.isEmpty && entryCard.count === 0
                     text: Prepare.emptyLine
@@ -144,14 +142,14 @@ Item {
 
                     Column {
                         id: pageColumn
-                        x: Theme.pageMargin
+                        readonly property real colWidth: Math.min(pageFlick.width, Theme.contentMaxWidth) - 2 * Theme.pageMargin
+                        x: Math.round((pageFlick.width - colWidth) / 2)
                         y: Theme.pageMargin
-                        width: parent.width - 2 * Theme.pageMargin
+                        width: colWidth
                         spacing: 12
 
-                        // K3/K7. Entry requirements: one row per country, the
-                        // answer on the row, the deadline behind the ?.
                         Item {
+                            z: 1
                             width: parent.width
                             height: 24
 
@@ -187,6 +185,7 @@ Item {
                             objectName: "entryCard"
                             width: parent.width
                             model: Prepare.requirementModel
+                            onExplainRequested: function (title, body) { root.openWhy(title, body) }
                         }
 
                         LuggagePanel {
@@ -196,9 +195,8 @@ Item {
                             onExplain: function (title, body) { root.openWhy(title, body) }
                         }
 
-                        // K6. Port climate: one card per port call, the band
-                        // as the answer, the advisory behind the ?.
                         Item {
+                            z: 1
                             width: parent.width
                             height: 24
 
@@ -251,10 +249,6 @@ Item {
         }
     }
 
-    
-
-    // K6. The port call rail: name, the October band as the answer, a rain or
-    // wind badge, and the first two recommended layers as chips.
     component PortClimateRail: ListView {
         id: railView
         property string firstPortAdvisory: ""
@@ -348,6 +342,13 @@ Item {
                         }
                     }
                 }
+            }
+
+            MouseArea {
+                objectName: "climateCardTap" + climateCard.index
+                anchors.fill: parent
+                onClicked: root.openWhy(climateCard.portName,
+                                        Prepare.climateAdvisoryText(climateCard.portName))
             }
         }
     }

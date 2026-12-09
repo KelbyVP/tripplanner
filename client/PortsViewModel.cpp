@@ -77,6 +77,12 @@ QVariant PortRowModel::data(const QModelIndex &index, int role) const
         return row.isLive;
     case DateRole:
         return row.date;
+    case CountryRole:
+        return row.country;
+    case GangwayOpenMinRole:
+        return row.gangwayOpenMin;
+    case AllAboardMinRole:
+        return row.allAboardMin;
     default:
         return QVariant();
     }
@@ -90,6 +96,9 @@ QHash<int, QByteArray> PortRowModel::roleNames() const
         {WindowRole, "window"},
         {IsLiveRole, "isLive"},
         {DateRole, "date"},
+        {CountryRole, "country"},
+        {GangwayOpenMinRole, "gangwayOpenMin"},
+        {AllAboardMinRole, "allAboardMin"},
     };
 }
 
@@ -101,9 +110,6 @@ PortsViewModel::PortsViewModel(QObject *parent)
 
 PortsViewModel *PortsViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
-    // One instance for every engine, on C++ ownership, matching Pack and Memories. A fresh
-    // model per engine re-attached itself to the shared session and left the engine free to
-    // collect an object the session still pointed at.
     return qmlSingleton<PortsViewModel>(engine, [] {
         auto *instance = new PortsViewModel(nullptr);
         SessionInstall::fire(instance);
@@ -149,6 +155,11 @@ QString PortsViewModel::emergencyLabel() const
     return QStringLiteral("Emergency");
 }
 
+QString PortsViewModel::inTownLabel() const
+{
+    return QStringLiteral("In Town");
+}
+
 void PortsViewModel::refresh()
 {
     applySnapshot();
@@ -161,6 +172,16 @@ void PortsViewModel::activateRow(int i)
     if (i < 0 || i >= m_rows.size())
         return;
     emit rowActivated(m_rows.at(i).date);
+}
+
+void PortsViewModel::openInTownRow(int i)
+{
+    if (i < 0 || i >= m_rows.size())
+        return;
+    const PortRowView &row = m_rows.at(i);
+    const int allAboard = row.allAboardMin >= 0 ? row.allAboardMin : 1020;
+    const int gangwayOpen = row.gangwayOpenMin >= 0 ? row.gangwayOpenMin : 480;
+    emit inTownRequested(row.name, row.country, allAboard, gangwayOpen);
 }
 
 void PortsViewModel::applySnapshot()
@@ -195,10 +216,13 @@ void PortsViewModel::applyRows(const QVector<DayRow> &rows)
     for (const DayRow &row : land) {
         PortRowView view;
         view.name = row.portName;
+        view.country = row.country.trimmed();
         view.dateLine = formatDateLine(row);
         view.window = AshoreWindow::format(row.gangwayOpenMin, row.allAboardMin);
         view.isLive = live.isValid() && live == row.date;
         view.date = row.date;
+        view.gangwayOpenMin = row.gangwayOpenMin.value_or(-1);
+        view.allAboardMin = row.allAboardMin.value_or(-1);
         painted.append(view);
     }
 
@@ -208,8 +232,9 @@ void PortsViewModel::applyRows(const QVector<DayRow> &rows)
         for (int i = 0; i < painted.size(); ++i) {
             const PortRowView &a = painted.at(i);
             const PortRowView &b = m_rows.at(i);
-            if (a.name != b.name || a.dateLine != b.dateLine || a.window != b.window
-                || a.isLive != b.isLive || a.date != b.date) {
+            if (a.name != b.name || a.country != b.country || a.dateLine != b.dateLine
+                || a.window != b.window || a.isLive != b.isLive || a.date != b.date
+                || a.gangwayOpenMin != b.gangwayOpenMin || a.allAboardMin != b.allAboardMin) {
                 same = false;
                 break;
             }

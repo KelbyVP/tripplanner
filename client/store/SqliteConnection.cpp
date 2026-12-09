@@ -2,11 +2,15 @@
 
 #include <QAtomicInteger>
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QThread>
@@ -16,6 +20,52 @@ namespace {
 
 QAtomicInteger<quint64> g_nextConnId{1};
 const QByteArray kSqliteMagic = QByteArrayLiteral("SQLite format 3\0");
+
+QMutex &registryMutex()
+{
+    static QMutex *const mtx = new QMutex();
+    return *mtx;
+}
+
+QSet<SqliteConnection *> &liveConnections()
+{
+    static QSet<SqliteConnection *> *const set = new QSet<SqliteConnection *>();
+    return *set;
+}
+
+bool g_postRoutineRegistered = false;
+bool g_appShutDown = false;
+
+void closeRemainingConnectionsOnAppExit()
+{
+    QList<SqliteConnection *> snapshot;
+    {
+        QMutexLocker lock(&registryMutex());
+        snapshot = liveConnections().values();
+    }
+    for (SqliteConnection *conn : snapshot) {
+        if (conn)
+            conn->close();
+    }
+    QMutexLocker lock(&registryMutex());
+    g_appShutDown = true;
+}
+
+void registerConnection(SqliteConnection *conn)
+{
+    QMutexLocker lock(&registryMutex());
+    liveConnections().insert(conn);
+    if (!g_postRoutineRegistered && QCoreApplication::instance()) {
+        g_postRoutineRegistered = true;
+        qAddPostRoutine(&closeRemainingConnectionsOnAppExit);
+    }
+}
+
+void unregisterConnection(SqliteConnection *conn)
+{
+    QMutexLocker lock(&registryMutex());
+    liveConnections().remove(conn);
+}
 
 QString normPath(const QString &p)
 {
@@ -39,6 +89,7 @@ SqliteConnection::SqliteConnection(const QString &dbPath)
 SqliteConnection::~SqliteConnection()
 {
     close();
+    unregisterConnection(this);
 }
 
 void SqliteConnection::setDatabasePath(const QString &dbPath)
@@ -150,6 +201,7 @@ kvp::Result<void> SqliteConnection::ensureOpen()
 
     m_connectionName = connName;
     m_ownerThread = QThread::currentThreadId();
+    registerConnection(this);
     if (!execSql(QStringLiteral("PRAGMA busy_timeout=5000;"), &err)
         || !execSql(QStringLiteral("PRAGMA journal_mode=WAL;"), &err)
         || !execSql(QStringLiteral("PRAGMA synchronous=NORMAL;"), &err)
@@ -167,6 +219,12 @@ void SqliteConnection::close()
     const QString name = m_connectionName;
     m_connectionName.clear();
     m_ownerThread = nullptr;
+    {
+        QMutexLocker lock(&registryMutex());
+        liveConnections().remove(this);
+        if (g_appShutDown)
+            return;
+    }
     {
         QSqlDatabase db = QSqlDatabase::database(name, false);
         if (db.isValid() && db.isOpen())

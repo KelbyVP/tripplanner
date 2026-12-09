@@ -503,6 +503,60 @@ TestCase {
 
     // The §2.7 skin-category map's settings screen is an overlay over Today:
     // `--page settings` opens it, and Back returns to the tab underneath.
+    function test_expanded_shell_fills_desktop_viewport() {
+        var f = createTemporaryObject(wideFrameComponent, suite, { initialPage: "today" })
+        verify(f)
+        var nav = findNamed(f, "bottomNav")
+        var bar = findNamed(f, "persistentFrame")
+        verify(nav)
+        verify(bar)
+        verify(nav.width > 900)
+        verify(bar.width > 900)
+    }
+
+    function test_about_sheet_opens_settings_and_switches_skin() {
+        Skin.setSkin("programme")
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        var aboutTap = findNamed(f, "frameAboutTap")
+        verify(aboutTap)
+        aboutTap.clicked(null)
+        compare(TripGate.aboutOpen, true)
+        var nightChip = findNamed(f, "aboutSkinChip-night")
+        verify(nightChip)
+        for (var i = 0; i < nightChip.children.length; ++i) {
+            if (nightChip.children[i] instanceof MouseArea)
+                nightChip.children[i].clicked(null)
+        }
+        compare(Skin.skinId, "night")
+        Skin.setSkin("programme")
+        var themesBtn = findNamed(f, "aboutThemeSettings")
+        verify(themesBtn)
+        for (var j = 0; j < themesBtn.children.length; ++j) {
+            if (themesBtn.children[j] instanceof MouseArea)
+                themesBtn.children[j].clicked(null)
+        }
+        compare(TripGate.aboutOpen, false)
+        compare(f.settingsOpen, true)
+        var screen = findNamed(f, "settingsScreen")
+        verify(screen)
+        screen.backRequested()
+        compare(f.settingsOpen, false)
+    }
+
+    function test_open_in_town_for_place_opens_overlay_and_back_closes() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "ports" })
+        verify(f)
+        f.openInTownForPlace("Halifax", "Canada", 990, 480)
+        compare(f.inTownOpen, true)
+        compare(f.destination, "ports")
+        var backTap = findNamed(f, "intownBackTap")
+        verify(backTap)
+        backTap.clicked(null)
+        compare(f.inTownOpen, false)
+        compare(f.destination, "ports")
+    }
+
     function test_settings_overlay_opens_and_back_closes() {
         var f = createTemporaryObject(frameComponent, suite, { initialPage: "settings" })
         verify(f)

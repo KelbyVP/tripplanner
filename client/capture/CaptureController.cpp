@@ -2,9 +2,7 @@
 
 #include "AppConfig.h"
 #include "capture/CaptureSources.h"
-
 #include "StartupClock.h"
-
 #include "capture/CaptureStorage.h"
 #include "capture/ScanState.h"
 #include "capture/DayBinder.h"

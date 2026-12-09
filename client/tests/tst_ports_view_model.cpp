@@ -43,6 +43,7 @@ private slots:
     void seaLiveDateMarksNoRow();
     void activateRowEmitsTheDate();
     void activateRowOutOfRangeIsANoOp();
+    void openInTownRowEmitsPortAndWindow();
     void halifaxWindowUsesAshoreWindow();
     void emptyWindowPairHidesTheThirdLine();
     void modelGuardsHold();
@@ -419,6 +420,27 @@ void TstPortsViewModel::activateRowOutOfRangeIsANoOp()
     ports.activateRow(-1);
     ports.activateRow(99);
     QCOMPARE(spy.count(), 0);
+}
+
+void TstPortsViewModel::openInTownRowEmitsPortAndWindow()
+{
+    DayRow halifax = day(QDate(2026, 9, 28), QStringLiteral("port"),
+                         QStringLiteral("Halifax"), QStringLiteral("Canada"));
+    halifax.gangwayOpenMin = 480;
+    halifax.allAboardMin = 990;
+    PortsViewModel ports(nullptr);
+    QCOMPARE(ports.inTownLabel(), QStringLiteral("In Town"));
+    ports.setRows({halifax});
+    QSignalSpy spy(&ports, &PortsViewModel::inTownRequested);
+    ports.openInTownRow(-1);
+    ports.openInTownRow(5);
+    QCOMPARE(spy.count(), 0);
+    ports.openInTownRow(0);
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toString(), QStringLiteral("Halifax"));
+    QCOMPARE(spy.at(0).at(1).toString(), QStringLiteral("Canada"));
+    QCOMPARE(spy.at(0).at(2).toInt(), 990);
+    QCOMPARE(spy.at(0).at(3).toInt(), 480);
 }
 
 void TstPortsViewModel::halifaxWindowUsesAshoreWindow()

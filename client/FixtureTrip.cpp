@@ -52,18 +52,22 @@ bool FixtureTrip::load(const QString &path)
     const std::optional<QJsonObject> object = FixtureTripLoader::readObject(path);
     if (!object)
         return false;
+    m_lastFixturePath = path;
+    m_synthesized = false;
     apply(*object);
     return true;
 }
 
 void FixtureTrip::loadAsync(const QString &path)
 {
+    m_lastFixturePath = path;
     QThreadPool::globalInstance()->start([this, path]() {
         const std::optional<QJsonObject> object = FixtureTripLoader::readObject(path);
         if (!object)
             return;
         const ParsedTripPayload payload = FixtureTripLoader::parse(*object);
         QMetaObject::invokeMethod(this, [this, payload]() {
+            m_synthesized = false;
             applyParsedPayload(payload);
         }, Qt::QueuedConnection);
     });
@@ -74,9 +78,14 @@ void FixtureTrip::applyCatalogTrip(const QString &id, const QString &name, const
                                    const QString &fixtureKey, const QString &vehicleName)
 {
     Q_UNUSED(id);
-    if (!fixtureKey.trimmed().isEmpty()) {
-        const QString fullJourney = QStringLiteral(":/qt/qml/TripPlanner/fixtures/escape_full_journey.json");
-        if (QFile::exists(fullJourney) && load(fullJourney))
+    const QString key = fixtureKey.trimmed();
+    if (!key.isEmpty()) {
+        if (!m_synthesized && !m_days.isEmpty())
+            return;
+        if (!m_lastFixturePath.isEmpty() && QFile::exists(m_lastFixturePath) && load(m_lastFixturePath))
+            return;
+        const QString exact = QStringLiteral(":/qt/qml/TripPlanner/fixtures/") + key + QStringLiteral(".json");
+        if (QFile::exists(exact) && load(exact))
             return;
         load(QString::fromLatin1(kFixturePath));
         return;
@@ -122,6 +131,7 @@ void FixtureTrip::applyCatalogTrip(const QString &id, const QString &name, const
     }
 
     applyParsedPayload(payload);
+    m_synthesized = true;
 }
 
 void FixtureTrip::applyParsedPayload(const ParsedTripPayload &payload)

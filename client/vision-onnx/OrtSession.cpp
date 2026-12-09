@@ -19,7 +19,7 @@ QString normalizeResourceOrFilePath(const QString &raw)
 {
     QString p = QDir::fromNativeSeparators(raw.trimmed());
     if (p.startsWith(QLatin1String("qrc:/"), Qt::CaseInsensitive))
-        p = QLatin1Char(':') + p.mid(4);
+        p = QChar(0x3A) + p.mid(4);
     else if (p.startsWith(QLatin1String("qrc:"), Qt::CaseInsensitive))
         p = QStringLiteral(":/") + p.mid(4);
     return p;
@@ -50,7 +50,7 @@ QString relativeSubpathSuffix(const QString &normalizedPath)
         p = p.mid(2);
     while (p.startsWith(QLatin1Char('/')))
         p = p.mid(1);
-    if (p.contains(QLatin1Char('/')) && !p.contains(QLatin1Char(':')))
+    if (p.contains(QLatin1Char('/')) && !p.contains(QChar(0x3A)))
         return QLatin1Char('/') + p;
     return {};
 }

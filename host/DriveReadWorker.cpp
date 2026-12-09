@@ -3,7 +3,6 @@
 #include "DriveOAuth.h"
 
 #include <QCoreApplication>
-#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QList>

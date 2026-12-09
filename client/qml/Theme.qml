@@ -31,10 +31,10 @@ QtObject {
     readonly property int sheetScrimDuration: sheetOpenDuration
     readonly property real sheetFadeStart: 0.35
 
-    // The width of the device card the desktop preview draws around the
-    // compact shell. Geometry, so it stays here. Which chrome to draw is
-    // Viewport's question, and whether a camera exists is Platform's.
+    // The compact reference width and responsive expanded reading/dialog caps.
     readonly property int phoneWidth: 400
+    readonly property int contentMaxWidth: 840
+    readonly property int dialogMaxWidth: 520
 
     // app-spec 2.3 / gap S31 / defect D-7. Every shipped font size goes
     // through here, so the user's text scale reaches the screen.

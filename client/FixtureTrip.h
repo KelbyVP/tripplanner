@@ -45,8 +45,8 @@ public:
     void loadAsync(const QString &path);
 
     /// Projects a catalog trip entry onto the fallback calendar. When
-    /// `fixtureKey` is non-empty (Escape), loads the bundled Escape journey;
-    /// otherwise synthesizes day rows across `[start, end]` without Escape ports.
+    /// `fixtureKey` is non-empty (Escape), preserves or reloads the loaded
+    /// Escape fixture; otherwise synthesizes day rows across `[start, end]`.
     void applyCatalogTrip(const QString &id, const QString &name, const QString &kind,
                           const QDate &start, const QDate &end,
                           const QString &fixtureKey = QString(),
@@ -94,4 +94,6 @@ private:
     ArtworkManifest m_artwork;
     CaptionsManifest m_captions;
     QJsonArray m_packingPlans;
+    QString m_lastFixturePath;
+    bool m_synthesized{false};
 };

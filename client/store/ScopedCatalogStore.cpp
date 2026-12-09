@@ -73,7 +73,7 @@ struct ScopedCatalogStore::Impl
         }
 
         if (!resolution.legacyJsonPath.isEmpty() && QFileInfo::exists(resolution.legacyJsonPath)) {
-            const QString migKey = catalog + QLatin1Char(':') + resolution.legacyJsonPath;
+            const QString migKey = catalog + QLatin1Char('/') + resolution.legacyJsonPath;
             QSqlQuery check(conn.database());
             check.prepare(
                 QStringLiteral("SELECT 1 FROM _tp_migrations WHERE migration_key = ?;"));

@@ -9,8 +9,10 @@ ApplicationWindow {
     property string initialPage: "today"
     property bool appReady: false
 
-    width: 480
-    height: 900
+    width: Platform.ownsWholeScreen ? 480 : 1120
+    height: Platform.ownsWholeScreen ? 900 : 820
+    minimumWidth: 360
+    minimumHeight: 600
     visible: true
     title: "Are We There Yet"
     color: Skin.kraft

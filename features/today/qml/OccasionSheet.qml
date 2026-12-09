@@ -8,8 +8,6 @@ Popup {
     id: detailSheet
     required property Item page
 
-    // Stay on the page. A modal Popup would otherwise reparent to Overlay,
-    // and page origin is not window origin on the desktop preview.
     parent: page
     modal: true
     focus: true
@@ -21,25 +19,20 @@ Popup {
     padding: 0
     background: null
 
-    // 0 = the tapped row, 1 = the open sheet.
     property real expand: 0
 
-    // The row rectangle, in the coordinates of this popup. openFrom() reads
-    // it off the row that was really tapped, so the first entry and the
-    // last entry each start from their own place on the page.
     property real originX: 0
     property real originY: 0
     property real originWidth: 0
     property real originHeight: 0
 
-    // Centred, 360 wide at most. Height caps to the page.
-    readonly property real openWidth: Math.min(page.width - 32, 360)
+    readonly property real openWidth: Math.min(page.width - 32,
+                                               Viewport.compact ? 360 : Theme.dialogMaxWidth)
     readonly property real openHeight: Math.min(sheetCol.implicitHeight + 36,
                                                 page.height - 48)
     readonly property real openX: (page.width - detailSheet.openWidth) / 2
     readonly property real openY: (page.height - detailSheet.openHeight) / 2
 
-    // The written lines arrive after the sheet has room for them.
     readonly property real contentOpacity:
         detailSheet.expand <= Theme.sheetFadeStart
         ? 0
@@ -50,8 +43,6 @@ Popup {
     }
 
     function openFrom(row: Item) {
-        // The popup is parented to the page, so page coordinates and
-        // popup coordinates are the same coordinates.
         const box = row.mapToItem(page, 0, 0, row.width, row.height)
         detailSheet.originX = box.x
         detailSheet.originY = box.y
@@ -81,9 +72,6 @@ Popup {
         }
     }
 
-    // The scrim darkens the page over the same span as the expansion, so
-    // the two read as one movement. It is the dimmer the popup owns, so it
-    // also blocks the page underneath.
     Overlay.modal: Rectangle {
         color: Skin.scrim
         Behavior on opacity {
@@ -94,7 +82,6 @@ Popup {
         }
     }
 
-    // A press on the darkened page shuts the sheet.
     MouseArea {
         anchors.fill: parent
         onClicked: detailSheet.close()
@@ -112,14 +99,10 @@ Popup {
         border.width: 1
         clip: true
 
-        // The page below must not take a press that lands on the sheet.
         MouseArea {
             anchors.fill: parent
         }
 
-        // The written lines keep the width of the open sheet through the
-        // whole motion, so no line ever re-wraps and the height of the
-        // sheet never depends on how far the sheet has grown.
         Item {
             anchors.centerIn: parent
             width: detailSheet.openWidth

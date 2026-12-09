@@ -236,6 +236,7 @@ void TstTripGate::sheetChromeAndMultiTripSelect()
 
     QCOMPARE(gate.brandLine(), QStringLiteral("Are We There Yet?"));
     QCOMPARE(gate.settingsLabel(), QStringLiteral("About"));
+    QCOMPARE(gate.themeSettingsLabel(), QStringLiteral("Theme map"));
     QCOMPARE(gate.aboutTitle(), QStringLiteral("About"));
     QVERIFY(gate.versionLine().startsWith(QStringLiteral("Version ")));
     QVERIFY(!gate.aboutOpen());

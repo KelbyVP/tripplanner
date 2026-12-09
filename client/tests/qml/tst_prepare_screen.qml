@@ -288,6 +288,23 @@ TestCase {
         compare(fill.color.toString(), Skin.luggageNear.toString())
     }
 
+    function test_row_tap_opens_specific_country_why_popover() {
+        var w = openHosted()
+        var item = w.contentItem.children[0]
+        verify(item)
+        item.activeSubTab = "readiness"
+        var card = findNamed(item, "entryCard")
+        card.model = entryFixture
+        var row2 = findNamed(item, "reqRow2")
+        verify(row2)
+        mouseClick(row2, row2.width / 2, row2.height / 2)
+        var why = findNamed(item, "readinessWhy")
+        compare(why.visible, true)
+        compare(findNamed(why, "whyTitle").text, "Spain")
+        compare(findNamed(why, "whyBody").text,
+                "Schengen area. Check 90/180 rule and ETIAS (if applicable).")
+    }
+
     function test_checked_overweight_turns_alert_and_marks() {
         var w = openHosted()
         var item = w.contentItem.children[0]

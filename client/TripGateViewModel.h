@@ -67,6 +67,7 @@ class TripGateViewModel : public QObject
     Q_PROPERTY(QString cancelLabel READ cancelLabel CONSTANT)
     Q_PROPERTY(bool aboutOpen READ aboutOpen NOTIFY gateChanged)
     Q_PROPERTY(QString settingsLabel READ settingsLabel CONSTANT)
+    Q_PROPERTY(QString themeSettingsLabel READ themeSettingsLabel CONSTANT)
     Q_PROPERTY(QString aboutTitle READ aboutTitle CONSTANT)
     Q_PROPERTY(QString versionLine READ versionLine CONSTANT)
 
@@ -108,6 +109,7 @@ public:
     QString cancelLabel() const { return QStringLiteral("Cancel"); }
     bool aboutOpen() const { return m_aboutOpen; }
     QString settingsLabel() const { return m_about.settingsLabel(); }
+    QString themeSettingsLabel() const { return QStringLiteral("Theme map"); }
     QString aboutTitle() const { return m_about.title(); }
     QString versionLine() const { return m_about.versionLine(); }
 

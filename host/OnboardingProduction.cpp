@@ -5,6 +5,8 @@
 #include "OnboardingViewModel.h"
 #include "QNetworkArtworkTransport.h"
 
+#include <QQmlEngine>
+
 namespace {
 
 struct ProductionStack
@@ -19,6 +21,7 @@ struct ProductionStack
         , service(channel)
         , viewModel(service)
     {
+        QQmlEngine::setObjectOwnership(&viewModel, QQmlEngine::CppOwnership);
     }
 };
 

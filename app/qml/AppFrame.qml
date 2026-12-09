@@ -4,70 +4,44 @@ import QtQuick
 import QtQuick.Layouts
 import TripPlanner.Today
 import TripPlanner.LeaveBy
+import TripPlanner.InTown
 import TripPlanner.Skin
 import TripPlanner.Update
 
-// The phone shell: one tab stack over one bottom nav. Leave-by is a stack
-// push from Today, not a tab.
+// The responsive shell: one tab stack over one nav bar, adapting cleanly across
+// compact, medium, and expanded viewports without clamping desktop windows into
+// a 400x852 phone bezel. Leave-by is a stack push from Today, not a tab.
 Item {
     id: frame
 
     property string initialPage: "today"
-    // The tab the stack rests on: the page itself when it is a tab, the tab an
-    // overlay sits over, and "" for an id the catalogue does not know. It read
-    // as Today for anything unknown, so a mistyped page painted a real screen.
-    // main.cpp refuses an unknown --page before this binding runs.
-    // NavigationState owns the tab, the overlay stack, and the sheet. These
-    // properties are the names the screens already bind.
     readonly property bool navSeeded: NavigationState.seed(initialPage)
     onInitialPageChanged: NavigationState.seed(initialPage)
     readonly property string destination: NavigationState.tab
     onDestinationChanged: {
         if (destination !== "")
             Destinations.setLastDestination(destination)
-        // Step 2: leaving Memories stops a live take. The Stop control's
-        // take must not keep recording in the background once the traveler is
-        // on another surface. `state === "recording"` guards every other exit,
-        // so a tab tap or a nav action away from Memories finalizes only a
-        // live voice take and is a no-op otherwise.
         if (destination !== "memories")
             frame.stopLiveTake()
     }
-    // Step 2: the same guarded stop for "leaving the app" is wired in
-    // main.cpp on aboutToQuit. The on-screen Stop is the third exit.
     function stopLiveTake() {
         if (Capture.state === "recording")
             Capture.stopVoice()
     }
-    // Step 3: the camera's last-shot thumbnail asks the shell to open that
-    // picture. The viewfinder covers Memories, so we remember which still was
-    // tapped, close the camera, and let the memories page open that detail.
     property string pendingStillOpen: ""
     function openStillFromCamera() {
         frame.pendingStillOpen = Capture.lastStillUrl
         Capture.closeCamera()
     }
-    // Step 4: a take that just saved becomes the landing target, so closing the
-    // viewfinder (Close or back) lands on that picture in the library at the
-    // top of its day instead of clearing the selection. The still-save is what
-    // makes it a "take"; without one the close still clears.
     function rememberStill() {
         frame.pendingStillOpen = Capture.lastStillUrl
     }
     readonly property bool leaveByOpen: NavigationState.leaveByOpen
     readonly property bool captureOpen: NavigationState.captureOpen
-    // Brief 19 PR 5/PR 6. The gallery is a page, not a tab: a traveler reaches
-    // it by promoting a set, never by browsing to it. `Share this day with the
-    // trip` opens it on one day; `--page screening` still reaches it with no day
-    // named and stays the developer route.
     readonly property bool screeningOpen: NavigationState.screeningOpen
     readonly property bool readinessOpen: NavigationState.readinessOpen
-    // Brief 20 K1, K2. In Town overlay over Ports.
     readonly property bool inTownOpen: NavigationState.inTownOpen
-    // The §2.7 skin-category map's settings screen, an overlay over Today.
     readonly property bool settingsOpen: NavigationState.settingsOpen
-    // The day being promoted, or "" for the whole set. It decides which of the
-    // two screening calls the page makes, so it is set BEFORE the loader runs.
     readonly property string screeningDay: NavigationState.screeningDay
     readonly property string sheet: NavigationState.sheet
 
@@ -75,15 +49,11 @@ Item {
         NavigationState.setTab(tab)
     }
 
-    // A tab tap or a nav chord. The gallery loader is dropped here because
-    // that destruction is what clears the verdicts.
     function presentTab(tab) {
         NavigationState.presentTab(tab)
         screeningLoader.source = ""
     }
 
-    // Back on a screen closes that screen. When it is the top of the stack
-    // and no sheet is up, that is NavigationState.back().
     function dismiss(id) {
         var top = NavigationState.top()
         if (sheet.length === 0 && top === id)
@@ -102,12 +72,15 @@ Item {
         NavigationState.openOverlay("intown")
     }
 
+    function openInTownForPlace(portName, country, allAboardMin, gangwayOpenMin) {
+        InTown.openPlace(portName, country, allAboardMin, gangwayOpenMin)
+        frame.openInTown()
+    }
+
     function closeInTown() {
         frame.dismiss("intown")
     }
 
-    // Brief 19 PR 6. The one way the gallery is opened from inside the app.
-    // Memories asks; the shell decides where the page goes.
     function openScreening(dayDate) {
         NavigationState.setScreeningDay(dayDate)
         NavigationState.setTab(Destinations.tabUnder("screening"))
@@ -125,18 +98,12 @@ Item {
     }
 
     function closeScreening() {
-        // K10. Dropping the loader destroys the gallery, and that destruction
-        // clears the verdicts. An ordinary tab tap never builds the model.
         NavigationState.closeOverlay("screening")
         screeningLoader.source = ""
     }
 
-    // Brief 16 K6. Today.create() must run before Ports.refresh(), including
-    // --page ports, so the one repository is already configured.
     readonly property var todayOwner: Today
 
-    // TDD 01 6.4.4 / gap S20. Structure resolves from the viewport width, not
-    // from the operating system. The frame is the one reporter of that width.
     readonly property bool onPhone: Viewport.compact
     readonly property bool onDarkPage: frame.leaveByOpen
 
@@ -152,10 +119,6 @@ Item {
         frame.armScreening()
     }
 
-    // TDD 01 6.4.5, gap S29. The shortcut set is built from the action table,
-    // not written out here, and only the enabled rows get a chord - so a device
-    // with no keyboard creates none at all. Instantiator rather than Repeater
-    // because a Shortcut is not an Item.
     readonly property int shortcutCount: shortcuts.count
 
     Instantiator {
@@ -189,13 +152,12 @@ Item {
 
     Item {
         id: phone
-        width: frame.onPhone ? parent.width : Math.min(Theme.phoneWidth, parent.width - 24)
-        height: frame.onPhone ? parent.height : Math.min(parent.height - 24, 852)
-        anchors.centerIn: parent
+        anchors.fill: parent
+        anchors.margins: frame.onPhone ? 0 : 12
 
         Rectangle {
             anchors.fill: parent
-            radius: frame.onPhone ? 0 : 28
+            radius: frame.onPhone ? 0 : 16
             color: frame.onDarkPage ? Skin.frameGroundDark : Skin.frameGround
             clip: true
             border.color: frame.onPhone ? Skin.shellEdgePhone : Skin.shellEdge
@@ -210,7 +172,6 @@ Item {
                         : ""
             }
 
-            // TP-13. After onboarding: empty plate, or select/create sheets.
             Loader {
                 anchors.fill: parent
                 z: 11
@@ -256,8 +217,6 @@ Item {
                         : ""
             }
 
-            // Above onboarding (10) and update (20): a live viewfinder must
-            // never paint under a cover (v2 §2.1 / §4).
             Loader {
                 anchors.fill: parent
                 z: 25
@@ -269,8 +228,6 @@ Item {
                 }
             }
 
-            // Loaded only while a pulled row is contested. The path is the
-            // sheet file; the words it paints stay in that file.
             Loader {
                 id: contestedLoader
                 anchors.fill: parent
@@ -297,10 +254,6 @@ Item {
                 anchors.fill: parent
                 spacing: 0
 
-                // app-spec 4.2 / TDD 01 6.4.13. The frame is drawn once, here,
-                // over every page. Screens keep their own heads for now: those
-                // belong to the briefs that drew them, and deleting one is that
-                // brief's step, not this one.
                 PersistentFrame {
                     Layout.fillWidth: true
                     dark: frame.onDarkPage
@@ -426,15 +379,11 @@ Item {
                 BottomNav {
                     objectName: "bottomNav"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 64
+                    Layout.preferredHeight: Math.max(64, Math.ceil(Theme.sp(38)))
                     activeTab: frame.destination
                     dark: frame.onDarkPage
                     onTabClicked: function(tab) {
                         frame.presentTab(tab)
-                        // A pending library scan stays on the Today banner.
-                        // Opening the review tray on every return covered the
-                        // photos with "Cannot tell" rows.
-                        // MemoriesHost closes its tray when destination leaves the tab.
                     }
                 }
             }
@@ -477,9 +426,6 @@ Item {
         }
     }
 
-    // Brief 19 PR 6, K4. `Share this day with the trip` is live only while the
-    // classifier is ready, and the ViewModel refuses the call otherwise, so this
-    // handler runs only for a day the app is actually able to screen.
     Connections {
         target: Onboarding
         function onIsOnboardedChanged() {

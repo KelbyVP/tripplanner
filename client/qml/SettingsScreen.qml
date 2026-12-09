@@ -2,24 +2,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import TripPlanner.Skin
 
-// The settings control for the §2.7 skin-category map. One control: which
-// skin goes with which category of times and events. Every row of the
-// proposal table is one row here — including the two that propose none
-// today, shown with None as their current choice — and the leave-by row,
-// which stays a skin choice and cannot become a question.
-//
-// This file decides nothing and stores nothing. Every string paints as a
-// Settings.* bind, choices go through Settings.setCategorySkin, the map owns
-// the device-local file, and nothing here changes the running skin: a manual
-// choice still holds, and look-lock is not this screen's business.
+// The settings control for the §2.7 skin-category map.
 Item {
     id: screen
     objectName: "settingsScreen"
     signal backRequested()
 
-    // One row shape for all eight categories, the way the four share slots
-    // share one component. The current choice is read out of Settings each
-    // time the map changes, so a tap repaints its own row at once.
     component CategoryRow: Column {
         id: rowRoot
 
@@ -53,7 +41,8 @@ Item {
             font.pixelSize: Theme.sp(12)
         }
 
-        Row {
+        Flow {
+            width: parent.width
             spacing: 6
 
             Repeater {
@@ -102,8 +91,6 @@ Item {
         anchors.fill: parent
     }
 
-    // One flickable for the whole page, the shape TodayScreen.qml states: the
-    // eight rows are the whole content and nothing scrolls inside them.
     Flickable {
         id: page
         objectName: "settingsPage"
@@ -115,9 +102,10 @@ Item {
 
         Column {
             id: column
-            x: Theme.pageInset
+            readonly property real colWidth: Math.min(page.width, Theme.contentMaxWidth) - Theme.pageInset * 2
+            x: Math.round((page.width - colWidth) / 2)
             y: Theme.pageInset
-            width: page.width - Theme.pageInset * 2
+            width: colWidth
             spacing: 14
 
             Text {

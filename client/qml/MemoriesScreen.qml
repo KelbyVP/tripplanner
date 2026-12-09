@@ -6,18 +6,12 @@ import TripPlanner.Memories
 // Local captures. Take → stamp → list → open → filter → share.
 // Capture writes go through the Capture singleton (Brief 15 host), never a
 // second shutter stack under this screen.
-//
-// memories-layout-1002: the take row is one line of three equal-width cells,
-// Add photos is its own full-width row under them, the kind filters are four
-// equal columns on their own line, the day headers are one 32px line with the
-// can at the end of the first one, and the Drive offer sits in the layout
-// under the photos instead of anchored over them. The cells carry explicit
-// bindings rather than a positioner, so the geometry holds on an import-only
-// machine where the camera cells are invisible but still positioned.
 Item {
     id: screen
     objectName: "memoriesScreen"
     readonly property bool showingEmpty: Memories.capturedCount === 0 && !Memories.trashOpen
+    readonly property real columnWidth: Math.min(width, Theme.contentMaxWidth)
+    readonly property real columnX: Math.round((width - columnWidth) / 2)
 
     Rectangle {
         anchors.fill: parent
@@ -28,15 +22,11 @@ Item {
         anchors.fill: parent
     }
 
-    // Primary take actions — clear words, not an icon-only bar under Enroll.
-    // One line of three equal cells: Take photo, Take video, Talk. The cells
-    // are never sized to their text and Talk never wraps onto a second line.
     Item {
         id: takeRow
         objectName: "memoriesTakeRow"
-        width: parent.width - (Theme.pageInset * 2)
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.pageInset
+        x: screen.columnX + Theme.pageInset
+        width: screen.columnWidth - (Theme.pageInset * 2)
         anchors.top: parent.top
         anchors.topMargin: 8
         height: 48
@@ -67,8 +57,6 @@ Item {
                 objectName: "memoriesTakePhotoTap"
                 anchors.fill: parent
                 onClicked: {
-                    // The verb means "take a picture", so it forces photo
-                    // mode before the camera opens.
                     Capture.mode = "photo"
                     Capture.openCamera()
                 }
@@ -108,19 +96,12 @@ Item {
             y: 0
             width: parent.cellWidth
             height: parent.height
-            // Live, the cell is the colour-blind-safe amber stop control with
-            // the page ink on it; at rest it wears the navy pill with kraft
-            // text. Both states are palette rows, so the skin decides the
-            // token and the binding repaints on Ctrl+T.
             color: talkCell.live ? Skin.talkLive : Skin.talkRest
             radius: 4
             Text {
                 id: takeVoiceText
                 objectName: "memoriesTakeVoice"
                 anchors.centerIn: parent
-                // Talk becomes a visible Stop control with a timer while a
-                // take records. "Stop" is a bind, never a literal; the M:SS
-                // count is live content, not chrome.
                 text: parent.live
                     ? Memories.stopLabel + " " + parent.formatElapsed(Capture.voiceElapsedS)
                     : Memories.takeVoiceLabel
@@ -145,17 +126,11 @@ Item {
         }
     }
 
-    // memories-layout-1002: Add photos is the next row, one control, the full
-    // width of the page inset. It calls Capture.importPhotos() and is not
-    // repeated per day. It is not a navy pill: ink text on the kraft ground
-    // with a navy border.
     Rectangle {
         id: addRow
         objectName: "memoriesAddRow"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: Theme.pageInset
-        anchors.rightMargin: Theme.pageInset
+        x: screen.columnX + Theme.pageInset
+        width: screen.columnWidth - (Theme.pageInset * 2)
         anchors.top: takeRow.bottom
         anchors.topMargin: 8
         height: 44
@@ -177,23 +152,16 @@ Item {
         MouseArea {
             objectName: "memoriesEmptyAddTap"
             anchors.fill: parent
-            // The system picker, never the in-app import sheet.
             onClicked: Capture.importPhotos()
         }
     }
 
-    // Kind filter on the same page (Brief 18 K26 / TP-21 §5.5).
-    // memories-layout-1002: four equal columns on their own line, about 44px
-    // tall, never sized to their text. The selected cell is a navy fill with
-    // kraft text; unselected cells read full-strength ink.
     Item {
         id: filterRow
         objectName: "memoriesFilterRow"
-        anchors.left: parent.left
-        anchors.right: parent.right
+        x: screen.columnX + Theme.pageInset
+        width: screen.columnWidth - (Theme.pageInset * 2)
         anchors.top: addRow.bottom
-        anchors.leftMargin: Theme.pageInset
-        anchors.rightMargin: Theme.pageInset
         anchors.topMargin: 8
         height: 44
         readonly property real cellGap: 12
@@ -220,8 +188,6 @@ Item {
                 color: Memories.kindFilter.length === 0
                     ? Skin.memoriesFilterOnText : Skin.memoriesFilterOffText
                 font.family: Skin.fontSans
-                // Four equal cells on a 400px page leave about 81px each.
-                // "Library" at Theme.sp(18) is 126px and overflows the cell.
                 font.pixelSize: Theme.sp(11)
             }
             MouseArea {
@@ -309,10 +275,8 @@ Item {
         }
     }
 
-    // Enroll is person search. Secondary, never the empty-state hero.
     MemoriesPeopleRegion {
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.pageInset
+        x: screen.columnX + screen.columnWidth - Theme.pageInset - width
         anchors.top: filterRow.visible ? filterRow.bottom : parent.top
         anchors.topMargin: 8
         z: 1
@@ -323,7 +287,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: filterRow.bottom
         anchors.topMargin: 36
-        width: parent.width - 48
+        width: screen.columnWidth - 48
         horizontalAlignment: Text.AlignHCenter
         visible: Memories.filterEmptyLine.length > 0 && !Memories.trashOpen
         text: Memories.filterEmptyLine
@@ -333,10 +297,8 @@ Item {
     }
 
     Column {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: Theme.pageInset
-        anchors.rightMargin: Theme.pageInset
+        x: screen.columnX + Theme.pageInset
+        width: screen.columnWidth - (Theme.pageInset * 2)
         anchors.top: filterRow.visible ? filterRow.bottom
             : (addRow.visible ? addRow.bottom
             : (takeRow.visible ? takeRow.bottom : parent.top))
@@ -344,14 +306,6 @@ Item {
         anchors.bottom: parent.bottom
         spacing: 8
 
-        // "Nothing captured." parks under the take row, full width, ahead of
-        // the Drive offer. memories-layout-1002 fix (review finding 2): with
-        // an empty library no day line exists, so when the trash still holds
-        // memories the same 44px can rides the end of this line - the only
-        // way left to open the bin and restore the last deleted memory. The
-        // Loader keeps the can absent, not merely invisible, whenever the
-        // trash is empty or the library has rows (the first day line carries
-        // it then), and the line keeps the text's height while it is absent.
         Item {
             objectName: "memoriesEmptyLine"
             width: parent.width
@@ -378,9 +332,6 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 44
                 height: 44
-                // Reachable restore (review finding 2): the can exists only
-                // for a non-empty trash on an empty library; every other
-                // trash state is covered by the first day line's can.
                 active: screen.showingEmpty && Memories.trashCount > 0
                     && Memories.capturedCount === 0
                 sourceComponent: Canvas {
@@ -425,9 +376,6 @@ Item {
             }
         }
 
-        // While the bin is open the toggle row says Back via the existing
-        // backLabel bind, so the traveler is never stranded on the bin. The
-        // can drawing itself lives at the end of the first day line.
         Item {
             objectName: "memoriesTrashToggle"
             width: parent.width
@@ -463,21 +411,18 @@ Item {
         }
 
         MemoriesListRegion {
-            offerVisible: driveOffer.visible
-            offerHeight: driveOffer.height
+            offerVisible: driveOffer.visible || voyageCard.visible
+            offerHeight: driveOffer.height + (voyageCard.visible ? voyageCard.height + 8 : 0)
         }
 
         MemoriesDetailRegion {
         }
 
+        VoyageStatsCard {
+            id: voyageCard
+            width: parent.width
+        }
 
-        // Product-spec 14.6, reshaped by memories-layout-1002. The Drive backup
-        // offer sits in the layout under the photos - under "Nothing
-        // captured." on an empty library - and the list's bottom clears it, so
-        // it never paints over the take verbs, the filters, or the grid. Two
-        // controls and two honest lines, every word a ViewModel bind - not one
-        // QML literal. Not now stores the decline and the same two controls
-        // remain; the space line informs and never blocks a take.
         Column {
             id: driveOffer
             objectName: "memoriesDriveOffer"
@@ -509,7 +454,6 @@ Item {
             }
 
             Row {
-                // A saved account retires both controls. Not now leaves them up.
                 visible: !Memories.driveConnected
                 objectName: "memoriesDriveActions"
                 width: parent.width

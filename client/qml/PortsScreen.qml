@@ -20,7 +20,7 @@ Item {
     Text {
         objectName: "portsEmpty"
         anchors.centerIn: parent
-        width: parent.width - 48
+        width: Math.min(parent.width, Theme.contentMaxWidth) - 48
         horizontalAlignment: Text.AlignHCenter
         visible: screen.showingEmpty
         text: Ports.emptyLine
@@ -32,9 +32,10 @@ Item {
     ListView {
         id: list
         objectName: "portsList"
-        anchors.fill: parent
-        anchors.leftMargin: Theme.pageInset
-        anchors.rightMargin: Theme.pageInset
+        width: Math.min(parent.width, Theme.contentMaxWidth) - 2 * Theme.pageInset
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
         visible: !screen.showingEmpty
         clip: true
         model: Ports.ports
@@ -62,7 +63,7 @@ Item {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 x: row.isLive ? 12 : 0
-                width: parent.width - x - emergencyAction.width - 8
+                width: parent.width - x - inTownAction.width - emergencyAction.width - 16
                 spacing: 2
 
                 Text {
@@ -94,8 +95,36 @@ Item {
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                anchors.right: emergencyAction.left
+                anchors.right: inTownAction.left
                 onClicked: Ports.activateRow(row.index)
+            }
+
+            Item {
+                id: inTownAction
+                objectName: "portInTownAction"
+                anchors.right: emergencyAction.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: 56
+                height: 48
+                z: 2
+
+                Text {
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignRight
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                    text: Ports.inTownLabel
+                    color: Skin.navy
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                    font.weight: Font.DemiBold
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: Ports.openInTownRow(row.index)
+                }
             }
 
             Item {
@@ -103,7 +132,7 @@ Item {
                 objectName: "portEmergencyAction"
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: 56
+                width: 68
                 height: 48
                 z: 2
 

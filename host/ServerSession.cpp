@@ -271,8 +271,11 @@ void ArtworkSession::configureFromEnvironment()
                                      PlanViewModel::defaultSegmentStore(),
                                      DayEventStore::defaultStore(),
                                      ExpenseStore::defaultStore());
-    if (!url.isEmpty() && (!password.isEmpty() || !onboardToken.isEmpty()))
+    if (!url.isEmpty()
+        && (!onboardToken.isEmpty()
+            || (!password.isEmpty() && config.tripId.isEmpty() && config.reservation.isEmpty()))) {
         m_impl->catalogRemote.refresh();
+    }
 
     if (TripGateViewModel *gate = TripGateViewModel::instance()) {
         QObject::disconnect(gate, &TripGateViewModel::tripActivated, this, nullptr);

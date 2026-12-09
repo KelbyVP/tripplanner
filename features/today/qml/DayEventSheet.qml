@@ -13,7 +13,8 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     anchors.centerIn: Overlay.overlay
-    width: Math.min(Overlay.overlay ? Overlay.overlay.width - 24 : 360, 360)
+    readonly property real targetCap: Viewport.compact ? 360 : Theme.dialogMaxWidth
+    width: Math.min(Overlay.overlay ? Overlay.overlay.width - 24 : sheet.targetCap, sheet.targetCap)
     padding: 16
 
     function openNew() {
@@ -40,6 +41,7 @@ Popup {
             Layout.fillWidth: true
             placeholderText: Today.eventTimePlaceholder
             font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
         }
 
         TextField {
@@ -48,6 +50,7 @@ Popup {
             Layout.fillWidth: true
             placeholderText: Today.eventTitlePlaceholder
             font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
         }
 
         TextField {
@@ -56,6 +59,7 @@ Popup {
             Layout.fillWidth: true
             placeholderText: Today.eventNotePlaceholder
             font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
         }
 
         RowLayout {
@@ -74,6 +78,7 @@ Popup {
                     text: Today.closeLabel
                     color: Skin.ink
                     font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(14)
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -93,6 +98,7 @@ Popup {
                     text: Today.saveEventLabel
                     color: Skin.kraft
                     font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(14)
                 }
                 MouseArea {
                     anchors.fill: parent

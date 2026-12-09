@@ -7,7 +7,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
-#include <QRegularExpression>
 
 namespace {
 
@@ -42,7 +41,12 @@ UpdateApplier::UpdateApplier(QObject *parent)
 QString UpdateApplier::sanitizeVersionToken(const QString &version)
 {
     QString cleaned = version.trimmed();
-    cleaned.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9._-]")), QStringLiteral("_"));
+    for (QChar &ch : cleaned) {
+        if (!ch.isLetterOrNumber() && ch != QLatin1Char('.') && ch != QLatin1Char('_')
+            && ch != QLatin1Char('-')) {
+            ch = QLatin1Char('_');
+        }
+    }
     while (cleaned.contains(QStringLiteral("..")))
         cleaned.replace(QStringLiteral(".."), QStringLiteral("_"));
     cleaned = cleaned.trimmed();

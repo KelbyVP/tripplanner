@@ -7,14 +7,10 @@ import TripPlanner.Skin
 Item {
     id: screen
     signal leaveByRequested()
-    // App shell binds these from LeaveBy. TodayScreen does not import that
-    // Feature singleton.
     property bool hasLeaveBy: false
     property string leaveByLabel: ""
     property string leaveBy: ""
     property string leaveByMeta: ""
-    // AppFrame reparents ReviewBanner here so the banner sits on Today, never
-    // as an overlay sibling that covers journalLine / leaveByCue.
     readonly property alias bannerSlot: bannerSlotItem
     readonly property alias travelSlot: travelSlotItem
 
@@ -33,8 +29,6 @@ Item {
         anchors.fill: parent
     }
 
-    // Capture is a phone capability (app-spec 3.3), not a narrow layout: a
-    // 400 dp desktop window is compact and still has no camera.
     Loader {
         id: captureBar
         anchors.left: parent.left
@@ -61,7 +55,6 @@ Item {
         }
     }
 
-    // One flickable for the whole page, so nothing nests and nothing clips.
     Flickable {
         id: flick
         anchors.top: bannerSlotItem.bottom
@@ -76,7 +69,9 @@ Item {
 
         Item {
             id: page
-            width: flick.width
+            readonly property real columnWidth: Math.min(flick.width, Theme.contentMaxWidth)
+            x: Math.round((flick.width - columnWidth) / 2)
+            width: columnWidth
             height: diary.y + diary.height + 10
 
             Text {
@@ -90,8 +85,6 @@ Item {
                 font.pixelSize: Theme.sp(17)
             }
 
-            // app-spec 5.2 sync strip: a glyph at the trailing edge, absent when
-            // the day is live. The ViewModel composes it; this reads it.
             Text {
                 id: syncChip
                 objectName: "syncChip"
@@ -109,11 +102,11 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     ToolTip.visible: containsMouse || pressed
-            ToolTip.text: Today.syncFault === Today.FailedSyncFault
-                ? qsTr("Sync failed: Unable to reach server. Showing cached data.")
-                : (Today.syncFault === Today.OfflineSyncFault
-                    ? qsTr("Offline: Showing cached data.")
-                    : Today.syncChip)
+                    ToolTip.text: Today.syncFault === Today.FailedSyncFault
+                        ? qsTr("Sync failed: Unable to reach server. Showing cached data.")
+                        : (Today.syncFault === Today.OfflineSyncFault
+                            ? qsTr("Offline: Showing cached data.")
+                            : Today.syncChip)
                     ToolTip.delay: 300
                 }
             }
@@ -163,7 +156,7 @@ Item {
                 id: photoBlock
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: journalHead.y + journalHead.height + 12
-                width: Math.round(page.width * Theme.polaroidWidthRatio)
+                width: Math.min(Math.round(page.width * Theme.polaroidWidthRatio), 560)
             }
 
             Rectangle {
@@ -171,8 +164,6 @@ Item {
                 x: Theme.pageMargin
                 y: photoBlock.y + photoBlock.height + 6
                 width: page.width - 2 * Theme.pageMargin
-                // The sheet runs to the foot of the page when the day is short,
-                // so the diary always reads as one page and not as a card.
                 height: Math.max(entries.y + entries.height + 6,
                                  flick.height - diary.y - 10)
                 color: Skin.card
@@ -184,8 +175,6 @@ Item {
                     x: 16
                     y: 14
                     width: diary.width - 32
-                    // Date and chevrons on one row, ashore on the next,
-                    // so a long weekday never paints over the call window.
                     height: Today.hasAshoreRange ? Theme.diaryHeadWithAshore
                                                 : Theme.diaryHeadDateOnly
 
@@ -197,7 +186,6 @@ Item {
                         width: 24
                         height: 24
                         enabled: Today.canGoPrev
-                        // Voyage ends stay drawn so the hit area does not jump.
                         opacity: enabled ? 1.0 : 0.28
                         onClicked: Today.selectPrevDay()
 

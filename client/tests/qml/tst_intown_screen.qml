@@ -33,6 +33,22 @@ TestCase {
         return null
     }
 
+    SignalSpy {
+        id: backSpy
+        signalName: "backRequested"
+    }
+
+    function test_back_control_emits_back_requested() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        backSpy.target = item
+        backSpy.clear()
+        var backTap = findNamed(item, "intownBackTap")
+        verify(backTap)
+        backTap.clicked(null)
+        compare(backSpy.count, 1)
+    }
+
     function test_empty_plate_binds_in_town_empty_line() {
         var item = createTemporaryObject(screen, this)
         verify(item)

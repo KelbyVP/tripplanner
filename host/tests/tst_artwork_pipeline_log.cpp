@@ -148,8 +148,12 @@ void TstArtworkPipelineLog::defaultPathIsRoamingTripPlannerLogs()
     QCoreApplication::setApplicationName(QStringLiteral("TripPlanner"));
     const QString path = ArtworkPipelineLog::defaultPath();
     const QString norm = QDir::fromNativeSeparators(path);
+#ifdef Q_OS_WIN
     QVERIFY(norm.contains(
         QStringLiteral("AppData/Roaming/TripPlanner/TripPlanner/logs/artwork-pipeline.log")));
+#else
+    QVERIFY(norm.endsWith(QStringLiteral("/TripPlanner/logs/artwork-pipeline.log")));
+#endif
     QVERIFY(!norm.contains(QStringLiteral("projects/tripplanner")));
 }
 

@@ -23,5 +23,10 @@ PlanScreen {
             root.shell.selectTab("today")
             root.dateChosen(date)
         }
+        function onInTownRequested(portName, country, allAboardMin, gangwayOpenMin) {
+            if (!root.shell || !root.shell.openInTownForPlace)
+                return
+            root.shell.openInTownForPlace(portName, country, allAboardMin, gangwayOpenMin)
+        }
     }
 }

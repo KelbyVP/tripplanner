@@ -36,19 +36,6 @@ SCAN = sorted(
     for d in _qml_dirs if d.is_dir()
     for p in d.rglob("*.qml")
 )
-# Every screen under client/qml, read off the directory rather than named one
-# file at a time. It WAS four hand-typed filenames - PortsScreen, PackScreen,
-# MemoriesScreen, ScreeningScreen - each appended as its brief landed, and
-# CaptureScreen.qml was never appended: its `text: "Import"` sat outside the
-# word count and its `Capture.backLabel` outside the bind check, on a shipped
-# overlay. A list of screens beside a growing set of screens drifts; the
-# directory does not.
-#
-# client/qml/capture/ is the one exclusion and it is a rule, not an omission:
-# CameraView and ImportSheet exist only while the camera or the picker is open,
-# so their words are not at-rest chrome, exactly as the toast strings are not.
-# Non-screen files in the directory (Theme.qml, JournalGrain.qml) carry no text
-# and cost nothing to scan.
 _client_qml = ROOT / "client" / "qml"
 if _client_qml.is_dir():
     SCAN.extend(p.relative_to(ROOT).as_posix() for p in _client_qml.glob("*.qml"))
@@ -58,10 +45,6 @@ SCAN.extend([
 ])
 SCAN = sorted(set(SCAN))
 
-# Names a screen may bind. Unknown bind name fails the gate.
-# Today at rest: journalLine, dateLabel, ashoreRange, postcardCaption,
-# stampPlace, stampRegion, stampDate, plus LeaveBy.leaveByLabel / leaveBy.
-# Leave-by at rest: the LeaveBy names below. closeLabel is not at rest.
 CHROME = {
     "Today.journalLine",
     "Today.dateLabel",
@@ -71,16 +54,10 @@ CHROME = {
     "Today.stampRegion",
     "Today.stampDate",
     "Today.fixtureBanner",
-    # app-spec 5.2 sync strip. Absent at rest, so it adds no at-rest word; it is
-    # listed here so a rename fails this gate instead of painting an unknown bind.
     "Today.syncChip",
     "Today.clockChangeAdvisory",
-    # Diary filter chips. Binds, so they spend no chrome budget. The row is
-    # hidden under look-lock and when the day has one category.
     "Today.activeCategory",
     "Today.categoryChoices",
-    # The tooltip chooses a sentence from the fault enum. The bind is the
-    # comparison, not a painted word, so it adds nothing to the chrome count.
     "Today.syncFault",
     "Today.closeLabel",
     "Today.addEventLabel",
@@ -104,41 +81,22 @@ CHROME = {
     "LeaveBy.standbyTitle",
     "LeaveBy.standbyMeta",
     "LeaveBy.backLabel",
-    # Brief 13 PR 6. The working behind the numeral, why there is none, what to
-    # do about it, the agent to call, the phone clock at the foot, and the same
-    # sync strip Today paints. subtractionLabel is the disclosure affordance:
-    # it is a bind rather than a literal because this gate measures exactly
-    # CHROME_BUDGET today, so one `text: "..."` would fail it.
     "LeaveBy.primaryAction",
     "LeaveBy.deviceClockLine",
     "LeaveBy.portAgent",
     "LeaveBy.unavailableReason",
     "LeaveBy.syncChip",
     "LeaveBy.subtractionLabel",
-    # Brief 13 PR 7a, K18. Whether a local alarm is standing. Silent whenever
-    # one is, and on a build that raises none, so it adds no at-rest literal.
     "LeaveBy.alarmState",
-    # Brief 14 K17, K22. The four share slots, bound through the one ShareSlot
-    # component rather than repeated four times, and the line a refused tap
-    # paints. The refusal is absent at rest, so like Today.syncChip it adds no
-    # at-rest word and is listed so a rename fails this gate first.
     "LeaveBy.shareHeadingBackLabel",
     "LeaveBy.shareAtPierLabel",
     "LeaveBy.shareStillOutLabel",
     "LeaveBy.shareStopLabel",
     "LeaveBy.shareRefusalLine",
-    # Brief 16 K14 / K24. Honest empty plate. Three words on the ViewModel, not
-    # a QML literal, and they do not consume the 23-word chrome budget.
     "Ports.emptyLine",
-    # Brief 23. Trailing action on a port row. A bind, so it spends no chrome
-    # words. The sheet it opens lives under client/qml/ports, outside this scan.
     "Ports.emergencyLabel",
-    # Brief 20 K25, K26. In Town empty plate copy ("No plan for this place yet.").
+    "Ports.inTownLabel",
     "InTown.emptyLine",
-    # Brief 20 PR 2 / PR 5, K25 / K26. The one at-rest line a window paints
-    # (Tell us about you. / Your picks. / Waiting on ... / Offline.), the fixed
-    # control labels, and the number stepper. Binds, not literals, so a rename
-    # fails here first and none of them spends the chrome budget.
     "InTown.statusLine",
     "InTown.beginLabel",
     "InTown.retakeLabel",
@@ -170,7 +128,6 @@ CHROME = {
     "Memories.enrollPromptLine",
     "Memories.confirmMatchLabel",
     "Memories.bannerLine",
-
     "Memories.approveDayLabel",
     "Memories.shareDayLabel",
     "Memories.chooseDayLabel",
@@ -189,26 +146,20 @@ CHROME = {
     "Memories.backLabel",
     "Memories.resetLabel",
     "Memories.noteLabel",
-    # Step 5: the open picture's next/previous and Done. Binds, so they spend no
-    # chrome budget, and a rename fails this gate instead of painting an unknown
-    # string.
     "Memories.nextLabel",
     "Memories.previousLabel",
     "Memories.doneLabel",
     "Memories.allLabel",
     "Memories.shareDayBlockedLine",
-    # Product-spec 14.6. The Drive backup offer on the Memories screen: the two
-    # controls and the two lines under them. All binds, so none spends the
-    # chrome budget, and a rename fails this gate instead of painting an
-    # unknown string. Google Photos is not a choice and names no bind here.
     "Memories.connectDriveLabel",
     "Memories.notNowLabel",
     "Memories.noOffPhoneCopyLine",
     "Memories.driveSpaceLine",
-    # Brief 19 PR 5, the proposed-share gallery. The page title, the two group
-    # titles from product-spec 10.7, both empty plates, the override control and
-    # its undo, and the one line that says the app has no model yet. All binds,
-    # so none of them spends the 23-word chrome budget, and a rename fails here.
+    "Memories.voyageHeaderTitle",
+    "Memories.metricSailedLabel",
+    "Memories.metricCountriesLabel",
+    "Memories.metricDaysLabel",
+    "Memories.metricPortsLabel",
     "Screening.pageTitle",
     "Screening.proposedTitle",
     "Screening.heldBackTitle",
@@ -219,23 +170,12 @@ CHROME = {
     "Screening.overriddenLabel",
     "Screening.notReadyLine",
     "Screening.backLabel",
-    # Brief 15. The capture overlay's list of local takes. Both binds were
-    # invisible to this gate until 2026-09-06: the file was not scanned and
-    # `Capture` was not a name BIND_RE knew, so a rename here failed nothing.
     "Capture.backLabel",
     "Capture.emptyLine",
-    # AWT add-photos / capture toast. Toast empty at rest (transient).
-    # addPhotosLabel is day-header chrome; listed so a rename fails here.
     "Capture.toast",
     "Memories.addPhotosLabel",
-    # Brief 21 K8. Cash envelope empty copy.
     "Money.emptyLine",
-    # Brief 22 K9. Prepare readiness empty copy.
     "Prepare.emptyLine",
-    # The §2.7 skin-category map settings screen. The title, the two buttons,
-    # the None a row shows while it proposes nothing, and the eight category
-    # labels — all binds, so a rename fails this gate instead of painting an
-    # unknown name. Skin choice chips are catalogue display names, not chrome.
     "Settings.mapTitle",
     "Settings.backLabel",
     "Settings.resetLabel",
@@ -248,16 +188,11 @@ CHROME = {
     "Settings.darkNightAtplaceLabel",
     "Settings.darkNightIntransitLabel",
     "Settings.leavebySunLabel",
-    # TDD 01 6.4.13 / step 3.10. app-spec 4.2's persistent frame. Four binds,
-    # every one of them silent when the client has nothing to say: no trip, no
-    # scope row, no inbox, a synced day. They are binds rather than literals so
-    # a rename fails this gate, and because none of them is a fixed word.
     "Chrome.tripLine",
     "Chrome.scopeLabel",
     "Chrome.badgeText",
     "Chrome.statusLine",
     "Chrome.syncFault",
-    # TP-13 trip gate. Empty plate and sheets bind these; no at-rest literals.
     "TripGate.brandLine",
     "TripGate.emptyLine",
     "TripGate.createLabel",
@@ -267,9 +202,9 @@ CHROME = {
     "TripGate.saveLabel",
     "TripGate.cancelLabel",
     "TripGate.settingsLabel",
+    "TripGate.themeSettingsLabel",
     "TripGate.aboutTitle",
     "TripGate.versionLine",
-    # TP-14 Plan home tiles and section head.
     "Plan.tripName",
     "Plan.tripKindLabel",
     "Plan.tripDateSpan",
@@ -280,7 +215,6 @@ CHROME = {
     "Plan.portsSectionLabel",
 }
 
-# Occasion / group body copy. The screen binds these, but they are content.
 CONTENT = {
     "Today.detailTime",
     "Today.detailName",
@@ -299,10 +233,11 @@ CONTENT = {
     "Memories.pickerFallbackLine",
     "Memories.confidenceWord",
     "Memories.reasonLine",
-    # Brief 20 PR 2 / PR 5. The interview prompt and progress line come from
-    # the pack, and the hero and place heading come from the pack and the
-    # look-locked window. Content, not chrome: the words change per place and
-    # per question, so they are pinned by data tests, not by this count.
+    "Memories.voyageDistanceLine",
+    "Memories.voyageCountriesLine",
+    "Memories.voyageDurationLine",
+    "Memories.voyagePortSeaLine",
+    "Memories.voyageSpanLine",
     "InTown.interviewPrompt",
     "InTown.progressLine",
     "InTown.placeHeading",
@@ -312,26 +247,10 @@ CONTENT = {
 
 ALLOWED = CHROME | CONTENT
 
-# `label:` is here as well as `text:` because a bind routed through a reusable
-# component's property is still a bind the screen paints. The destination
-# table's own labels are C++ literals now, so they never reach this pattern - it
-# requires a Today. or LeaveBy. prefix - and they stay counted by NAV_RE below.
-# Any capitalised singleton, not a hand-typed alternation of the ones that
-# existed when this line was last edited. It WAS
-# `Today|LeaveBy|Ports|Pack|Memories|Screening|Chrome`, so a screen bound to a
-# singleton missing from that list had every one of its binds vanish from this
-# gate rather than fail it - which is what happened to `Capture.backLabel`. An
-# unknown name is now a failure, and the failure names it.
-# A bind may be Singleton.prop or Singleton.part.prop. The old pattern
-# stopped at the first dot, so a nested property was invisible to the gate.
 BIND_RE = re.compile(
     r"(?:text|label):\s*([A-Z][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)"
 )
 LITERAL_RE = re.compile(r'text:\s*"([^"]+)"')
-# TDD 01 step 3.8. The destination table moved from app/qml/Destinations.qml to
-# kit/DestinationCatalogue.cpp, so the nav words are read there. NAV_RE is the
-# pattern that reads the nav labels. The C++ test tst_destination_catalogue
-# holds the table itself.
 NAV_RE = re.compile(r'\.label = QStringLiteral\("([^"]+)"\)')
 
 
@@ -351,9 +270,6 @@ def bound_names(qml_text: str) -> list[str]:
 
 DESTINATION_TABLE = ROOT / "kit" / "DestinationCatalogue.cpp"
 destinations = DESTINATION_TABLE.read_text(encoding="utf-8")
-# Only the TabRow block carries nav labels a person reads on the bar. The five
-# app-spec DestinationRow labels are the shortcut vocabulary, not painted
-# chrome, so counting them would charge the budget for words nobody sees.
 tab_block = destinations.split("DestinationCatalogue::tabs()", 1)
 if len(tab_block) != 2:
     print("FAIL word-budget: DestinationCatalogue.cpp has no tabs() table")
