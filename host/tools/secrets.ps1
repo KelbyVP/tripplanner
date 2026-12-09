@@ -29,10 +29,16 @@ function Get-TripPlannerAdminCreds {
   foreach ($path in $candidates) {
     if ($path -and (Test-Path $path)) {
       $sec = Get-Content $path -Raw | ConvertFrom-Json
-      if (-not $sec.email -or -not $sec.password) {
+      $secretPw = ""
+      if ($sec.PSObject.Properties["password_dpapi"] -and $sec.password_dpapi) {
+        $secretPw = Unprotect-TripPlannerText ([string]$sec.password_dpapi)
+      } elseif ($sec.PSObject.Properties["password"] -and $sec.password) {
+        $secretPw = [string]$sec.password
+      }
+      if (-not $sec.email -or -not $secretPw) {
         throw "secrets file $path missing email or password"
       }
-      return @{ Email = [string]$sec.email; Password = [string]$sec.password }
+      return @{ Email = [string]$sec.email; Password = $secretPw }
     }
   }
 

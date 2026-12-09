@@ -76,8 +76,12 @@ function Connect-TripPlannerOps {
   if (-not $PeerHealthUrl) { $PeerHealthUrl = Get-TripPlannerPeerHealth $topo }
 
   $pbRoot = Join-Path $Root "host"
-  $tools = Join-Path $Root "tools"
-  . (Join-Path $tools "secrets.ps1")
+  $tools = Join-Path $pbRoot "tools"
+  $secretsScript = Join-Path $tools "secrets.ps1"
+  if (-not (Test-Path -LiteralPath $secretsScript)) {
+    $secretsScript = Join-Path $PSScriptRoot "secrets.ps1"
+  }
+  . $secretsScript
   $creds = Get-TripPlannerAdminCreds -Root $pbRoot
 
   $body = @{ identity = $creds.Email; password = $creds.Password } | ConvertTo-Json
@@ -135,6 +139,11 @@ function Unprotect-TripPlannerBytes([byte[]]$Blob) {
   Initialize-TripPlannerDpapi
   return [System.Security.Cryptography.ProtectedData]::Unprotect(
     $Blob, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+}
+
+function Protect-TripPlannerText([string]$Plain) {
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($Plain)
+  return [Convert]::ToBase64String((Protect-TripPlannerBytes $bytes))
 }
 
 function Unprotect-TripPlannerText([string]$Stored) {

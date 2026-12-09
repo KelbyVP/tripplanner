@@ -92,6 +92,8 @@ describe("house topology", () => {
     assert.doesNotMatch(entry, /Register-ScheduledTask/)
     const ops = readFileSync(join(tools, "ops-common.ps1"), "utf8")
     assert.match(ops, /function Protect-TripPlannerBytes/)
+    assert.match(ops, /function Protect-TripPlannerText/)
+    assert.match(ops, /\$pbRoot "tools"/)
     assert.match(ops, /function Register-TripPlannerTask/)
     assert.match(ops, /function Get-TripPlannerFieldNames/)
     assert.match(ops, /function Get-TripPlannerPushTokenAudit/)

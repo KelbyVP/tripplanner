@@ -8,6 +8,7 @@ param(
     [string]$QtAndroid = "",
     [string]$QtHost = "",
     [string]$Ninja = "",
+    [string]$WindowsArtifact = "",
     # No hard time limits (Kelby's rule).
     # ShareStallSec: the direct share copy has no time cap; it is treated as
     # hung only after this many seconds with no progress at all, and then the
@@ -86,19 +87,41 @@ if (-not (Test-Path -LiteralPath $distDir)) {
 Copy-Item -LiteralPath $signedApk -Destination (Join-Path $distDir $versionedApkName) -Force
 Copy-Item -LiteralPath $signedApk -Destination (Join-Path $distDir $aliasApkName) -Force
 
+$winStagedPath = ""
+$winName = "TripPlanner-$Version-windows-x64.zip"
+if (-not $WindowsArtifact) {
+    $autoWin = Join-Path $distDir $winName
+    if (Test-Path -LiteralPath $autoWin) { $WindowsArtifact = $autoWin }
+}
+$platformsMap = [ordered]@{
+    "android-arm64" = [ordered]@{
+        url    = "$BaseUrl/$versionedApkName"
+        sha256 = $sha256
+        size   = $apkSize
+    }
+}
+if ($WindowsArtifact -and (Test-Path -LiteralPath $WindowsArtifact)) {
+    $winName = [System.IO.Path]::GetFileName($WindowsArtifact)
+    $winStagedPath = Join-Path $distDir $winName
+    if ($WindowsArtifact -ne $winStagedPath) {
+        Copy-Item -LiteralPath $WindowsArtifact -Destination $winStagedPath -Force
+    }
+    $winSize = (Get-Item -LiteralPath $winStagedPath).Length
+    $winSha256 = (Get-FileHash -LiteralPath $winStagedPath -Algorithm SHA256).Hash.ToLower()
+    $platformsMap["windows-x64"] = [ordered]@{
+        url    = "$BaseUrl/$winName"
+        sha256 = $winSha256
+        size   = $winSize
+    }
+}
+
 # Generate latest.json manifest
 $manifest = [ordered]@{
     version     = $Version
     versionCode = $versionCode
     releasedAt  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     notes       = $Notes
-    platforms   = [ordered]@{
-        "android-arm64" = [ordered]@{
-            url    = "$BaseUrl/$versionedApkName"
-            sha256 = $sha256
-            size   = $apkSize
-        }
-    }
+    platforms   = $platformsMap
 }
 
 $manifestJson = ($manifest | ConvertTo-Json -Depth 5)
@@ -110,11 +133,13 @@ Write-Utf8NoBom -Path $manifestPath -Text $manifestJson
 # stalled. When it does not land, an interactive scheduled task that runs
 # publish-copy.ps1 can. register-publish-copy-task.ps1 makes that task; do not
 # run one pointed at a missing file or at another checkout.
-$shareResult = Copy-ReleaseShare -Share $ServerShare -Sources @(
+$shareSources = @(
     (Join-Path $distDir $versionedApkName),
     (Join-Path $distDir $aliasApkName),
     $manifestPath
-) -StallSec $ShareStallSec
+)
+if ($winStagedPath) { $shareSources += $winStagedPath }
+$shareResult = Copy-ReleaseShare -Share $ServerShare -Sources $shareSources -StallSec $ShareStallSec
 if ($shareResult -ne "copied") {
     $taskOk = $false
     $resultFile = Join-Path $repoRoot "_work\publish-copy-result.txt"

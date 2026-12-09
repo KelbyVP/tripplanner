@@ -27,6 +27,7 @@ private slots:
     void scriptPageAlignsStoredNativeLibraries();
     void failClosedOnMissingPin();
     void failClosedOnEmptyPin();
+    void releaseKeystoreAndV2V3SigningContract();
 
 private:
     static QString clientRoot();
@@ -253,6 +254,23 @@ void TstBuildAndroid::failClosedOnEmptyPin()
     QByteArray out;
     const int code = runScript(tmp.path(), &out);
     QVERIFY2(code != 0, out.constData());
+}
+
+
+void TstBuildAndroid::releaseKeystoreAndV2V3SigningContract()
+{
+    const QByteArray text = readScript();
+    QVERIFY(text.contains("TP_RELEASE_KEYSTORE_PATH"));
+    QVERIFY(text.contains("TP_RELEASE_KEYSTORE_PASSWORD"));
+    QVERIFY(text.contains("TP_RELEASE_KEY_ALIAS"));
+    QVERIFY(text.contains("--v2-signing-enabled"));
+    QVERIFY(text.contains("--v3-signing-enabled"));
+
+    QFile winPkg(QDir(clientRoot()).filePath(QStringLiteral("app/tools/package-windows.ps1")));
+    QVERIFY(winPkg.open(QIODevice::ReadOnly));
+    const QByteArray winBytes = winPkg.readAll();
+    QVERIFY(winBytes.contains("windeployqt.exe"));
+    QVERIFY(winBytes.contains("windows-x64.zip"));
 }
 
 QTEST_MAIN(TstBuildAndroid)
