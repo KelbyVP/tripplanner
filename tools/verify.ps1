@@ -30,7 +30,7 @@
   floor, not as today's tree.
 #>
 param(
-  [int]$Port = 18091,
+  [int]$Port = 0,
   [string]$AdminEmail = "admin@tripplanner.test",
   [string]$AdminPassword = "AdminPass-TripPlanner-01!",
   [double]$MinLineCoverage = 99,
@@ -47,7 +47,12 @@ $pbLeaf = if ($env:OS -eq "Windows_NT") { "pocketbase.exe" } else { "pocketbase"
 $PbExe = [IO.Path]::Combine($Root, "_work", "pb-cache", $pbLeaf)
 $MigDir = [IO.Path]::Combine($Root, "host", "pb_migrations")
 $HookDir = [IO.Path]::Combine($Root, "host", "pb_hooks")
-$TmpRoot = Join-Path $Root "_verify"
+# One scratch folder per run. Two gates at once (a push hook and a publish)
+# used to share _verify: each removed v8-coverage at its own start, and the
+# first to pass deleted the whole _verify tree, including the other run's
+# coverage-includes.txt ("cannot read include list", fail closed).
+$VerifyRoot = Join-Path $Root "_verify"
+$TmpRoot = Join-Path $VerifyRoot ("run_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $DataDir = Join-Path $TmpRoot ("pb_data_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $LogFile = Join-Path $TmpRoot "pocketbase.log"
 $ErrFile = Join-Path $TmpRoot "pocketbase.err"
@@ -534,6 +539,9 @@ try {
       if ($exitCode -eq 0) {
         # Leave nothing behind on success, including the scratch root itself.
         Remove-Item -Recurse -Force $TmpRoot -ErrorAction SilentlyContinue
+        if ((Test-Path $VerifyRoot) -and -not (Get-ChildItem -Force $VerifyRoot | Select-Object -First 1)) {
+          Remove-Item -Force $VerifyRoot -ErrorAction SilentlyContinue
+        }
       } else {
         Write-Host "logs kept in $TmpRoot"
       }

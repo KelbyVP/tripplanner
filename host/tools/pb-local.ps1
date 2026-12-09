@@ -28,21 +28,66 @@
 
 <#
 .SYNOPSIS
-  Free a local port by stopping whatever holds it.
+  Pick a free loopback TCP port.
 .DESCRIPTION
-  A previous run that was killed rather than stopped leaves a listener behind,
-  and PocketBase would then exit early with a bind error that reads like a
-  broken build.
+  Binds 127.0.0.1:0, reads the port the OS assigned, releases it. The caller
+  holds the start lock (Enter-LocalPocketBaseStartLock) from here until its
+  PocketBase is healthy, so no other Start-LocalPocketBase picks the same port
+  in between.
 #>
-function Clear-LocalPocketBasePort {
+function Get-FreeLoopbackPort {
+  $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+  $listener.Start()
+  try {
+    return ([System.Net.IPEndPoint]$listener.LocalEndpoint).Port
+  } finally {
+    $listener.Stop()
+  }
+}
+
+<#
+.SYNOPSIS
+  Machine-wide lock held while a local PocketBase is being started.
+.DESCRIPTION
+  Two gates (a push hook and a publish, or two agents) start their own test
+  PocketBase at the same moment. The lock makes the second wait until the first
+  is listening, so each sees the other's port as taken.
+#>
+function Enter-LocalPocketBaseStartLock {
+  $mutex = [System.Threading.Mutex]::new($false, "Global\TripPlannerLocalPocketBaseStart")
+  try {
+    [void]$mutex.WaitOne([TimeSpan]::FromMinutes(5))
+  } catch [System.Threading.AbandonedMutexException] {
+    # The previous holder died mid-start; the lock is ours now.
+  }
+  return $mutex
+}
+
+function Exit-LocalPocketBaseStartLock {
+  param($Mutex)
+  if ($null -eq $Mutex) { return }
+  try { $Mutex.ReleaseMutex() } catch {}
+  $Mutex.Dispose()
+}
+
+<#
+.SYNOPSIS
+  The process listening on a loopback port, or $null when the port is free.
+.DESCRIPTION
+  Read-only. Start-LocalPocketBase never stops a listener it did not start:
+  that listener may be another gate run's test server or a developer's
+  run-local instance.
+#>
+function Get-LoopbackPortOwner {
   param([Parameter(Mandatory = $true)][int]$Port)
 
-  if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
-    Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue |
-      ForEach-Object {
-        try { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } catch {}
-      }
-  }
+  if (-not (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue)) { return $null }
+  $conn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+  if ($null -eq $conn) { return $null }
+  $proc = Get-Process -Id $conn.OwningProcess -ErrorAction SilentlyContinue
+  $name = if ($proc) { $proc.ProcessName } else { "unknown" }
+  return "pid $($conn.OwningProcess) ($name)"
 }
 
 <#
@@ -234,7 +279,7 @@ function Start-LocalPocketBase {
     [Parameter(Mandatory = $true)][string]$DataDir,
     [Parameter(Mandatory = $true)][string]$MigDir,
     [Parameter(Mandatory = $true)][string]$HookDir,
-    [Parameter(Mandatory = $true)][int]$Port,
+    [int]$Port = 0,
     [Parameter(Mandatory = $true)][string]$AdminEmail,
     [Parameter(Mandatory = $true)][string]$AdminPassword,
     [Parameter(Mandatory = $true)][string]$LogFile,
@@ -243,14 +288,22 @@ function Start-LocalPocketBase {
     [switch]$SkipSuperuser
   )
 
+  $startLock = Enter-LocalPocketBaseStartLock
+  try {
+    if ($Port -le 0) {
+      $Port = Get-FreeLoopbackPort
+    } else {
+      $owner = Get-LoopbackPortOwner -Port $Port
+      if ($owner) {
+        throw "port $Port is already in use by $owner; not stopping it (it may be another gate run or a local instance). Pass -Port 0 to use a free port."
+      }
+    }
+
   Ensure-LocalPocketBase -PbExe $PbExe
   if (-not (Test-Path $PbExe)) {
-    throw "pocketbase.exe missing at $PbExe - download 0.39.5 into pb\"
+  throw "pocketbase.exe missing at $PbExe - download 0.39.5 into pb\"
   }
   if (-not (Test-Path $MigDir)) { throw "migrations missing at $MigDir" }
-
-  Clear-LocalPocketBasePort -Port $Port
-
   # Superuser BEFORE serve - prevents the installer browser popup.
   # -SkipSuperuser is for a restored production copy: the A.5 rehearsal asserts
   # that copy is intact, and a write of its own would be asserting a database it
@@ -303,6 +356,10 @@ function Start-LocalPocketBase {
   if ($hookErrors.Count -gt 0) {
     try { Stop-Process -Id $pbProc.Id -Force; Start-Sleep -Milliseconds 300 } catch {}
     throw ("hook failed to load at boot: " + ($hookErrors -join " | "))
+  }
+
+  } finally {
+    Exit-LocalPocketBaseStartLock -Mutex $startLock
   }
 
   return @{
