@@ -86,6 +86,12 @@ __pycache__/
 app/assets/models/clip_vision_int8.onnx
 app/assets/models/*.onnx.part
 
+# Configure-time hard links. The bytes live in features/travel/qml.
+# app/CMakeLists.txt links them here so qmlcachegen can compile them from
+# the TripPlanner module without a ".." output path.
+/app/qml/components/TravelItemSection.qml
+/app/qml/components/TravelItemCard.qml
+
 .cursor/*
 !.cursor/environment.json
 !.cursor/cloud-start.sh

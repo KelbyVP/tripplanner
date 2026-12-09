@@ -375,64 +375,10 @@ qt_add_qml_module(TripPlannerSkin
         qml/capture/ImportSheet.qml
 )
 
-# The route drawing on a flight card. Its own module so a visible card does
-# not also register the sheets below.
-qt_add_library(TripPlannerRouteMap STATIC)
-target_link_libraries(TripPlannerRouteMap PUBLIC
-    TripPlannerClient
-    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
-tp_forbid_network(TripPlannerRouteMap)
-set_source_files_properties(
-    ${CMAKE_SOURCE_DIR}/features/travel/qml/FlightRouteMap.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/FlightRouteMap.qml")
-qt_add_qml_module(TripPlannerRouteMap
-    URI TripPlanner.RouteMap
-    VERSION 1.0
-    DEPENDENCIES
-        QtQuick
-        QtQuick.Controls
-        QtQuick.Layouts
-        TripPlanner.Skin
-    QML_FILES
-        ${CMAKE_SOURCE_DIR}/features/travel/qml/FlightRouteMap.qml
-)
-
-# Sheets the first frame never shows. Importing them from Skin made every
-# cold open register their compiled documents before Today existed.
-qt_add_library(TripPlannerOverlays STATIC)
-target_link_libraries(TripPlannerOverlays PUBLIC
-    TripPlannerClient
-    TripPlannerRouteMap
-    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
-tp_forbid_network(TripPlannerOverlays)
-set_source_files_properties(
-    ${CMAKE_SOURCE_DIR}/features/onboarding/qml/OnboardingOverlay.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/onboarding/OnboardingOverlay.qml")
-set_source_files_properties(
-    ${CMAKE_SOURCE_DIR}/features/update/qml/UpdateDialog.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/update/UpdateDialog.qml")
-set_source_files_properties(
-    ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemSheet.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/travel/TravelItemSheet.qml")
-qt_add_qml_module(TripPlannerOverlays
-    URI TripPlanner.Overlays
-    VERSION 1.0
-    DEPENDENCIES
-        QtQuick
-        QtQuick.Controls
-        QtQuick.Layouts
-        TripPlanner.Skin
-        TripPlanner.RouteMap
-    QML_FILES
-        ${CMAKE_SOURCE_DIR}/features/onboarding/qml/OnboardingOverlay.qml
-        ${CMAKE_SOURCE_DIR}/features/update/qml/UpdateDialog.qml
-        ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemSheet.qml
-        qml/trip/TripEmptyPlate.qml
-        qml/trip/TripSelectSheet.qml
-        qml/trip/TripCreateSheet.qml
-        qml/trip/AboutSheet.qml
-        qml/conflict/ContestedFieldSheet.qml
-)
+# TripPlannerRouteMap and TripPlannerOverlays are created with their QML
+# modules from the repository root. The route drawing is its own module so a
+# visible card does not also register the sheets. The sheets used to be
+# imported from Skin, so every cold open registered them before Today existed.
 
 qt_add_qml_module(TripPlannerPorts
     URI TripPlanner.Ports
@@ -615,7 +561,6 @@ qt_add_qml_module(TripPlannerInTown
 add_subdirectory(capture-qt)
 add_subdirectory(vision-onnx)
 
-if(TP_BUILD_TESTS)
-    add_subdirectory(tests)
-endif()
+# client/tests links TripPlannerRouteMapplugin. That target is created when
+# the root registers the module, which is after this directory returns.
 

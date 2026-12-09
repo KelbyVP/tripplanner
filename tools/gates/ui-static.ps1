@@ -510,6 +510,13 @@ if (-not (Test-Path $pinTest)) { Write-Fail "missing tst_module_path_pin.ps1" }
 Invoke-Native { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pinTest }
 if ($LASTEXITCODE -ne 0) { Write-Fail "module-path-pin" }
 
+# A QML file registered from outside its module directory makes qmlcachegen
+# emit an output path that contains "..". ninja then fails at mkdir.
+$qmlCacheTest = Join-Path $ClientTools "tst_qmlcache_paths.ps1"
+if (-not (Test-Path $qmlCacheTest)) { Write-Fail "missing tst_qmlcache_paths.ps1" }
+Invoke-Native { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $qmlCacheTest }
+if ($LASTEXITCODE -ne 0) { Write-Fail "qmlcache-paths" }
+
 # 1b) Artwork channel env loader. Isolated; does not read User env.
 $envTest = Join-Path $ClientTools "tst_artwork_channel_env.ps1"
 if (-not (Test-Path $envTest)) { Write-Fail "missing tst_artwork_channel_env.ps1" }

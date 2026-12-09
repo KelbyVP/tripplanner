@@ -50,13 +50,34 @@ set(TP_SYNC_PACK "${CMAKE_SOURCE_DIR}/kit/data/sync_collections/packs/2026.09.1.
 tp_alias_resource("${TP_SYNC_PACK}" "assets/sync/synced_collections.json")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/TpOnnxRuntime.cmake")
 
+# TravelItemSection and TravelItemCard live in features/travel/qml. Listing
+# that path from this directory makes qmlcachegen emit "..". Adding them with
+# qt_target_qml_sources from the repository root cycles the cache .cpp through
+# a tooling target. The link is the same file. The qrc path stays
+# qml/components/. The bytes stay in features/travel/qml.
+function(tp_link_qml_file src dest)
+    # A hard link has no target to resolve, so compare bytes. git replaces
+    # files on checkout, which breaks the link; relink whenever the bytes
+    # differ so the module never compiles a stale copy. Editing src re-runs
+    # configure through CMAKE_CONFIGURE_DEPENDS.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${src}")
+    if(EXISTS "${dest}")
+        file(SHA256 "${src}" _src_hash)
+        file(SHA256 "${dest}" _dest_hash)
+        if(_src_hash STREQUAL _dest_hash)
+            return()
+        endif()
+        file(REMOVE "${dest}")
+    endif()
+    file(CREATE_LINK "${src}" "${dest}")
+endfunction()
+tp_link_qml_file(
+    "${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemSection.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/components/TravelItemSection.qml")
+tp_link_qml_file(
+    "${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemCard.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/components/TravelItemCard.qml")
 
-set_source_files_properties(
-    ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemSection.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/components/TravelItemSection.qml")
-set_source_files_properties(
-    ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemCard.qml
-    PROPERTIES QT_RESOURCE_ALIAS "qml/components/TravelItemCard.qml")
 qt_add_qml_module(TripPlannerCore
     URI TripPlanner
     VERSION 1.0
@@ -73,8 +94,8 @@ qt_add_qml_module(TripPlannerCore
         qml/components/PersistentFrame.qml
         qml/components/NavIcon.qml
         qml/components/ReviewBanner.qml
-        ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemSection.qml
-        ${CMAKE_SOURCE_DIR}/features/travel/qml/TravelItemCard.qml
+        qml/components/TravelItemSection.qml
+        qml/components/TravelItemCard.qml
     RESOURCES
         ${TP_CLIENT_ASSETS}/fixtures/escape_day6.json
         ${TP_CLIENT_ASSETS}/fixtures/escape_full_journey.json

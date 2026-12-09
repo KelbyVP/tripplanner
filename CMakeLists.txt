@@ -79,6 +79,11 @@ include(app/cmake/TpOnnxRuntime.cmake)
 
 add_subdirectory(kit)
 add_subdirectory(client)
+include("${CMAKE_SOURCE_DIR}/kit/cmake/TpRootQmlModules.cmake")
+tp_register_client_qml_modules()
+if(TP_BUILD_TESTS)
+    add_subdirectory(client/tests)
+endif()
 add_subdirectory(host)
 
 file(GLOB _tp_feature_lists CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/features/*/CMakeLists.txt")
