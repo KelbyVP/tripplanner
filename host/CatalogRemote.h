@@ -87,5 +87,12 @@ private:
     QSet<QString> m_knownSegmentIds;
     QSet<QString> m_knownEventIds;
     QSet<QString> m_knownExpenseIds;
+    /// Scope each set above was snapshotted from. A `setScopeId` reload changes
+    /// the store's scope, which is not a user delete; comparing these keeps the
+    /// reload path from pushing or deleting remote rows.
+    QString m_knownTripScope;
+    QString m_knownSegmentScope;
+    QString m_knownEventScope;
+    QString m_knownExpenseScope;
     bool m_applyingRemote{false};
 };

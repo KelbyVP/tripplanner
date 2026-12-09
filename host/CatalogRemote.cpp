@@ -34,6 +34,22 @@ QDate parsePbIsoDate(const QString &raw)
     return QDate::fromString(trimmed.left(10), Qt::ISODate);
 }
 
+/// True when the store is now showing a different scope than the one the id
+/// set was snapshotted from. The store reload itself is not a user edit, so the
+/// caller re-snapshots and returns without pushing or deleting remote rows.
+template <typename Entry>
+bool scopeReloaded(const QString &scope, QString *knownScope, QSet<QString> *knownIds,
+                   const QVector<Entry> &entries)
+{
+    if (scope == *knownScope)
+        return false;
+    *knownScope = scope;
+    knownIds->clear();
+    for (const Entry &entry : entries)
+        knownIds->insert(entry.id);
+    return true;
+}
+
 } // namespace
 
 CatalogRemote::CatalogRemote(QObject *parent)
@@ -86,21 +102,25 @@ void CatalogRemote::syncStoreSnapshots()
 {
     m_knownTripIds.clear();
     if (m_trips) {
+        m_knownTripScope = m_trips->scopeId();
         for (const TripCatalogEntry &t : m_trips->trips())
             m_knownTripIds.insert(t.id);
     }
     m_knownSegmentIds.clear();
     if (m_segments) {
+        m_knownSegmentScope = m_segments->scopeId();
         for (const SegmentCatalogEntry &s : m_segments->segments())
             m_knownSegmentIds.insert(s.id);
     }
     m_knownEventIds.clear();
     if (m_events) {
+        m_knownEventScope = m_events->scopeId();
         for (const DayEventEntry &e : m_events->events())
             m_knownEventIds.insert(e.id);
     }
     m_knownExpenseIds.clear();
     if (m_expenses) {
+        m_knownExpenseScope = m_expenses->scopeId();
         for (const ExpenseEntry &ex : m_expenses->expenses())
             m_knownExpenseIds.insert(ex.id);
     }
@@ -128,8 +148,11 @@ void CatalogRemote::bindStores(TripCatalogStore *trips, SegmentCatalogStore *seg
         connect(m_trips, &TripCatalogStore::tripsChanged, this, [this]() {
             if (m_applyingRemote || !m_trips)
                 return;
+            const QVector<TripCatalogEntry> entries = m_trips->trips();
+            if (scopeReloaded(m_trips->scopeId(), &m_knownTripScope, &m_knownTripIds, entries))
+                return;
             QSet<QString> current;
-            for (const TripCatalogEntry &t : m_trips->trips()) {
+            for (const TripCatalogEntry &t : entries) {
                 current.insert(t.id);
                 if (!m_knownTripIds.contains(t.id) && t.fixtureKey.isEmpty() && isPbRecordId(t.id))
                     pushTrip(t);
@@ -141,8 +164,12 @@ void CatalogRemote::bindStores(TripCatalogStore *trips, SegmentCatalogStore *seg
         connect(m_segments, &SegmentCatalogStore::segmentsChanged, this, [this]() {
             if (m_applyingRemote || !m_segments)
                 return;
+            const QVector<SegmentCatalogEntry> entries = m_segments->segments();
+            if (scopeReloaded(m_segments->scopeId(), &m_knownSegmentScope, &m_knownSegmentIds,
+                              entries))
+                return;
             QSet<QString> current;
-            for (const SegmentCatalogEntry &s : m_segments->segments()) {
+            for (const SegmentCatalogEntry &s : entries) {
                 current.insert(s.id);
                 if (!m_knownSegmentIds.contains(s.id) && isPbRecordId(s.id) && isPbRecordId(s.tripId))
                     pushSegment(s);
@@ -154,8 +181,11 @@ void CatalogRemote::bindStores(TripCatalogStore *trips, SegmentCatalogStore *seg
         connect(m_events, &DayEventStore::eventsChanged, this, [this]() {
             if (m_applyingRemote || !m_events)
                 return;
+            const QVector<DayEventEntry> entries = m_events->events();
+            if (scopeReloaded(m_events->scopeId(), &m_knownEventScope, &m_knownEventIds, entries))
+                return;
             QSet<QString> current;
-            for (const DayEventEntry &e : m_events->events()) {
+            for (const DayEventEntry &e : entries) {
                 current.insert(e.id);
                 if (!m_knownEventIds.contains(e.id) && isPbRecordId(e.id) && isPbRecordId(e.tripId))
                     pushDayEvent(e);
@@ -171,8 +201,12 @@ void CatalogRemote::bindStores(TripCatalogStore *trips, SegmentCatalogStore *seg
         connect(m_expenses, &ExpenseStore::expensesChanged, this, [this]() {
             if (m_applyingRemote || !m_expenses)
                 return;
+            const QVector<ExpenseEntry> entries = m_expenses->expenses();
+            if (scopeReloaded(m_expenses->scopeId(), &m_knownExpenseScope, &m_knownExpenseIds,
+                              entries))
+                return;
             QSet<QString> current;
-            for (const ExpenseEntry &ex : m_expenses->expenses()) {
+            for (const ExpenseEntry &ex : entries) {
                 current.insert(ex.id);
                 if (!m_knownExpenseIds.contains(ex.id) && isPbRecordId(ex.id))
                     pushExpense(ex);
