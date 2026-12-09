@@ -297,6 +297,9 @@ TestCase {
         card.model = entryFixture
         var row2 = findNamed(item, "reqRow2")
         verify(row2)
+        // Tap the row where it is painted: the Column positions the new rows on
+        // the next polish, and before that row2 still sits under the top switch.
+        waitForRendering(w.contentItem)
         mouseClick(row2, row2.width / 2, row2.height / 2)
         var why = findNamed(item, "readinessWhy")
         compare(why.visible, true)
