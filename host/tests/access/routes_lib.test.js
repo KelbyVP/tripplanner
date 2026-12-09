@@ -249,6 +249,18 @@ describe("POST /api/tp/invite", () => {
     assert.deepEqual(app.findRecordById("scopes", "scopeA").get("members"), ["kelby"])
   })
 
+  it("refuses to bind an invite to another user's existing email (error)", () => {
+    const app = seedForInvite()
+    app.rows.get("users").push(makeRecord("users", { id: "jill", email: "jill@test" }))
+    const e = makeEvent(app, {
+      auth: authUser("kelby"),
+      body: { email: "jill@test", home_scope: "scopeA" },
+    })
+    assert.throws(() => routes.postInvite(e), /already belongs to another user/)
+    assert.equal(app.list("invites").length, 0)
+    assert.deepEqual(app.findRecordById("scopes", "scopeA").get("members"), ["kelby"])
+  })
+
   it("gives up rather than reuse a taken code (boundary)", () => {
     const app = seedForInvite()
     // Every draw returns the same four words, and one invite already holds that

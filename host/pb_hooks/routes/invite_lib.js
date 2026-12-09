@@ -64,6 +64,26 @@ function editorScopesFor(body) {
   return cleanScopeIds(explicit.concat(granted))
 }
 
+/**
+ * Why an invite may not bind to an account the email already names.
+ *
+ * Minting an invite for someone else's existing account is the first half of a
+ * token exchange: `postRegister` is unauthenticated and answers with
+ * `newAuthToken()` for the invite's user, so binding to an account the caller
+ * does not own would let the caller mint that account's token. A brand-new
+ * email (no user yet) and the caller's own account are both fine.
+ *
+ * @param {string} existingUserId the id the email already resolves to, or ""
+ * @param {string} callerId the authenticated caller
+ * @returns {string} "" when the bind is allowed
+ */
+function bindConflict(existingUserId, callerId) {
+  var existing = String(existingUserId || "").trim()
+  if (!existing) return ""
+  if (existing === String(callerId || "").trim()) return ""
+  return "invite: that email already belongs to another user"
+}
+
 function decideInvite(body, ownedScopes) {
   var v = body && typeof body === "object" && !Array.isArray(body) ? body : {}
   var owned = Array.isArray(ownedScopes) ? ownedScopes : []
@@ -144,6 +164,7 @@ module.exports = {
   wantsAutoHomeScope: wantsAutoHomeScope,
   cleanScopeIds: cleanScopeIds,
   editorScopesFor: editorScopesFor,
+  bindConflict: bindConflict,
   decideInvite: decideInvite,
   decideRegister: decideRegister,
   deviceBodyFor: deviceBodyFor,

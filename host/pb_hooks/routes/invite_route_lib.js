@@ -47,6 +47,8 @@ function postInvite(e) {
 
   var email = String(body.email).trim()
   var invitee = findUserByEmail(e.app, email)
+  var conflict = inviteLib.bindConflict(invitee ? invitee.id : "", userId)
+  if (conflict) badRequest([conflict])
   if (!invitee) invitee = createUser(e.app, email, String(body.name || ""))
   var inviteeId = String(invitee.id)
 
