@@ -8,6 +8,7 @@
 #include <QIODevice>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 
 namespace {
 
@@ -26,6 +27,14 @@ QString tokenRefFor(const QString &scopeId)
 // bytes, hand them to the sync putFile, and run done before returning. This is
 // what a plan with no wire (or a fake wire) runs, so the pass works without
 // reaching for Qt Network - which the client tree refuses.
+void DriveTransport::queryFreeBytesAsync(const DriveBackupTarget &target,
+                                         const std::function<void(qint64)> &done)
+{
+    const qint64 free = freeBytes(target);
+    if (done)
+        done(free);
+}
+
 void DriveTransport::putFileLater(const DriveBackupTarget &target,
                                   const CaptureRecord &row,
                                   const QString &absolutePath,
@@ -233,8 +242,22 @@ void DriveBackupController::refreshFree(const QString &scopeId)
         return;
     }
     const DriveBackupTarget target = m_targets.value(scopeId);
-    const qint64 free = m_transport->freeBytes(target);
-    m_freeCache.insert(scopeId, free);
+    const qint64 syncFree = m_transport->freeBytes(target);
+    if (syncFree >= 0) {
+        m_freeCache.insert(scopeId, syncFree);
+        return;
+    }
+    if (!m_freeCache.contains(scopeId))
+        m_freeCache.insert(scopeId, -1);
+    QPointer<DriveBackupController> self(this);
+    m_transport->queryFreeBytesAsync(target, [self, scopeId](qint64 asyncFree) {
+        if (!self)
+            return;
+        if (self->m_freeCache.value(scopeId, -1) != asyncFree) {
+            self->m_freeCache.insert(scopeId, asyncFree);
+            emit self->backupChanged();
+        }
+    });
 }
 
 qint64 DriveBackupController::queryFreeBytes(const QString &scopeId)
@@ -266,12 +289,17 @@ void DriveBackupController::startPass(const QString &scopeId)
             continue;
         }
         const QString absolutePath = QDir(m_index->mediaRoot()).filePath(row.path);
+        QPointer<DriveBackupController> self(this);
+        const QString recordId = row.id;
         m_transport->putFileLater(
             target, row, absolutePath,
-            [this, row](bool ok) {
-                m_index->setBackupState(row.id,
-                                        ok ? QStringLiteral("uploaded")
-                                           : QStringLiteral("failed"));
+            [self, recordId](bool ok) {
+                if (!self || !self->m_index)
+                    return;
+                self->m_index->setBackupState(recordId,
+                                              ok ? QStringLiteral("uploaded")
+                                                 : QStringLiteral("failed"));
+                emit self->backupChanged();
             });
     }
     emit backupChanged();

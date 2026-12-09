@@ -48,6 +48,8 @@ public:
     /// controller caches a free-space answer through refreshFree and the
     /// report reads only that cache.
     qint64 freeBytes(const DriveBackupTarget &target) override;
+    void queryFreeBytesAsync(const DriveBackupTarget &target,
+                             const std::function<void(qint64)> &done) override;
 
     /// The real upload. Opens `absolutePath` on a worker, builds the multipart
     /// body, and posts it to the Drive files API. `done` fires with true when

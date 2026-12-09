@@ -11,6 +11,7 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QSignalSpy>
 #include <QDir>
 #include <QFile>
 #include <QIODevice>
@@ -127,6 +128,7 @@ private slots:
     void aSecondDrainSkipsWhatAlreadyUploaded();
     void drainWithoutAWireLeavesTheRowPending();
     void aRefusedSaveMarksTheReturnedRowsFailed();
+    void asyncQuotaAndDeferredUploadNotifyBackupChanged();
 };
 
 void TstDriveBackup::eachScopeBacksUpToItsOwnDrive()
@@ -734,6 +736,64 @@ void TstDriveBackup::emptyPassUploadsRowsOfTheResolvedScope()
     QCOMPARE(h.transport.puts.size(), 1);
     QCOMPARE(h.transport.puts.at(0).rowId, QStringLiteral("row_device"));
     QCOMPARE(h.transport.puts.at(0).scopeId, QStringLiteral("scope_d"));
+}
+
+
+namespace {
+class AsyncStubDriveTransport : public DriveTransport
+{
+public:
+    qint64 nextAsyncQuota = 500;
+    std::function<void(qint64)> pendingQuota;
+    std::function<void(bool)> pendingUpload;
+
+    bool putFile(const DriveBackupTarget &, const CaptureRecord &, const QByteArray &) override
+    {
+        return false;
+    }
+    qint64 freeBytes(const DriveBackupTarget &) override { return -1; }
+    void queryFreeBytesAsync(const DriveBackupTarget &,
+                             const std::function<void(qint64)> &done) override
+    {
+        pendingQuota = done;
+    }
+    void putFileLater(const DriveBackupTarget &, const CaptureRecord &, const QString &,
+                      const std::function<void(bool)> &done) override
+    {
+        pendingUpload = done;
+    }
+};
+} // namespace
+
+void TstDriveBackup::asyncQuotaAndDeferredUploadNotifyBackupChanged()
+{
+    Harness h;
+    AsyncStubDriveTransport asyncWire;
+    h.backup.setTransport(&asyncWire);
+    QVERIFY(h.backup.connectTarget(QStringLiteral("scope_async"),
+                                   QStringLiteral("google_drive"),
+                                   QStringLiteral("kelby@example.com"),
+                                   QStringLiteral("fld_1"),
+                                   QStringLiteral("tok_1")));
+    QVERIFY(h.seed(QStringLiteral("photo"), QStringLiteral("cap_small"),
+                   QStringLiteral("scope_async"), 120));
+
+    QSignalSpy spy(&h.backup, &DriveBackupController::backupChanged);
+    h.backup.refreshFree(QStringLiteral("scope_async"));
+    QCOMPARE(h.backup.spaceReport(QStringLiteral("scope_async")).freeBytes, qint64(-1));
+    QVERIFY(bool(asyncWire.pendingQuota));
+    asyncWire.pendingQuota(500);
+    QCOMPARE(h.backup.spaceReport(QStringLiteral("scope_async")).freeBytes, qint64(500));
+    QVERIFY(h.backup.spaceReport(QStringLiteral("scope_async")).fits);
+    QCOMPARE(spy.count(), 1);
+
+    h.backup.startPass(QStringLiteral("scope_async"));
+    const int afterStart = spy.count();
+    QVERIFY(bool(asyncWire.pendingUpload));
+    asyncWire.pendingUpload(true);
+    QCOMPARE(h.index.get(QStringLiteral("cap_small")).backup, QStringLiteral("uploaded"));
+    QCOMPARE(h.backup.spaceReport(QStringLiteral("scope_async")).neededBytes, qint64(0));
+    QVERIFY(spy.count() > afterStart);
 }
 
 QTEST_MAIN(TstDriveBackup)

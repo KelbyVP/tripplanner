@@ -9,6 +9,7 @@
 #include "DriveTokenVault.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QEventLoop>
 #include <QJsonObject>
@@ -171,6 +172,10 @@ void DriveUploadTransport::refresh(
     m_http.refresh(refreshToken, oauthClientId(),
                    [this, scopeId, completion](const DriveParsedToken &parsed) {
                        if (!parsed.ok) {
+                           if (parsed.refusal == QLatin1String("invalid_grant")
+                               && m_onGrantRevoked && !scopeId.isEmpty()) {
+                               m_onGrantRevoked(scopeId);
+                           }
                            if (m_lastState.isEmpty())
                                m_lastState = QStringLiteral("refresh_refused");
                            if (completion)
@@ -271,6 +276,12 @@ QString DriveUploadTransport::resolveToken(const DriveBackupTarget &target)
         QJsonDocument::fromJson(got.value().toUtf8()).object();
     if (!record.contains(QStringLiteral("access_token")))
         return {};
+    if (record.contains(QStringLiteral("expires_at"))) {
+        const qint64 expiresAt = static_cast<qint64>(
+            record.value(QStringLiteral("expires_at")).toDouble());
+        if (expiresAt > 0 && QDateTime::currentSecsSinceEpoch() >= expiresAt)
+            return {};
+    }
     return record.value(QStringLiteral("access_token")).toString();
 }
 
@@ -296,6 +307,34 @@ qint64 DriveUploadTransport::freeBytes(const DriveBackupTarget &target)
     // the report reads only that cache, so this is never reached by a pass.
     m_lastState.clear();
     return -1;
+}
+
+void DriveUploadTransport::queryFreeBytesAsync(
+    const DriveBackupTarget &target, const std::function<void(qint64)> &done)
+{
+    auto askQuota = [this, done](const QString &access) {
+        if (access.isEmpty()) {
+            if (done)
+                done(-1);
+            return;
+        }
+        m_http.storageQuota(access, done);
+    };
+    if (m_accessRefresher) {
+        m_accessRefresher(askQuota);
+        return;
+    }
+    if (target.tokenRef.isEmpty()) {
+        if (done)
+            done(-1);
+        return;
+    }
+    const QString access = resolveToken(target);
+    if (!access.isEmpty()) {
+        askQuota(access);
+        return;
+    }
+    refresh(target.scopeId, askQuota);
 }
 
 void DriveUploadTransport::deliverRead(const DriveBackupTarget &target, bool opened,
@@ -325,13 +364,33 @@ void DriveUploadTransport::deliverRead(const DriveBackupTarget &target, bool ope
                     done(false);
                 return;
             }
-            m_http.uploadFile(access, target.folderId, target.scopeId, multipart,
-                              [this, done](bool ok) {
-                                  m_lastState = ok ? QStringLiteral("uploaded")
-                                                   : QStringLiteral("http_error");
-                                  if (done)
-                                      done(ok);
-                              });
+            m_http.uploadFileWithStatus(
+                access, target.folderId, target.scopeId, multipart,
+                [this, target, multipart, done](bool ok, int status, bool invalidGrant) {
+                    if (!ok && status == 401 && !invalidGrant && m_accessRefresher) {
+                        m_accessRefresher([this, target, multipart, done](const QString &fresh) {
+                            if (fresh.isEmpty()) {
+                                m_lastState = QStringLiteral("http_error");
+                                if (done)
+                                    done(false);
+                                return;
+                            }
+                            m_http.uploadFile(
+                                fresh, target.folderId, target.scopeId, multipart,
+                                [this, done](bool retryOk) {
+                                    m_lastState = retryOk ? QStringLiteral("uploaded")
+                                                          : QStringLiteral("http_error");
+                                    if (done)
+                                        done(retryOk);
+                                });
+                        });
+                        return;
+                    }
+                    m_lastState = ok ? QStringLiteral("uploaded")
+                                     : QStringLiteral("http_error");
+                    if (done)
+                        done(ok);
+                });
         });
         return;
     }
@@ -354,17 +413,33 @@ void DriveUploadTransport::deliverRead(const DriveBackupTarget &target, bool ope
             done(false);
         return;
     }
-    // One refresh once: if the cached access token is a record we resolve it;
-    // otherwise we refresh and parse with refresh=true (missing scope legal).
+    // One refresh once: if the cached access token is unexpired we try it first
+    // (and refresh+retry once on HTTP 401); if expired or absent we refresh up front.
     const QString access = resolveToken(target);
     if (!access.isEmpty()) {
-        m_http.uploadFile(access, target.folderId, target.scopeId, multipart,
-                          [this, done](bool ok) {
-                              m_lastState = ok ? QStringLiteral("uploaded")
-                                               : QStringLiteral("http_error");
-                              if (done)
-                                  done(ok);
-                          });
+        m_http.uploadFileWithStatus(
+            access, target.folderId, target.scopeId, multipart,
+            [this, target, multipart, done, fireGrantRevokedIf](
+                bool ok, int status, bool invalidGrant) {
+                if (!ok && status == 401 && !invalidGrant
+                    && !refreshTokenFor(target.scopeId).isEmpty()) {
+                    refresh(target.scopeId, [this, done, fireGrantRevokedIf](const QString &fresh) {
+                        if (fresh.isEmpty()) {
+                            if (m_lastState.isEmpty())
+                                m_lastState = QStringLiteral("http_error");
+                            if (done)
+                                done(false);
+                            return;
+                        }
+                        fireGrantRevokedIf(fresh);
+                    });
+                    return;
+                }
+                m_lastState = ok ? QStringLiteral("uploaded")
+                                 : QStringLiteral("http_error");
+                if (done)
+                    done(ok);
+            });
         return;
     }
     refresh(target.scopeId, fireGrantRevokedIf);

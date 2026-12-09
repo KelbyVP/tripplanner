@@ -1,5 +1,6 @@
 #include "DriveTokenVault.h"
 
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRandomGenerator>
@@ -28,6 +29,11 @@ QString encodeTokenRecord(const QString &access, const QString &refresh,
     record.insert(QStringLiteral("access_token"), access);
     record.insert(QStringLiteral("refresh_token"), refresh);
     record.insert(QStringLiteral("expires_in"), expiresIn);
+    if (expiresIn > 0) {
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        const qint64 skew = expiresIn > 60 ? 60 : 0;
+        record.insert(QStringLiteral("expires_at"), now + expiresIn - skew);
+    }
     record.insert(QStringLiteral("scope"), scope);
     return QString::fromUtf8(QJsonDocument(record).toJson(QJsonDocument::Compact));
 }

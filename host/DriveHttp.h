@@ -44,6 +44,11 @@ public:
     void accountLabel(const QString &accessToken,
                       const std::function<void(const QString &accountId)> &completion);
 
+    /// Queries Drive storageQuota (limit - usage), completing with -1 when
+    /// unlimited or unavailable.
+    void storageQuota(const QString &accessToken,
+                      const std::function<void(qint64 freeBytes)> &completion);
+
     /// Refreshes a token. `completion` gets the parsed token record (refresh
     /// response: a missing scope is legal), or a refused record. When Google
     /// answers invalid_grant, the transport reads it and fires onGrantRevoked.
@@ -57,6 +62,13 @@ public:
     void uploadFile(const QString &accessToken, const QString &folderId,
                     const QString &scopeId, const QByteArray &multipart,
                     const std::function<void(bool)> &done);
+
+    void uploadFileWithStatus(
+        const QString &accessToken, const QString &folderId,
+        const QString &scopeId, const QByteArray &multipart,
+        const std::function<void(bool ok, int status, bool invalidGrant)> &done);
+
+    QString uploadEndpoint() const { return m_uploadEndpoint; }
 
     /// Test-only: point the token, files, and about endpoints at a scripted
     /// local server so a test can prove the async ordering without the real
@@ -76,6 +88,7 @@ private:
     int m_timeoutMs;
     QString m_tokenEndpoint;
     QString m_filesEndpoint;
+    QString m_uploadEndpoint;
     QString m_aboutEndpoint;
     int m_nextId{0};
     bool m_dying{false};

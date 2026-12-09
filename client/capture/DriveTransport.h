@@ -53,6 +53,13 @@ public:
     /// refreshFree and never reads this.
     virtual qint64 freeBytes(const DriveBackupTarget &target) = 0;
 
+    /// Asynchronous free-space query seam. The default implementation forwards
+    /// synchronously to freeBytes(target) so fake transports work unchanged,
+    /// while the production wire queries Google Drive about?fields=storageQuota
+    /// without blocking an event loop.
+    virtual void queryFreeBytesAsync(const DriveBackupTarget &target,
+                                     const std::function<void(qint64)> &done);
+
     /// The real upload seam. `absolutePath` is the capture file the plan
     /// opened; the wire opens it on a worker and posts a multipart body.
     /// `done(true)` when the bytes were accepted, `done(false)` when the open

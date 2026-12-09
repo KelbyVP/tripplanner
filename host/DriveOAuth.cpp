@@ -108,10 +108,11 @@ QByteArray driveUploadBody(const QString &fileName, const QString &folderId,
     const QByteArray dash = QByteArrayLiteral("--");
     const QByteArray crlf = QByteArrayLiteral("\r\n");
 
-    const QJsonObject metadataObj{
+    QJsonObject metadataObj{
         {QStringLiteral("name"), fileName},
-        {QStringLiteral("parents"), QJsonArray{folderId}},
     };
+    if (!folderId.trimmed().isEmpty())
+        metadataObj.insert(QStringLiteral("parents"), QJsonArray{folderId});
     const QByteArray metadata =
         QJsonDocument(metadataObj).toJson(QJsonDocument::Compact);
 

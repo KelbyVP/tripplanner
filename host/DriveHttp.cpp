@@ -9,6 +9,8 @@
 #include <QUrl>
 #include <QUrlQuery>
 
+#include <algorithm>
+
 namespace {
 
 // Google Drive and Google Photos are two different products (product-spec
@@ -21,6 +23,7 @@ const char kAboutEndpoint[] =
 // The Drive files API, where the traveler's own backup folder is found and
 // made under the same drive.file scope the upload uses.
 const char kFilesEndpoint[] = "https://www.googleapis.com/drive/v3/files";
+const char kUploadEndpoint[] = "https://www.googleapis.com/upload/drive/v3/files";
 const char kFolderMime[] = "application/vnd.google-apps.folder";
 const char kDriveFolderName[] = "Are We There Yet";
 
@@ -30,6 +33,7 @@ DriveHttp::DriveHttp(int timeoutMs)
     : m_timeoutMs(timeoutMs)
     , m_tokenEndpoint(QLatin1String(kTokenEndpoint))
     , m_filesEndpoint(QLatin1String(kFilesEndpoint))
+    , m_uploadEndpoint(QLatin1String(kUploadEndpoint))
     , m_aboutEndpoint(QLatin1String(kAboutEndpoint))
 {
 }
@@ -40,6 +44,7 @@ void DriveHttp::setScriptEndpoints(const QString &tokenUrl,
 {
     m_tokenEndpoint = tokenUrl;
     m_filesEndpoint = filesUrl;
+    m_uploadEndpoint = filesUrl;
     m_aboutEndpoint = aboutUrl;
 }
 
@@ -181,6 +186,54 @@ void DriveHttp::accountLabel(const QString &accessToken,
                      [this, id, reply]() { onReplyFinished(id, reply); });
 }
 
+
+void DriveHttp::storageQuota(const QString &accessToken,
+                             const std::function<void(qint64)> &completion)
+{
+    QUrl aboutUrl{m_aboutEndpoint};
+    aboutUrl.setQuery(QStringLiteral("fields=storageQuota"));
+    QNetworkRequest request(aboutUrl);
+    request.setTransferTimeout(m_timeoutMs);
+    request.setRawHeader("Authorization",
+                         QByteArray("Bearer ") + accessToken.toUtf8());
+
+    QNetworkReply *reply = m_nam.get(request);
+    const QString id = QStringLiteral("q%1").arg(++m_nextId);
+    m_handlers.insert(id, [completion](QNetworkReply *r) {
+        const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        qint64 freeBytes = -1;
+        if (status == 200) {
+            const QJsonObject quota = QJsonDocument::fromJson(r->readAll())
+                                          .object()
+                                          .value(QStringLiteral("storageQuota"))
+                                          .toObject();
+            auto parseInt64 = [](const QJsonValue &v, bool *okOut) -> qint64 {
+                if (v.isString())
+                    return v.toString().toLongLong(okOut);
+                if (v.isDouble()) {
+                    *okOut = true;
+                    return static_cast<qint64>(v.toDouble());
+                }
+                *okOut = false;
+                return -1;
+            };
+            bool hasLimit = false;
+            bool hasUsage = false;
+            const qint64 limit = parseInt64(quota.value(QStringLiteral("limit")), &hasLimit);
+            const qint64 usage = parseInt64(quota.value(QStringLiteral("usage")), &hasUsage);
+            if (hasLimit && limit > 0) {
+                const qint64 used = hasUsage && usage > 0 ? usage : 0;
+                freeBytes = std::max<qint64>(0, limit - used);
+            }
+        }
+        if (completion)
+            completion(freeBytes);
+        r->deleteLater();
+    });
+    QObject::connect(reply, &QNetworkReply::finished, &m_nam,
+                     [this, id, reply]() { onReplyFinished(id, reply); });
+}
+
 void DriveHttp::refresh(const QString &refreshToken, const QString &clientId,
                         const std::function<void(const DriveParsedToken &)> &completion)
 {
@@ -194,11 +247,18 @@ void DriveHttp::refresh(const QString &refreshToken, const QString &clientId,
     const QString id = QStringLiteral("r%1").arg(++m_nextId);
     m_handlers.insert(id, [completion](QNetworkReply *r) {
         const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        // The refresh answer parses as a token response with refresh=true, so
-        // a missing scope is legal (the consent's drive.file scope was kept).
-        const DriveParsedToken parsed = status == 200
-            ? driveParseTokenResponse(r->readAll(), /*refresh=*/true)
-            : DriveParsedToken{};
+        const QByteArray raw = r->readAll();
+        DriveParsedToken parsed;
+        if (status == 200) {
+            parsed = driveParseTokenResponse(raw, /*refresh=*/true);
+        } else {
+            const QString err = QJsonDocument::fromJson(raw)
+                                    .object()
+                                    .value(QStringLiteral("error"))
+                                    .toString();
+            if (!err.isEmpty())
+                parsed.refusal = err;
+        }
         if (completion)
             completion(parsed);
         r->deleteLater();
@@ -211,7 +271,20 @@ void DriveHttp::uploadFile(const QString &accessToken, const QString &folderId,
                            const QString &scopeId, const QByteArray &multipart,
                            const std::function<void(bool)> &done)
 {
-    QUrl url{m_filesEndpoint};
+    uploadFileWithStatus(accessToken, folderId, scopeId, multipart,
+                         [done](bool ok, int, bool) {
+                             if (done)
+                                 done(ok);
+                         });
+}
+
+void DriveHttp::uploadFileWithStatus(
+    const QString &accessToken, const QString &folderId,
+    const QString &scopeId, const QByteArray &multipart,
+    const std::function<void(bool, int, bool)> &done)
+{
+    Q_UNUSED(folderId);
+    QUrl url{m_uploadEndpoint};
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("uploadType"), QStringLiteral("multipart"));
     query.addQueryItem(QStringLiteral("fields"), QStringLiteral("id"));
@@ -229,6 +302,7 @@ void DriveHttp::uploadFile(const QString &accessToken, const QString &folderId,
     m_handlers.insert(id, [this, done, scope](QNetworkReply *r) {
         const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const bool ok = status == 200 || status == 201;
+        bool invalidGrant = false;
         // An invalid_grant means the refresh token is no longer any good: the
         // scope that owned it must be cleared, and the transport tells the
         // caller through onGrantRevoked - it never reaches into the plan.
@@ -238,12 +312,14 @@ void DriveHttp::uploadFile(const QString &accessToken, const QString &folderId,
                                       .object()
                                       .value(QStringLiteral("error"))
                                       .toString();
-            if (error == QLatin1String("invalid_grant") && m_onGrantRevoked
-                && !scope.isEmpty())
-                m_onGrantRevoked(scope);
+            if (error == QLatin1String("invalid_grant")) {
+                invalidGrant = true;
+                if (m_onGrantRevoked && !scope.isEmpty())
+                    m_onGrantRevoked(scope);
+            }
         }
         if (done)
-            done(ok);
+            done(ok, status, invalidGrant);
         r->deleteLater();
     });
     QObject::connect(reply, &QNetworkReply::finished, &m_nam,

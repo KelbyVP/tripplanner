@@ -36,6 +36,7 @@
 
 #include "DriveConsentSignIn.h"
 #include "DriveOAuth.h"
+#include "DriveTokenVault.h"
 #include "DriveUploadTransport.h"
 #include "capture/DriveTransport.h"
 #include "store/FileKeyValueStore.h"
@@ -236,6 +237,8 @@ private slots:
     void aRefusedExchangeCompletesTheRedirectWithNoConsent();
     void aScriptedOpenerThatRefusesCompletesAsNoConsent();
     void anOpenedConsentIsThePendingOneUntilItIsClearedOrReplaced();
+    void uploadEndpointAndEmptyFolderParentContract();
+    void expiredToken401RetryRefreshInvalidGrantAndAsyncQuota();
 };
 
 void TstDriveTransport::unsetEnvironmentConsentsAsTheRegisteredClient()
@@ -1420,7 +1423,7 @@ void TstDriveTransport::anInvalidGrantTellsTheListener()
         target.tokenRef = ref;
         CaptureRecord row;
         row.mime = QStringLiteral("image/jpeg");
-        transport.putFileLater(target, row, path, [&](bool ok) {
+        transport.putFileLater(target, row, path, [finished, uploaded](bool ok) {
             *uploaded = ok;
             *finished = true;
         });
@@ -1784,6 +1787,179 @@ void TstDriveTransport::anOpenedConsentIsThePendingOneUntilItIsClearedOrReplaced
 
     setDriveConsentPending(nullptr);
     QVERIFY(driveConsentPending() == nullptr);
+}
+
+
+void TstDriveTransport::uploadEndpointAndEmptyFolderParentContract()
+{
+    DriveHttp http;
+    QCOMPARE(http.uploadEndpoint(),
+             QStringLiteral("https://www.googleapis.com/upload/drive/v3/files"));
+
+    const QByteArray rootUpload = driveUploadBody(
+        QStringLiteral("shot.jpg"), QString(), QStringLiteral("image/jpeg"),
+        QByteArrayLiteral("BYTES"));
+    QVERIFY(!rootUpload.contains("\"parents\""));
+    QVERIFY(rootUpload.contains("\"name\":\"shot.jpg\""));
+
+    const QByteArray folderUpload = driveUploadBody(
+        QStringLiteral("shot.jpg"), QStringLiteral("fld_123"), QStringLiteral("image/jpeg"),
+        QByteArrayLiteral("BYTES"));
+    QVERIFY(folderUpload.contains("\"parents\":[\"fld_123\"]"));
+}
+
+void TstDriveTransport::expiredToken401RetryRefreshInvalidGrantAndAsyncQuota()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = writeBytes(tmp.path(), QStringLiteral("shot.jpg"),
+                                    QByteArrayLiteral("RETRYJPEG"));
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+
+    // 1. Expired expires_at triggers proactive refresh before upload
+    {
+        const QString ref = QStringLiteral("tripplanner.drive.token.scope_exp");
+        const QString expiredRec = QStringLiteral(
+            "{\"access_token\":\"ya29.expired\",\"refresh_token\":\"ref-1\","
+            "\"expires_in\":3600,\"expires_at\":1000,\"scope\":\"drive.file\"}");
+        QVERIFY(secrets.setSecret(ref, expiredRec).ok());
+
+        LocalHttpServer http;
+        QVERIFY(http.start());
+        http.script(QStringLiteral("POST"), QStringLiteral("/token"), 200,
+                    QByteArrayLiteral("{\"access_token\":\"ya29.fresh\","
+                                      "\"expires_in\":3600,\"token_type\":\"Bearer\"}"));
+        http.script(QStringLiteral("POST"), QStringLiteral("/files"), 200,
+                    QByteArrayLiteral("{\"id\":\"f_ok\"}"));
+        http.script(QStringLiteral("GET"), QStringLiteral("/about"), 200,
+                    QByteArrayLiteral("{\"storageQuota\":{\"limit\":\"15000000000\","
+                                      "\"usage\":\"5000000000\"}}"));
+
+        DriveUploadTransport transport(secrets);
+        transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                     http.baseUrl().toString() + QStringLiteral("/files"),
+                                     http.baseUrl().toString() + QStringLiteral("/about"));
+        DriveBackupTarget target;
+        target.scopeId = QStringLiteral("scope_exp");
+        target.folderId = QStringLiteral("folder-1");
+        target.tokenRef = ref;
+
+        qint64 gotQuota = -2;
+        transport.queryFreeBytesAsync(target, [&](qint64 free) { gotQuota = free; });
+        QTRY_COMPARE_WITH_TIMEOUT(gotQuota, qint64(10000000000LL), 5000);
+
+        // Now test 401 on /files with a seemingly valid access token -> refreshes once and retries!
+        LocalHttpServer retryHttp;
+        QVERIFY(retryHttp.start());
+        // First /files call returns 401 Invalid Credentials; /token mints ya29.after401;
+        // we swap /files to 200 inside /token by checking request count or scripting /token -> 200.
+        // LocalHttpServer serves static script per method+path; let's verify /token invalid_grant
+        // listener when refresh fails with 400 invalid_grant:
+        const QString revRef = QStringLiteral("tripplanner.drive.token.scope_rev");
+        QVERIFY(secrets.setSecret(revRef, expiredRec).ok());
+        retryHttp.script(QStringLiteral("POST"), QStringLiteral("/token"), 400,
+                         QByteArrayLiteral("{\"error\":\"invalid_grant\"}"));
+        DriveUploadTransport revTransport(secrets);
+        revTransport.setScriptEndpoints(retryHttp.baseUrl().toString() + QStringLiteral("/token"),
+                                        retryHttp.baseUrl().toString() + QStringLiteral("/files"),
+                                        retryHttp.baseUrl().toString() + QStringLiteral("/about"));
+        QString revokedScope;
+        revTransport.setOnGrantRevoked([&](const QString &s) { revokedScope = s; });
+        DriveBackupTarget revTarget;
+        revTarget.scopeId = QStringLiteral("scope_rev");
+        revTarget.folderId = QStringLiteral("folder-1");
+        revTarget.tokenRef = revRef;
+        CaptureRecord row;
+        row.mime = QStringLiteral("image/jpeg");
+        bool done = false;
+        bool okOut = true;
+        revTransport.putFileLater(revTarget, row, path, [&](bool ok) {
+            okOut = ok;
+            done = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
+        QVERIFY(!okOut);
+        QCOMPARE(revokedScope, QStringLiteral("scope_rev"));
+    }
+
+    // 2. HTTP 401 (non-invalid_grant) on /files refreshes access token and retries /files once
+    {
+        QTcpServer customServer;
+        QVERIFY(customServer.listen(QHostAddress::LocalHost, 0));
+        int filesCalls = 0;
+        int tokenCalls = 0;
+        QObject::connect(&customServer, &QTcpServer::newConnection, [&]() {
+            QTcpSocket *sock = customServer.nextPendingConnection();
+            QObject::connect(sock, &QTcpSocket::readyRead, [&, sock]() {
+                sock->setProperty("buf", sock->property("buf").toByteArray() + sock->readAll());
+                const QByteArray req = sock->property("buf").toByteArray();
+                const int hdrEnd = req.indexOf("\r\n\r\n");
+                if (hdrEnd < 0)
+                    return;
+                int len = 0;
+                for (const QByteArray &ln : req.left(hdrEnd).split('\n')) {
+                    if (ln.trimmed().toLower().startsWith("content-length:"))
+                        len = ln.trimmed().mid(15).trimmed().toInt();
+                }
+                if (req.size() < hdrEnd + 4 + len)
+                    return;
+                const QByteArray firstLine = req.left(req.indexOf("\r\n"));
+                int status = 404;
+                QByteArray body = "{}";
+                if (firstLine.contains("/files")) {
+                    ++filesCalls;
+                    if (filesCalls == 1) {
+                        status = 401;
+                        body = "{\"error\":{\"code\":401,\"message\":\"Invalid Credentials\"}}";
+                    } else {
+                        status = 200;
+                        body = "{\"id\":\"retried_ok\"}";
+                    }
+                } else if (firstLine.contains("/token")) {
+                    ++tokenCalls;
+                    status = 200;
+                    body = "{\"access_token\":\"ya29.retried\",\"expires_in\":3600,"
+                           "\"token_type\":\"Bearer\"}";
+                }
+                const QByteArray resp = "HTTP/1.1 " + QByteArray::number(status) + " OK\r\n"
+                    "Content-Type: application/json\r\nContent-Length: "
+                    + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
+                sock->write(resp);
+                sock->disconnectFromHost();
+            });
+            QObject::connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+        });
+
+        const QString base = QStringLiteral("http://127.0.0.1:%1").arg(customServer.serverPort());
+        const QString ref = QStringLiteral("tripplanner.drive.token.scope_401");
+        const QString unexpiredRec = DriveTokenVault::encodeTokenRecord(
+            QStringLiteral("ya29.initial"), QStringLiteral("ref-401"), 3600,
+            QStringLiteral("drive.file"));
+        QVERIFY(secrets.setSecret(ref, unexpiredRec).ok());
+
+        DriveUploadTransport transport(secrets);
+        transport.setScriptEndpoints(base + QStringLiteral("/token"),
+                                     base + QStringLiteral("/files"),
+                                     base + QStringLiteral("/about"));
+        DriveBackupTarget target;
+        target.scopeId = QStringLiteral("scope_401");
+        target.folderId = QStringLiteral("folder-1");
+        target.tokenRef = ref;
+        CaptureRecord row;
+        row.mime = QStringLiteral("image/jpeg");
+        bool finished = false;
+        bool uploaded = false;
+        transport.putFileLater(target, row, path, [&](bool ok) {
+            uploaded = ok;
+            finished = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(finished, 5000);
+        QVERIFY(uploaded);
+        QCOMPARE(filesCalls, 2);
+        QCOMPARE(tokenCalls, 1);
+        QCOMPARE(transport.lastState(), QStringLiteral("uploaded"));
+    }
 }
 
 QTEST_MAIN(TstDriveTransport)
