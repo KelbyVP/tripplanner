@@ -10,6 +10,7 @@
 #include <QSize>
 
 #include <algorithm>
+#include <cmath>
 
 // The detector letterboxes its input to the model's own tensor edge, kYunetInput for the
 // vendored yunet.onnx (OnnxFaceBackend::detect). The scan used to hand this stage
@@ -82,17 +83,40 @@ bool EyeState::hasClosedEye(const QByteArray &image) const
     const QImage img = QImage::fromData(image);
     if (img.isNull())
         return m_classifier->isClosed(image);
-    for (const DetectedFace &face : faces) {
-        const int x = std::max(0, int(face.x));
-        const int y = std::max(0, int(face.y));
-        const int w = std::max(1, int(face.w));
-        const int h = std::max(1, int(face.h));
-        const QImage crop = img.copy(QRect(x, y, w, h));
+    auto classifyCrop = [&](const QRect &raw, bool *attempted) -> bool {
+        const QRect bounded = raw.intersected(img.rect());
+        if (bounded.isEmpty())
+            return false;
+        *attempted = true;
+        const QImage crop = img.copy(bounded);
         QByteArray bytes;
         QBuffer buf(&bytes);
         buf.open(QIODevice::WriteOnly);
         crop.save(&buf, "JPEG", 92);
-        if (m_classifier->isClosed(bytes))
+        return m_classifier->isClosed(bytes);
+    };
+    for (const DetectedFace &face : faces) {
+        if (face.hasLandmarks) {
+            const int side = std::max(8, int(std::lround(face.w * 0.32f)));
+            const int half = side / 2;
+            const QRect rightRect(int(std::lround(face.rightEyeX)) - half,
+                                  int(std::lround(face.rightEyeY)) - half, side, side);
+            const QRect leftRect(int(std::lround(face.leftEyeX)) - half,
+                                 int(std::lround(face.leftEyeY)) - half, side, side);
+            bool attempted = false;
+            if (classifyCrop(rightRect, &attempted))
+                return true;
+            if (classifyCrop(leftRect, &attempted))
+                return true;
+            if (attempted)
+                continue;
+        }
+        const int x = std::max(0, int(face.x));
+        const int y = std::max(0, int(face.y));
+        const int w = std::max(1, int(face.w));
+        const int h = std::max(1, int(face.h));
+        bool attempted = false;
+        if (classifyCrop(QRect(x, y, w, h), &attempted))
             return true;
     }
     return false;

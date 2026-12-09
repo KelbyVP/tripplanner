@@ -9,6 +9,11 @@ struct DetectedFace {
     float w{0};
     float h{0};
     float score{0};
+    bool hasLandmarks{false};
+    float rightEyeX{0};
+    float rightEyeY{0};
+    float leftEyeX{0};
+    float leftEyeY{0};
 };
 
 class FaceDetector

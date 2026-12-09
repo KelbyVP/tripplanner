@@ -6,3 +6,4 @@ constexpr float kYunetNmsIou = 0.3f;
 constexpr int kYunetInput = 320;
 constexpr int kSfaceEdge = 112;
 constexpr int kSfaceDim = 128;
+constexpr float kSfaceCosineFloor = 0.363f;

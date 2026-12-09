@@ -73,6 +73,7 @@ private slots:
     void theEyeStageDecodesAtTheDetectorEdge();
     void theDetectorEdgeIsTheModelInputEdge();
     void coverageEdges();
+    void landmarksCropEyePatchesAndClampToBounds();
 };
 
 // The vendored model's single output tensor is named prob_open, and W1 confirmed the
@@ -364,6 +365,57 @@ void TstEyeState::coverageEdges()
     QCOMPARE(eyes.calls, 3);
     eyes.closeAny = true;
     QVERIFY(cropped.hasClosedEye(jpeg));
+}
+
+
+namespace {
+class RecordingEyeClassifier : public EyeClassifier
+{
+public:
+    mutable QVector<QSize> cropSizes;
+    int closedOnCall = -1;
+    bool isClosed(const QByteArray &eyeCrop) const override
+    {
+        const QImage decoded = QImage::fromData(eyeCrop);
+        cropSizes.append(decoded.size());
+        return (cropSizes.size() - 1) == closedOnCall;
+    }
+};
+} // namespace
+
+void TstEyeState::landmarksCropEyePatchesAndClampToBounds()
+{
+    const QByteArray frame = jpegOf(120, 120);
+    FakeFaceDetector detector;
+    DetectedFace face;
+    face.x = 20;
+    face.y = 20;
+    face.w = 50;
+    face.h = 60;
+    face.hasLandmarks = true;
+    face.rightEyeX = 35;
+    face.rightEyeY = 42;
+    // Left eye near right border to exercise image bounds clamping
+    face.leftEyeX = 117;
+    face.leftEyeY = 42;
+    detector.next = {face};
+
+    RecordingEyeClassifier bothOpen;
+    EyeState state;
+    state.setDetector(&detector);
+    state.setClassifier(&bothOpen);
+    QVERIFY(!state.hasClosedEye(frame));
+    QCOMPARE(bothOpen.cropSizes.size(), 2);
+    // Right eye patch is 16x16 (round(50 * 0.32)); left eye patch is clamped in width at x=120
+    QCOMPARE(bothOpen.cropSizes[0], QSize(16, 16));
+    QVERIFY(bothOpen.cropSizes[1].width() > 0 && bothOpen.cropSizes[1].width() < 16);
+    QCOMPARE(bothOpen.cropSizes[1].height(), 16);
+
+    RecordingEyeClassifier leftClosed;
+    leftClosed.closedOnCall = 1;
+    state.setClassifier(&leftClosed);
+    QVERIFY(state.hasClosedEye(frame));
+    QCOMPARE(leftClosed.cropSizes.size(), 2);
 }
 
 QTEST_MAIN(TstEyeState)

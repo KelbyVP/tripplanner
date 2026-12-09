@@ -1,5 +1,6 @@
 #include "memories/PeopleVM.h"
 #include "memories/MemoriesViewModel.h"
+#include "faces/FaceModelSpec.h"
 #include "faces/FaceSignature.h"
 #include <QVariantMap>
 
@@ -58,7 +59,16 @@ void PeopleVM::enrollPerson(const QString &userId, const QVector<EnrollmentPhoto
         take.resize(5);
     if (FaceSignature::compute(take).vectorCount() <= 0)
         return;
-    m_owner.m_faces->addGallery(userId, take.first().embedding);
+    for (const EnrollmentPhoto &photo : take) {
+        if (photo.embedding.size() != kSfaceDim)
+            continue;
+        const QVector<float> unit = FaceSignature::l2Normalize(photo.embedding);
+        if (FaceSignature::cosine(unit, unit) <= 0.f)
+            continue;
+        m_owner.m_faces->addGallery(userId, photo.embedding);
+    }
+    if (m_owner.m_findUserId == userId)
+        findPerson(userId);
 }
 
 void PeopleVM::confirmMatch(const QString &faceId, const QString &userId)
@@ -80,12 +90,22 @@ void PeopleVM::findPerson(const QString &userId)
     QVector<MemoryRowView> rows;
     if (m_owner.m_faces && m_owner.m_index && !userId.isEmpty()) {
         QSet<QString> captureIds;
+        const QVector<FaceRow> allFaces = m_owner.m_faces->faces();
         for (const FaceMatchRow &match : m_owner.m_faces->matches()) {
             if (match.userId != userId)
                 continue;
-            for (const FaceRow &face : m_owner.m_faces->faces()) {
+            for (const FaceRow &face : allFaces) {
                 if (face.id == match.faceId)
                     captureIds.insert(face.captureId);
+            }
+        }
+        const FaceSignature emptySig;
+        for (const FaceRow &face : allFaces) {
+            if (captureIds.contains(face.captureId) || face.embedding.size() != kSfaceDim)
+                continue;
+            if (m_owner.m_faces->bestCosine(face.embedding, emptySig, userId, QString())
+                >= kSfaceCosineFloor) {
+                captureIds.insert(face.captureId);
             }
         }
         for (const CaptureRecord &rec : m_owner.m_index->listVisible()) {

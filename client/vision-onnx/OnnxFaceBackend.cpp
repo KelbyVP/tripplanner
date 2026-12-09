@@ -29,6 +29,11 @@ struct OrtFace {
     float w = 0;
     float h = 0;
     float score = 0;
+    bool hasLandmarks = false;
+    float rightEyeX = 0;
+    float rightEyeY = 0;
+    float leftEyeX = 0;
+    float leftEyeY = 0;
 };
 
 float iouOf(const OrtFace &a, const OrtFace &b)
@@ -83,9 +88,11 @@ std::vector<OrtFace> decodeYunet(const std::vector<Ort::Value> &outs, int padW, 
         const float *cls = tensorData(outs[static_cast<size_t>(i)]);
         const float *obj = tensorData(outs[static_cast<size_t>(i + 3)]);
         const float *bbox = tensorData(outs[static_cast<size_t>(i + 6)]);
+        const float *kps = tensorData(outs[static_cast<size_t>(i + 9)]);
         const size_t clsN = tensorCount(outs[static_cast<size_t>(i)]);
         const size_t objN = tensorCount(outs[static_cast<size_t>(i + 3)]);
         const size_t bboxN = tensorCount(outs[static_cast<size_t>(i + 6)]);
+        const size_t kpsN = tensorCount(outs[static_cast<size_t>(i + 9)]);
         for (int r = 0; r < rows; ++r) {
             for (int c = 0; c < cols; ++c) {
                 const int idx = r * cols + c;
@@ -110,6 +117,17 @@ std::vector<OrtFace> decodeYunet(const std::vector<Ort::Value> &outs, int padW, 
                 box.w = bw;
                 box.h = bh;
                 box.score = score;
+                if (kps && kpsN >= static_cast<size_t>(rows * cols * 4)) {
+                    box.hasLandmarks = true;
+                    box.rightEyeX = (static_cast<float>(c) + packedAt(kps, kpsN, idx, 0, 10))
+                        * static_cast<float>(stride);
+                    box.rightEyeY = (static_cast<float>(r) + packedAt(kps, kpsN, idx, 1, 10))
+                        * static_cast<float>(stride);
+                    box.leftEyeX = (static_cast<float>(c) + packedAt(kps, kpsN, idx, 2, 10))
+                        * static_cast<float>(stride);
+                    box.leftEyeY = (static_cast<float>(r) + packedAt(kps, kpsN, idx, 3, 10))
+                        * static_cast<float>(stride);
+                }
                 faces.push_back(box);
             }
         }
@@ -267,6 +285,13 @@ QVector<DetectedFace> YunetDetector::detect(const QByteArray &image) const
             d.w = box.w / scale;
             d.h = box.h / scale;
             d.score = box.score;
+            if (box.hasLandmarks) {
+                d.hasLandmarks = true;
+                d.rightEyeX = (box.rightEyeX - static_cast<float>(padX)) / scale;
+                d.rightEyeY = (box.rightEyeY - static_cast<float>(padY)) / scale;
+                d.leftEyeX = (box.leftEyeX - static_cast<float>(padX)) / scale;
+                d.leftEyeY = (box.leftEyeY - static_cast<float>(padY)) / scale;
+            }
             faces.append(d);
         }
         return faces;
