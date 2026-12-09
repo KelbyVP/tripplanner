@@ -100,6 +100,37 @@ function makeApp(seed) {
       if (!rows.get(name).includes(record)) rows.get(name).push(record)
       saved.push(record)
     },
+    db() {
+      return {
+        newQuery(sql) {
+          const params = {}
+          const query = {
+            bind(values) {
+              Object.assign(params, values || {})
+              return query
+            },
+            execute() {
+              if (/UPDATE\s+\{\{invites\}\}/i.test(String(sql))) {
+                const row = (rows.get("invites") || []).find(
+                  (r) => String(r.id) === String(params.id)
+                )
+                if (!row || row.get("redeemed")) {
+                  return { rowsAffected: () => 0 }
+                }
+                row.set("redeemed", true)
+                row.set("redeemed_on", params.on)
+                return { rowsAffected: () => 1 }
+              }
+              return { rowsAffected: () => 0 }
+            },
+          }
+          return query
+        },
+      }
+    },
+    runInTransaction(fn) {
+      return fn(this)
+    },
     delete(record) {
       deleted.push(record)
       const list = this.list(record.collectionName)

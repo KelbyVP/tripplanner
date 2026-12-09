@@ -147,6 +147,26 @@ function addEditor(app, scopeId, userId) {
 }
 
 /**
+ * Flip an unredeemed invite to redeemed as one compare-and-set.
+ *
+ * `decideRegister` is a read, and a read followed by a separate save lets two
+ * requests that both saw `redeemed: false` both succeed. The UPDATE names the
+ * precondition in its WHERE clause, so SQLite decides the winner: exactly one
+ * caller gets `rowsAffected() === 1`.
+ */
+function claimInvite(app, inviteId, redeemedOn) {
+  var result = app
+    .db()
+    .newQuery(
+      "UPDATE {{invites}} SET [[redeemed]] = TRUE, [[redeemed_on]] = {:on}, " +
+        "[[updated]] = {:on} WHERE [[id]] = {:id} AND [[redeemed]] = FALSE"
+    )
+    .bind({ on: redeemedOn, id: inviteId })
+    .execute()
+  return Number(result.rowsAffected()) === 1
+}
+
+/**
  * POST /api/tp/register - redeem a code, create the device, and issue a live
  * PocketBase user auth JWT so passwordless invitees can immediately sync.
  */
@@ -166,13 +186,18 @@ function postRegister(e) {
     user: userId,
     home_scope: homeScope,
   })
-  var device = new Record(e.app.findCollectionByNameOrId("devices"))
-  for (var key in values) device.set(key, values[key])
-  e.app.save(device)
 
-  invite.set("redeemed", true)
-  invite.set("redeemed_on", new Date().toISOString())
-  e.app.save(invite)
+  var claimed = false
+  var deviceId = ""
+  e.app.runInTransaction(function (txApp) {
+    claimed = claimInvite(txApp, String(invite.id), new Date().toISOString())
+    if (!claimed) return
+    var device = new Record(txApp.findCollectionByNameOrId("devices"))
+    for (var key in values) device.set(key, values[key])
+    txApp.save(device)
+    deviceId = String(device.id)
+  })
+  if (!claimed) badRequest(["register: that code has already been redeemed"])
 
   var token = ""
   try {
@@ -185,7 +210,7 @@ function postRegister(e) {
   }
 
   return e.json(200, {
-    device: String(device.id),
+    device: deviceId,
     user: userId,
     home_scope: homeScope,
     token: token,

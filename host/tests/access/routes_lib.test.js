@@ -43,7 +43,8 @@ function makeRecord(collection, values) {
 }
 
 /** A PocketBase app stand-in holding rows in memory. */
-function makeApp(seed) {
+function makeApp(seed, options) {
+  const opts = options || {}
   const rows = new Map()
   for (const [collection, list] of Object.entries(seed || {})) {
     rows.set(collection, list.map((v) => makeRecord(collection, v)))
@@ -87,6 +88,11 @@ function makeApp(seed) {
         (r) => String(r.get(field)) === String(wanted)
       )
       if (!found) throw new Error("none")
+      // Simulates two redeemers that both read the invite before either
+      // commits: every lookup answers the same pre-redemption snapshot.
+      if (opts.staleInvites && collection === "invites") {
+        return makeRecord("invites", { ...found.data, redeemed: false })
+      }
       return found
     },
     findRecordsByFilter(collection, filter, sort, limit, offset, params) {
@@ -117,8 +123,42 @@ function makeApp(seed) {
       }
       const name = record.collectionName
       if (!rows.has(name)) rows.set(name, [])
-      if (!rows.get(name).includes(record)) rows.get(name).push(record)
+      const list = rows.get(name)
+      const at = list.findIndex((r) => String(r.id) === String(record.id))
+      if (at >= 0) list[at] = record
+      else list.push(record)
       saved.push(record)
+    },
+    db() {
+      return {
+        newQuery(sql) {
+          const params = {}
+          const query = {
+            bind(values) {
+              Object.assign(params, values || {})
+              return query
+            },
+            execute() {
+              if (/UPDATE\s+\{\{invites\}\}/i.test(String(sql))) {
+                const row = (rows.get("invites") || []).find(
+                  (r) => String(r.id) === String(params.id)
+                )
+                if (!row || row.get("redeemed")) {
+                  return { rowsAffected: () => 0 }
+                }
+                row.set("redeemed", true)
+                row.set("redeemed_on", params.on)
+                return { rowsAffected: () => 1 }
+              }
+              return { rowsAffected: () => 0 }
+            },
+          }
+          return query
+        },
+      }
+    },
+    runInTransaction(fn) {
+      return fn(this)
     },
     delete(record) {
       deleted.push(record)
@@ -333,6 +373,33 @@ describe("POST /api/tp/register", () => {
       /already been redeemed/
     )
     assert.equal(app.list("devices").length, 0)
+  })
+
+  it("honours a code once when two redeemers read it unredeemed together (edge)", () => {
+    const app = makeApp(
+      {
+        invites: [
+          {
+            id: "inv1",
+            code: "acorn-amber-brick-cedar",
+            user: "jill",
+            home_scope: "scopeA",
+            redeemed: false,
+          },
+        ],
+        devices: [],
+      },
+      { staleInvites: true }
+    )
+    const first = routes.postRegister(
+      makeEvent(app, { body: { code: "acorn-amber-brick-cedar" } })
+    )
+    assert.equal(first.status, 200)
+    assert.throws(
+      () => routes.postRegister(makeEvent(app, { body: { code: "acorn-amber-brick-cedar" } })),
+      /already been redeemed/
+    )
+    assert.equal(app.list("devices").length, 1, "one code, one device")
   })
 
   it("refuses a missing and an unknown code (error)", () => {
