@@ -32,6 +32,7 @@ private slots:
     void mediaShapesAndDayKeys();
     void emptyDownloadAndTokenMissStillFinish();
     void totalPagesLessThanOne();
+    void bearerTokenWithoutPasswordListsAndDownloadsMemories();
 };
 
 namespace {
@@ -391,6 +392,30 @@ void TstMemoriesChannel::totalPagesLessThanOne()
     channel.setPassword(QStringLiteral("secret"));
     channel.ensureMemories();
     QTRY_COMPARE(channel.memoryState(), QStringLiteral("empty"));
+}
+
+void TstMemoriesChannel::bearerTokenWithoutPasswordListsAndDownloadsMemories()
+{
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("GET"), kListPath,
+                jsonReply(200, listBody(1, 1, QStringLiteral("usr_jwt_1"), true)));
+    QJsonObject token;
+    token.insert(QStringLiteral("token"), QStringLiteral("ft-jwt"));
+    fake.script(QStringLiteral("POST"), kTokenPath, jsonReply(200, token));
+    ArtworkReply file;
+    file.status = 200;
+    file.body = QByteArrayLiteral("jwt-photo-bytes");
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/files/memories/m0/a.jpg"), file);
+
+    AssetChannel channel(fake, kMemoriesDescriptor);
+    channel.setBaseUrl(kHost);
+    channel.setBearerToken(QStringLiteral("jwt-onboard-token"), QStringLiteral("usr_jwt_1"));
+    channel.ensureMemories();
+
+    QTRY_COMPARE(channel.memoryState(), QStringLiteral("ready"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 0);
+    QCOMPARE(channel.memoryRows().size(), 1);
+    QCOMPARE(channel.memoryRows().first().bytes, QByteArrayLiteral("jwt-photo-bytes"));
 }
 
 QTEST_MAIN(TstMemoriesChannel)

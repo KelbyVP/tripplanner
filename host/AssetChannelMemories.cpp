@@ -49,8 +49,14 @@ void MemoriesChannel::ensureMemories()
 {
     if (!m_owner->m_descriptor.memories.listUrl)
         return;
-    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty() || !m_owner->m_descriptor.memories.emailAllowed
-        || !m_owner->m_descriptor.memories.emailAllowed(m_owner->m_email)) {
+    const bool emailOk = m_owner->m_descriptor.memories.emailAllowed
+        && m_owner->m_descriptor.memories.emailAllowed(m_owner->m_email);
+    const bool hasPasswordIdentity = !m_owner->m_password.isEmpty() && emailOk;
+    const bool hasBearerIdentity = m_owner->m_password.isEmpty()
+        && !m_owner->m_token.isEmpty()
+        && !m_owner->m_userId.isEmpty()
+        && (m_owner->m_email.trimmed().isEmpty() || emailOk);
+    if (m_owner->m_baseUrl.isEmpty() || (!hasPasswordIdentity && !hasBearerIdentity)) {
         m_owner->m_memRows.clear();
         m_owner->m_memItems.clear();
         finishMemories(kMemIdle, {});

@@ -18,6 +18,7 @@
 #include "StartupClock.h"
 #include "vision-onnx/OrtRuntime.h"
 #include "FrameViewModel.h"
+#include "OnboardingService.h"
 #include "OnboardingViewModel.h"
 #include "LeaveByViewModel.h"
 #include "PackViewModel.h"
@@ -421,10 +422,16 @@ int AppServices::run(int argc, char *argv[])
             if (gate->stopping.load(std::memory_order_acquire))
                 return;
             const QString appData = AppPaths::appData();
+            QString faceScope = QStringLiteral("personal");
+            if (OnboardingService *onboardSvc = OnboardingService::instance()) {
+                const QString uid = onboardSvc->userId().trimmed();
+                if (!uid.isEmpty())
+                    faceScope = uid;
+            }
             auto onnx = std::make_unique<OnnxFaceBackend>();
             if (gate->stopping.load(std::memory_order_acquire))
                 return;
-            auto faces = std::make_unique<FaceIndex>(appData, QStringLiteral("personal"));
+            auto faces = std::make_unique<FaceIndex>(appData, faceScope);
             auto ocec = std::make_unique<OcecEyeBackend>();
             auto eye = std::make_unique<EyeState>();
             if (gate->stopping.load(std::memory_order_acquire))
@@ -465,6 +472,7 @@ int AppServices::run(int argc, char *argv[])
                 m_late->eye->setClassifier(m_late->ocec.get());
                 CaptureController::instance()->setEye(m_late->eye.get());
                 m_late->tier0->setEyeState(m_late->eye.get());
+                m_late->screening->setTier0(m_late->tier0.get());
                 m_late->libraryScanner = std::make_unique<AndroidLibraryScanner>();
                 CaptureController::instance()->setScanner(m_late->libraryScanner.get());
                 ScreeningViewModel::setProductionParts(m_late->screening.get(),

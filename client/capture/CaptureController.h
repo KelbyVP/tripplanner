@@ -142,6 +142,7 @@ signals:
     /// Drive wait for this; they used to read index() in the same turn as
     /// the first frame, and that pointer was still null.
     void productionIndexReady();
+    void faceIndexChanged();
 
 private:
     void wireProduction();

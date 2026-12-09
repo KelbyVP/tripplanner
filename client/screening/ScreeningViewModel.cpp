@@ -13,6 +13,7 @@ namespace {
 
 ScreeningService *g_productionService = nullptr;
 const IScreenMediaSource *g_productionMedia = nullptr;
+ScreeningViewModel *g_screeningSingleton = nullptr;
 
 const QLatin1String kVideoKind("video");
 
@@ -86,6 +87,7 @@ ScreeningViewModel *ScreeningViewModel::create(QQmlEngine *engine, QJSEngine *)
     // to the other.
     return qmlSingleton<ScreeningViewModel>(engine, [] {
         auto *instance = new ScreeningViewModel(nullptr);
+        g_screeningSingleton = instance;
         instance->setService(g_productionService);
         instance->setMedia(g_productionMedia);
         SessionInstall::fire(instance);
@@ -99,6 +101,10 @@ void ScreeningViewModel::setProductionParts(ScreeningService *service,
 {
     g_productionService = service;
     g_productionMedia = media;
+    if (g_screeningSingleton) {
+        g_screeningSingleton->setMedia(media);
+        g_screeningSingleton->setService(service);
+    }
 }
 
 void ScreeningViewModel::setIndex(ICaptureCatalog *index)

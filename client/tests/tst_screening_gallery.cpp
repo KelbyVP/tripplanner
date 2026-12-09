@@ -71,6 +71,7 @@ private slots:
     void oneFakeBackendServesEverySuite();
     void fileScreenMediaReadsAFileAndRefusesAMissingOne();
     void fileScreenMediaDecodesNoFrameAndSeesNoSceneChange();
+    void lateProductionPartsUpdateExistingSingleton();
 };
 
 namespace {
@@ -902,6 +903,29 @@ void TstScreeningGallery::fileScreenMediaDecodesNoFrameAndSeesNoSceneChange()
     FileScreenMedia media;
     QCOMPARE(media.frames(QStringLiteral("a.mp4"), QVector<int>{0, 1000}), QVector<QByteArray>());
     QCOMPARE(media.sceneChangesMs(QStringLiteral("a.mp4")), QVector<int>());
+}
+
+void TstScreeningGallery::lateProductionPartsUpdateExistingSingleton()
+{
+    SessionInstall::clear();
+    ScreeningViewModel::setProductionParts(nullptr, nullptr);
+    ScreeningViewModel *vm = ScreeningViewModel::create(nullptr, nullptr);
+    QVERIFY(vm != nullptr);
+    QVERIFY(!vm->ready());
+
+    FakeScreenBackend backend;
+    backend.isReady = true;
+    backend.reading = classified({});
+    ScreeningService service(backend);
+    FakeScreenMedia media;
+
+    QSignalSpy spy(vm, &ScreeningViewModel::groupsChanged);
+    ScreeningViewModel::setProductionParts(&service, &media);
+    QVERIFY(vm->ready());
+    QVERIFY(spy.count() >= 1);
+
+    ScreeningViewModel::setProductionParts(nullptr, nullptr);
+    QVERIFY(!vm->ready());
 }
 
 QTEST_MAIN(TstScreeningGallery)

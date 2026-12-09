@@ -149,10 +149,15 @@ MemoriesViewModel::MemoriesViewModel(QObject *parent, const IClock &clock)
 {
 }
 
+namespace {
+MemoriesViewModel *g_memoriesSingleton = nullptr;
+} // namespace
+
 MemoriesViewModel *MemoriesViewModel::create(QQmlEngine *engine, QJSEngine *)
 {
     return qmlSingleton<MemoriesViewModel>(engine, [] {
         auto *instance = new MemoriesViewModel(nullptr);
+        g_memoriesSingleton = instance;
         instance->setScreening(ShareGate::production());
         SessionInstall::fire(instance);
         return instance;
@@ -162,6 +167,8 @@ MemoriesViewModel *MemoriesViewModel::create(QQmlEngine *engine, QJSEngine *)
 void MemoriesViewModel::setProductionScreening(const ScreeningService *screening)
 {
     ShareGate::setProduction(screening);
+    if (g_memoriesSingleton)
+        g_memoriesSingleton->setScreening(screening);
 }
 
 void MemoriesViewModel::setIndex(CaptureIndex *index)

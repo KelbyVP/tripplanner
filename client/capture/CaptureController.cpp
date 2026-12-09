@@ -209,7 +209,10 @@ void CaptureController::ensureProduction()
 
 void CaptureController::setFaceIndex(IFaceIndexer *index)
 {
+    if (m_session.faceIndex() == index)
+        return;
     m_session.setFaceIndex(index);
+    emit faceIndexChanged();
 }
 
 void CaptureController::setSpeech(ISpeechController *speech)

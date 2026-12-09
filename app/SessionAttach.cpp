@@ -50,6 +50,7 @@ struct SessionGraph {
     QPointer<FrameViewModel> frame;
     QMetaObject::Connection memoriesConn;
     QMetaObject::Connection memoriesRecentConn;
+    QMetaObject::Connection memoriesFaceConn;
     // The Drive composition root's objects are heap-allocated on first use.
     // A wire and a sign-in that live nowhere the app names are dropped by the
     // linker, so these members are referenced every session.
@@ -211,7 +212,10 @@ void pointMemoriesAt(ArtworkSession *session)
             QObject::disconnect(graph().memoriesConn);
         if (graph().memoriesRecentConn)
             QObject::disconnect(graph().memoriesRecentConn);
+        if (graph().memoriesFaceConn)
+            QObject::disconnect(graph().memoriesFaceConn);
         graph().memories->setIndex(nullptr);
+        graph().memories->setFaceIndex(nullptr);
         graph().memories->setCapture(nullptr);
         return;
     }
@@ -226,6 +230,20 @@ void pointMemoriesAt(ArtworkSession *session)
         // read.
         if (cap->index())
             pointDriveAt(graph().memories, cap->index());
+        if (graph().memories) {
+            graph().memories->setFaceIndex(static_cast<FaceIndex *>(cap->faceIndex()));
+            if (graph().memoriesFaceConn)
+                QObject::disconnect(graph().memoriesFaceConn);
+            graph().memoriesFaceConn = QObject::connect(
+                cap, &CaptureController::faceIndexChanged, graph().memories, [cap]() {
+                    if (!graph().memories)
+                        return;
+                    auto *fi = static_cast<FaceIndex *>(cap->faceIndex());
+                    graph().memories->setFaceIndex(fi);
+                    if (fi && cap->index())
+                        cap->indexIdle();
+                });
+        }
         auto finish = [held]() {
             if (!graph().memories || !held)
                 return;

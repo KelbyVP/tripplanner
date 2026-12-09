@@ -36,6 +36,9 @@
 #include "support/FakeCaptureSources.h"
 #include "FrameViewModel.h"
 #include "memories/MemoriesViewModel.h"
+#include "faces/FaceIndex.h"
+#include "fake/FakeScreenBackend.h"
+#include "screening/ScreeningService.h"
 #include "screening/ScreeningViewModel.h"
 #include "capture/CaptureIndex.h"
 #include "fake/FakePlatformServices.h"
@@ -98,6 +101,7 @@ private slots:
     void attachInstalledIgnoresAnObjectItDoesNotKnow();
     void planAndMoneyRePointAcrossAttachOrdersAndSessionTeardown();
     void freshInstancesSurviveQmlGarbageCollectionAndDieWithTheirEngine();
+    void lateFaceIndexAndScreeningPropagateToAttachedMemories();
 };
 
 namespace {
@@ -1256,6 +1260,49 @@ void TstSessionAttach::freshInstancesSurviveQmlGarbageCollectionAndDieWithTheirE
     QVERIFY(!leaveByPtr);
     QVERIFY(!sessionPtr);
     SessionInstall::arm(nullptr);
+}
+
+void TstSessionAttach::lateFaceIndexAndScreeningPropagateToAttachedMemories()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+    auto *cap = CaptureController::instance();
+    cap->ensureProduction();
+    FileCaptureIndex idx(tmp.path(), *stubPlatformServices());
+    CaptureIndex *savedIdx = cap->index();
+    IFaceIndexer *savedFaces = cap->faceIndex();
+    cap->setIndex(&idx);
+    cap->setFaceIndex(nullptr);
+
+    MemoriesViewModel::setProductionScreening(nullptr);
+    MemoriesViewModel *singleton = MemoriesViewModel::create(nullptr, nullptr);
+    QVERIFY(singleton != nullptr);
+    QVERIFY(!singleton->shareDayEnabled());
+
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    ArtworkSession::attachTo(singleton);
+    QCOMPARE(singleton->faceIndex(), nullptr);
+
+    FaceIndex lateFaces(tmp.path(), QStringLiteral("usr_late_1"));
+    cap->setFaceIndex(&lateFaces);
+    QCOMPARE(singleton->faceIndex(), &lateFaces);
+
+    FakeScreenBackend readyBackend;
+    readyBackend.isReady = true;
+    ScreeningService service(readyBackend);
+    QSignalSpy screenSpy(singleton, &MemoriesViewModel::screeningChanged);
+    MemoriesViewModel::setProductionScreening(&service);
+    QVERIFY(singleton->shareDayEnabled());
+    QVERIFY(screenSpy.count() >= 1);
+
+    MemoriesViewModel::setProductionScreening(nullptr);
+    singleton->setFaceIndex(nullptr);
+    singleton->setIndex(nullptr);
+    cap->setFaceIndex(savedFaces);
+    cap->setIndex(savedIdx);
+    CaptureController::setProductionRootForTest(QString());
 }
 
 QTEST_MAIN(TstSessionAttach)
