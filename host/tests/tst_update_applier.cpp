@@ -7,6 +7,7 @@
 #include <QTemporaryDir>
 
 #include "../UpdateApplier.h"
+#include "../AndroidPackageInstaller.h"
 
 class TstUpdateApplier : public QObject
 {
@@ -17,6 +18,7 @@ private slots:
     void windowsApplyPackageValidatesFormatAndRejectsApk();
     void desktopApplyPackageFailsClosed();
     void constructorIsReachable();
+    void androidInstallerRefusesOffAndroid();
 };
 
 void TstUpdateApplier::targetDownloadPathUsesPlatformExtensionAndSanitizesVersion()
@@ -84,6 +86,19 @@ void TstUpdateApplier::constructorIsReachable()
 {
     UpdateApplier applier;
     Q_UNUSED(applier);
+}
+
+void TstUpdateApplier::androidInstallerRefusesOffAndroid()
+{
+#if defined(Q_OS_ANDROID)
+    QSKIP("Desktop arm of the Android installer");
+#else
+    AndroidPackageInstaller installer;
+    QString err;
+    QVERIFY(!installer.apply(QStringLiteral("/tmp/fake.apk"), &err));
+    QCOMPARE(err, QStringLiteral("In-app automatic install is supported directly on Android."));
+    QVERIFY(!installer.apply(QStringLiteral("/tmp/fake.apk"), nullptr));
+#endif
 }
 
 QTEST_MAIN(TstUpdateApplier)

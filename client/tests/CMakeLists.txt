@@ -335,3 +335,5 @@ tp_add_cpp_test(tst_intown_interview tst_intown_interview.cpp
 
 
 
+tp_add_cpp_test(tst_sqlite_kv_store tst_sqlite_kv_store.cpp
+    LIBRARIES TripPlannerClient)
