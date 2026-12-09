@@ -270,7 +270,7 @@ function Start-LocalPocketBase {
   )
 
   $pbProc = Start-Process -FilePath $PbExe -ArgumentList $pbArgs `
-    -RedirectStandardOutput $LogFile -RedirectStandardError $ErrFile `
+    -RedirectStandardOutput $LogFile -RedirectStandardError $ErrFile -WindowStyle Hidden `
     -PassThru
 
   $baseUrl = "http://127.0.0.1:$Port"

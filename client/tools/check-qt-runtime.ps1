@@ -88,6 +88,9 @@ try {
     $env:QT_QPA_PLATFORM = "offscreen"
     $env:QT_ASSUME_STDERR_HAS_CONSOLE = "1"
     $env:QT_FORCE_STDERR_LOGGING = "1"
+    # The smoke checks DLL resolution, not painting. Offscreen keeps the gate
+    # from opening an app window on the desk it runs on.
+    if (-not $env:QT_QPA_PLATFORM) { $env:QT_QPA_PLATFORM = "offscreen" }
     # Call operator: Start-Process -PassThru can leave ExitCode unset after
     # WaitForExit, and $null -ne 0 is true, so the gate would fail closed
     # on a successful smoke.

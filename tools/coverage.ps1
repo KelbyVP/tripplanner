@@ -62,7 +62,7 @@ if ($CoverageExe -eq "") {
                 "/NORESTART",
                 "/SP-",
                 ("/DIR=" + $occDir)
-            ) -Wait -PassThru
+            ) -Wait -PassThru -WindowStyle Hidden
             if ($pOcc.ExitCode -ne 0) {
                 Write-Host ("NOTE OpenCppCoverage NSIS exit " + $pOcc.ExitCode + "; trying default Program Files install")
                 $pOcc2 = Start-Process -FilePath $occSetup -ArgumentList @(
@@ -70,7 +70,7 @@ if ($CoverageExe -eq "") {
                     "/SUPPRESSMSGBOXES",
                     "/NORESTART",
                     "/SP-"
-                ) -Wait -PassThru
+                ) -Wait -PassThru -WindowStyle Hidden
                 if ($pOcc2.ExitCode -ne 0) {
                     Write-Host ("NOTE OpenCppCoverage default NSIS exit " + $pOcc2.ExitCode)
                 }

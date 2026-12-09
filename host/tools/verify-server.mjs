@@ -182,6 +182,7 @@ function runCommand(cmd, args, opts = {}) {
       cwd: opts.cwd || root,
       env: opts.env || process.env,
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
     })
     const out = []
     const err = []
@@ -331,7 +332,7 @@ export async function runVerifyServer() {
         "--http",
         `127.0.0.1:${port}`,
       ],
-      { cwd: root, stdio: ["ignore", "pipe", "pipe"] }
+      { cwd: root, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
     )
     pbProc.stdout.on("data", (c) => pbLogs.push(c.toString("utf8")))
     pbProc.stderr.on("data", (c) => pbLogs.push(c.toString("utf8")))
