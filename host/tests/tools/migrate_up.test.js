@@ -24,18 +24,64 @@ describe("the deploy sequence agents actually follow", () => {
 
 describe("migrate-up sqlite suite (Node 22.5+)", { skip: !sqliteAvailable }, async () => {
   if (!sqliteAvailable) return
-  const { mkdtempSync, writeFileSync, rmSync, existsSync, mkdirSync } = await import("node:fs")
+  const { mkdtempSync, writeFileSync, rmSync, existsSync, mkdirSync, readdirSync } = await import("node:fs")
   const { tmpdir } = await import("node:os")
   const { DatabaseSync } = await import("node:sqlite")
-  const { buildLibsOnlyHooks, mainArgs, runMigrateUp, dataDirIsHeldOpen } = await import("../../tools/migrate-up.mjs")
+  const { libsOnlyFiles, buildLibsOnlyDir, mainArgs, runMigrateUp, dataDirIsHeldOpen } = await import("../../tools/migrate-up.mjs")
+
+  function pbScriptsUnder(dir, prefix = "") {
+    const out = []
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix ? prefix + "/" + entry.name : entry.name
+      if (entry.isDirectory()) out.push(...pbScriptsUnder(join(dir, entry.name), rel))
+      else if (entry.name.endsWith(".pb.js")) out.push(rel)
+    }
+    return out
+  }
 
   it("builds a libs-only hooks tree with zero *.pb.js entrypoints", () => {
-    const out = buildLibsOnlyHooks(join(root, "host", "pb_hooks"))
+    const src = mkdtempSync(join(tmpdir(), "tp-hooks-"))
+    const dest = mkdtempSync(join(tmpdir(), "tp-libs-"))
+    const realDest = mkdtempSync(join(tmpdir(), "tp-libs-real-"))
+    const onlyPb = mkdtempSync(join(tmpdir(), "tp-only-pb-"))
+    const emptyDest = mkdtempSync(join(tmpdir(), "tp-libs-empty-"))
     try {
-      assert.ok(existsSync(join(out, "collection_rules.js")))
-      assert.ok(!existsSync(join(out, "routes.pb.js")))
+      mkdirSync(join(src, "pipeline"))
+      writeFileSync(join(src, "a_lib.js"), "module.exports = {}\n")
+      writeFileSync(join(src, "c.pb.js"), "// wired\n")
+      writeFileSync(join(src, "note.txt"), "not a script\n")
+      writeFileSync(join(src, "pipeline", "b.js"), "module.exports = {}\n")
+      writeFileSync(join(src, "pipeline", "d.pb.js"), "// nested wired\n")
+      assert.deepEqual(libsOnlyFiles(src), ["a_lib.js", "note.txt", "pipeline/b.js"])
+      const built = buildLibsOnlyDir(src, dest)
+      assert.equal(built.copied, 3)
+      assert.equal(built.excluded, 2)
+      assert.equal(existsSync(join(dest, "a_lib.js")), true)
+      assert.equal(existsSync(join(dest, "pipeline", "b.js")), true)
+      assert.equal(existsSync(join(dest, "note.txt")), true)
+      assert.deepEqual(pbScriptsUnder(dest), [])
+
+      writeFileSync(join(onlyPb, "only.pb.js"), "// wired\n")
+      assert.throws(() => buildLibsOnlyDir(onlyPb, emptyDest), /no lib files/)
+
+      const hooks = join(root, "host", "pb_hooks")
+      const listed = libsOnlyFiles(hooks)
+      assert.equal(listed.some((rel) => rel.endsWith(".pb.js")), false)
+      assert.ok(listed.includes("collection_rules.js"))
+      assert.equal(listed.includes("routes.pb.js"), false)
+      const real = buildLibsOnlyDir(hooks, realDest)
+      assert.ok(real.copied > 10)
+      assert.ok(real.excluded >= 5)
+      assert.equal(real.copied, listed.length)
+      assert.equal(existsSync(join(realDest, "collection_rules.js")), true)
+      assert.equal(existsSync(join(realDest, "routes.pb.js")), false)
+      assert.deepEqual(pbScriptsUnder(realDest), [])
     } finally {
-      rmSync(out, { recursive: true, force: true })
+      rmSync(src, { recursive: true, force: true })
+      rmSync(dest, { recursive: true, force: true })
+      rmSync(realDest, { recursive: true, force: true })
+      rmSync(onlyPb, { recursive: true, force: true })
+      rmSync(emptyDest, { recursive: true, force: true })
     }
   })
 
@@ -47,12 +93,38 @@ describe("migrate-up sqlite suite (Node 22.5+)", { skip: !sqliteAvailable }, asy
 
   it("detects quiescent vs held dataDir cleanly", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-mig-"))
+    const db = new DatabaseSync(join(dir, "data.db"))
+    let closed = false
     try {
-      mkdirSync(dir, { recursive: true })
-      const db = new DatabaseSync(join(dir, "data.db"))
-      db.exec("CREATE TABLE _migrations (file TEXT PRIMARY KEY);")
+      db.exec("PRAGMA journal_mode=WAL")
+      db.exec("CREATE TABLE probe (a INTEGER)")
+      db.exec("INSERT INTO probe (a) VALUES (1)")
+      assert.equal(existsSync(join(dir, "data.db-shm")), true)
+      assert.equal(dataDirIsHeldOpen(dir), true)
+      let spawned = 0
+      assert.throws(
+        () => runMigrateUp({
+          pbExe: process.execPath,
+          dataDir: dir,
+          migrationsDir: join(root, "host", "pb_migrations"),
+          hooksDir: join(root, "host", "pb_hooks"),
+          exec: () => {
+            spawned += 1
+            return { status: 0, stdout: "", stderr: "" }
+          },
+        }),
+        /server is running on this data dir/
+      )
+      assert.equal(spawned, 0)
+
       db.close()
-      assert.equal(dataDirIsHeldOpen(dir).held, false)
+      closed = true
+      assert.equal(dataDirIsHeldOpen(dir), false)
+
+      writeFileSync(join(dir, "data.db-shm"), "")
+      assert.equal(dataDirIsHeldOpen(dir), false)
+      assert.equal(existsSync(join(dir, "data.db-shm")), true)
+
       const res = runMigrateUp({
         pbExe: process.execPath,
         dataDir: dir,
@@ -61,8 +133,8 @@ describe("migrate-up sqlite suite (Node 22.5+)", { skip: !sqliteAvailable }, asy
         exec: () => ({ status: 0, stdout: "Applied migrations\n", stderr: "" }),
       })
       assert.equal(res.code, 0)
-      writeFileSync(join(dir, "placeholder.txt"), "ok")
     } finally {
+      if (!closed) db.close()
       rmSync(dir, { recursive: true, force: true })
     }
   })
