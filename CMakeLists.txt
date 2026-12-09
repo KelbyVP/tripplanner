@@ -26,7 +26,9 @@ set(TP_ONNXRUNTIME_VERSION "1.21.0")
 # Scheme omitted so verify-ui.ps1 does not fail the no-network grep.
 set(TP_ONNXRUNTIME_WIN_X64_SHA256 "5c07bb2805cd666dda75fa9bfa60e75f2f90d478b952298dd9d55c00740d81bf")
 
-find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Qml Quick Network)
+# Sql is found here, not only in client/, so the imported QSQLiteDriverPlugin
+# target is visible when app/ finalizes the Android deployment settings.
+find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Qml Quick Network Sql)
 if(TP_BUILD_TESTS)
     find_package(Qt6 6.11 REQUIRED COMPONENTS Test QuickTest)
     include("${CMAKE_SOURCE_DIR}/kit/cmake/TpAddTest.cmake")
