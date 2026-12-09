@@ -291,9 +291,9 @@ foreach ($reg in $registrations) {
     }
 }
 
-$regFile = Join-Path $RepoRoot "kit\cmake\TpRootQmlModules.cmake"
+$regFile = Join-Path $RepoRoot "client\cmake\TpRootQmlModules.cmake"
 if (-not (Test-Path $regFile)) {
-    Add-Fail "kit/cmake/TpRootQmlModules.cmake is missing"
+    Add-Fail "client/cmake/TpRootQmlModules.cmake is missing"
 } else {
     $regText = Get-Content $regFile -Raw
     $rootRaw = Get-Content $rootLists -Raw
