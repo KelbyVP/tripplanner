@@ -20,11 +20,10 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { join, dirname } from "node:path"
-import { fileURLToPath } from "node:url"
+import { join } from "node:path"
+import { repoRoot as findRepoRoot } from "../support/repo-root.js"
 
-const here = dirname(fileURLToPath(import.meta.url))
-const repoRoot = join(here, "..", "..", "..")
+const repoRoot = findRepoRoot()
 
 /** Keys the hook files read off an incoming envelope. */
 const SERVER_FILES = [

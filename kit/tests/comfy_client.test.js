@@ -16,7 +16,6 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import os from "node:os"
-import { fileURLToPath } from "node:url"
 import { createRequire } from "node:module"
 
 import comfy from "../vendor/comfy-client.cjs"
@@ -31,8 +30,9 @@ import {
   isMainModule,
 } from "../../host/tools/sync-comfy-client.mjs"
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const root = path.join(__dirname, "..", "..")
+import { repoRoot } from "../../host/tests/support/repo-root.js"
+
+const root = repoRoot()
 
 /** A transport that records the request and returns a Node-shaped response. */
 function nodeTransport(response, sink) {

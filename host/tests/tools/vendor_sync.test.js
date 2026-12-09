@@ -27,6 +27,7 @@ import {
 import { join, dirname, relative, sep } from "node:path"
 import { tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
+import { repoRoot as findRepoRoot } from "../support/repo-root.js"
 
 import {
   HEADER_END,
@@ -58,8 +59,7 @@ import {
   runSync as comfyRunSync,
 } from "../../tools/sync-comfy-client.mjs"
 
-const here = dirname(fileURLToPath(import.meta.url))
-const repoRoot = join(here, "..", "..", "..")
+const repoRoot = findRepoRoot()
 
 function tempDir(tag) {
   return mkdtempSync(join(tmpdir(), "tp-vendor-" + tag + "-"))
@@ -562,11 +562,7 @@ test("comfy-client still rides the same engine and keeps its own banner", () => 
 // The script's own comment named three targets while four were declared, which
 // is exactly how a fifth arrives uncovered.
 
-const kitLists = () => readFileSync(join(repoRootDir(), "kit", "CMakeLists.txt"), "utf8")
-
-function repoRootDir() {
-  return join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
-}
+const kitLists = () => readFileSync(join(repoRoot, "kit", "CMakeLists.txt"), "utf8")
 
 /** Every `qt_add_library(X ... vendor/<lib>/src/...)` target in kit. */
 function vendoredTargets() {
@@ -604,18 +600,18 @@ test("kit/vendor is the only vendor directory the no-network word sweep skips", 
   // verify-ui.ps1 excludes any path segment named `vendor` under kit, client,
   // features and app. Only kit/vendor is meant to be there; a second one would
   // be exempt from the word sweep with nobody having decided that.
-  const script = readFileSync(join(repoRootDir(), "tools", "verify-ui.ps1"), "utf8")
-  const sweep = readFileSync(join(repoRootDir(), "tools", "gates", "ui-static.ps1"), "utf8")
+  const script = readFileSync(join(repoRoot, "tools", "verify-ui.ps1"), "utf8")
+  const sweep = readFileSync(join(repoRoot, "tools", "gates", "ui-static.ps1"), "utf8")
   assert.equal(script.includes("gates\\ui-static.ps1"), true,
     "verify-ui.ps1 no longer runs the static sweep")
   assert.equal(sweep.includes("]vendor["), true,
     "the static sweep no longer skips vendor/ ; this guard is stale")
   for (const home of ["client", "features", "app"]) {
     assert.equal(
-      existsSync(join(repoRootDir(), home, "vendor")),
+      existsSync(join(repoRoot, home, "vendor")),
       false,
       home + "/vendor exists and is silently exempt from the no-network sweep"
     )
   }
-  assert.equal(existsSync(join(repoRootDir(), "kit", "vendor")), true)
+  assert.equal(existsSync(join(repoRoot, "kit", "vendor")), true)
 })
