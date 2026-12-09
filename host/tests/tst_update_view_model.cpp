@@ -106,6 +106,7 @@ void TstUpdateViewModel::gettersReflectCheckedManifest()
     android.insert(QStringLiteral("size"), 1);
     QJsonObject platforms;
     platforms.insert(QStringLiteral("android-arm64"), android);
+    platforms.insert(QStringLiteral("windows-x64"), android); // publish lists both platforms
     root.insert(QStringLiteral("platforms"), platforms);
     http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
                 QJsonDocument(root).toJson(QJsonDocument::Compact));
@@ -179,6 +180,7 @@ void TstUpdateViewModel::downloadAndInstallSetsDesktopApplyMessage()
     android.insert(QStringLiteral("size"), apkBytes.size());
     QJsonObject platforms;
     platforms.insert(QStringLiteral("android-arm64"), android);
+    platforms.insert(QStringLiteral("windows-x64"), android); // publish lists both platforms
     root.insert(QStringLiteral("platforms"), platforms);
     http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
                 QJsonDocument(root).toJson(QJsonDocument::Compact));
@@ -226,6 +228,7 @@ void TstUpdateViewModel::downloadProgressUpdatesFraction()
                    http.baseUrl().toString() + QStringLiteral("/pkg.apk"));
     QJsonObject platforms;
     platforms.insert(QStringLiteral("android-arm64"), android);
+    platforms.insert(QStringLiteral("windows-x64"), android); // publish lists both platforms
     QJsonObject root;
     root.insert(QStringLiteral("version"), QStringLiteral("0.6.8"));
     root.insert(QStringLiteral("versionCode"), 608);

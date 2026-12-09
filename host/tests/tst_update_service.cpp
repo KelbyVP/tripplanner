@@ -77,6 +77,18 @@ QJsonObject sampleManifest(const QString &version, int code, const QUrl &apkUrl,
     return root;
 }
 
+// A real publish (app/tools/publish-release.ps1) lists every platform, and the
+// client only reports an update when the manifest carries an artifact for the
+// platform it runs on. Tests that expect an update on any host mirror the
+// Android artifact under windows-x64 so they hold on the Windows gate too.
+QJsonObject withWindowsMirror(QJsonObject root)
+{
+    QJsonObject platforms = root.value(QStringLiteral("platforms")).toObject();
+    platforms.insert(QStringLiteral("windows-x64"), platforms.value(QStringLiteral("android-arm64")));
+    root.insert(QStringLiteral("platforms"), platforms);
+    return root;
+}
+
 } // namespace
 
 class TstUpdateService : public QObject
@@ -248,7 +260,7 @@ void TstUpdateService::checkForUpdateReadsLatestJson()
     QVERIFY(http.start());
 
     const QUrl apkUrl = http.baseUrl().resolved(QUrl(QStringLiteral("/app.apk")));
-    const QJsonObject root = sampleManifest(QStringLiteral("0.6.8"), 608, apkUrl, QString());
+    const QJsonObject root = withWindowsMirror(sampleManifest(QStringLiteral("0.6.8"), 608, apkUrl, QString()));
     http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
                 QJsonDocument(root).toJson(QJsonDocument::Compact));
 
@@ -424,7 +436,7 @@ void TstUpdateService::checkForUpdateReportsNoUpdateWhenCurrent()
     LocalHttpServer http;
     QVERIFY(http.start());
 
-    const QJsonObject root = sampleManifest(QStringLiteral("0.6.8"), 608, http.baseUrl(), QString());
+    const QJsonObject root = withWindowsMirror(sampleManifest(QStringLiteral("0.6.8"), 608, http.baseUrl(), QString()));
     http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
                 QJsonDocument(root).toJson(QJsonDocument::Compact));
 
@@ -453,7 +465,7 @@ void TstUpdateService::trailingSlashStillReadsLatestJson()
 {
     LocalHttpServer http;
     QVERIFY(http.start());
-    const QJsonObject root = sampleManifest(QStringLiteral("0.6.8"), 608, http.baseUrl(), QString());
+    const QJsonObject root = withWindowsMirror(sampleManifest(QStringLiteral("0.6.8"), 608, http.baseUrl(), QString()));
     http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
                 QJsonDocument(root).toJson(QJsonDocument::Compact));
 
