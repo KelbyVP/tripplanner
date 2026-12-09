@@ -290,6 +290,12 @@ bool SqliteConnection::beginImmediate(QString *errorOut)
 
 bool SqliteConnection::commit(QString *errorOut)
 {
+    if (m_failNextCommit) {
+        m_failNextCommit = false;
+        if (errorOut)
+            *errorOut = QStringLiteral("injected COMMIT failure");
+        return false;
+    }
     return execSql(QStringLiteral("COMMIT;"), errorOut);
 }
 

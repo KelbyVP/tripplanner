@@ -474,7 +474,17 @@ bool SqliteRecordStore::commit()
     if (m_txDepth <= 0)
         return false;
     --m_txDepth;
-    return m_txDepth > 0 || m_conn.commit();
+    if (m_txDepth > 0)
+        return true;
+    if (m_conn.commit())
+        return true;
+    // The top-level COMMIT did not end the transaction: SQLite keeps it open on
+    // a busy, locked or I/O failure. Discard it here, because rollback() cannot:
+    // it refuses to act once the depth is zero. Leaving it open would make every
+    // later BEGIN IMMEDIATE fail with "cannot start a transaction within a
+    // transaction".
+    m_conn.rollback();
+    return false;
 }
 
 void SqliteRecordStore::rollback()

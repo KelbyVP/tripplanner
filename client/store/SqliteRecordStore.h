@@ -85,6 +85,10 @@ public:
     bool commit() override;
     void rollback() override;
 
+    /// Test seam: the connection this store owns, so a test can inject a COMMIT
+    /// failure. Production code never asks for it.
+    SqliteConnection &connectionForTest() { return m_conn; }
+
 private:
     kvp::Result<kvp::store::CollectionSchema> schemaFor(const QString &collection) const;
     kvp::Result<void> ensureReady() const;
