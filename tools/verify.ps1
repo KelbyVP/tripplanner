@@ -247,7 +247,7 @@ function Invoke-ServerTests {
   $hostTestsRoot = [IO.Path]::Combine($Root, "host", "tests")
   $discovered = @(
     Get-ChildItem -Path $hostTestsRoot -Recurse -File -Filter "*.test.js" | ForEach-Object {
-      ($_.FullName.Substring($Root.Path.Length).TrimStart("\", "/") -replace "\", "/")
+      ($_.FullName.Substring($Root.Path.Length).TrimStart("\", "/") -replace '\\', '/')
     }
   ) + @("kit/tests/comfy_client.test.js")
   $testFiles = @($discovered | Sort-Object -Unique)
