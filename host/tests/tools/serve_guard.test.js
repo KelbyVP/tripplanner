@@ -1,5 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../support/repo-root.js"
@@ -26,7 +27,14 @@ describe("serve-guard sqlite suite (Node 22.5+)", { skip: !sqliteAvailable }, as
   const { mkdtempSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } = await import("node:fs")
   const { tmpdir } = await import("node:os")
   const { DatabaseSync } = await import("node:sqlite")
-  const { migrationFilesOn, decidePending, readAppliedFiles } = await import("../../tools/serve-guard.mjs")
+  const {
+    migrationFilesOn,
+    decidePending,
+    readAppliedFiles,
+    formatDecision,
+    mainArgs,
+    mainResult,
+  } = await import("../../tools/serve-guard.mjs")
 
   it("lists all 24+ migration files and detects pending vs applied migrations", () => {
     const fixture = mkdtempSync(join(tmpdir(), "tp-sg-list-"))
@@ -82,6 +90,80 @@ describe("serve-guard sqlite suite (Node 22.5+)", { skip: !sqliteAvailable }, as
     } finally {
       rmSync(fixture, { recursive: true, force: true })
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("refuses a data dir with no database, a corrupt database, and a pending file (error)", () => {
+    const migDir = join(root, "host", "pb_migrations")
+    const empty = mkdtempSync(join(tmpdir(), "tp-sg-empty-"))
+    const corrupt = mkdtempSync(join(tmpdir(), "tp-sg-bad-"))
+    try {
+      const missing = readAppliedFiles(empty)
+      assert.equal(missing.ok, false)
+      assert.match(missing.reason, /no data\.db/)
+      const refused = decidePending({ dataDir: empty, migrationsDir: migDir })
+      assert.equal(refused.ok, false)
+      assert.equal(refused.pending.length, 0)
+      assert.match(formatDecision(refused, { dataDir: empty }), /REFUSE serve-guard:/)
+
+      writeFileSync(join(corrupt, "data.db"), "this is not a sqlite database")
+      const bad = readAppliedFiles(corrupt)
+      assert.equal(bad.ok, false)
+      assert.match(bad.reason, /cannot read _migrations/)
+
+      const pending = decidePending({
+        migrationsDir: migDir,
+        dataDir: "unused",
+        readApplied: () => ({ ok: true, applied: new Set() }),
+      })
+      assert.equal(pending.ok, false)
+      assert.match(formatDecision(pending, { dataDir: corrupt }), /migration\(s\) pending/)
+
+      const files = migrationFilesOn(migDir)
+      const ok = decidePending({
+        migrationsDir: migDir,
+        dataDir: "unused",
+        readApplied: () => ({ ok: true, applied: new Set(files) }),
+      })
+      assert.match(formatDecision(ok, { dataDir: empty }), /safe to serve/)
+
+      const args = mainArgs(["--data", empty])
+      assert.equal(args.dataDir, empty)
+      assert.equal(args.migrationsDir, migDir)
+      assert.throws(() => mainArgs([]), /--data/)
+
+      const blocked = mainResult({
+        dataDir: empty,
+        migrationsDir: join(empty, "no-migrations"),
+      })
+      assert.equal(blocked.code, 1)
+      assert.match(blocked.text, /migrations dir missing/)
+
+      const open = mainResult({
+        dataDir: empty,
+        migrationsDir: migDir,
+        readApplied: () => ({ ok: true, applied: new Set(files) }),
+      })
+      assert.equal(open.code, 0)
+      assert.match(open.text, /safe to serve/)
+    } finally {
+      rmSync(empty, { recursive: true, force: true })
+      rmSync(corrupt, { recursive: true, force: true })
+    }
+  })
+
+  it("the CLI refuses a data dir that has no database (error)", () => {
+    const empty = mkdtempSync(join(tmpdir(), "tp-sg-cli-"))
+    try {
+      const child = spawnSync(
+        process.execPath,
+        [join(root, "host", "tools", "serve-guard.mjs"), "--data", empty],
+        { encoding: "utf8" }
+      )
+      assert.equal(child.status, 1)
+      assert.match(String(child.stdout || ""), /REFUSE serve-guard:/)
+    } finally {
+      rmSync(empty, { recursive: true, force: true })
     }
   })
 })

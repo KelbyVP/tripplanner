@@ -1,5 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../support/repo-root.js"
@@ -133,9 +134,91 @@ describe("migrate-up sqlite suite (Node 22.5+)", { skip: !sqliteAvailable }, asy
         exec: () => ({ status: 0, stdout: "Applied migrations\n", stderr: "" }),
       })
       assert.equal(res.code, 0)
+
+      const missing = join(dir, "no-such-path")
+      const realMigrations = join(root, "host", "pb_migrations")
+      const realHooks = join(root, "host", "pb_hooks")
+      assert.throws(
+        () => runMigrateUp({
+          pbExe: missing,
+          dataDir: dir,
+          migrationsDir: realMigrations,
+          hooksDir: realHooks,
+          exec: () => ({ status: 0, stdout: "", stderr: "" }),
+        }),
+        /pocketbase exe missing/
+      )
+      assert.throws(
+        () => runMigrateUp({
+          pbExe: process.execPath,
+          dataDir: dir,
+          migrationsDir: missing,
+          hooksDir: realHooks,
+          exec: () => ({ status: 0, stdout: "", stderr: "" }),
+        }),
+        /migrations dir missing/
+      )
+      assert.throws(
+        () => runMigrateUp({
+          pbExe: process.execPath,
+          dataDir: dir,
+          migrationsDir: realMigrations,
+          hooksDir: missing,
+          exec: () => ({ status: 0, stdout: "", stderr: "" }),
+        }),
+        /hooks dir missing/
+      )
+
+      const quiet = mkdtempSync(join(tmpdir(), "tp-mig-quiet-"))
+      try {
+        const spawned = runMigrateUp({
+          pbExe: process.execPath,
+          dataDir: quiet,
+          migrationsDir: realMigrations,
+          hooksDir: realHooks,
+        })
+        assert.notEqual(spawned.code, 0)
+
+        const blank = runMigrateUp({
+          pbExe: process.execPath,
+          dataDir: quiet,
+          migrationsDir: realMigrations,
+          hooksDir: realHooks,
+          exec: () => ({ status: null, stdout: undefined, stderr: undefined }),
+        })
+        assert.equal(blank.code, 1)
+        assert.equal(blank.stdout, "")
+        assert.equal(blank.stderr, "")
+
+        const lied = runMigrateUp({
+          pbExe: process.execPath,
+          dataDir: quiet,
+          migrationsDir: realMigrations,
+          hooksDir: realHooks,
+          exec: () => ({
+            status: 0,
+            stdout: "Error: failed to apply migration 001: Invalid module\n",
+            stderr: "",
+          }),
+        })
+        assert.equal(lied.code, 1)
+        assert.match(lied.stdout, /failed to apply migration/)
+      } finally {
+        rmSync(quiet, { recursive: true, force: true })
+      }
     } finally {
       if (!closed) db.close()
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it("the CLI refuses to run without --data (error)", () => {
+    const child = spawnSync(
+      process.execPath,
+      [join(root, "host", "tools", "migrate-up.mjs")],
+      { encoding: "utf8" }
+    )
+    assert.notEqual(child.status, 0)
+    assert.match(String(child.stderr || ""), /--data/)
   })
 })
