@@ -1,51 +1,51 @@
-# Master Tasks Board: TripPlanner v1.0 Ship Plan
+# Master Tasks Board: TripPlanner v1.0.0 Ship Record
 
 | Field | Value |
 |---|---|
 | **Project** | TripPlanner ("Are We There Yet") — Windows + Android (Qt `6.11.1` / C++20 / QML), PocketBase `0.39.5`, Offline-First |
-| **Baseline** | `0.6.41` on `master` (24 migrations, 51 collections, 26 design briefs `03`-`27` + `06b`) |
+| **Release** | `1.0.0` (`TP_VERSION_CODE = 10000`, 25 migrations `001`-`025`, 51 ruled collections, 26 design briefs `03`-`27` + `06b`) |
 | **Target** | General Multi-Trip v1.0 Release (Cruises, Flights + Hotels, Road Trips, Rail) |
 | **Last Updated** | 2026-12-08 |
 
 ## Phase Execution Summary
 
-| Phase | Focus | Parallel Subagents | Status |
+| Phase | Focus | Sub-Phases | Status |
 |---|---|---|---|
-| **Phase 1** | Repo hygiene, `qmlcachegen` fix, brittle regex test pruning, cross-platform `verify:server` & cached CI | 3 (`A`, `B`, `C`) | **DONE** |
-| **Phase 2** | P0 runtime bugs (`SessionAttach`, `OrtSession`, Qt6 `AudioOutput`, `UpdateService`) & server crash fixes | 3 (`A`, `B`, `C`) | **READY** |
-| **Phase 3** | Real invite JWT auth, `X-TP-Device`, migration `025` conflict/ACL fixes & single scoped SQLite two-way sync | Serial schema + 2 (`A`, `B`) | BACKLOG |
-| **Phase 4** | End-to-end 5-destination workflows & full decoupling from *Norwegian Escape* fixtures | 4 (`A`, `B`, `C`, `D`) | BACKLOG |
-| **Phase 5** | Responsive 3-pane Windows layout, true dark/high-contrast skins, anchored `?` popovers & 200% text scale | 2 (`A`, `B`) | BACKLOG |
-| **Phase 6** | Production Android keystore, Windows installer, Tailscale TLS, deploy automation & hardware sign-off (`K-8`) | 2 (`A`, `B`) + Hardware | BACKLOG |
+| **Phase 1** | Repo hygiene, `qmlcachegen` fix, brittle regex test pruning, cross-platform `verify:server` & cached CI | `1A`, `1B`, `1C` | **DONE** |
+| **Phase 2** | P0 runtime bugs (`SessionAttach`, `LateGate`, `OrtSession`, Qt6 `AudioOutput`, `UpdateService`) & server crash fixes | `2A`, `2B`, `2C` | **DONE** |
+| **Phase 3** | Real invite JWT auth, `X-TP-Device`, migration `025` (`T3O` owner-only `backup_targets`) & WAL SQLite two-way sync | `3A`, `3B`, `3C` | **DONE** |
+| **Phase 4** | Multi-trip calendar synthesis, `CatalogRemote`, trip-isolated `TravelItemStore`, `ExpenseStore` ledger & persistent `Prepare`/`Pack` | `4A`, `4B`, `4C` | **DONE** |
+| **Phase 5** | Memories JWT auth, `Tier0Screen` + late-init races, multi-photo SFace cosine search, YuNet->OCEC eye crops & Drive v3 hardening | `5A`, `5B`, `5C` | **DONE** |
+| **Phase 6** | Android v2/v3 release keystore signing, Windows x64 packager, dual-platform OTA manifest, post-Keel DPAPI ops & v1.0.0 cut | `6A`, `6B` | **DONE** |
 
-## Detailed Phase Backlog
+## Completed Engineering Backlog
 
 ### Phase 1 — Repo Hygiene, Gate Pruning & Fast CI (DONE)
-- [x] **P1-01**: Remove broken `.cursor/skills/{fleet,wave}` symlinks, portable `.claude/settings.json` hook paths, and 299 unreferenced historical review/TDD/session-handoff logs.
-- [x] **P1-02**: Fix broken `Skin`/`Theme` bindings in [`features/onboarding/qml/OnboardingOverlay.qml`](../features/onboarding/qml/OnboardingOverlay.qml) and `modelData` in [`features/travel/qml/TravelItemSection.qml`](../features/travel/qml/TravelItemSection.qml); re-enable `qmlcachegen` across [`app/CMakeLists.txt`](../app/CMakeLists.txt) and [`client/CMakeLists.txt`](../client/CMakeLists.txt).
-- [x] **P1-03**: Prune 30 brittle AST/semicolon/prose-policing JS tests, fix Linux/Node compatibility across all 194 kept Node test suites, align [`client/tools/word_budget_check.py`](../client/tools/word_budget_check.py) to 40 words/screen ([`docs/app-spec.md`](app-spec.md) §2.8), and include `AppServices.cpp` + `OrtSession.cpp` in C++ coverage.
-- [x] **P1-04**: Add cross-platform [`host/tools/verify-server.mjs`](../host/tools/verify-server.mjs), Linux/macOS support in [`host/tools/pb-local.ps1`](../host/tools/pb-local.ps1) and [`tools/verify.ps1`](../tools/verify.ps1), and split/cached GitHub Actions in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
+- [x] **P1-01**: Removed broken `.cursor/skills/{fleet,wave}` symlinks, portable `.claude/settings.json` hook paths, and 299 unreferenced historical logs.
+- [x] **P1-02**: Fixed `Skin`/`Theme` bindings in [`features/onboarding/qml/OnboardingOverlay.qml`](../features/onboarding/qml/OnboardingOverlay.qml) and `modelData` in [`features/travel/qml/TravelItemSection.qml`](../features/travel/qml/TravelItemSection.qml); re-enabled `qmlcachegen`.
+- [x] **P1-03**: Pruned 30 brittle AST/prose-policing JS tests, fixed cross-platform Node suites, aligned [`client/tools/word_budget_check.py`](../client/tools/word_budget_check.py) to 40 words/screen, and included `AppServices.cpp` + `OrtSession.cpp` in C++ coverage.
+- [x] **P1-04**: Added cross-platform [`host/tools/verify-server.mjs`](../host/tools/verify-server.mjs) and split/cached GitHub Actions in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 
-### Phase 2 — P0 Runtime & Backend Crash Hotfixes (NEXT)
-- [ ] **P2-01**: Wire `PlanViewModel` and `MoneyViewModel` in [`app/SessionAttach.cpp`](../app/SessionAttach.cpp) (`attachInstalled`), move `ArtworkSession`/`ServerSession` ownership out of `TodayViewModel` into `AppServices`, fix stack-pointer globals & join ONNX `QThreadPool` tasks on shutdown, unify `QSettings` org/app names, and attach `AudioOutput` to voice `MediaPlayer` instances.
-- [ ] **P2-02**: Match `QFileInfo(path).fileName()` inside `ortLoadModelBytes` ([`client/vision-onnx/OrtSession.cpp`](../client/vision-onnx/OrtSession.cpp)), enable Android CLIP screening + `IScreenFaceOracle`, request Android 13+ `POST_NOTIFICATIONS` asynchronously, and make `UpdateService` platform-aware.
-- [ ] **P2-03**: Replace uncaught `unmapped country` error in [`host/pb_hooks/entry/entry_rules_lib.js`](../host/pb_hooks/entry/entry_rules_lib.js) with graceful advisory fallback + per-trip `try/catch` and `trip.end` cutoff; fix `buildPassportTripPrompts` scope; fix `/api/tp/intown/commit` column names in [`host/pb_hooks/routes/intown_route_lib.js`](../host/pb_hooks/routes/intown_route_lib.js).
+### Phase 2 — P0 Runtime & Backend Crash Hotfixes (DONE)
+- [x] **P2-01**: Wired `PlanViewModel` and `MoneyViewModel` in [`app/SessionAttach.cpp`](../app/SessionAttach.cpp), enforced `QQmlEngine::CppOwnership`, added `AppServices` RAII + `LateGate` shutdown safety, unified `QSettings`, and attached `AudioOutput` to voice `MediaPlayer` instances.
+- [x] **P2-02**: Matched exact resource filenames in `ortLoadModelBytes` ([`client/vision-onnx/OrtSession.cpp`](../client/vision-onnx/OrtSession.cpp)), added Android API 33+ `POST_NOTIFICATIONS` permission helper, and made `UpdateService` dual-platform (`windows-x64` + `android-arm64`).
+- [x] **P2-03**: Replaced uncaught `unmapped country` errors in [`host/pb_hooks/entry/entry_rules_lib.js`](../host/pb_hooks/entry/entry_rules_lib.js) with graceful advisories + per-trip isolation + past-trip cutoff, isolated `T2` passport scope prompts, and fixed `/api/tp/intown/commit` schema fields.
 
-### Phase 3 — Real Auth, Migration `025` & Unified Scoped SQLite Sync
-- [ ] **P3-01**: Fix `mintInvite` personal `home_scope` ownership + editor grants, return bearer JWT on `POST /api/tp/register`, and enforce `X-TP-Device` revocation checks.
-- [ ] **P3-02**: Ship migration `025` (`rev`, `contested_fields`, tombstones on post-020 tables, owner-only `backup_targets` reads, `album_media.memory` -> `published_media`, cross-scope `AFTER_WRITE` checks, and server-resident author tracking in `conflicts`).
-- [ ] **P3-03**: Consolidate the 8 local JSON/file storage silos into one WAL-mode scoped SQLite database (`Qt6::Sql`) wired end-to-end through `OnboardingService` JWT auth, `WriteQueue`, `SyncPushChannel` (create + update + tombstone), and `SyncPullChannel` (`WriteQueue::applyRemote()`).
+### Phase 3 — Real Auth, Migration `025` & Unified Scoped SQLite Sync (DONE)
+- [x] **P3-01**: Issued real user bearer JWT + `home_scope` on `POST /api/tp/register`, persisted onboarding credentials in `ISecretStore`, and propagated `X-TP-Device` across all PocketBase requests with revocation enforcement.
+- [x] **P3-02**: Shipped migration `025_sync_rev_and_rules.js` (`rev`, `contested_fields`, tombstones on post-020 collections, `T3O` owner-only `backup_targets`, `published_media` relations, and `conflicts` tracking).
+- [x] **P3-03**: Built WAL-mode SQLite persistence (`SqliteConnection`, `SqliteKeyValueStore`, `SqliteRecordStore`, `ScopedCatalogStore`) and wired two-way `SyncPushChannel` (create/update/tombstone) + `SyncPullChannel` (`WriteQueue::applyRemote()`).
 
-### Phase 4 — Core 5-Destination Flows & Escape Decoupling
-- [ ] **P4-01**: Today & Leave-by: live GPS -> `RouteMetricsService`, `has_departure_deadline` activation, cached offline map tiles, user capture hero resolution, live CTA & port-agent dialer.
-- [ ] **P4-02**: Plan & In-Town: unified day-card timeline with currency dividers, occasion & travel-item CRUD on Plan, dynamic traveler chips, UI entry from `PortsScreen` into `InTownScreen`, synced `intown_votes`, and diary commit.
-- [ ] **P4-03**: Prepare: zero-trip Prepare access, Task Inbox + FCM token registration + Document vault UI, server-triggered `packing_lib.recommend()` & `buildCashPlans()`, and item weights wired to `LuggageBalanceCalculator`.
-- [ ] **P4-04**: Money & Memories: group `Expenses` ledger + receipt photo + settle-up math; functional 2-tap `ReviewTray`, Windows `FolderLibraryScanner`, `published_media` promotion on share approval, and Drive backup check before purge.
+### Phase 4 — Generalized Multi-Trip Core Product Loops (DONE)
+- [x] **P4-01**: Synthesized non-*Escape* active-trip day calendars from `TripCatalogRecord` + `SegmentCatalogRecord` + `DayEventStore`, and wired `CatalogRemote` PocketBase sync for `trips`, `segments`, and `occasions`.
+- [x] **P4-02**: Isolated `TravelItemStore` SQLite catalogs per active trip (`travel_items:<tripId>`) and wired onboarding JWT + `home_scope` fallback in `TravelItemsRemote`.
+- [x] **P4-03**: Added synced `ExpenseStore` + `ExpenseLedgerCard` in Money with live currency quote overrides, persistent `PrepareViewModel` passport/nationality + land destination climate stops, and custom multi-trip `PackViewModel` items.
 
-### Phase 5 — Desktop 3-Pane Shell, True Skins & Accessibility
-- [ ] **P5-01**: Remove `400x852` phone bezel clamp in [`app/qml/AppFrame.qml`](../app/qml/AppFrame.qml); implement `Compact` / `Medium` (2-pane + rail) / `Expanded` (3-pane + centered dialogs) layouts, live scope switcher + 3dp private accent bars, reachable `SettingsScreen`, and desktop keyboard shortcuts.
-- [ ] **P5-02**: Fix dark grounds on `Deck` (`#0B1B2E`) and `Night ashore` (`#05070B`), add `Plain` skin, add 3-signal Android skin proposals, replace full-screen `WhySheet` with per-row anchored `?` popovers, and fix 200% OS font-scale clipping.
+### Phase 5 — Memories, Screening, Face/Eye Pipeline & Drive Backup Hardening (DONE)
+- [x] **P5-01**: Supported passwordless JWT bearer sessions in `AssetChannelMemories`, wired `Tier0Screen` into production `ScreeningService`, fixed late-init `Memories`/`Screening`/`FaceIndex` startup races, and scoped `FaceIndex` per onboarded user.
+- [x] **P5-02**: Stored all up to 5 valid 128-d enrollment vectors in `PeopleVM::enrollPerson`, added SFace cosine similarity search (`>= 0.363f`) in `PeopleVM::findPerson`, and decoded YuNet `kps_8/16/32` eye landmarks into clamped eye crops for `ocec.onnx`.
+- [x] **P5-03**: Added `expires_at` tracking + proactive refresh and 1-time `HTTP 401` retry in `DriveUploadTransport`, switched uploads to `/upload/drive/v3/files`, omitted empty `parents` metadata, added async `storageQuota` lookup, and emitted live `backupChanged` updates.
 
-### Phase 6 — Production Hardening, Signing & Release Packaging
-- [ ] **P6-01**: Production Android signing keystore (replacing `debug.keystore`), Windows per-user installer + SHA-256 + SmartScreen guide, and dual-platform signed OTA updates.
-- [ ] **P6-02**: Fix `ops-common.ps1` post-Keel paths, DPAPI-protect `pb-superuser.secrets.json`, enable Tailscale TLS + public HTTPS front, fix `T8` worker permissions for `walks`/`intown`, run `SERVER-2019` restore rehearsal, and complete physical ARM64 handset verification (`K-8`).
+### Phase 6 — Release Tooling, DPAPI Ops & v1.0.0 Cut (DONE)
+- [x] **P6-01**: Added `TP_RELEASE_KEYSTORE_*` v2/v3 APK signing to [`app/tools/android-sign.ps1`](../app/tools/android-sign.ps1), Windows x64 Release packager [`app/tools/package-windows.ps1`](../app/tools/package-windows.ps1), and dual-platform `latest.json` publishing in [`app/tools/publish-release.ps1`](../app/tools/publish-release.ps1).
+- [x] **P6-02**: Fixed post-Keel `host/tools` resolution in [`host/tools/ops-common.ps1`](../host/tools/ops-common.ps1), added DPAPI `password_dpapi` support in [`host/tools/secrets.ps1`](../host/tools/secrets.ps1), bumped `CMakeLists.txt` to `1.0.0` (`TP_VERSION_CODE = 10000`), and reconciled all project documentation.

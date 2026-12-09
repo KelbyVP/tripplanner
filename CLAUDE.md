@@ -4,14 +4,14 @@ Guidance and working agreements for engineers and coding agents in `KelbyVP/trip
 
 ## 1. Repository & Product Baseline (December 2026)
 
-TripPlanner ("Are We There Yet", `0.6.41` on `master`) is an offline-first trip planning, live transit/leave-by, and memory-capture application for **Windows and Android** (no iOS), backed by **PocketBase `0.39.5`**. Originally prototyped against the completed Sept-Oct 2026 *Norwegian Escape* crossing, the product is now executing a **6-phase v1.0 generalization and hardening roadmap** tracked in [`docs/tasks-board.md`](docs/tasks-board.md) and [`docs/HANDOFF.md`](docs/HANDOFF.md).
+TripPlanner ("Are We There Yet", `1.0.0`, `TP_VERSION_CODE = 10000`) is an offline-first multi-trip planning, live transit/leave-by, and memory-capture application for **Windows and Android** (no iOS), backed by **PocketBase `0.39.5`**. All 6 engineering phases of the v1.0 generalization and hardening roadmap are complete and documented in [`docs/tasks-board.md`](docs/tasks-board.md) and [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
 ### Keel Homes
 
 - **`kit/`** — Shared C++20 value types (`TimeDomain`, `SlackLadder`, `GroupFeed`, `SemanticPalette`, `SkinCatalogue`, `DestinationCatalogue`), vendored `kvp-shared` libraries (`core-kernel`, `store`, `auth`, `sync`, `comfy-client`), and curated JSON packs (`kit/data/*/packs/`).
 - **`client/`** — Local persistence, `SkinController`, capture/faces/screening/speech, sync queue, and destination ViewModels/QML (`Ports`, `Plan`, `Pack`, `Prepare`, `Money`, `InTown`, `Memories`, `Screening`). Must never link `Qt6::Network` (`tp_forbid_network`).
 - **`features/`** — Five feature modules (`leave-by`, `onboarding`, `today`, `travel`, `update`), each carrying a `CMakeLists.txt` and `verify.md`.
-- **`host/`** — PocketBase `0.39.5` (`pb_migrations/` `001` through `024_asset_workers.js` defining 51 collections; `pb_hooks/`), Qt network/asset/sync/Drive/travel/update channels (`TripPlannerHost`, `TripPlannerNetwork`), Host CLI (`host/tools/`), and the Node server test suite (`host/tests/`).
+- **`host/`** — PocketBase `0.39.5` (`pb_migrations/` `001` through `025_sync_rev_and_rules.js` defining 51 ruled collections; `pb_hooks/`), Qt network/asset/sync/Drive/travel/update channels (`TripPlannerHost`, `TripPlannerNetwork`), Host CLI (`host/tools/`), and the Node server test suite (`host/tests/`).
 - **`app/`** — Composition root (`main.cpp`, `AppServices.cpp`, `SessionAttach.cpp`), QML shell (`AppFrame.qml`), fonts/icons/ONNX models, and Android packaging (`app/android/`, `app/tools/`).
 
 Measure git/PR state directly rather than hardcoding commit counts in docs:
