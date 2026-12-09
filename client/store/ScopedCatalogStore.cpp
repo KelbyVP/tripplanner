@@ -43,6 +43,62 @@ struct ScopedCatalogStore::Impl
         return q.exec();
     }
 
+    /// Rows imported while nobody was signed in live under the anonymous
+    /// "default" scope. Once ServerSession supplies the user id, that scope is
+    /// no longer queried, so adopt the legacy rows into the active scope when
+    /// it has none of its own. The migration key cannot do this alone: it was
+    /// written during the earlier default-scope load, so the import will not
+    /// run again.
+    bool promoteDefaultScopeRows()
+    {
+        if (scopeId == QLatin1String("default"))
+            return true;
+
+        QSqlQuery currentRows(conn.database());
+        currentRows.prepare(QStringLiteral(
+            "SELECT COUNT(*) FROM catalog_entries WHERE scope = ? AND catalog = ?;"));
+        currentRows.addBindValue(scopeId);
+        currentRows.addBindValue(catalog);
+        if (!currentRows.exec() || !currentRows.next())
+            return false;
+        if (currentRows.value(0).toInt() > 0)
+            return true;
+
+        QSqlQuery defaultRows(conn.database());
+        defaultRows.prepare(QStringLiteral(
+            "SELECT COUNT(*) FROM catalog_entries WHERE scope = 'default' AND catalog = ?;"));
+        defaultRows.addBindValue(catalog);
+        if (!defaultRows.exec() || !defaultRows.next())
+            return false;
+        if (defaultRows.value(0).toInt() == 0)
+            return true;
+
+        QSqlQuery moveRows(conn.database());
+        moveRows.prepare(QStringLiteral(
+            "UPDATE catalog_entries SET scope = ? WHERE scope = 'default' AND catalog = ?;"));
+        moveRows.addBindValue(scopeId);
+        moveRows.addBindValue(catalog);
+        if (!moveRows.exec())
+            return false;
+
+        // last_trip_id and any other per-catalog meta belongs with the rows.
+        QSqlQuery moveMeta(conn.database());
+        moveMeta.prepare(QStringLiteral(
+            "INSERT OR IGNORE INTO catalog_meta(scope, catalog, meta_key, meta_value) "
+            "SELECT ?, catalog, meta_key, meta_value FROM catalog_meta "
+            "WHERE scope = 'default' AND catalog = ?;"));
+        moveMeta.addBindValue(scopeId);
+        moveMeta.addBindValue(catalog);
+        if (!moveMeta.exec())
+            return false;
+
+        QSqlQuery dropDefaultMeta(conn.database());
+        dropDefaultMeta.prepare(QStringLiteral(
+            "DELETE FROM catalog_meta WHERE scope = 'default' AND catalog = ?;"));
+        dropDefaultMeta.addBindValue(catalog);
+        return dropDefaultMeta.exec();
+    }
+
     bool ensureReady()
     {
         if (requestedPath.isEmpty() || resolution.blockedByDirectory || !conn.ensureOpen().ok())
@@ -84,26 +140,36 @@ struct ScopedCatalogStore::Impl
             }
             if (!check.next()) {
                 QJsonObject doc;
-                if (JsonFileStore::read(resolution.legacyJsonPath, &doc)) {
-                    for (const QJsonValue &v : doc.value(legacyArrayKey).toArray()) {
-                        const QJsonObject obj = v.toObject();
-                        const QString id = obj.value(QStringLiteral("id")).toString();
-                        if (!id.isEmpty() && !upsertRow(scopeId, id, obj)) {
-                            conn.rollback();
-                            return false;
-                        }
-                    }
-                    QSqlQuery mark(conn.database());
-                    mark.prepare(QStringLiteral(
-                        "INSERT INTO _tp_migrations(migration_key, migrated_at) VALUES (?, ?);"));
-                    mark.addBindValue(migKey);
-                    mark.addBindValue(QDateTime::currentMSecsSinceEpoch());
-                    if (!mark.exec()) {
+                if (!JsonFileStore::read(resolution.legacyJsonPath, &doc)) {
+                    // A failed read is not a completed migration: leave the
+                    // store uninitialised so the next load retries, and do
+                    // not write the migration key.
+                    conn.rollback();
+                    return false;
+                }
+                for (const QJsonValue &v : doc.value(legacyArrayKey).toArray()) {
+                    const QJsonObject obj = v.toObject();
+                    const QString id = obj.value(QStringLiteral("id")).toString();
+                    if (!id.isEmpty() && !upsertRow(scopeId, id, obj)) {
                         conn.rollback();
                         return false;
                     }
                 }
+                QSqlQuery mark(conn.database());
+                mark.prepare(QStringLiteral(
+                    "INSERT INTO _tp_migrations(migration_key, migrated_at) VALUES (?, ?);"));
+                mark.addBindValue(migKey);
+                mark.addBindValue(QDateTime::currentMSecsSinceEpoch());
+                if (!mark.exec()) {
+                    conn.rollback();
+                    return false;
+                }
             }
+        }
+
+        if (!promoteDefaultScopeRows()) {
+            conn.rollback();
+            return false;
         }
 
         if (!conn.commit()) {
@@ -139,7 +205,10 @@ void ScopedCatalogStore::configure(const QString &storagePath, const QString &sc
         m_impl->resolution = SqliteConnection::resolveStoragePath(storagePath);
         m_impl->conn.setDatabasePath(m_impl->resolution.dbPath);
     }
-    m_impl->scopeId = normalizeScopeId(scopeId);
+    const QString normalizedScope = normalizeScopeId(scopeId);
+    if (m_impl->scopeId != normalizedScope)
+        m_impl->initialized = false;
+    m_impl->scopeId = normalizedScope;
 }
 
 QString ScopedCatalogStore::scopeId() const { return m_impl->scopeId; }
