@@ -105,12 +105,18 @@ QVector<DayEventEntry> DayEventStore::forDate(const QDate &date, const QString &
     return out;
 }
 
-void DayEventStore::saveEvent(const DayEventEntry &event)
+void DayEventStore::saveEvent(const DayEventEntry &event, CatalogWriteOrigin origin,
+                              const QString &remoteUpdated)
 {
     if (event.id.isEmpty() || !event.date.isValid() || event.name.trimmed().isEmpty())
         return;
     // TP-16: refuse any scope other than trip Scope A.
     if (event.scope != QLatin1String("Trip"))
+        return;
+
+    m_backend.configure(storagePath(), m_scopeId);
+    CatalogSyncMarks marks(m_backend);
+    if (origin == CatalogWriteOrigin::Remote && marks.tombstoned(event.id))
         return;
 
     bool found = false;
@@ -124,8 +130,11 @@ void DayEventStore::saveEvent(const DayEventEntry &event)
     if (!found)
         m_events.append(event);
 
-    m_backend.configure(storagePath(), m_scopeId);
     m_backend.upsert(event.id, event.toJson());
+    if (origin == CatalogWriteOrigin::Remote)
+        marks.noteRemote(event.id, remoteUpdated);
+    else
+        marks.noteLocal(event.id);
     emit eventsChanged();
 }
 
@@ -140,6 +149,7 @@ void DayEventStore::removeEvent(const QString &id)
 
     m_backend.configure(storagePath(), m_scopeId);
     m_backend.remove(id);
+    CatalogSyncMarks(m_backend).noteTombstone(id);
     emit eventsChanged();
 }
 
@@ -148,6 +158,7 @@ void DayEventStore::clear()
     m_events.clear();
     m_backend.configure(storagePath(), m_scopeId);
     m_backend.clearScope();
+    CatalogSyncMarks(m_backend).clear();
     emit eventsChanged();
 }
 
@@ -161,6 +172,18 @@ void DayEventStore::load()
         if (!e.id.isEmpty() && e.date.isValid() && e.scope == QLatin1String("Trip"))
             m_events.append(e);
     }
+
+    QStringList ids;
+    ids.reserve(m_events.size());
+    for (const DayEventEntry &e : m_events)
+        ids.append(e.id);
+    CatalogSyncMarks(m_backend).migrateLegacyRows(ids);
+}
+
+CatalogSyncMarks DayEventStore::syncMarks() const
+{
+    m_backend.configure(storagePath(), m_scopeId);
+    return CatalogSyncMarks(m_backend);
 }
 
 QString DayEventStore::defaultStoragePath() const

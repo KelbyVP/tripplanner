@@ -62,13 +62,19 @@ QVector<ExpenseEntry> ExpenseStore::forTrip(const QString &tripId) const
     return out;
 }
 
-void ExpenseStore::saveExpense(const ExpenseEntry &expense)
+void ExpenseStore::saveExpense(const ExpenseEntry &expense, CatalogWriteOrigin origin,
+                               const QString &remoteUpdated)
 {
     if (expense.id.trimmed().isEmpty() || expense.amount <= 0.0 || expense.currency.trimmed().isEmpty())
         return;
 
     ExpenseEntry normalized = expense;
     normalized.currency = normalized.currency.trimmed().toUpper();
+
+    m_backend.configure(storagePath(), m_scopeId);
+    CatalogSyncMarks marks(m_backend);
+    if (origin == CatalogWriteOrigin::Remote && marks.tombstoned(normalized.id))
+        return;
 
     bool found = false;
     for (int i = 0; i < m_expenses.size(); ++i) {
@@ -81,8 +87,11 @@ void ExpenseStore::saveExpense(const ExpenseEntry &expense)
     if (!found)
         m_expenses.append(normalized);
 
-    m_backend.configure(storagePath(), m_scopeId);
     m_backend.upsert(normalized.id, normalized.toJson());
+    if (origin == CatalogWriteOrigin::Remote)
+        marks.noteRemote(normalized.id, remoteUpdated);
+    else
+        marks.noteLocal(normalized.id);
     emit expensesChanged();
 }
 
@@ -97,6 +106,7 @@ void ExpenseStore::removeExpense(const QString &id)
 
     m_backend.configure(storagePath(), m_scopeId);
     m_backend.remove(id);
+    CatalogSyncMarks(m_backend).noteTombstone(id);
     emit expensesChanged();
 }
 
@@ -105,6 +115,7 @@ void ExpenseStore::clear()
     m_expenses.clear();
     m_backend.configure(storagePath(), m_scopeId);
     m_backend.clearScope();
+    CatalogSyncMarks(m_backend).clear();
     emit expensesChanged();
 }
 
@@ -118,6 +129,18 @@ void ExpenseStore::load()
         if (!e.id.isEmpty() && e.amount > 0.0 && !e.currency.isEmpty())
             m_expenses.append(e);
     }
+
+    QStringList ids;
+    ids.reserve(m_expenses.size());
+    for (const ExpenseEntry &e : m_expenses)
+        ids.append(e.id);
+    CatalogSyncMarks(m_backend).migrateLegacyRows(ids);
+}
+
+CatalogSyncMarks ExpenseStore::syncMarks() const
+{
+    m_backend.configure(storagePath(), m_scopeId);
+    return CatalogSyncMarks(m_backend);
 }
 
 QString ExpenseStore::defaultStoragePath() const

@@ -35,6 +35,7 @@ qt_add_library(TripPlannerDeviceStore STATIC
     store/DeviceStore.cpp
     store/FileKeyValueStore.cpp
     store/ScopedCatalogStore.cpp
+    store/CatalogSyncMarks.cpp
     store/SqliteConnection.cpp
     store/SqliteKeyValueStore.cpp
     store/SqliteRecordStore.cpp

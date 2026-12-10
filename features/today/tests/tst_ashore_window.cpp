@@ -159,6 +159,8 @@ QVector<ClockShape> clockShapes()
          "a colon char a clock could be split on",
          {{"client/ArtworkCache.cpp",
            "section(':', -1) takes the tail of a subject key, not a time"},
+          {"host/CatalogRemote.cpp",
+           "inflightKey joins a one-letter push kind and a row id; a map key, not a clock"},
           ensure,
           {"kit/vendor/auth/src/oauth2.cpp",
            "the SSE field separator (`id:` / `event:` / `data:`), not a clock; "

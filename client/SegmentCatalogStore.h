@@ -1,5 +1,6 @@
 #pragma once
 
+#include "store/CatalogSyncMarks.h"
 #include "store/ScopedCatalogStore.h"
 
 #include <QDate>
@@ -38,9 +39,19 @@ public:
     QVector<SegmentCatalogEntry> segments() const { return m_segments; }
     QVector<SegmentCatalogEntry> forTrip(const QString &tripId) const;
 
-    void saveSegment(const SegmentCatalogEntry &seg);
+    void saveSegment(const SegmentCatalogEntry &seg,
+                     CatalogWriteOrigin origin = CatalogWriteOrigin::Local,
+                     const QString &remoteUpdated = QString());
     void removeSegment(const QString &id);
+    /// Wipes this device's local mirror and its sync ledger, and nothing else.
+    /// It never deletes anything on the server: rows dropped here come back on
+    /// the next refresh, and a pending delete or unpushed edit is abandoned
+    /// with them. Traveler deletes go through remove*(), which tombstones the
+    /// row so it is pushed. Nothing in the app calls clear() today; it is the
+    /// local reset the tests and a future sign-out rely on.
     void clear();
+
+    CatalogSyncMarks syncMarks() const;
 
 signals:
     void segmentsChanged();

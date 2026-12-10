@@ -52,9 +52,15 @@ TripCatalogEntry TripCatalogStore::find(const QString &id) const
     return {};
 }
 
-void TripCatalogStore::saveTrip(const TripCatalogEntry &trip)
+void TripCatalogStore::saveTrip(const TripCatalogEntry &trip, CatalogWriteOrigin origin,
+                                const QString &remoteUpdated)
 {
     if (trip.id.isEmpty())
+        return;
+
+    m_backend.configure(storagePath(), m_scopeId);
+    CatalogSyncMarks marks(m_backend);
+    if (origin == CatalogWriteOrigin::Remote && marks.tombstoned(trip.id))
         return;
 
     bool found = false;
@@ -68,8 +74,11 @@ void TripCatalogStore::saveTrip(const TripCatalogEntry &trip)
     if (!found)
         m_trips.append(trip);
 
-    m_backend.configure(storagePath(), m_scopeId);
     m_backend.upsert(trip.id, trip.toJson());
+    if (origin == CatalogWriteOrigin::Remote)
+        marks.noteRemote(trip.id, remoteUpdated);
+    else if (trip.fixtureKey.isEmpty())
+        marks.noteLocal(trip.id);
     emit tripsChanged();
 }
 
@@ -84,6 +93,7 @@ void TripCatalogStore::removeTrip(const QString &id)
 
     m_backend.configure(storagePath(), m_scopeId);
     m_backend.remove(id);
+    CatalogSyncMarks(m_backend).noteTombstone(id);
 
     if (m_lastTripId == id) {
         m_lastTripId.clear();
@@ -99,6 +109,7 @@ void TripCatalogStore::clear()
     m_lastTripId.clear();
     m_backend.configure(storagePath(), m_scopeId);
     m_backend.clearScope();
+    CatalogSyncMarks(m_backend).clear();
     persistLastTripId(QString());
     emit tripsChanged();
     emit lastTripIdChanged();
@@ -142,6 +153,16 @@ void TripCatalogStore::load()
             m_trips.append(e);
     }
 
+    QStringList ids;
+    QStringList fixtures;
+    ids.reserve(m_trips.size());
+    for (const TripCatalogEntry &e : m_trips) {
+        ids.append(e.id);
+        if (!e.fixtureKey.isEmpty())
+            fixtures.append(e.id);
+    }
+    CatalogSyncMarks(m_backend).migrateLegacyRows(ids, fixtures);
+
     bool foundMeta = false;
     const QString storedLast =
         m_backend.metaValue(QStringLiteral("last_trip_id"), &foundMeta);
@@ -153,6 +174,12 @@ void TripCatalogStore::load()
     } else {
         m_lastTripId.clear();
     }
+}
+
+CatalogSyncMarks TripCatalogStore::syncMarks() const
+{
+    m_backend.configure(storagePath(), m_scopeId);
+    return CatalogSyncMarks(m_backend);
 }
 
 QString TripCatalogStore::defaultStoragePath() const

@@ -49,10 +49,17 @@ QVector<SegmentCatalogEntry> SegmentCatalogStore::forTrip(const QString &tripId)
     return out;
 }
 
-void SegmentCatalogStore::saveSegment(const SegmentCatalogEntry &seg)
+void SegmentCatalogStore::saveSegment(const SegmentCatalogEntry &seg, CatalogWriteOrigin origin,
+                                      const QString &remoteUpdated)
 {
     if (seg.id.isEmpty() || seg.tripId.isEmpty() || seg.kind.isEmpty())
         return;
+
+    m_backend.configure(storagePath(), m_scopeId);
+    CatalogSyncMarks marks(m_backend);
+    if (origin == CatalogWriteOrigin::Remote && marks.tombstoned(seg.id))
+        return;
+
     bool found = false;
     for (int i = 0; i < m_segments.size(); ++i) {
         if (m_segments.at(i).id == seg.id) {
@@ -64,8 +71,11 @@ void SegmentCatalogStore::saveSegment(const SegmentCatalogEntry &seg)
     if (!found)
         m_segments.append(seg);
 
-    m_backend.configure(storagePath(), m_scopeId);
     m_backend.upsert(seg.id, seg.toJson());
+    if (origin == CatalogWriteOrigin::Remote)
+        marks.noteRemote(seg.id, remoteUpdated);
+    else
+        marks.noteLocal(seg.id);
     emit segmentsChanged();
 }
 
@@ -80,6 +90,7 @@ void SegmentCatalogStore::removeSegment(const QString &id)
 
     m_backend.configure(storagePath(), m_scopeId);
     m_backend.remove(id);
+    CatalogSyncMarks(m_backend).noteTombstone(id);
     emit segmentsChanged();
 }
 
@@ -88,6 +99,7 @@ void SegmentCatalogStore::clear()
     m_segments.clear();
     m_backend.configure(storagePath(), m_scopeId);
     m_backend.clearScope();
+    CatalogSyncMarks(m_backend).clear();
     emit segmentsChanged();
 }
 
@@ -101,6 +113,18 @@ void SegmentCatalogStore::load()
         if (!e.id.isEmpty() && !e.tripId.isEmpty())
             m_segments.append(e);
     }
+
+    QStringList ids;
+    ids.reserve(m_segments.size());
+    for (const SegmentCatalogEntry &e : m_segments)
+        ids.append(e.id);
+    CatalogSyncMarks(m_backend).migrateLegacyRows(ids);
+}
+
+CatalogSyncMarks SegmentCatalogStore::syncMarks() const
+{
+    m_backend.configure(storagePath(), m_scopeId);
+    return CatalogSyncMarks(m_backend);
 }
 
 QString SegmentCatalogStore::defaultStoragePath() const
