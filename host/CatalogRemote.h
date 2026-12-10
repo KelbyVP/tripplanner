@@ -18,12 +18,19 @@ class AssetLoginPool;
 class AssetReplyRouter;
 
 /// Bidirectional PocketBase sync for traveler-created trips, Plan segments,
-/// and Today diary events (`trips`, `segments`, `days`, `occasions`).
+/// Today diary events, and expenses (`trips`, `segments`, `days`, `occasions`,
+/// `expenses`).
 ///
 /// Authenticates via either `AssetLoginPool` (email/password) or the onboarded
 /// traveler's persisted JWT (`bearerFallback`), and resolves the target scope
 /// from `scopeFallback` (`OnboardingService::homeScopeId()`) or the caller's
 /// first editable `scopes` row.
+///
+/// Creates, edits, and deletes all go out. A refresh applies a remote row only
+/// when the local row has no unpushed edit and the snapshot is newer than the
+/// write this device last had acknowledged. A local delete is a tombstone: it
+/// is pushed, and a later refresh cannot put that row back while the server
+/// still lists it.
 class CatalogRemote : public QObject
 {
     Q_OBJECT
@@ -69,6 +76,26 @@ private:
                          const QString &tripId, const QDate &date,
                          std::function<void(const QString &dayId, const QString &error)> next);
     void syncStoreSnapshots();
+    /// Pushes dirty rows (create or update) and tombstoned deletes. A row
+    /// already in flight is left to its callback, which calls back here if a
+    /// newer edit or a delete arrived while it was out.
+    void pushOutstanding();
+    void pushOutstandingTrips();
+    void pushOutstandingSegments();
+    void pushOutstandingEvents();
+    void pushOutstandingExpenses();
+    void sendTrip(const TripCatalogEntry &trip, bool update, int generation,
+                  std::function<void(bool ok, const QString &error)> done = {});
+    void sendSegment(const SegmentCatalogEntry &segment, bool update, int generation,
+                     std::function<void(bool ok, const QString &error)> done = {});
+    void sendEvent(const DayEventEntry &event, bool update, int generation,
+                   std::function<void(bool ok, const QString &error)> done = {});
+    void sendExpense(const ExpenseEntry &expense, bool update, int generation,
+                     std::function<void(bool ok, const QString &error)> done = {});
+    void deleteRemoteTrip(const QString &tripId,
+                          std::function<void(bool ok, const QString &error)> done = {});
+    void deleteRemoteSegment(const QString &segmentId,
+                             std::function<void(bool ok, const QString &error)> done = {});
 
     std::unique_ptr<AssetReplyRouter> m_router;
     AssetLoginPool *m_pool{nullptr};
@@ -95,4 +122,6 @@ private:
     QString m_knownEventScope;
     QString m_knownExpenseScope;
     bool m_applyingRemote{false};
+    /// One in-flight create, update, or delete per catalog row (`"t:" + id`).
+    QSet<QString> m_syncInFlight;
 };

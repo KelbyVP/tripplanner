@@ -1,5 +1,6 @@
 #pragma once
 
+#include "store/CatalogSyncMarks.h"
 #include "store/ScopedCatalogStore.h"
 
 #include <QDate>
@@ -39,9 +40,13 @@ public:
     QVector<TripCatalogEntry> trips() const { return m_trips; }
     TripCatalogEntry find(const QString &id) const;
 
-    void saveTrip(const TripCatalogEntry &trip);
+    void saveTrip(const TripCatalogEntry &trip,
+                  CatalogWriteOrigin origin = CatalogWriteOrigin::Local,
+                  const QString &remoteUpdated = QString());
     void removeTrip(const QString &id);
     void clear();
+
+    CatalogSyncMarks syncMarks() const;
 
     QString lastTripId() const;
     void setLastTripId(const QString &id);

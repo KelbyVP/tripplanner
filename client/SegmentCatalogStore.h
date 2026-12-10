@@ -1,5 +1,6 @@
 #pragma once
 
+#include "store/CatalogSyncMarks.h"
 #include "store/ScopedCatalogStore.h"
 
 #include <QDate>
@@ -38,9 +39,13 @@ public:
     QVector<SegmentCatalogEntry> segments() const { return m_segments; }
     QVector<SegmentCatalogEntry> forTrip(const QString &tripId) const;
 
-    void saveSegment(const SegmentCatalogEntry &seg);
+    void saveSegment(const SegmentCatalogEntry &seg,
+                     CatalogWriteOrigin origin = CatalogWriteOrigin::Local,
+                     const QString &remoteUpdated = QString());
     void removeSegment(const QString &id);
     void clear();
+
+    CatalogSyncMarks syncMarks() const;
 
 signals:
     void segmentsChanged();

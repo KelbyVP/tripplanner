@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TripData.h"
+#include "store/CatalogSyncMarks.h"
 #include "store/ScopedCatalogStore.h"
 
 #include <QDate>
@@ -45,9 +46,13 @@ public:
     QVector<DayEventEntry> events() const { return m_events; }
     QVector<DayEventEntry> forDate(const QDate &date, const QString &tripId = QString()) const;
 
-    void saveEvent(const DayEventEntry &event);
+    void saveEvent(const DayEventEntry &event,
+                   CatalogWriteOrigin origin = CatalogWriteOrigin::Local,
+                   const QString &remoteUpdated = QString());
     void removeEvent(const QString &id);
     void clear();
+
+    CatalogSyncMarks syncMarks() const;
 
 signals:
     void eventsChanged();
