@@ -172,6 +172,7 @@ private slots:
     void undoDuringNotFoundDeleteIsNotDropped();
     void legacyRowsKeepLocalEditsUntilRefresh();
     void legacyMigrationLeavesExistingMarksAndRunsOnce();
+    void clearIsALocalResetAndNeverDeletesOnTheServer();
 };
 
 void TstCatalogRemote::localCreatesPushTripsSegmentsAndOccasionsWithJwt()
@@ -2035,6 +2036,58 @@ void TstCatalogRemote::legacyMigrationLeavesExistingMarksAndRunsOnce()
     bool skippedVersion = false;
     QCOMPARE(skipped.metaValue(QStringLiteral("sync_marks_v"), &skippedVersion), QStringLiteral("1"));
     QVERIFY(skippedVersion);
+}
+
+void TstCatalogRemote::clearIsALocalResetAndNeverDeletesOnTheServer()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    TripCatalogStore trips;
+    trips.setStoragePath(dir.filePath(QStringLiteral("trips.sqlite")));
+    trips.clear();
+
+    const QString tripId = QStringLiteral("trp000000000051");
+    TripCatalogEntry trip;
+    trip.id = tripId;
+    trip.name = QStringLiteral("Pacific Coast");
+    trip.kind = QStringLiteral("road");
+    trip.start = QDate(2026, 7, 10);
+    trip.end = QDate(2026, 7, 14);
+    trips.saveTrip(trip);
+    trips.removeTrip(tripId);
+    QCOMPARE(trips.syncMarks().tombstones(), QStringList{tripId});
+
+    trips.clear();
+    QVERIFY(trips.syncMarks().tombstones().isEmpty());
+
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trips/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{QJsonObject{
+                    {QStringLiteral("id"), tripId},
+                    {QStringLiteral("name"), QStringLiteral("Pacific Coast")},
+                    {QStringLiteral("type"), QStringLiteral("road")},
+                    {QStringLiteral("start"), QStringLiteral("2026-07-10 00:00:00.000Z")},
+                    {QStringLiteral("end"), QStringLiteral("2026-07-14 00:00:00.000Z")},
+                    {QStringLiteral("updated"), QStringLiteral("2026-07-10 00:00:03.000Z")},
+                }}}}));
+    CatalogRemote remote;
+    remote.setTransport(&fake);
+    remote.setBaseUrl(QStringLiteral("http://tp.test"));
+    remote.setBearerFallback([] { return QStringLiteral("jwt-onboard-token"); });
+    remote.setScopeFallback([] { return QStringLiteral("scope0000000001"); });
+    remote.bindStores(&trips, nullptr, nullptr);
+
+    bool refreshed = false;
+    remote.refresh([&](bool ok, const QString &err) {
+        QVERIFY2(ok, qPrintable(err));
+        refreshed = true;
+    });
+    QTRY_VERIFY(refreshed);
+
+    QCOMPARE(trips.find(tripId).name, QStringLiteral("Pacific Coast"));
+    QCOMPARE(fake.count(QStringLiteral("DELETE"),
+                        QStringLiteral("/api/collections/trips/records/") + tripId), 0);
 }
 
 QTEST_MAIN(TstCatalogRemote)

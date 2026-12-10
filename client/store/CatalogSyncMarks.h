@@ -98,6 +98,9 @@ public:
     /// and not tombstoned. The next push creates it.
     void resolveLegacyMissing(const QString &id);
 
+    /// Forgets every mark, tombstones included. Only a store clear() calls it,
+    /// and that is a local reset: the server is not told, so a cleared delete is
+    /// not pushed and the row returns on the next refresh.
     void clear();
 
 private:
