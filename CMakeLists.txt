@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TripPlanner VERSION 1.0.0 LANGUAGES C CXX)
+project(TripPlanner VERSION 1.0.1 LANGUAGES C CXX)
 
 # app/tools/version-code.ps1 reads this expression. UpdateService::versionCodeFrom
 # and QT_ANDROID_VERSION_CODE both read this number.
