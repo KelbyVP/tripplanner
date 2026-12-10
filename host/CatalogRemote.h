@@ -30,7 +30,9 @@ class AssetReplyRouter;
 /// when the local row has no unpushed edit and the snapshot is newer than the
 /// write this device last had acknowledged. A local delete is a tombstone: it
 /// is pushed, and a later refresh cannot put that row back while the server
-/// still lists it.
+/// still lists it. Refresh reads every page of each collection. One failed
+/// page fails that collection, so a short list cannot drop a tombstone the
+/// server still has.
 class CatalogRemote : public QObject
 {
     Q_OBJECT

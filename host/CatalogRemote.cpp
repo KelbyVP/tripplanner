@@ -28,6 +28,17 @@ bool replyFailed(const ArtworkReply &reply, QString *why)
     return true;
 }
 
+/// A catalog list page is a 2xx body. `replyFailed` treats a redirect as
+/// success, and a redirect is not a page of rows.
+bool listPageFailed(const ArtworkReply &reply, QString *why)
+{
+    if (reply.status >= 200 && reply.status < 300)
+        return false;
+    if (why)
+        *why = reply.error.isEmpty() ? QStringLiteral("HTTP %1").arg(reply.status) : reply.error;
+    return true;
+}
+
 QDate parsePbIsoDate(const QString &raw)
 {
     const QString trimmed = raw.trimmed();
@@ -1010,6 +1021,96 @@ void CatalogRemote::deleteRemoteExpense(const QString &expenseId,
     });
 }
 
+namespace {
+
+/// 200 rows a page. Fifty pages is 10,000 rows in one collection. Past that
+/// the server is not a catalog we can apply: a prefix would drop tombstones
+/// whose ids sit on a page we never got.
+constexpr int kCatalogListPageCap = 50;
+
+/// One PocketBase list, walked page by page. Trips, segments, occasions, and
+/// expenses all use this. The page counter is the page we asked for. A server
+/// that answers every request with `"page": 1` cannot keep the walk alive.
+///
+/// Any non-2xx, transport error, or a list that runs past the cap fails the
+/// whole collection. The pages already in hand are thrown away. Applying them
+/// would make a tombstone on a missing page look deleted on the server.
+class CatalogListWalk : public QObject
+{
+public:
+    CatalogListWalk(AssetReplyRouter *router, QUrl url, QUrlQuery query, QString bearer,
+                    std::function<void(bool, const QJsonArray &, const QString &)> done,
+                    QObject *parent)
+        : QObject(parent)
+        , m_router(router)
+        , m_url(std::move(url))
+        , m_query(std::move(query))
+        , m_bearer(std::move(bearer))
+        , m_done(std::move(done))
+    {
+    }
+
+    void start() { fetch(1); }
+
+private:
+    void finish(bool ok, const QString &error)
+    {
+        const QJsonArray items = ok ? m_items : QJsonArray();
+        auto done = std::move(m_done);
+        deleteLater();
+        if (done)
+            done(ok, items, error);
+    }
+
+    void fetch(int page)
+    {
+        if (page > kCatalogListPageCap) {
+            finish(false, QStringLiteral("catalog page cap"));
+            return;
+        }
+        QUrlQuery query = m_query;
+        query.addQueryItem(QStringLiteral("page"), QString::number(page));
+        QUrl url = m_url;
+        url.setQuery(query);
+        const QPointer<CatalogListWalk> self(this);
+        m_router->get(url, m_bearer, [self, page](const ArtworkReply &reply) {
+            if (!self)
+                return;
+            QString why;
+            if (listPageFailed(reply, &why)) {
+                self->finish(false, why);
+                return;
+            }
+            const QJsonObject body = QJsonDocument::fromJson(reply.body).object();
+            const QJsonArray rows = body.value(QStringLiteral("items")).toArray();
+            for (const QJsonValue &row : rows)
+                self->m_items.append(row);
+            const int totalPages = body.value(QStringLiteral("totalPages")).toInt(1);
+            if (page >= totalPages)
+                self->finish(true, {});
+            else
+                self->fetch(page + 1);
+        });
+    }
+
+    AssetReplyRouter *m_router;
+    QUrl m_url;
+    QUrlQuery m_query;
+    QString m_bearer;
+    QJsonArray m_items;
+    std::function<void(bool, const QJsonArray &, const QString &)> m_done;
+};
+
+void fetchCatalogList(QObject *parent, AssetReplyRouter *router, const QUrl &url,
+                      const QUrlQuery &query, const QString &bearer,
+                      std::function<void(bool, const QJsonArray &, const QString &)> done)
+{
+    auto *walk = new CatalogListWalk(router, url, query, bearer, std::move(done), parent);
+    walk->start();
+}
+
+} // namespace
+
 void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> done)
 {
     const QPointer<CatalogRemote> self(this);
@@ -1019,46 +1120,35 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                 done(false, error);
             return;
         }
-        QUrl tripsUrl = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("trips"));
-        QUrlQuery q;
-        q.addQueryItem(QStringLiteral("perPage"), QStringLiteral("200"));
-        tripsUrl.setQuery(q);
-        self->m_router->get(tripsUrl, bearer, [self, bearer, q, done](const ArtworkReply &tReply) {
+        QUrlQuery listQuery;
+        listQuery.addQueryItem(QStringLiteral("perPage"), QStringLiteral("200"));
+        const QUrl base(self->m_baseUrl);
+        fetchCatalogList(
+            self, self->m_router.get(), recordsUrl(base, QStringLiteral("trips")), listQuery, bearer,
+            [self, bearer, listQuery, base, done](bool tripsOk, const QJsonArray &remoteTrips,
+                                                  const QString &why) {
             if (!self)
                 return;
-            QString why;
-            if (replyFailed(tReply, &why)) {
+            if (!tripsOk) {
                 if (done)
                     done(false, why);
                 return;
             }
-            const QJsonArray remoteTrips = QJsonDocument::fromJson(tReply.body).object()
-                                               .value(QStringLiteral("items")).toArray();
 
-            QUrl segUrl = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("segments"));
-            segUrl.setQuery(q);
-            self->m_router->get(segUrl, bearer, [self, bearer, q, remoteTrips, done](const ArtworkReply &sReply) {
+            fetchCatalogList(
+                self, self->m_router.get(), recordsUrl(base, QStringLiteral("segments")), listQuery, bearer,
+                [self, bearer, listQuery, base, remoteTrips, done](bool segsOk, const QJsonArray &remoteSegs,
+                                                                   const QString &) {
                 if (!self)
                     return;
-                const bool segsOk = sReply.status >= 200 && sReply.status < 300;
-                const QJsonArray remoteSegs = segsOk
-                    ? QJsonDocument::fromJson(sReply.body).object().value(QStringLiteral("items")).toArray()
-                    : QJsonArray();
-
-                QUrl occUrl = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("occasions"));
-                QUrlQuery occQ = q;
-                occQ.addQueryItem(QStringLiteral("expand"), QStringLiteral("day"));
-                occUrl.setQuery(occQ);
-                self->m_router->get(
-                    occUrl, bearer,
-                    [self, bearer, occQ, remoteTrips, remoteSegs, segsOk, done](const ArtworkReply &oReply) {
+                QUrlQuery occQuery = listQuery;
+                occQuery.addQueryItem(QStringLiteral("expand"), QStringLiteral("day"));
+                fetchCatalogList(
+                    self, self->m_router.get(), recordsUrl(base, QStringLiteral("occasions")), occQuery, bearer,
+                    [self, bearer, base, occQuery, remoteTrips, remoteSegs, segsOk, done](
+                        bool occsOk, const QJsonArray &remoteOccs, const QString &) {
                         if (!self)
                             return;
-                        const bool occsOk = oReply.status >= 200 && oReply.status < 300;
-                        const QJsonArray remoteOccs = occsOk
-                            ? QJsonDocument::fromJson(oReply.body).object()
-                                  .value(QStringLiteral("items")).toArray()
-                            : QJsonArray();
 
                         auto finishApply = [self, bearer, remoteTrips, remoteSegs, segsOk, remoteOccs, occsOk, done](
                                                const QJsonArray &remoteExps, bool expsOk) {
@@ -1241,18 +1331,13 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                             finishApply(QJsonArray(), false);
                             return;
                         }
-                        QUrl expUrl = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("expenses"));
-                        expUrl.setQuery(occQ);
-                        self->m_router->get(expUrl, bearer, [finishApply](const ArtworkReply &eReply) {
-                            const bool expsOk = eReply.status >= 200 && eReply.status < 300;
-                            const QJsonArray remoteExps = expsOk
-                                ? QJsonDocument::fromJson(eReply.body).object()
-                                      .value(QStringLiteral("items")).toArray()
-                                : QJsonArray();
-                            finishApply(remoteExps, expsOk);
-                        });
+                        fetchCatalogList(
+                            self, self->m_router.get(), recordsUrl(base, QStringLiteral("expenses")), occQuery,
+                            bearer, [finishApply](bool expsOk, const QJsonArray &remoteExps, const QString &) {
+                                finishApply(remoteExps, expsOk);
+                            });
                     });
+                });
             });
-        });
     });
 }

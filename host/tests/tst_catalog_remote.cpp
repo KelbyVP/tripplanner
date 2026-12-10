@@ -14,6 +14,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrlQuery>
 
 namespace {
 
@@ -23,6 +24,127 @@ ArtworkReply jsonReply(int status, const QJsonObject &obj)
     r.status = status;
     r.body = QJsonDocument(obj).toJson(QJsonDocument::Compact);
     return r;
+}
+
+const QString kTripsPath = QStringLiteral("/api/collections/trips/records");
+const QString kSegmentsPath = QStringLiteral("/api/collections/segments/records");
+const QString kOccasionsPath = QStringLiteral("/api/collections/occasions/records");
+const QString kExpensesPath = QStringLiteral("/api/collections/expenses/records");
+const QString kFactsPath = QStringLiteral("/api/collections/facts/records");
+
+QJsonObject catalogPage(int page, int totalPages, const QJsonArray &items)
+{
+    return QJsonObject{
+        {QStringLiteral("page"), page},
+        {QStringLiteral("perPage"), 1},
+        {QStringLiteral("totalPages"), totalPages},
+        {QStringLiteral("totalItems"), items.size()},
+        {QStringLiteral("items"), items},
+    };
+}
+
+QJsonObject tripRow(const QString &id, const QString &name)
+{
+    return QJsonObject{
+        {QStringLiteral("id"), id},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("type"), QStringLiteral("road")},
+        {QStringLiteral("start"), QStringLiteral("2026-07-10 00:00:00.000Z")},
+        {QStringLiteral("end"), QStringLiteral("2026-07-14 00:00:00.000Z")},
+    };
+}
+
+QJsonObject segmentRow(const QString &id, const QString &tripId, const QString &operatorName)
+{
+    return QJsonObject{
+        {QStringLiteral("id"), id},
+        {QStringLiteral("trip"), tripId},
+        {QStringLiteral("kind"), QStringLiteral("drive")},
+        {QStringLiteral("operator"), operatorName},
+    };
+}
+
+QJsonObject occasionRow(const QString &id, const QString &tripId, const QString &label)
+{
+    return QJsonObject{
+        {QStringLiteral("id"), id},
+        {QStringLiteral("kind"), QStringLiteral("other")},
+        {QStringLiteral("start"), QStringLiteral("09:30")},
+        {QStringLiteral("label"), label},
+        {QStringLiteral("expand"), QJsonObject{
+            {QStringLiteral("day"), QJsonObject{
+                {QStringLiteral("trip"), tripId},
+                {QStringLiteral("date"), QStringLiteral("2026-07-11 00:00:00.000Z")},
+            }}
+        }},
+    };
+}
+
+QJsonObject expenseRow(const QString &id, const QString &tripId, const QString &note)
+{
+    return QJsonObject{
+        {QStringLiteral("id"), id},
+        {QStringLiteral("trip"), tripId},
+        {QStringLiteral("amount"), 18.0},
+        {QStringLiteral("currency"), QStringLiteral("EUR")},
+        {QStringLiteral("note"), note},
+        {QStringLiteral("expand"), QJsonObject{
+            {QStringLiteral("day"), QJsonObject{
+                {QStringLiteral("trip"), tripId},
+                {QStringLiteral("date"), QStringLiteral("2026-07-11 00:00:00.000Z")},
+            }}
+        }},
+    };
+}
+
+int countListPage(const FakeArtworkTransport &fake, const QString &path, const QString &page)
+{
+    int n = 0;
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method != QLatin1String("GET") || call.url.path() != path)
+            continue;
+        if (QUrlQuery(call.url).queryItemValue(QStringLiteral("page")) == page)
+            ++n;
+    }
+    return n;
+}
+
+struct OpenedCatalogs {
+    QTemporaryDir dir;
+    TripCatalogStore trips;
+    SegmentCatalogStore segments;
+    DayEventStore events;
+    ExpenseStore expenses;
+
+    bool open()
+    {
+        if (!dir.isValid())
+            return false;
+        trips.setStoragePath(dir.filePath(QStringLiteral("trips.sqlite")));
+        segments.setStoragePath(dir.filePath(QStringLiteral("segments.sqlite")));
+        events.setStoragePath(dir.filePath(QStringLiteral("events.sqlite")));
+        expenses.setStoragePath(dir.filePath(QStringLiteral("expenses.sqlite")));
+        trips.clear();
+        segments.clear();
+        events.clear();
+        expenses.clear();
+        return true;
+    }
+};
+
+void bindCatalogRemote(CatalogRemote &remote, FakeArtworkTransport &fake, OpenedCatalogs &catalogs)
+{
+    remote.setTransport(&fake);
+    remote.setBaseUrl(QStringLiteral("http://tp.test"));
+    remote.setBearerFallback([] { return QStringLiteral("jwt-onboard-token"); });
+    remote.setScopeFallback([] { return QStringLiteral("scope0000000001"); });
+    remote.bindStores(&catalogs.trips, &catalogs.segments, &catalogs.events, &catalogs.expenses);
+}
+
+void scriptFacts(FakeArtworkTransport &fake)
+{
+    fake.script(QStringLiteral("GET"), kFactsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
 }
 
 } // namespace
@@ -38,6 +160,11 @@ private slots:
     void scopeReloadDoesNotDeleteRemoteEventsOrExpenses();
     void refreshKeepsLocalCatalogEdits();
     void localDeletesReachServerAndAreNotResurrected();
+    void refreshPullsLaterCatalogPages();
+    void refreshKeepsTombstoneListedOnLaterPage();
+    void refreshAbortsWhenLaterTripPageFails();
+    void refreshSkipsCollectionWhenLaterPageFails();
+    void refreshFailsClosedWhenListExceedsPageCap();
 };
 
 void TstCatalogRemote::localCreatesPushTripsSegmentsAndOccasionsWithJwt()
@@ -745,6 +872,447 @@ void TstCatalogRemote::localDeletesReachServerAndAreNotResurrected()
     QVERIFY(fake.count(QStringLiteral("DELETE"), segDelete) >= 1);
     QVERIFY(fake.count(QStringLiteral("DELETE"), occDelete) >= 1);
     QVERIFY(fake.count(QStringLiteral("DELETE"), expDelete) >= 1);
+}
+
+void TstCatalogRemote::refreshPullsLaterCatalogPages()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+
+    const QString tripId = QStringLiteral("trp0000000000a1");
+    FakeArtworkTransport fake;
+    fake.scriptOnce(QStringLiteral("GET"), kTripsPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{tripRow(tripId, QStringLiteral("Inland"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kTripsPath,
+                    jsonReply(200, catalogPage(2, 2, QJsonArray{
+                        tripRow(QStringLiteral("trp0000000000a2"), QStringLiteral("Coast"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kSegmentsPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        segmentRow(QStringLiteral("seg0000000000a1"), tripId, QStringLiteral("First Leg"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kSegmentsPath,
+                    jsonReply(200, catalogPage(2, 2, QJsonArray{
+                        segmentRow(QStringLiteral("seg0000000000a2"), tripId, QStringLiteral("Later Leg"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        occasionRow(QStringLiteral("occ0000000000a1"), tripId, QStringLiteral("First Stop"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath,
+                    jsonReply(200, catalogPage(2, 2, QJsonArray{
+                        occasionRow(QStringLiteral("occ0000000000a2"), tripId, QStringLiteral("Later Stop"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kExpensesPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        expenseRow(QStringLiteral("exp0000000000a1"), tripId, QStringLiteral("First Bill"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kExpensesPath,
+                    jsonReply(200, catalogPage(2, 2, QJsonArray{
+                        expenseRow(QStringLiteral("exp0000000000a2"), tripId, QStringLiteral("Later Bill"))})));
+    scriptFacts(fake);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+
+    bool finished = false;
+    bool ok = false;
+    QString error;
+    remote.refresh([&](bool refreshOk, const QString &err) {
+        ok = refreshOk;
+        error = err;
+        finished = true;
+    });
+    QTRY_VERIFY(finished);
+    QVERIFY2(ok, qPrintable(error));
+
+    QCOMPARE(fake.count(QStringLiteral("GET"), kTripsPath), 2);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kSegmentsPath), 2);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kExpensesPath), 2);
+    QCOMPARE(countListPage(fake, kTripsPath, QStringLiteral("2")), 1);
+    QCOMPARE(countListPage(fake, kSegmentsPath, QStringLiteral("2")), 1);
+    QCOMPARE(countListPage(fake, kOccasionsPath, QStringLiteral("2")), 1);
+    QCOMPARE(countListPage(fake, kExpensesPath, QStringLiteral("2")), 1);
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method != QLatin1String("GET"))
+            continue;
+        if (call.url.path() == kTripsPath || call.url.path() == kSegmentsPath
+            || call.url.path() == kOccasionsPath || call.url.path() == kExpensesPath) {
+            QCOMPARE(QUrlQuery(call.url).queryItemValue(QStringLiteral("perPage")),
+                     QStringLiteral("200"));
+        }
+        if (call.url.path() == kOccasionsPath || call.url.path() == kExpensesPath) {
+            QCOMPARE(QUrlQuery(call.url).queryItemValue(QStringLiteral("expand")),
+                     QStringLiteral("day"));
+        }
+    }
+
+    QCOMPARE(catalogs.trips.find(QStringLiteral("trp0000000000a2")).name, QStringLiteral("Coast"));
+    QCOMPARE(catalogs.trips.find(tripId).name, QStringLiteral("Inland"));
+    QCOMPARE(catalogs.segments.forTrip(tripId).size(), 2);
+    QStringList operators;
+    for (const SegmentCatalogEntry &seg : catalogs.segments.forTrip(tripId))
+        operators.append(seg.operatorName);
+    QVERIFY(operators.contains(QStringLiteral("Later Leg")));
+    QCOMPARE(catalogs.events.forDate(QDate(2026, 7, 11), tripId).size(), 2);
+    QStringList labels;
+    for (const DayEventEntry &ev : catalogs.events.forDate(QDate(2026, 7, 11), tripId))
+        labels.append(ev.name);
+    QVERIFY(labels.contains(QStringLiteral("Later Stop")));
+    QCOMPARE(catalogs.expenses.forTrip(tripId).size(), 2);
+    QStringList notes;
+    for (const ExpenseEntry &ex : catalogs.expenses.forTrip(tripId))
+        notes.append(ex.note);
+    QVERIFY(notes.contains(QStringLiteral("Later Bill")));
+}
+
+void TstCatalogRemote::refreshKeepsTombstoneListedOnLaterPage()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+
+    const QString tripId = QStringLiteral("trp0000000000p1");
+    const QString tripTomb = QStringLiteral("trp0000000000p2");
+    const QString tripGone = QStringLiteral("trp0000000000p3");
+    const QString segTomb = QStringLiteral("seg0000000000p2");
+    const QString segGone = QStringLiteral("seg0000000000p3");
+    const QString occTomb = QStringLiteral("occ0000000000p2");
+    const QString occGone = QStringLiteral("occ0000000000p3");
+    const QString expTomb = QStringLiteral("exp0000000000p2");
+    const QString expGone = QStringLiteral("exp0000000000p3");
+
+    catalogs.trips.syncMarks().noteTombstone(tripTomb);
+    catalogs.trips.syncMarks().noteTombstone(tripGone);
+    catalogs.segments.syncMarks().noteTombstone(segTomb);
+    catalogs.segments.syncMarks().noteTombstone(segGone);
+    catalogs.events.syncMarks().noteTombstone(occTomb);
+    catalogs.events.syncMarks().noteTombstone(occGone);
+    catalogs.expenses.syncMarks().noteTombstone(expTomb);
+    catalogs.expenses.syncMarks().noteTombstone(expGone);
+
+    FakeArtworkTransport fake;
+    fake.scriptOnce(QStringLiteral("GET"), kTripsPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        tripRow(tripId, QStringLiteral("First Page"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kTripsPath,
+                    jsonReply(200, catalogPage(2, 2, QJsonArray{
+                        tripRow(tripTomb, QStringLiteral("Deleted Trip"))})));
+    fake.script(QStringLiteral("GET"), kTripsPath,
+                jsonReply(200, catalogPage(1, 1, QJsonArray{
+                    tripRow(tripTomb, QStringLiteral("Deleted Trip")),
+                    tripRow(tripGone, QStringLiteral("Came Back")),
+                })));
+    fake.scriptOnce(QStringLiteral("GET"), kSegmentsPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        segmentRow(QStringLiteral("seg0000000000p1"), tripId, QStringLiteral("First Leg"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kSegmentsPath,
+                    jsonReply(200, catalogPage(2, 2, QJsonArray{
+                        segmentRow(segTomb, tripId, QStringLiteral("Deleted Leg"))})));
+    fake.script(QStringLiteral("GET"), kSegmentsPath,
+                jsonReply(200, catalogPage(1, 1, QJsonArray{
+                    segmentRow(segTomb, tripId, QStringLiteral("Deleted Leg")),
+                    segmentRow(segGone, tripId, QStringLiteral("Came Back")),
+                })));
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        occasionRow(QStringLiteral("occ0000000000p1"), tripId, QStringLiteral("First Stop"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath,
+                    jsonReply(200, catalogPage(2, 2, QJsonArray{
+                        occasionRow(occTomb, tripId, QStringLiteral("Deleted Stop"))})));
+    fake.script(QStringLiteral("GET"), kOccasionsPath,
+                jsonReply(200, catalogPage(1, 1, QJsonArray{
+                    occasionRow(occTomb, tripId, QStringLiteral("Deleted Stop")),
+                    occasionRow(occGone, tripId, QStringLiteral("Came Back")),
+                })));
+    fake.scriptOnce(QStringLiteral("GET"), kExpensesPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        expenseRow(QStringLiteral("exp0000000000p1"), tripId, QStringLiteral("First Bill"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kExpensesPath,
+                    jsonReply(200, catalogPage(2, 2, QJsonArray{
+                        expenseRow(expTomb, tripId, QStringLiteral("Deleted Bill"))})));
+    fake.script(QStringLiteral("GET"), kExpensesPath,
+                jsonReply(200, catalogPage(1, 1, QJsonArray{
+                    expenseRow(expTomb, tripId, QStringLiteral("Deleted Bill")),
+                    expenseRow(expGone, tripId, QStringLiteral("Came Back")),
+                })));
+    scriptFacts(fake);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+
+    bool finished = false;
+    bool ok = false;
+    QString error;
+    remote.refresh([&](bool refreshOk, const QString &err) {
+        ok = refreshOk;
+        error = err;
+        finished = true;
+    });
+    QTRY_VERIFY(finished);
+    QVERIFY2(ok, qPrintable(error));
+    QCOMPARE(catalogs.trips.find(tripId).name, QStringLiteral("First Page"));
+
+    QVERIFY2(catalogs.trips.syncMarks().tombstoned(tripTomb),
+             "tombstone whose server row is on page 2 was dropped");
+    QVERIFY2(catalogs.segments.syncMarks().tombstoned(segTomb),
+             "segment tombstone whose server row is on page 2 was dropped");
+    QVERIFY2(catalogs.events.syncMarks().tombstoned(occTomb),
+             "occasion tombstone whose server row is on page 2 was dropped");
+    QVERIFY2(catalogs.expenses.syncMarks().tombstoned(expTomb),
+             "expense tombstone whose server row is on page 2 was dropped");
+    QCOMPARE(catalogs.trips.find(tripTomb).id, QString());
+    QCOMPARE(catalogs.segments.forTrip(tripId).size(), 1);
+    QCOMPARE(catalogs.events.forDate(QDate(2026, 7, 11), tripId).size(), 1);
+    QCOMPARE(catalogs.expenses.forTrip(tripId).size(), 1);
+    QVERIFY(!catalogs.trips.syncMarks().tombstoned(tripGone));
+    QVERIFY(!catalogs.segments.syncMarks().tombstoned(segGone));
+    QVERIFY(!catalogs.events.syncMarks().tombstoned(occGone));
+    QVERIFY(!catalogs.expenses.syncMarks().tombstoned(expGone));
+
+    finished = false;
+    remote.refresh([&](bool refreshOk, const QString &err) {
+        ok = refreshOk;
+        error = err;
+        finished = true;
+    });
+    QTRY_VERIFY(finished);
+    QVERIFY2(ok, qPrintable(error));
+
+    QVERIFY(catalogs.trips.syncMarks().tombstoned(tripTomb));
+    QVERIFY(catalogs.segments.syncMarks().tombstoned(segTomb));
+    QVERIFY(catalogs.events.syncMarks().tombstoned(occTomb));
+    QVERIFY(catalogs.expenses.syncMarks().tombstoned(expTomb));
+    QCOMPARE(catalogs.trips.find(tripTomb).id, QString());
+    QCOMPARE(catalogs.trips.find(tripGone).name, QStringLiteral("Came Back"));
+    bool segGoneLanded = false;
+    bool segTombLanded = false;
+    for (const SegmentCatalogEntry &seg : catalogs.segments.forTrip(tripId)) {
+        if (seg.id == segGone)
+            segGoneLanded = true;
+        if (seg.id == segTomb)
+            segTombLanded = true;
+    }
+    QVERIFY(segGoneLanded);
+    QVERIFY(!segTombLanded);
+    bool occGoneLanded = false;
+    bool occTombLanded = false;
+    for (const DayEventEntry &ev : catalogs.events.forDate(QDate(2026, 7, 11), tripId)) {
+        if (ev.id == occGone)
+            occGoneLanded = true;
+        if (ev.id == occTomb)
+            occTombLanded = true;
+    }
+    QVERIFY(occGoneLanded);
+    QVERIFY(!occTombLanded);
+    bool expGoneLanded = false;
+    bool expTombLanded = false;
+    for (const ExpenseEntry &ex : catalogs.expenses.forTrip(tripId)) {
+        if (ex.id == expGone)
+            expGoneLanded = true;
+        if (ex.id == expTomb)
+            expTombLanded = true;
+    }
+    QVERIFY(expGoneLanded);
+    QVERIFY(!expTombLanded);
+}
+
+void TstCatalogRemote::refreshAbortsWhenLaterTripPageFails()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+
+    const QString localId = QStringLiteral("trp0000000000d2");
+    const QString tombId = QStringLiteral("trp0000000000d3");
+    const QString remoteId = QStringLiteral("trp0000000000d1");
+    TripCatalogEntry stay;
+    stay.id = localId;
+    stay.name = QStringLiteral("Stay");
+    stay.kind = QStringLiteral("road");
+    stay.start = QDate(2026, 7, 10);
+    stay.end = QDate(2026, 7, 14);
+    catalogs.trips.saveTrip(stay);
+    catalogs.trips.syncMarks().noteTombstone(tombId);
+
+    FakeArtworkTransport fake;
+    fake.scriptOnce(QStringLiteral("GET"), kTripsPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        tripRow(remoteId, QStringLiteral("From Server"))})));
+    ArtworkReply denied;
+    denied.status = 500;
+    fake.scriptOnce(QStringLiteral("GET"), kTripsPath, denied);
+    scriptFacts(fake);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+
+    bool finished = false;
+    bool ok = true;
+    QString error;
+    remote.refresh([&](bool refreshOk, const QString &err) {
+        ok = refreshOk;
+        error = err;
+        finished = true;
+    });
+    QTRY_VERIFY(finished);
+    QVERIFY2(!ok, "a failed later trips page still reported success");
+    QCOMPARE(error, QStringLiteral("HTTP 500"));
+    QCOMPARE(catalogs.trips.find(remoteId).id, QString());
+    QCOMPARE(catalogs.trips.find(localId).name, QStringLiteral("Stay"));
+    QVERIFY2(catalogs.trips.syncMarks().tombstoned(tombId),
+             "trip tombstone was dropped after a failed later page");
+    QCOMPARE(fake.count(QStringLiteral("GET"), kSegmentsPath), 0);
+}
+
+void TstCatalogRemote::refreshSkipsCollectionWhenLaterPageFails()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+
+    const QString tripId = QStringLiteral("trp0000000000f9");
+    const QString segKeep = QStringLiteral("seg0000000000k1");
+    const QString segRemote = QStringLiteral("seg0000000000f1");
+    const QString segTomb = QStringLiteral("seg0000000000f2");
+    const QString occKeep = QStringLiteral("occ0000000000k1");
+    const QString occRemote = QStringLiteral("occ0000000000f1");
+    const QString occTomb = QStringLiteral("occ0000000000f2");
+    const QString expKeep = QStringLiteral("exp0000000000k1");
+    const QString expRemote = QStringLiteral("exp0000000000f1");
+    const QString expTomb = QStringLiteral("exp0000000000f2");
+
+    SegmentCatalogEntry keepSeg;
+    keepSeg.id = segKeep;
+    keepSeg.tripId = tripId;
+    keepSeg.kind = QStringLiteral("drive");
+    keepSeg.operatorName = QStringLiteral("Keep Leg");
+    catalogs.segments.saveSegment(keepSeg);
+    catalogs.segments.syncMarks().noteTombstone(segTomb);
+
+    DayEventEntry keepEv;
+    keepEv.id = occKeep;
+    keepEv.tripId = tripId;
+    keepEv.date = QDate(2026, 7, 11);
+    keepEv.start = QStringLiteral("09:30");
+    keepEv.name = QStringLiteral("Keep Stop");
+    keepEv.scope = QStringLiteral("Trip");
+    catalogs.events.saveEvent(keepEv);
+    catalogs.events.syncMarks().noteTombstone(occTomb);
+
+    ExpenseEntry keepEx;
+    keepEx.id = expKeep;
+    keepEx.tripId = tripId;
+    keepEx.date = QDate(2026, 7, 11);
+    keepEx.amount = 12.0;
+    keepEx.currency = QStringLiteral("EUR");
+    keepEx.note = QStringLiteral("Keep Bill");
+    catalogs.expenses.saveExpense(keepEx);
+    catalogs.expenses.syncMarks().noteTombstone(expTomb);
+
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("GET"), kTripsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    tripRow(tripId, QStringLiteral("Fetched"))}}}));
+    ArtworkReply denied;
+    denied.status = 500;
+    denied.error = QStringLiteral("connection reset");
+    fake.scriptOnce(QStringLiteral("GET"), kSegmentsPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        segmentRow(segRemote, tripId, QStringLiteral("Remote Leg"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kSegmentsPath, denied);
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        occasionRow(occRemote, tripId, QStringLiteral("Remote Stop"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath, denied);
+    fake.scriptOnce(QStringLiteral("GET"), kExpensesPath,
+                    jsonReply(200, catalogPage(1, 2, QJsonArray{
+                        expenseRow(expRemote, tripId, QStringLiteral("Remote Bill"))})));
+    fake.scriptOnce(QStringLiteral("GET"), kExpensesPath, denied);
+    scriptFacts(fake);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+
+    bool finished = false;
+    bool ok = false;
+    QString error;
+    remote.refresh([&](bool refreshOk, const QString &err) {
+        ok = refreshOk;
+        error = err;
+        finished = true;
+    });
+    QTRY_VERIFY(finished);
+    QVERIFY2(ok, qPrintable(error));
+    QCOMPARE(catalogs.trips.find(tripId).name, QStringLiteral("Fetched"));
+
+    QVERIFY2(catalogs.segments.syncMarks().tombstoned(segTomb),
+             "segment tombstone was dropped after a failed later page");
+    QVERIFY2(catalogs.events.syncMarks().tombstoned(occTomb),
+             "occasion tombstone was dropped after a failed later page");
+    QVERIFY2(catalogs.expenses.syncMarks().tombstoned(expTomb),
+             "expense tombstone was dropped after a failed later page");
+
+    bool sawSegRemote = false;
+    bool sawSegKeep = false;
+    for (const SegmentCatalogEntry &seg : catalogs.segments.segments()) {
+        if (seg.id == segRemote)
+            sawSegRemote = true;
+        if (seg.id == segKeep && seg.operatorName == QStringLiteral("Keep Leg"))
+            sawSegKeep = true;
+    }
+    QVERIFY2(!sawSegRemote, "page 1 of a failed segment list was applied");
+    QVERIFY(sawSegKeep);
+
+    bool sawOccRemote = false;
+    bool sawOccKeep = false;
+    for (const DayEventEntry &ev : catalogs.events.events()) {
+        if (ev.id == occRemote)
+            sawOccRemote = true;
+        if (ev.id == occKeep && ev.name == QStringLiteral("Keep Stop"))
+            sawOccKeep = true;
+    }
+    QVERIFY2(!sawOccRemote, "page 1 of a failed occasion list was applied");
+    QVERIFY(sawOccKeep);
+
+    bool sawExpRemote = false;
+    bool sawExpKeep = false;
+    for (const ExpenseEntry &ex : catalogs.expenses.expenses()) {
+        if (ex.id == expRemote)
+            sawExpRemote = true;
+        if (ex.id == expKeep && ex.note == QStringLiteral("Keep Bill"))
+            sawExpKeep = true;
+    }
+    QVERIFY2(!sawExpRemote, "page 1 of a failed expense list was applied");
+    QVERIFY(sawExpKeep);
+}
+
+void TstCatalogRemote::refreshFailsClosedWhenListExceedsPageCap()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+
+    const QString remoteId = QStringLiteral("trp0000000000e1");
+    const QString tombId = QStringLiteral("trp0000000000e2");
+    catalogs.trips.syncMarks().noteTombstone(tombId);
+
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("GET"), kTripsPath,
+                jsonReply(200, catalogPage(1, 100000, QJsonArray{
+                    tripRow(remoteId, QStringLiteral("Too Many"))})));
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+
+    bool finished = false;
+    bool ok = true;
+    QString error;
+    remote.refresh([&](bool refreshOk, const QString &err) {
+        ok = refreshOk;
+        error = err;
+        finished = true;
+    });
+    QTRY_VERIFY_WITH_TIMEOUT(finished, 15000);
+    QVERIFY2(!ok, "a list that never ends still reported success");
+    QCOMPARE(error, QStringLiteral("catalog page cap"));
+    QCOMPARE(catalogs.trips.find(remoteId).id, QString());
+    QVERIFY(catalogs.trips.syncMarks().tombstoned(tombId));
+    const int tripGets = fake.count(QStringLiteral("GET"), kTripsPath);
+    QVERIFY(tripGets > 1);
+    QVERIFY(tripGets <= 50);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kSegmentsPath), 0);
 }
 
 QTEST_MAIN(TstCatalogRemote)
