@@ -165,6 +165,9 @@ private slots:
     void refreshAbortsWhenLaterTripPageFails();
     void refreshSkipsCollectionWhenLaterPageFails();
     void refreshFailsClosedWhenListExceedsPageCap();
+    void deleteNotFoundDropsTombstoneAndIsNotSentAgain();
+    void deleteServerErrorKeepsTombstone();
+    void undoDuringNotFoundDeleteIsNotDropped();
 };
 
 void TstCatalogRemote::localCreatesPushTripsSegmentsAndOccasionsWithJwt()
@@ -1313,6 +1316,222 @@ void TstCatalogRemote::refreshFailsClosedWhenListExceedsPageCap()
     QVERIFY(tripGets > 1);
     QVERIFY(tripGets <= 50);
     QCOMPARE(fake.count(QStringLiteral("GET"), kSegmentsPath), 0);
+}
+
+void saveFour(OpenedCatalogs &catalogs, const QString &tripId, const QString &segId,
+              const QString &occId, const QString &expId, const QString &name)
+{
+    TripCatalogEntry trip;
+    trip.id = tripId;
+    trip.name = name;
+    trip.kind = QStringLiteral("road");
+    trip.start = QDate(2026, 7, 10);
+    trip.end = QDate(2026, 7, 14);
+    catalogs.trips.saveTrip(trip);
+
+    SegmentCatalogEntry seg;
+    seg.id = segId;
+    seg.tripId = tripId;
+    seg.kind = QStringLiteral("drive");
+    seg.operatorName = name;
+    catalogs.segments.saveSegment(seg);
+
+    DayEventEntry ev;
+    ev.id = occId;
+    ev.tripId = tripId;
+    ev.date = QDate(2026, 7, 11);
+    ev.start = QStringLiteral("09:30");
+    ev.name = name;
+    ev.scope = QStringLiteral("Trip");
+    catalogs.events.saveEvent(ev);
+
+    ExpenseEntry ex;
+    ex.id = expId;
+    ex.tripId = tripId;
+    ex.date = QDate(2026, 7, 11);
+    ex.amount = 18.0;
+    ex.currency = QStringLiteral("EUR");
+    ex.note = name;
+    catalogs.expenses.saveExpense(ex);
+}
+
+void scriptCreatesAndDays(FakeArtworkTransport &fake)
+{
+    const auto okRow = [](const QString &id) {
+        return jsonReply(200, QJsonObject{{QStringLiteral("id"), id},
+                                          {QStringLiteral("updated"),
+                                           QStringLiteral("2026-07-20 00:00:00.000Z")}});
+    };
+    fake.script(QStringLiteral("POST"), kTripsPath, okRow(QStringLiteral("trp0000000000ok")));
+    fake.script(QStringLiteral("POST"), kSegmentsPath, okRow(QStringLiteral("seg0000000000ok")));
+    fake.script(QStringLiteral("POST"), kOccasionsPath, okRow(QStringLiteral("occ0000000000ok")));
+    fake.script(QStringLiteral("POST"), kExpensesPath, okRow(QStringLiteral("exp0000000000ok")));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/days/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    QJsonObject{{QStringLiteral("id"), QStringLiteral("day0000000000ok")}}
+                }}}));
+}
+
+void TstCatalogRemote::deleteNotFoundDropsTombstoneAndIsNotSentAgain()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+    const QString tripId = QStringLiteral("trp4040000000a1");
+    const QString segId = QStringLiteral("seg4040000000a1");
+    const QString occId = QStringLiteral("occ4040000000a1");
+    const QString expId = QStringLiteral("exp4040000000a1");
+
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptCreatesAndDays(fake);
+    ArtworkReply missing;
+    missing.status = 404;
+    fake.scriptOnce(QStringLiteral("DELETE"), kTripsPath + QLatin1Char('/') + tripId, missing);
+    fake.scriptOnce(QStringLiteral("DELETE"), kSegmentsPath + QLatin1Char('/') + segId, missing);
+    fake.scriptOnce(QStringLiteral("DELETE"), kOccasionsPath + QLatin1Char('/') + occId, missing);
+    fake.scriptOnce(QStringLiteral("DELETE"), kExpensesPath + QLatin1Char('/') + expId, missing);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+    saveFour(catalogs, tripId, segId, occId, expId, QStringLiteral("Gone"));
+    drain(fake);
+
+    catalogs.trips.removeTrip(tripId);
+    catalogs.segments.removeSegment(segId);
+    catalogs.events.removeEvent(occId);
+    catalogs.expenses.removeExpense(expId);
+    QVERIFY(catalogs.trips.syncMarks().tombstoned(tripId));
+    QVERIFY(catalogs.segments.syncMarks().tombstoned(segId));
+    QVERIFY(catalogs.events.syncMarks().tombstoned(occId));
+    QVERIFY(catalogs.expenses.syncMarks().tombstoned(expId));
+    drain(fake);
+
+    QVERIFY2(!catalogs.trips.syncMarks().tombstoned(tripId), "404 left the trip tombstone");
+    QVERIFY2(!catalogs.segments.syncMarks().tombstoned(segId), "404 left the segment tombstone");
+    QVERIFY2(!catalogs.events.syncMarks().tombstoned(occId), "404 left the occasion tombstone");
+    QVERIFY2(!catalogs.expenses.syncMarks().tombstoned(expId), "404 left the expense tombstone");
+
+    saveFour(catalogs, QStringLiteral("trp4040000000n1"), QStringLiteral("seg4040000000n1"),
+             QStringLiteral("occ4040000000n1"), QStringLiteral("exp4040000000n1"),
+             QStringLiteral("Nudge"));
+    drain(fake);
+
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kTripsPath + QLatin1Char('/') + tripId), 1);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kSegmentsPath + QLatin1Char('/') + segId), 1);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kOccasionsPath + QLatin1Char('/') + occId), 1);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kExpensesPath + QLatin1Char('/') + expId), 1);
+}
+
+void TstCatalogRemote::deleteServerErrorKeepsTombstone()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+    const QString tripId = QStringLiteral("trp5000000000a1");
+    const QString segId = QStringLiteral("seg5000000000a1");
+    const QString occId = QStringLiteral("occ5000000000a1");
+    const QString expId = QStringLiteral("exp5000000000a1");
+
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptCreatesAndDays(fake);
+    ArtworkReply denied;
+    denied.status = 500;
+    fake.script(QStringLiteral("DELETE"), kTripsPath + QLatin1Char('/') + tripId, denied);
+    fake.script(QStringLiteral("DELETE"), kSegmentsPath + QLatin1Char('/') + segId, denied);
+    fake.script(QStringLiteral("DELETE"), kOccasionsPath + QLatin1Char('/') + occId, denied);
+    fake.script(QStringLiteral("DELETE"), kExpensesPath + QLatin1Char('/') + expId, denied);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+    saveFour(catalogs, tripId, segId, occId, expId, QStringLiteral("Stuck"));
+    drain(fake);
+    catalogs.trips.removeTrip(tripId);
+    catalogs.segments.removeSegment(segId);
+    catalogs.events.removeEvent(occId);
+    catalogs.expenses.removeExpense(expId);
+    drain(fake);
+
+    QVERIFY(catalogs.trips.syncMarks().tombstoned(tripId));
+    QVERIFY(catalogs.segments.syncMarks().tombstoned(segId));
+    QVERIFY(catalogs.events.syncMarks().tombstoned(occId));
+    QVERIFY(catalogs.expenses.syncMarks().tombstoned(expId));
+
+    saveFour(catalogs, QStringLiteral("trp5000000000n1"), QStringLiteral("seg5000000000n1"),
+             QStringLiteral("occ5000000000n1"), QStringLiteral("exp5000000000n1"),
+             QStringLiteral("Nudge"));
+    drain(fake);
+
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kTripsPath + QLatin1Char('/') + tripId), 2);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kSegmentsPath + QLatin1Char('/') + segId), 2);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kOccasionsPath + QLatin1Char('/') + occId), 2);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kExpensesPath + QLatin1Char('/') + expId), 2);
+    QVERIFY(catalogs.trips.syncMarks().tombstoned(tripId));
+    QVERIFY(catalogs.segments.syncMarks().tombstoned(segId));
+    QVERIFY(catalogs.events.syncMarks().tombstoned(occId));
+    QVERIFY(catalogs.expenses.syncMarks().tombstoned(expId));
+}
+
+void TstCatalogRemote::undoDuringNotFoundDeleteIsNotDropped()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+    const QString tripId = QStringLiteral("trpundo000000a1");
+    const QString segId = QStringLiteral("segundo000000a1");
+    const QString occId = QStringLiteral("occundo000000a1");
+    const QString expId = QStringLiteral("expundo000000a1");
+
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptCreatesAndDays(fake);
+    ArtworkReply missing;
+    missing.status = 404;
+    fake.scriptOnce(QStringLiteral("DELETE"), kTripsPath + QLatin1Char('/') + tripId, missing);
+    fake.scriptOnce(QStringLiteral("DELETE"), kSegmentsPath + QLatin1Char('/') + segId, missing);
+    fake.scriptOnce(QStringLiteral("DELETE"), kOccasionsPath + QLatin1Char('/') + occId, missing);
+    fake.scriptOnce(QStringLiteral("DELETE"), kExpensesPath + QLatin1Char('/') + expId, missing);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+    saveFour(catalogs, tripId, segId, occId, expId, QStringLiteral("Keep"));
+    drain(fake);
+    catalogs.trips.removeTrip(tripId);
+    catalogs.segments.removeSegment(segId);
+    catalogs.events.removeEvent(occId);
+    catalogs.expenses.removeExpense(expId);
+    QVERIFY(catalogs.trips.syncMarks().tombstoned(tripId));
+
+    saveFour(catalogs, tripId, segId, occId, expId, QStringLiteral("Keep"));
+    QVERIFY(!catalogs.trips.syncMarks().tombstoned(tripId));
+    QVERIFY(catalogs.trips.syncMarks().dirty(tripId));
+    drain(fake);
+
+    QVERIFY2(!catalogs.trips.syncMarks().tombstoned(tripId), "404 resurrected the trip tombstone");
+    QVERIFY2(catalogs.trips.syncMarks().dirty(tripId), "404 dropped the undone trip mark");
+    QCOMPARE(catalogs.trips.find(tripId).name, QStringLiteral("Keep"));
+    QVERIFY2(!catalogs.segments.syncMarks().tombstoned(segId), "404 resurrected the segment tombstone");
+    QVERIFY2(catalogs.segments.syncMarks().dirty(segId), "404 dropped the undone segment mark");
+    QVERIFY2(!catalogs.events.syncMarks().tombstoned(occId), "404 resurrected the occasion tombstone");
+    QVERIFY2(catalogs.events.syncMarks().dirty(occId), "404 dropped the undone occasion mark");
+    QVERIFY2(!catalogs.expenses.syncMarks().tombstoned(expId), "404 resurrected the expense tombstone");
+    QVERIFY2(catalogs.expenses.syncMarks().dirty(expId), "404 dropped the undone expense mark");
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kTripsPath + QLatin1Char('/') + tripId), 1);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kSegmentsPath + QLatin1Char('/') + segId), 1);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kOccasionsPath + QLatin1Char('/') + occId), 1);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kExpensesPath + QLatin1Char('/') + expId), 1);
+
+    saveFour(catalogs, QStringLiteral("trpundo000000n1"), QStringLiteral("segundo000000n1"),
+             QStringLiteral("occundo000000n1"), QStringLiteral("expundo000000n1"),
+             QStringLiteral("Nudge"));
+    drain(fake);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kTripsPath + QLatin1Char('/') + tripId), 1);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kSegmentsPath + QLatin1Char('/') + segId), 1);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kOccasionsPath + QLatin1Char('/') + occId), 1);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kExpensesPath + QLatin1Char('/') + expId), 1);
+    QVERIFY2(!catalogs.trips.syncMarks().tombstoned(tripId), "a later push restored the trip tombstone");
+    QVERIFY2(!catalogs.segments.syncMarks().tombstoned(segId), "a later push restored the segment tombstone");
+    QVERIFY2(!catalogs.events.syncMarks().tombstoned(occId), "a later push restored the occasion tombstone");
+    QVERIFY2(!catalogs.expenses.syncMarks().tombstoned(expId), "a later push restored the expense tombstone");
+    QCOMPARE(catalogs.trips.find(tripId).name, QStringLiteral("Keep"));
 }
 
 QTEST_MAIN(TstCatalogRemote)

@@ -813,6 +813,30 @@ void CatalogRemote::sendEvent(const DayEventEntry &event, bool update, int gener
     });
 }
 
+/// 404 means the row is already gone, which is a successful delete. The
+/// tombstone is dropped only when it is still one, so an undo during the
+/// delete keeps the mark the undo wrote. Any other failure leaves it.
+template <typename Store>
+void finishCatalogDelete(Store *store, const QString &id, const ArtworkReply &reply,
+                         const std::function<void(bool, const QString &)> &done)
+{
+    if (reply.status == 404) {
+        if (store)
+            store->syncMarks().dropTombstone(id);
+        if (done)
+            done(true, {});
+        return;
+    }
+    QString why;
+    if (replyFailed(reply, &why)) {
+        if (done)
+            done(false, why);
+        return;
+    }
+    if (done)
+        done(true, {});
+}
+
 void CatalogRemote::deleteRemoteTrip(const QString &tripId,
                                      std::function<void(bool ok, const QString &error)> done)
 {
@@ -830,15 +854,8 @@ void CatalogRemote::deleteRemoteTrip(const QString &tripId,
         }
         QUrl url = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("trips"));
         url.setPath(url.path() + QLatin1Char('/') + tripId);
-        self->m_router->destroy(url, bearer, [done](const ArtworkReply &reply) {
-            QString why;
-            if (replyFailed(reply, &why)) {
-                if (done)
-                    done(false, why);
-                return;
-            }
-            if (done)
-                done(true, {});
+        self->m_router->destroy(url, bearer, [self, tripId, done](const ArtworkReply &reply) {
+            finishCatalogDelete(self ? self->m_trips : nullptr, tripId, reply, done);
         });
     });
 }
@@ -860,15 +877,8 @@ void CatalogRemote::deleteRemoteSegment(const QString &segmentId,
         }
         QUrl url = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("segments"));
         url.setPath(url.path() + QLatin1Char('/') + segmentId);
-        self->m_router->destroy(url, bearer, [done](const ArtworkReply &reply) {
-            QString why;
-            if (replyFailed(reply, &why)) {
-                if (done)
-                    done(false, why);
-                return;
-            }
-            if (done)
-                done(true, {});
+        self->m_router->destroy(url, bearer, [self, segmentId, done](const ArtworkReply &reply) {
+            finishCatalogDelete(self ? self->m_segments : nullptr, segmentId, reply, done);
         });
     });
 }
@@ -890,15 +900,8 @@ void CatalogRemote::deleteRemoteOccasion(const QString &occasionId,
         }
         QUrl url = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("occasions"));
         url.setPath(url.path() + QLatin1Char('/') + occasionId);
-        self->m_router->destroy(url, bearer, [done](const ArtworkReply &reply) {
-            QString why;
-            if (replyFailed(reply, &why)) {
-                if (done)
-                    done(false, why);
-                return;
-            }
-            if (done)
-                done(true, {});
+        self->m_router->destroy(url, bearer, [self, occasionId, done](const ArtworkReply &reply) {
+            finishCatalogDelete(self ? self->m_events : nullptr, occasionId, reply, done);
         });
     });
 }
@@ -1008,15 +1011,8 @@ void CatalogRemote::deleteRemoteExpense(const QString &expenseId,
         }
         QUrl url = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("expenses"));
         url.setPath(url.path() + QLatin1Char('/') + expenseId);
-        self->m_router->destroy(url, bearer, [done](const ArtworkReply &reply) {
-            QString why;
-            if (replyFailed(reply, &why)) {
-                if (done)
-                    done(false, why);
-                return;
-            }
-            if (done)
-                done(true, {});
+        self->m_router->destroy(url, bearer, [self, expenseId, done](const ArtworkReply &reply) {
+            finishCatalogDelete(self ? self->m_expenses : nullptr, expenseId, reply, done);
         });
     });
 }

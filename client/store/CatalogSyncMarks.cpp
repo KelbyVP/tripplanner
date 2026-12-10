@@ -184,6 +184,17 @@ void CatalogSyncMarks::forgetMissingTombstones(const QSet<QString> &remoteIds)
         save(all);
 }
 
+void CatalogSyncMarks::dropTombstone(const QString &id)
+{
+    if (id.isEmpty())
+        return;
+    QJsonObject all = load();
+    if (!rowOf(all, id).value(kTomb).toBool())
+        return;
+    all.remove(id);
+    save(all);
+}
+
 void CatalogSyncMarks::clear()
 {
     save(QJsonObject());

@@ -59,6 +59,11 @@ public:
     /// caller: a failed list must not look like "the server forgot them".
     void forgetMissingTombstones(const QSet<QString> &remoteIds);
 
+    /// The server answered DELETE with 404, so that row is already gone.
+    /// Removes the mark only when it is still a tombstone. An undo that cleared
+    /// the tombstone while the delete was in flight keeps its new mark.
+    void dropTombstone(const QString &id);
+
     void clear();
 
 private:
