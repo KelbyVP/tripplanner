@@ -172,6 +172,12 @@ void DayEventStore::load()
         if (!e.id.isEmpty() && e.date.isValid() && e.scope == QLatin1String("Trip"))
             m_events.append(e);
     }
+
+    QStringList ids;
+    ids.reserve(m_events.size());
+    for (const DayEventEntry &e : m_events)
+        ids.append(e.id);
+    CatalogSyncMarks(m_backend).migrateLegacyRows(ids);
 }
 
 CatalogSyncMarks DayEventStore::syncMarks() const

@@ -153,6 +153,16 @@ void TripCatalogStore::load()
             m_trips.append(e);
     }
 
+    QStringList ids;
+    QStringList fixtures;
+    ids.reserve(m_trips.size());
+    for (const TripCatalogEntry &e : m_trips) {
+        ids.append(e.id);
+        if (!e.fixtureKey.isEmpty())
+            fixtures.append(e.id);
+    }
+    CatalogSyncMarks(m_backend).migrateLegacyRows(ids, fixtures);
+
     bool foundMeta = false;
     const QString storedLast =
         m_backend.metaValue(QStringLiteral("last_trip_id"), &foundMeta);

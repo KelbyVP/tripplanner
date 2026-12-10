@@ -28,12 +28,13 @@ class AssetReplyRouter;
 ///
 /// Creates, edits, and deletes all go out. A refresh applies a remote row only
 /// when the local row has no unpushed edit and the snapshot is newer than the
-/// write this device last had acknowledged. A local delete is a tombstone: it
-/// is pushed, and a later refresh cannot put that row back while the server
-/// still lists it. A delete the server answers with 404 drops that tombstone
-/// at once. Any other failure keeps it, so the delete is sent again. Refresh
-/// reads every page of each collection. One failed page fails that collection,
-/// so a short list cannot drop a tombstone the server still has.
+/// write this device last had acknowledged. A row saved before the ledger
+/// existed is compared on the first refresh and is not replaced. A local delete
+/// is a tombstone: it is pushed, and a later refresh cannot put that row back
+/// while the server still lists it. A delete the server answers with 404 drops
+/// that tombstone at once. Any other failure keeps it, so the delete is sent
+/// again. Refresh reads every page of each collection. One failed page fails
+/// that collection, so a short list cannot drop a tombstone the server still has.
 class CatalogRemote : public QObject
 {
     Q_OBJECT

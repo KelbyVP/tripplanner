@@ -15,6 +15,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
+#include <QSet>
+#include <QStringList>
 #include <QUrlQuery>
 
 namespace {
@@ -89,6 +91,29 @@ bool catalogRemoteWins(bool localExists, bool sameContent, bool dirty, bool tomb
     if (localUpdated.isEmpty())
         return true;
     return remoteUpdated > localUpdated;
+}
+
+/// A legacy row has no known relation to the server. The first refresh compares
+/// it and does not let the server copy replace the local one. Returns true when
+/// the caller must keep the local row.
+bool holdLegacyRow(CatalogSyncMarks marks, const QString &id, bool exists, bool sameContent,
+                   const QString &remoteUpdated)
+{
+    if (!exists || !marks.legacy(id))
+        return false;
+    marks.resolveLegacySeen(id, sameContent, remoteUpdated);
+    return true;
+}
+
+/// Legacy rows the successful list did not include must be created.
+void finishLegacyPull(CatalogSyncMarks marks, const QStringList &localIds,
+                      const QSet<QString> &remoteIds)
+{
+    for (const QString &id : localIds) {
+        if (remoteIds.contains(id) || !marks.legacy(id))
+            continue;
+        marks.resolveLegacyMissing(id);
+    }
 }
 
 /// Applies one push answer to the ledger. True when another push has to follow
@@ -1169,13 +1194,19 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                     const TripCatalogEntry local = self->m_trips->find(t.id);
                                     const bool exists = !local.id.isEmpty();
                                     const CatalogSyncMarks marks = self->m_trips->syncMarks();
-                                    if (!catalogRemoteWins(exists, exists && local.toJson() == t.toJson(),
-                                                           marks.dirty(t.id), marks.tombstoned(t.id),
-                                                           marks.awaitingEcho(t.id), marks.updated(t.id),
-                                                           remoteUpdated))
+                                    const bool same = exists && local.toJson() == t.toJson();
+                                    if (holdLegacyRow(marks, t.id, exists, same, remoteUpdated))
+                                        continue;
+                                    if (!catalogRemoteWins(exists, same, marks.dirty(t.id),
+                                                           marks.tombstoned(t.id), marks.awaitingEcho(t.id),
+                                                           marks.updated(t.id), remoteUpdated))
                                         continue;
                                     self->m_trips->saveTrip(t, CatalogWriteOrigin::Remote, remoteUpdated);
                                 }
+                                QStringList localIds;
+                                for (const TripCatalogEntry &have : self->m_trips->trips())
+                                    localIds.append(have.id);
+                                finishLegacyPull(self->m_trips->syncMarks(), localIds, seen);
                                 self->m_trips->syncMarks().forgetMissingTombstones(seen);
                             }
                             if (self->m_segments && segsOk) {
@@ -1205,13 +1236,19 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                     }
                                     const bool exists = !local.id.isEmpty();
                                     const CatalogSyncMarks marks = self->m_segments->syncMarks();
-                                    if (!catalogRemoteWins(exists, exists && local.toJson() == s.toJson(),
-                                                           marks.dirty(s.id), marks.tombstoned(s.id),
-                                                           marks.awaitingEcho(s.id), marks.updated(s.id),
-                                                           remoteUpdated))
+                                    const bool same = exists && local.toJson() == s.toJson();
+                                    if (holdLegacyRow(marks, s.id, exists, same, remoteUpdated))
+                                        continue;
+                                    if (!catalogRemoteWins(exists, same, marks.dirty(s.id),
+                                                           marks.tombstoned(s.id), marks.awaitingEcho(s.id),
+                                                           marks.updated(s.id), remoteUpdated))
                                         continue;
                                     self->m_segments->saveSegment(s, CatalogWriteOrigin::Remote, remoteUpdated);
                                 }
+                                QStringList localIds;
+                                for (const SegmentCatalogEntry &have : self->m_segments->segments())
+                                    localIds.append(have.id);
+                                finishLegacyPull(self->m_segments->syncMarks(), localIds, seen);
                                 self->m_segments->syncMarks().forgetMissingTombstones(seen);
                             }
                             if (self->m_events && occsOk) {
@@ -1248,13 +1285,19 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                     }
                                     const bool exists = !local.id.isEmpty();
                                     const CatalogSyncMarks marks = self->m_events->syncMarks();
-                                    if (!catalogRemoteWins(exists, exists && local.toJson() == ev.toJson(),
-                                                           marks.dirty(ev.id), marks.tombstoned(ev.id),
-                                                           marks.awaitingEcho(ev.id), marks.updated(ev.id),
-                                                           remoteUpdated))
+                                    const bool same = exists && local.toJson() == ev.toJson();
+                                    if (holdLegacyRow(marks, ev.id, exists, same, remoteUpdated))
+                                        continue;
+                                    if (!catalogRemoteWins(exists, same, marks.dirty(ev.id),
+                                                           marks.tombstoned(ev.id), marks.awaitingEcho(ev.id),
+                                                           marks.updated(ev.id), remoteUpdated))
                                         continue;
                                     self->m_events->saveEvent(ev, CatalogWriteOrigin::Remote, remoteUpdated);
                                 }
+                                QStringList localIds;
+                                for (const DayEventEntry &have : self->m_events->events())
+                                    localIds.append(have.id);
+                                finishLegacyPull(self->m_events->syncMarks(), localIds, seen);
                                 self->m_events->syncMarks().forgetMissingTombstones(seen);
                             }
                             if (self->m_expenses && expsOk) {
@@ -1289,13 +1332,20 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                     }
                                     const bool exists = !local.id.isEmpty();
                                     const CatalogSyncMarks marks = self->m_expenses->syncMarks();
-                                    if (!catalogRemoteWins(exists, exists && local.toJson() == ex.toJson(),
-                                                           marks.dirty(ex.id), marks.tombstoned(ex.id),
+                                    const bool same = exists && local.toJson() == ex.toJson();
+                                    if (holdLegacyRow(marks, ex.id, exists, same, remoteUpdated))
+                                        continue;
+                                    if (!catalogRemoteWins(exists, same, marks.dirty(ex.id),
+                                                           marks.tombstoned(ex.id),
                                                            marks.awaitingEcho(ex.id), marks.updated(ex.id),
                                                            remoteUpdated))
                                         continue;
                                     self->m_expenses->saveExpense(ex, CatalogWriteOrigin::Remote, remoteUpdated);
                                 }
+                                QStringList localIds;
+                                for (const ExpenseEntry &have : self->m_expenses->expenses())
+                                    localIds.append(have.id);
+                                finishLegacyPull(self->m_expenses->syncMarks(), localIds, seen);
                                 self->m_expenses->syncMarks().forgetMissingTombstones(seen);
                             }
                             self->syncStoreSnapshots();

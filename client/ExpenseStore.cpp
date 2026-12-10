@@ -129,6 +129,12 @@ void ExpenseStore::load()
         if (!e.id.isEmpty() && e.amount > 0.0 && !e.currency.isEmpty())
             m_expenses.append(e);
     }
+
+    QStringList ids;
+    ids.reserve(m_expenses.size());
+    for (const ExpenseEntry &e : m_expenses)
+        ids.append(e.id);
+    CatalogSyncMarks(m_backend).migrateLegacyRows(ids);
 }
 
 CatalogSyncMarks ExpenseStore::syncMarks() const

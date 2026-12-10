@@ -1,6 +1,7 @@
 #include "TpNoModalDialogs.h"
 
 #include "CatalogRemote.h"
+#include "store/CatalogSyncMarks.h"
 #include "CurrencyConverterService.h"
 #include "DayEventStore.h"
 #include "ExpenseStore.h"
@@ -8,6 +9,7 @@
 #include "SegmentCatalogStore.h"
 #include "TripCatalogStore.h"
 #include "fake/FakeArtworkTransport.h"
+#include "store/ScopedCatalogStore.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -168,6 +170,8 @@ private slots:
     void deleteNotFoundDropsTombstoneAndIsNotSentAgain();
     void deleteServerErrorKeepsTombstone();
     void undoDuringNotFoundDeleteIsNotDropped();
+    void legacyRowsKeepLocalEditsUntilRefresh();
+    void legacyMigrationLeavesExistingMarksAndRunsOnce();
 };
 
 void TstCatalogRemote::localCreatesPushTripsSegmentsAndOccasionsWithJwt()
@@ -1532,6 +1536,505 @@ void TstCatalogRemote::undoDuringNotFoundDeleteIsNotDropped()
     QVERIFY2(!catalogs.events.syncMarks().tombstoned(occId), "a later push restored the occasion tombstone");
     QVERIFY2(!catalogs.expenses.syncMarks().tombstoned(expId), "a later push restored the expense tombstone");
     QCOMPARE(catalogs.trips.find(tripId).name, QStringLiteral("Keep"));
+}
+
+void TstCatalogRemote::legacyRowsKeepLocalEditsUntilRefresh()
+{
+    // Rows written through the backend with no sync_marks key: the database
+    // shape from before the ledger existed.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString tripPath = dir.filePath(QStringLiteral("trips.sqlite"));
+    const QString segPath = dir.filePath(QStringLiteral("segments.sqlite"));
+    const QString eventPath = dir.filePath(QStringLiteral("events.sqlite"));
+    const QString expPath = dir.filePath(QStringLiteral("expenses.sqlite"));
+
+    const QString editedId = QStringLiteral("trpedited000001");
+    const QString sameId = QStringLiteral("trpsame00000001");
+    const QString missId = QStringLiteral("trpmiss00000001");
+    const QString goneId = QStringLiteral("trpgone00000001");
+    const QString fixId = QStringLiteral("trpfixt00000001");
+    const QString scratchId = QStringLiteral("scratch-trip");
+    const QString segEditedId = QStringLiteral("segedited000001");
+    const QString segSameId = QStringLiteral("segsame00000001");
+    const QString segMissId = QStringLiteral("segmiss00000001");
+    const QString occEditedId = QStringLiteral("occedited000001");
+    const QString occSameId = QStringLiteral("occsame00000001");
+    const QString occMissId = QStringLiteral("occmiss00000001");
+    const QString expEditedId = QStringLiteral("expedited000001");
+    const QString expSameId = QStringLiteral("expsame00000001");
+    const QString expMissId = QStringLiteral("expmiss00000001");
+    const QString oldStamp = QStringLiteral("2026-06-01 00:00:00.000Z");
+
+    TripCatalogEntry edited;
+    edited.id = editedId;
+    edited.name = QStringLiteral("Coast Edited");
+    edited.kind = QStringLiteral("road");
+    edited.start = QDate(2026, 7, 10);
+    edited.end = QDate(2026, 7, 14);
+    TripCatalogEntry same = edited;
+    same.id = sameId;
+    same.name = QStringLiteral("Coast Same");
+    TripCatalogEntry miss = edited;
+    miss.id = missId;
+    miss.name = QStringLiteral("Coast Offline");
+    TripCatalogEntry gone = edited;
+    gone.id = goneId;
+    gone.name = QStringLiteral("Coast Deleted");
+    TripCatalogEntry fix = edited;
+    fix.id = fixId;
+    fix.name = QStringLiteral("Escape Day");
+    fix.kind = QStringLiteral("cruise");
+    fix.fixtureKey = QStringLiteral("escape_day6");
+    TripCatalogEntry scratch;
+    scratch.id = scratchId;
+    scratch.name = QStringLiteral("Scratch");
+    scratch.kind = QStringLiteral("general");
+
+    SegmentCatalogEntry segEdited;
+    segEdited.id = segEditedId;
+    segEdited.tripId = sameId;
+    segEdited.kind = QStringLiteral("drive");
+    segEdited.operatorName = QStringLiteral("Campervan Edited");
+    SegmentCatalogEntry segSame = segEdited;
+    segSame.id = segSameId;
+    segSame.kind = QStringLiteral("stay");
+    segSame.operatorName = QStringLiteral("Ryokan");
+    SegmentCatalogEntry segMiss = segEdited;
+    segMiss.id = segMissId;
+    segMiss.kind = QStringLiteral("sail");
+    segMiss.operatorName = QStringLiteral("Ferry");
+
+    DayEventEntry occEdited;
+    occEdited.id = occEditedId;
+    occEdited.tripId = sameId;
+    occEdited.date = QDate(2026, 7, 11);
+    occEdited.start = QStringLiteral("09:30");
+    occEdited.name = QStringLiteral("Hike Edited");
+    occEdited.note = QStringLiteral("Trailhead");
+    occEdited.scope = QStringLiteral("Trip");
+    occEdited.kind = QStringLiteral("other");
+    DayEventEntry occSame = occEdited;
+    occSame.id = occSameId;
+    occSame.date = QDate(2026, 7, 12);
+    occSame.start = QStringLiteral("18:00");
+    occSame.name = QStringLiteral("Kaiseki Dinner");
+    occSame.note = QStringLiteral("Gion");
+    DayEventEntry occMiss = occEdited;
+    occMiss.id = occMissId;
+    occMiss.date = QDate(2026, 7, 13);
+    occMiss.start = QStringLiteral("12:00");
+    occMiss.name = QStringLiteral("Picnic");
+    occMiss.note = QStringLiteral("Park");
+
+    ExpenseEntry expEdited;
+    expEdited.id = expEditedId;
+    expEdited.tripId = sameId;
+    expEdited.date = QDate(2026, 7, 11);
+    expEdited.amount = 18.0;
+    expEdited.currency = QStringLiteral("EUR");
+    expEdited.note = QStringLiteral("Churros Edited");
+    ExpenseEntry expSame = expEdited;
+    expSame.id = expSameId;
+    expSame.date = QDate(2026, 7, 12);
+    expSame.amount = 4.0;
+    expSame.note = QStringLiteral("Tea");
+    ExpenseEntry expMiss = expEdited;
+    expMiss.id = expMissId;
+    expMiss.date = QDate(2026, 7, 13);
+    expMiss.amount = 20.0;
+    expMiss.note = QStringLiteral("Taxi");
+
+    {
+        ScopedCatalogStore store(QStringLiteral("trips"), QStringLiteral("trips"));
+        store.configure(tripPath, QStringLiteral("default"));
+        QVERIFY(store.upsert(edited.id, edited.toJson()));
+        QVERIFY(store.upsert(same.id, same.toJson()));
+        QVERIFY(store.upsert(miss.id, miss.toJson()));
+        QVERIFY(store.upsert(gone.id, gone.toJson()));
+        QVERIFY(store.upsert(fix.id, fix.toJson()));
+        QVERIFY(store.upsert(scratch.id, scratch.toJson()));
+        bool found = false;
+        store.metaValue(QStringLiteral("sync_marks"), &found);
+        QVERIFY(!found);
+    }
+    {
+        ScopedCatalogStore store(QStringLiteral("segments"), QStringLiteral("segments"));
+        store.configure(segPath, QStringLiteral("default"));
+        QVERIFY(store.upsert(segEdited.id, segEdited.toJson()));
+        QVERIFY(store.upsert(segSame.id, segSame.toJson()));
+        QVERIFY(store.upsert(segMiss.id, segMiss.toJson()));
+    }
+    {
+        ScopedCatalogStore store(QStringLiteral("events"), QStringLiteral("events"));
+        store.configure(eventPath, QStringLiteral("default"));
+        QVERIFY(store.upsert(occEdited.id, occEdited.toJson()));
+        QVERIFY(store.upsert(occSame.id, occSame.toJson()));
+        QVERIFY(store.upsert(occMiss.id, occMiss.toJson()));
+    }
+    {
+        ScopedCatalogStore store(QStringLiteral("expenses"), QStringLiteral("expenses"));
+        store.configure(expPath, QStringLiteral("default"));
+        QVERIFY(store.upsert(expEdited.id, expEdited.toJson()));
+        QVERIFY(store.upsert(expSame.id, expSame.toJson()));
+        QVERIFY(store.upsert(expMiss.id, expMiss.toJson()));
+    }
+
+    TripCatalogStore trips;
+    trips.setStoragePath(tripPath);
+    SegmentCatalogStore segments;
+    segments.setStoragePath(segPath);
+    DayEventStore events;
+    events.setStoragePath(eventPath);
+    ExpenseStore expenses;
+    expenses.setStoragePath(expPath);
+
+    // Deleted before the first refresh. The tombstone has to survive the open
+    // that seeds the ledger, and the server copy must not come back.
+    trips.removeTrip(goneId);
+    QCOMPARE(trips.find(goneId).id, QString());
+
+    const auto serverTrip = [&](const QString &id, const QString &name) {
+        return QJsonObject{
+            {QStringLiteral("id"), id},
+            {QStringLiteral("name"), name},
+            {QStringLiteral("type"), QStringLiteral("road")},
+            {QStringLiteral("start"), QStringLiteral("2026-07-10 00:00:00.000Z")},
+            {QStringLiteral("end"), QStringLiteral("2026-07-14 00:00:00.000Z")},
+            {QStringLiteral("updated"), oldStamp},
+        };
+    };
+    const auto serverSeg = [&](const QString &id, const QString &op, const QString &kind) {
+        return QJsonObject{
+            {QStringLiteral("id"), id},
+            {QStringLiteral("trip"), sameId},
+            {QStringLiteral("kind"), kind},
+            {QStringLiteral("operator"), op},
+            {QStringLiteral("updated"), oldStamp},
+        };
+    };
+    const auto serverOcc = [&](const QString &id, const QString &label, const QString &note,
+                                const QString &start, const QString &date) {
+        return QJsonObject{
+            {QStringLiteral("id"), id},
+            {QStringLiteral("kind"), QStringLiteral("other")},
+            {QStringLiteral("start"), start},
+            {QStringLiteral("label"), label},
+            {QStringLiteral("note"), note},
+            {QStringLiteral("updated"), oldStamp},
+            {QStringLiteral("expand"), QJsonObject{
+                {QStringLiteral("day"), QJsonObject{
+                    {QStringLiteral("trip"), sameId},
+                    {QStringLiteral("date"), date},
+                }}
+            }},
+        };
+    };
+    const auto serverExp = [&](const QString &id, double amount, const QString &note, const QString &date) {
+        return QJsonObject{
+            {QStringLiteral("id"), id},
+            {QStringLiteral("trip"), sameId},
+            {QStringLiteral("amount"), amount},
+            {QStringLiteral("currency"), QStringLiteral("EUR")},
+            {QStringLiteral("note"), note},
+            {QStringLiteral("updated"), oldStamp},
+            {QStringLiteral("expand"), QJsonObject{
+                {QStringLiteral("day"), QJsonObject{
+                    {QStringLiteral("trip"), sameId},
+                    {QStringLiteral("date"), date},
+                }}
+            }},
+        };
+    };
+
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trips/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    serverTrip(editedId, QStringLiteral("Coast Server")),
+                    serverTrip(sameId, QStringLiteral("Coast Same")),
+                    serverTrip(goneId, QStringLiteral("Coast Deleted")),
+                }}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/segments/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    serverSeg(segEditedId, QStringLiteral("Campervan"), QStringLiteral("drive")),
+                    serverSeg(segSameId, QStringLiteral("Ryokan"), QStringLiteral("stay")),
+                }}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/occasions/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    serverOcc(occEditedId, QStringLiteral("Hike"), QStringLiteral("Trailhead"),
+                              QStringLiteral("09:30"), QStringLiteral("2026-07-11 00:00:00.000Z")),
+                    serverOcc(occSameId, QStringLiteral("Kaiseki Dinner"), QStringLiteral("Gion"),
+                              QStringLiteral("18:00"), QStringLiteral("2026-07-12 00:00:00.000Z")),
+                }}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/expenses/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    serverExp(expEditedId, 18.0, QStringLiteral("Churros"),
+                              QStringLiteral("2026-07-11 00:00:00.000Z")),
+                    serverExp(expSameId, 4.0, QStringLiteral("Tea"),
+                              QStringLiteral("2026-07-12 00:00:00.000Z")),
+                }}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/days/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    QJsonObject{{QStringLiteral("id"), QStringLiteral("day0000000000a1")}}
+                }}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/facts/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    const QString pushStamp = QStringLiteral("2026-07-20 00:00:00.000Z");
+    const auto okRow = [&](const QString &id) {
+        return jsonReply(200, QJsonObject{{QStringLiteral("id"), id},
+                                          {QStringLiteral("updated"), pushStamp}});
+    };
+    fake.script(QStringLiteral("PATCH"), QStringLiteral("/api/collections/trips/records/") + editedId,
+                okRow(editedId));
+    fake.script(QStringLiteral("POST"), QStringLiteral("/api/collections/trips/records"), okRow(missId));
+    fake.script(QStringLiteral("PATCH"), QStringLiteral("/api/collections/segments/records/") + segEditedId,
+                okRow(segEditedId));
+    fake.script(QStringLiteral("POST"), QStringLiteral("/api/collections/segments/records"), okRow(segMissId));
+    fake.script(QStringLiteral("PATCH"), QStringLiteral("/api/collections/occasions/records/") + occEditedId,
+                okRow(occEditedId));
+    fake.script(QStringLiteral("POST"), QStringLiteral("/api/collections/occasions/records"), okRow(occMissId));
+    fake.script(QStringLiteral("PATCH"), QStringLiteral("/api/collections/expenses/records/") + expEditedId,
+                okRow(expEditedId));
+    fake.script(QStringLiteral("POST"), QStringLiteral("/api/collections/expenses/records"), okRow(expMissId));
+    fake.script(QStringLiteral("DELETE"), QStringLiteral("/api/collections/trips/records/") + editedId,
+                jsonReply(204, QJsonObject{}));
+    fake.script(QStringLiteral("DELETE"), QStringLiteral("/api/collections/trips/records/") + goneId,
+                jsonReply(204, QJsonObject{}));
+
+    CatalogRemote remote;
+    remote.setTransport(&fake);
+    remote.setBaseUrl(QStringLiteral("http://tp.test"));
+    remote.setBearerFallback([] { return QStringLiteral("jwt-onboard-token"); });
+    remote.setScopeFallback([] { return QStringLiteral("scope0000000001"); });
+    remote.bindStores(&trips, &segments, &events, &expenses);
+
+    bool refreshed = false;
+    remote.refresh([&](bool ok, const QString &err) {
+        QVERIFY2(ok, qPrintable(err));
+        refreshed = true;
+    });
+    drain(fake);
+    QVERIFY(refreshed);
+
+    QCOMPARE(trips.find(editedId).name, QStringLiteral("Coast Edited"));
+    QCOMPARE(segments.forTrip(sameId).size(), 3);
+    QString segOp;
+    for (const SegmentCatalogEntry &s : segments.forTrip(sameId)) {
+        if (s.id == segEditedId)
+            segOp = s.operatorName;
+    }
+    QCOMPARE(segOp, QStringLiteral("Campervan Edited"));
+    const QVector<DayEventEntry> hike = events.forDate(QDate(2026, 7, 11), sameId);
+    QCOMPARE(hike.size(), 1);
+    QCOMPARE(hike.first().name, QStringLiteral("Hike Edited"));
+    QCOMPARE(expenses.forTrip(sameId).size(), 3);
+    QString expNote;
+    for (const ExpenseEntry &ex : expenses.forTrip(sameId)) {
+        if (ex.id == expEditedId)
+            expNote = ex.note;
+    }
+    QCOMPARE(expNote, QStringLiteral("Churros Edited"));
+
+    const QString tripPatch = QStringLiteral("/api/collections/trips/records/") + editedId;
+    const QString segPatch = QStringLiteral("/api/collections/segments/records/") + segEditedId;
+    const QString occPatch = QStringLiteral("/api/collections/occasions/records/") + occEditedId;
+    const QString expPatch = QStringLiteral("/api/collections/expenses/records/") + expEditedId;
+    QCOMPARE(fake.count(QStringLiteral("PATCH"), tripPatch), 1);
+    QCOMPARE(QJsonDocument::fromJson(bodyOf(fake, QStringLiteral("PATCH"), tripPatch))
+                 .object().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Coast Edited"));
+    QCOMPARE(fake.count(QStringLiteral("PATCH"), segPatch), 1);
+    QCOMPARE(QJsonDocument::fromJson(bodyOf(fake, QStringLiteral("PATCH"), segPatch))
+                 .object().value(QStringLiteral("operator")).toString(),
+             QStringLiteral("Campervan Edited"));
+    QCOMPARE(fake.count(QStringLiteral("PATCH"), occPatch), 1);
+    QCOMPARE(QJsonDocument::fromJson(bodyOf(fake, QStringLiteral("PATCH"), occPatch))
+                 .object().value(QStringLiteral("label")).toString(),
+             QStringLiteral("Hike Edited"));
+    QCOMPARE(fake.count(QStringLiteral("PATCH"), expPatch), 1);
+    QCOMPARE(QJsonDocument::fromJson(bodyOf(fake, QStringLiteral("PATCH"), expPatch))
+                 .object().value(QStringLiteral("note")).toString(),
+             QStringLiteral("Churros Edited"));
+
+    QCOMPARE(fake.count(QStringLiteral("POST"), QStringLiteral("/api/collections/trips/records")), 1);
+    QCOMPARE(QJsonDocument::fromJson(bodyOf(fake, QStringLiteral("POST"),
+                                           QStringLiteral("/api/collections/trips/records")))
+                 .object().value(QStringLiteral("id")).toString(),
+             missId);
+    QCOMPARE(fake.count(QStringLiteral("POST"), QStringLiteral("/api/collections/segments/records")), 1);
+    QCOMPARE(QJsonDocument::fromJson(bodyOf(fake, QStringLiteral("POST"),
+                                           QStringLiteral("/api/collections/segments/records")))
+                 .object().value(QStringLiteral("id")).toString(),
+             segMissId);
+    QCOMPARE(fake.count(QStringLiteral("POST"), QStringLiteral("/api/collections/occasions/records")), 1);
+    QCOMPARE(QJsonDocument::fromJson(bodyOf(fake, QStringLiteral("POST"),
+                                           QStringLiteral("/api/collections/occasions/records")))
+                 .object().value(QStringLiteral("id")).toString(),
+             occMissId);
+    QCOMPARE(fake.count(QStringLiteral("POST"), QStringLiteral("/api/collections/expenses/records")), 1);
+    QCOMPARE(QJsonDocument::fromJson(bodyOf(fake, QStringLiteral("POST"),
+                                           QStringLiteral("/api/collections/expenses/records")))
+                 .object().value(QStringLiteral("id")).toString(),
+             expMissId);
+
+    QVERIFY(!trips.syncMarks().dirty(sameId));
+    QVERIFY(trips.syncMarks().acked(sameId));
+    QVERIFY(!segments.syncMarks().dirty(segSameId));
+    QVERIFY(segments.syncMarks().acked(segSameId));
+    QVERIFY(!events.syncMarks().dirty(occSameId));
+    QVERIFY(events.syncMarks().acked(occSameId));
+    QVERIFY(!expenses.syncMarks().dirty(expSameId));
+    QVERIFY(expenses.syncMarks().acked(expSameId));
+    QCOMPARE(fake.count(QStringLiteral("PATCH"),
+                        QStringLiteral("/api/collections/trips/records/") + sameId), 0);
+    QCOMPARE(fake.count(QStringLiteral("PATCH"),
+                        QStringLiteral("/api/collections/segments/records/") + segSameId), 0);
+    QCOMPARE(fake.count(QStringLiteral("PATCH"),
+                        QStringLiteral("/api/collections/occasions/records/") + occSameId), 0);
+    QCOMPARE(fake.count(QStringLiteral("PATCH"),
+                        QStringLiteral("/api/collections/expenses/records/") + expSameId), 0);
+
+    QCOMPARE(trips.find(fixId).name, QStringLiteral("Escape Day"));
+    QCOMPARE(trips.find(fixId).fixtureKey, QStringLiteral("escape_day6"));
+    QVERIFY(!trips.syncMarks().dirty(fixId));
+    QCOMPARE(trips.find(scratchId).name, QStringLiteral("Scratch"));
+    QVERIFY(!trips.syncMarks().dirty(scratchId));
+    QCOMPARE(fake.count(QStringLiteral("POST"), QStringLiteral("/api/collections/trips/records/") + fixId), 0);
+    QCOMPARE(fake.count(QStringLiteral("PATCH"), QStringLiteral("/api/collections/trips/records/") + fixId), 0);
+    QCOMPARE(fake.count(QStringLiteral("POST"),
+                        QStringLiteral("/api/collections/trips/records/") + scratchId), 0);
+
+    QCOMPARE(trips.find(goneId).id, QString());
+    QVERIFY(trips.syncMarks().tombstoned(goneId));
+
+    bool versionFound = false;
+    QString version;
+    {
+        ScopedCatalogStore probe(QStringLiteral("trips"), QStringLiteral("trips"));
+        probe.configure(tripPath, QStringLiteral("default"));
+        version = probe.metaValue(QStringLiteral("sync_marks_v"), &versionFound);
+    }
+    QVERIFY(versionFound);
+    QCOMPARE(version, QStringLiteral("1"));
+
+    trips.removeTrip(editedId);
+    drain(fake);
+    QCOMPARE(trips.find(editedId).id, QString());
+    QVERIFY(trips.syncMarks().tombstoned(editedId));
+
+    TripCatalogStore again;
+    again.setStoragePath(tripPath);
+    QCOMPARE(again.find(editedId).id, QString());
+    QCOMPARE(again.find(goneId).id, QString());
+    QVERIFY(again.syncMarks().tombstoned(editedId));
+    QVERIFY(again.syncMarks().tombstoned(goneId));
+    QVERIFY(!again.syncMarks().dirty(editedId));
+    QVERIFY(!again.syncMarks().dirty(goneId));
+    QCOMPARE(again.find(sameId).name, QStringLiteral("Coast Same"));
+    QVERIFY(again.syncMarks().acked(sameId));
+    QVERIFY(!again.syncMarks().dirty(sameId));
+    QCOMPARE(again.find(fixId).fixtureKey, QStringLiteral("escape_day6"));
+    QCOMPARE(again.find(scratchId).name, QStringLiteral("Scratch"));
+    QVERIFY(!again.syncMarks().dirty(fixId));
+    QVERIFY(!again.syncMarks().dirty(scratchId));
+
+    remote.bindStores(&again, &segments, &events, &expenses);
+    bool againRefreshed = false;
+    remote.refresh([&](bool ok, const QString &err) {
+        QVERIFY2(ok, qPrintable(err));
+        againRefreshed = true;
+    });
+    drain(fake);
+    QVERIFY(againRefreshed);
+    QCOMPARE(again.find(editedId).id, QString());
+    QCOMPARE(again.find(goneId).id, QString());
+    QVERIFY(again.syncMarks().tombstoned(editedId));
+    QVERIFY(again.syncMarks().tombstoned(goneId));
+    QCOMPARE(again.find(sameId).name, QStringLiteral("Coast Same"));
+    QCOMPARE(again.find(missId).name, QStringLiteral("Coast Offline"));
+}
+
+void TstCatalogRemote::legacyMigrationLeavesExistingMarksAndRunsOnce()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const QString keptId = QStringLiteral("trpkept00000001");
+    const QString freshId = QStringLiteral("trpfresh0000001");
+    const QString laterId = QStringLiteral("trplater0000001");
+    const QString fixId = QStringLiteral("trpfixt00000002");
+    const QString scratchId = QStringLiteral("not-pb");
+    const auto row = [](const QString &id) {
+        return QJsonObject{{QStringLiteral("id"), id}, {QStringLiteral("name"), QStringLiteral("N")}};
+    };
+
+    ScopedCatalogStore store(QStringLiteral("trips"), QStringLiteral("trips"));
+    store.configure(dir.filePath(QStringLiteral("marks.sqlite")), QStringLiteral("default"));
+    QVERIFY(store.upsert(keptId, row(keptId)));
+    QVERIFY(store.upsert(freshId, row(freshId)));
+    QVERIFY(store.upsert(fixId, row(fixId)));
+    QVERIFY(store.upsert(scratchId, row(scratchId)));
+
+    CatalogSyncMarks marks(store);
+    QCOMPARE(marks.noteLocal(keptId), 1);
+    marks.migrateLegacyRows({QString(), keptId, freshId, fixId, scratchId}, {fixId});
+
+    QVERIFY(marks.dirty(keptId));
+    QVERIFY(!marks.legacy(keptId));
+    QVERIFY(!marks.acked(keptId));
+    QCOMPARE(marks.generation(keptId), 1);
+    QVERIFY(marks.legacy(freshId));
+    QVERIFY(!marks.dirty(freshId));
+    QVERIFY(!marks.legacy(fixId));
+    QVERIFY(!marks.dirty(fixId));
+    QVERIFY(!marks.legacy(scratchId));
+    QVERIFY(!marks.dirty(scratchId));
+
+    marks.resolveLegacySeen(QString(), true, QStringLiteral("stamp"));
+    marks.resolveLegacyMissing(QString());
+    marks.resolveLegacySeen(keptId, false, QStringLiteral("stamp"));
+    marks.resolveLegacyMissing(keptId);
+    QVERIFY(marks.dirty(keptId));
+    QVERIFY(!marks.acked(keptId));
+    QCOMPARE(marks.generation(keptId), 1);
+
+    const int tombGen = marks.noteTombstone(freshId);
+    QVERIFY(tombGen > 0);
+    QVERIFY(marks.tombstoned(freshId));
+    QVERIFY(!marks.legacy(freshId));
+    QVERIFY(!marks.dirty(freshId));
+    marks.resolveLegacySeen(freshId, false, QStringLiteral("stamp"));
+    marks.resolveLegacyMissing(freshId);
+    QVERIFY(marks.tombstoned(freshId));
+    QVERIFY(!marks.dirty(freshId));
+    QVERIFY(!marks.acked(freshId));
+
+    QVERIFY(store.upsert(laterId, row(laterId)));
+    marks.migrateLegacyRows({laterId, freshId}, {});
+    QVERIFY(!marks.legacy(laterId));
+    QVERIFY(!marks.dirty(laterId));
+    QVERIFY(marks.tombstoned(freshId));
+
+    marks.clear();
+    bool found = false;
+    QCOMPARE(store.metaValue(QStringLiteral("sync_marks_v"), &found), QStringLiteral("1"));
+    QVERIFY(found);
+    QVERIFY(!marks.tombstoned(freshId));
+    QVERIFY(!marks.legacy(freshId));
+
+    ScopedCatalogStore skipped(QStringLiteral("trips"), QStringLiteral("trips"));
+    skipped.configure(dir.filePath(QStringLiteral("skipped.sqlite")), QStringLiteral("other"));
+    QVERIFY(skipped.upsert(fixId, row(fixId)));
+    QVERIFY(skipped.upsert(scratchId, row(scratchId)));
+    CatalogSyncMarks skippedMarks(skipped);
+    skippedMarks.migrateLegacyRows({QString(), fixId, scratchId}, {fixId});
+    QVERIFY(!skippedMarks.legacy(fixId));
+    QVERIFY(!skippedMarks.legacy(scratchId));
+    QVERIFY(!skippedMarks.dirty(fixId));
+    bool skippedVersion = false;
+    QCOMPARE(skipped.metaValue(QStringLiteral("sync_marks_v"), &skippedVersion), QStringLiteral("1"));
+    QVERIFY(skippedVersion);
 }
 
 QTEST_MAIN(TstCatalogRemote)

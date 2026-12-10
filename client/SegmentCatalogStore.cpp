@@ -113,6 +113,12 @@ void SegmentCatalogStore::load()
         if (!e.id.isEmpty() && !e.tripId.isEmpty())
             m_segments.append(e);
     }
+
+    QStringList ids;
+    ids.reserve(m_segments.size());
+    for (const SegmentCatalogEntry &e : m_segments)
+        ids.append(e.id);
+    CatalogSyncMarks(m_backend).migrateLegacyRows(ids);
 }
 
 CatalogSyncMarks SegmentCatalogStore::syncMarks() const
