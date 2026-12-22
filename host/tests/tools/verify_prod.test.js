@@ -360,11 +360,16 @@ describe("verify-prod pure helpers", () => {
     assert.equal(expected.tasks.listRule, RULES.T1.listRule)
     const spine = readFileSync(join(root, "host/pb_migrations/001_access_spine.js"), "utf8")
     const from001 = parseSpineRules(spine)
-    assert.deepEqual(expected.users, from001.users)
+    assert.equal(expected.users.listRule, from001.users.listRule)
+    assert.equal(expected.users.viewRule, from001.users.viewRule)
+    assert.equal(expected.users.createRule, from001.users.createRule)
+    assert.equal(expected.users.deleteRule, from001.users.deleteRule)
+    assert.equal(expected.users.updateRule, SPECIAL_RULES.users.updateRule)
+    assert.match(expected.users.updateRule, /visible_peers:isset = false/)
     assert.deepEqual(expected.scopes, from001.scopes)
     assert.equal(spine.includes(from001.users.listRule), true)
     assert.equal(spine.includes(from001.scopes.deleteRule), true)
-    assert.deepEqual(SPECIAL_RULES.users, from001.users)
+    assert.deepEqual(SPECIAL_RULES.users, expected.users)
   })
 
   it("loadExpectedRules fails closed without the spine or a known template (error)", () => {

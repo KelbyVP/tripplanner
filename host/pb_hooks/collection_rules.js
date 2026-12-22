@@ -14,8 +14,10 @@ var BY = "created_by = @request.auth.id"
 var PARTICIPANT = "participants.id ?= @request.auth.id"
 var OWN_USER = "user = @request.auth.id"
 // The asset worker is an ordinary users row named in the server-only
-// asset_workers collection. It is not a scope member, editor, or owner.
-var WORKER = "@collection.asset_workers.user ?= @request.auth.id"
+// asset_workers collection, scoped to an assigned scope via correlated alias
+// `aw_s`. It is not a scope member, editor, or owner.
+var WORKER = "@collection.asset_workers:aw_s.user ?= @request.auth.id"
+var WORKER_SCOPE = "@collection.asset_workers:aw_s.scope ?= scope"
 var ASSET_ART = "@collection.artworks.scope ?= scope"
 var ASSET_CAP = "@collection.captions.scope ?= scope"
 
@@ -93,28 +95,33 @@ var RULES = {
     deleteRule: AUTH + " && " + OWN_USER,
   },
   // T8 - artwork and caption rows. Members read. Editors create, update, and
-  // delete, which is T1. The asset worker may update a row that already
-  // exists (the phone creates the request) and may not create or delete.
+  // delete, which is T1. A scoped asset worker may read and update rows only
+  // in a scope assigned to it on the same asset_workers row (`aw_s`), and may
+  // not create or delete.
   T8: {
-    listRule: AUTH + " && (" + SM + " || " + WORKER + ")",
-    viewRule: AUTH + " && (" + SM + " || " + WORKER + ")",
+    listRule:
+      AUTH + " && (" + SM + " || " + WORKER + ") && (" + SM + " || " + WORKER_SCOPE + ")",
+    viewRule:
+      AUTH + " && (" + SM + " || " + WORKER + ") && (" + SM + " || " + WORKER_SCOPE + ")",
     createRule: AUTH + " && " + SE,
-    updateRule: AUTH + " && (" + SE + " || " + WORKER + ")",
+    updateRule:
+      AUTH + " && (" + SE + " || " + WORKER + ") && (" + SE + " || " + WORKER_SCOPE + ")",
     deleteRule: AUTH + " && " + SE,
   },
   // T8R - the trip, day, and occasion a worker has to read in order to fill
   // a requested asset. Members still read every row (the SM alternative is
-  // in both conjuncts). The worker reads only a scope that already holds an
-  // artwork or a caption, and the write rules stay T1, so it cannot edit a
-  // trip.
+  // in every conjunct). The worker reads only an assigned scope (`aw_s`) that
+  // already holds an artwork or a caption, and the write rules stay T1.
   T8R: {
     listRule:
       AUTH +
       " && (" + SM + " || " + WORKER + ")" +
+      " && (" + SM + " || " + WORKER_SCOPE + ")" +
       " && (" + SM + " || " + ASSET_ART + " || " + ASSET_CAP + ")",
     viewRule:
       AUTH +
       " && (" + SM + " || " + WORKER + ")" +
+      " && (" + SM + " || " + WORKER_SCOPE + ")" +
       " && (" + SM + " || " + ASSET_ART + " || " + ASSET_CAP + ")",
     createRule: AUTH + " && " + SE,
     updateRule: AUTH + " && " + SE,
@@ -189,6 +196,16 @@ var TEMPLATE_OF = {
   intown_itineraries: "T1",
 }
 
+function hasAssetWorkerScope(app) {
+  try {
+    var col = app.findCollectionByNameOrId("asset_workers")
+    if (!col || !col.fields || typeof col.fields.getByName !== "function") return false
+    return !!col.fields.getByName("scope")
+  } catch (err) {
+    return false
+  }
+}
+
 /**
  * Put a collection's five rules on the template TEMPLATE_OF names for it.
  *
@@ -208,6 +225,34 @@ function applyTemplate(app, name) {
   }
   var rules = RULES[template]
   if (!rules) throw new Error("applyTemplate: unknown template " + template)
+  if ((template === "T8" || template === "T8R") && !hasAssetWorkerScope(app)) {
+    // Migration 024 creates asset_workers before migration 026 adds its `scope`
+    // column; PocketBase validates rules on save, so 024 uses the pre-026 worker
+    // atom until 026 adds `scope` and re-applies T8/T8R.
+    var legacyWorker = "@collection.asset_workers.user ?= @request.auth.id"
+    rules =
+      template === "T8"
+        ? {
+            listRule: AUTH + " && (" + SM + " || " + legacyWorker + ")",
+            viewRule: AUTH + " && (" + SM + " || " + legacyWorker + ")",
+            createRule: rules.createRule,
+            updateRule: AUTH + " && (" + SE + " || " + legacyWorker + ")",
+            deleteRule: rules.deleteRule,
+          }
+        : {
+            listRule:
+              AUTH +
+              " && (" + SM + " || " + legacyWorker + ")" +
+              " && (" + SM + " || " + ASSET_ART + " || " + ASSET_CAP + ")",
+            viewRule:
+              AUTH +
+              " && (" + SM + " || " + legacyWorker + ")" +
+              " && (" + SM + " || " + ASSET_ART + " || " + ASSET_CAP + ")",
+            createRule: rules.createRule,
+            updateRule: rules.updateRule,
+            deleteRule: rules.deleteRule,
+          }
+  }
   var collection = app.findCollectionByNameOrId(name)
   collection.listRule = rules.listRule
   collection.viewRule = rules.viewRule
@@ -421,7 +466,8 @@ var SPINE_RULES = {
     viewRule:
       '@request.auth.id != "" && (id = @request.auth.id || @request.auth.visible_peers.id ?= id)',
     createRule: null,
-    updateRule: "id = @request.auth.id",
+    updateRule:
+      '@request.auth.id != "" && id = @request.auth.id && @request.body.visible_peers:isset = false && @request.body.email:isset = false && @request.body.verified:isset = false',
     deleteRule: null,
   },
   scopes: {
@@ -442,6 +488,7 @@ module.exports = {
   PARTICIPANT: PARTICIPANT,
   OWN_USER: OWN_USER,
   WORKER: WORKER,
+  WORKER_SCOPE: WORKER_SCOPE,
   ASSET_ART: ASSET_ART,
   ASSET_CAP: ASSET_CAP,
   TEMPLATE_OF: TEMPLATE_OF,

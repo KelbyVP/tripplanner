@@ -31,14 +31,16 @@ import { validatePack, defaultPaths } from "../../tools/sync-synced-collections.
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const pack = require(join(root, "host/pb_hooks/synced_collections_pack.js"))
+const { TEMPLATE_OF } = require(join(root, "host/pb_hooks/collection_rules.js"))
 
 const { specs } = deriveCollectionFields()
 
-/** Every base collection carrying a `scope` field: migration 020's own test. */
+/** Every non-T5 base collection carrying a `scope` field: migration 020's own test. */
 function syncedSet() {
   const names = []
   for (const [name, spec] of specs) {
     if (spec.type && spec.type !== "base") continue
+    if (TEMPLATE_OF[name] === "T5") continue
     if (!spec.fields.some((f) => f.name === "scope")) continue
     names.push(name)
   }

@@ -518,6 +518,7 @@ function ruleAtoms(rules) {
   map[rules.PARTICIPANT] = "participants"
   map[rules.OWN_USER] = "user"
   map[rules.WORKER] = "asset_worker"
+  map[rules.WORKER_SCOPE] = "asset_worker_scope"
   map[rules.ASSET_ART] = "asset_scope"
   map[rules.ASSET_CAP] = "asset_scope"
   return map

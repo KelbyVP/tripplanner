@@ -270,6 +270,7 @@ function kernelSkips(collectionName) {
   return (
     collectionName === "scopes" ||
     collectionName === "users" ||
+    collectionName === "asset_workers" ||
     collectionName.indexOf("_") === 0
   )
 }

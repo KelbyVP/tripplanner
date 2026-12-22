@@ -126,6 +126,7 @@ var DELETE_OUTCOME = {
   "checkins.day": tolerate("the check-in keeps its own created stamp"),
   "trip_items.trip": cascade("a booking row has no meaning without its trip"),
   "asset_workers.user": block("the worker list names one account; dropping it would leave a password with no rule"),
+  "asset_workers.scope": tolerate("an unassigned worker holds no scope and fails closed"),
 
   // ---- Collections steps 1.6-1.20 add ----
   "invites.user": block("an invite names the person it admits"),

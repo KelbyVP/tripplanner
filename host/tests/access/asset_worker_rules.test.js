@@ -39,24 +39,34 @@ const { AUTH, SM, SE, RULES, TEMPLATE_OF } = rules
 
 describe("asset worker templates (static)", () => {
   it("names the worker and asset-scope atoms (expected)", () => {
-    assert.equal(rules.WORKER, "@collection.asset_workers.user ?= @request.auth.id")
+    assert.equal(rules.WORKER, "@collection.asset_workers:aw_s.user ?= @request.auth.id")
+    assert.equal(rules.WORKER_SCOPE, "@collection.asset_workers:aw_s.scope ?= scope")
     assert.equal(rules.ASSET_ART, "@collection.artworks.scope ?= scope")
     assert.equal(rules.ASSET_CAP, "@collection.captions.scope ?= scope")
   })
 
-  it("T8 reads and updates for the worker, creates and deletes as T1 (expected)", () => {
-    const read = AUTH + " && (" + SM + " || " + rules.WORKER + ")"
+  it("T8 reads and updates for a scope-assigned worker, creates and deletes as T1 (expected)", () => {
+    const read =
+      AUTH +
+      " && (" + SM + " || " + rules.WORKER + ")" +
+      " && (" + SM + " || " + rules.WORKER_SCOPE + ")"
     assert.equal(RULES.T8.listRule, read)
     assert.equal(RULES.T8.viewRule, read)
-    assert.equal(RULES.T8.updateRule, AUTH + " && (" + SE + " || " + rules.WORKER + ")")
+    assert.equal(
+      RULES.T8.updateRule,
+      AUTH +
+        " && (" + SE + " || " + rules.WORKER + ")" +
+        " && (" + SE + " || " + rules.WORKER_SCOPE + ")"
+    )
     assert.equal(RULES.T8.createRule, RULES.T1.createRule)
     assert.equal(RULES.T8.deleteRule, RULES.T1.deleteRule)
   })
 
-  it("T8R reads only where an asset row exists, writes as T1 (expected)", () => {
+  it("T8R reads only assigned scopes where an asset row exists, writes as T1 (expected)", () => {
     const read =
       AUTH +
       " && (" + SM + " || " + rules.WORKER + ")" +
+      " && (" + SM + " || " + rules.WORKER_SCOPE + ")" +
       " && (" + SM + " || " + rules.ASSET_ART + " || " + rules.ASSET_CAP + ")"
     assert.equal(RULES.T8R.listRule, read)
     assert.equal(RULES.T8R.viewRule, read)
@@ -87,11 +97,18 @@ describe("asset worker templates (static)", () => {
   })
 
   it("sync gates give members and editors the T1 answer and never the worker (expected)", () => {
-    assert.deepEqual(sync.pullConjuncts("T8"), [["members", "asset_worker"]])
-    assert.deepEqual(sync.pushConjuncts("T8", "update"), [["editors", "asset_worker"]])
+    assert.deepEqual(sync.pullConjuncts("T8"), [
+      ["members", "asset_worker"],
+      ["members", "asset_worker_scope"],
+    ])
+    assert.deepEqual(sync.pushConjuncts("T8", "update"), [
+      ["editors", "asset_worker"],
+      ["editors", "asset_worker_scope"],
+    ])
     assert.deepEqual(sync.pushConjuncts("T8", "delete"), [["editors"]])
     assert.deepEqual(sync.pullConjuncts("T8R"), [
       ["members", "asset_worker"],
+      ["members", "asset_worker_scope"],
       ["members", "asset_scope", "asset_scope"],
     ])
     assert.deepEqual(sync.pushConjuncts("T8R", "update"), [["editors"]])
@@ -123,23 +140,26 @@ describe("asset worker against PocketBase (live)", { skip: !hasPb }, () => {
   const pbs = {}
   let scopeA
   let scopeB
+  let scopeC
   let tripA
   let tripB
+  let tripC
   let dayA
+  let dayC
   let artA
+  let artC
   let capA
 
   before(async () => {
     admin = await authAdmin()
     stamp = makeStamp()
-    for (const key of ["owner", "member", "outsider", "worker"]) {
+    for (const key of ["owner", "member", "outsider", "worker", "worker2", "unassigned"]) {
       u[key] = await createUser(admin, {
         email: `aw-${key}-${stamp}@tripplanner.test`,
         password: PASSWORD,
         displayName: `AW ${key}`,
       })
     }
-    await admin.collection("asset_workers").create({ user: u.worker.id })
 
     scopeA = await createScope(admin, {
       label: `aw-a-${stamp}`,
@@ -148,6 +168,8 @@ describe("asset worker against PocketBase (live)", { skip: !hasPb }, () => {
       owners: [u.owner.id],
       enabled_modules: ["timeline"],
     })
+    await admin.collection("asset_workers").create({ user: u.worker.id, scope: scopeA.id })
+    await admin.collection("asset_workers").create({ user: u.unassigned.id })
     tripA = await createTrip(admin, {
       scope: scopeA.id,
       created_by: u.owner.id,
@@ -187,7 +209,7 @@ describe("asset worker against PocketBase (live)", { skip: !hasPb }, () => {
         role: "hero",
       }))
 
-    // Scope B: a trip with no artwork or caption row at all.
+    // Scope B: a trip with no artwork or caption row at all (assigned to worker).
     scopeB = await createScope(admin, {
       label: `aw-b-${stamp}`,
       members: [u.owner.id],
@@ -195,6 +217,7 @@ describe("asset worker against PocketBase (live)", { skip: !hasPb }, () => {
       owners: [u.owner.id],
       enabled_modules: ["timeline"],
     })
+    await admin.collection("asset_workers").create({ user: u.worker.id, scope: scopeB.id })
     tripB = await createTrip(admin, {
       scope: scopeB.id,
       created_by: u.owner.id,
@@ -208,6 +231,40 @@ describe("asset worker against PocketBase (live)", { skip: !hasPb }, () => {
         await admin.collection(c).delete(r.id)
       }
     }
+
+    // Scope C: another trip WITH an artwork row, assigned ONLY to worker2 (not worker).
+    scopeC = await createScope(admin, {
+      label: `aw-c-${stamp}`,
+      members: [u.owner.id],
+      editors: [u.owner.id],
+      owners: [u.owner.id],
+      enabled_modules: ["timeline"],
+    })
+    await admin.collection("asset_workers").create({ user: u.worker2.id, scope: scopeC.id })
+    tripC = await createTrip(admin, {
+      scope: scopeC.id,
+      created_by: u.owner.id,
+      type: "cruise",
+      name: `AW C ${stamp}`,
+      start: "2026-12-01",
+      end: "2026-12-09",
+    })
+    await admin.collection("scopes").update(scopeC.id, { trip: tripC.id })
+    dayC = await admin.collection("days").create({
+      scope: scopeC.id,
+      created_by: u.owner.id,
+      trip: tripC.id,
+      date: "2026-12-03",
+      kind: "port",
+      place_name: `AwportC${stamp}`,
+      country: `AwlandC${stamp}`,
+      segment_time_offset_min: -180,
+    })
+    const artsC = await admin.collection("artworks").getFullList({
+      filter: `scope = "${scopeC.id}"`,
+    })
+    artC = artsC.find((r) => r.role === "postcard" && r.subject_id === dayC.id)
+    if (!artC) throw new Error("dayC create did not insert the requested postcard")
     for (const key of Object.keys(u)) pbs[key] = await authUser(u[key].email, PASSWORD)
   })
 
@@ -328,14 +385,45 @@ describe("asset worker against PocketBase (live)", { skip: !hasPb }, () => {
     assert.equal(tmp.name, `AW B2 ${stamp}`)
   })
 
-  it("the users collection keeps its 001 rules (unchanged)", async () => {
+  it("worker cannot read or update assets in a foreign scope even when another worker is assigned there (026)", async () => {
+    // worker2 IS assigned to scopeC and CAN see artC/tripC
+    assert.equal((await pbs.worker2.collection("artworks").getOne(artC.id)).id, artC.id)
+    assert.equal((await pbs.worker2.collection("trips").getOne(tripC.id)).id, tripC.id)
+    // worker is assigned to scopeA/scopeB, NOT scopeC -> correlated aw_s denies artC/tripC/dayC
+    await denied(() => pbs.worker.collection("artworks").getOne(artC.id), [404])
+    await denied(() => pbs.worker.collection("artworks").update(artC.id, { status: "failed" }))
+    await denied(() => pbs.worker.collection("trips").getOne(tripC.id), [404])
+    await denied(() => pbs.worker.collection("days").getOne(dayC.id), [404])
+    const crossList = await pbs.worker.collection("artworks").getFullList({ filter: `scope = "${scopeC.id}"` })
+    assert.equal(crossList.length, 0)
+  })
+
+  it("unassigned worker with empty scope fails closed with zero rows (026)", async () => {
+    await denied(() => pbs.unassigned.collection("artworks").getOne(artA.id), [404])
+    await denied(() => pbs.unassigned.collection("artworks").getOne(artC.id), [404])
+    await denied(() => pbs.unassigned.collection("trips").getOne(tripA.id), [404])
+    assert.equal((await pbs.unassigned.collection("artworks").getFullList()).length, 0)
+    assert.equal((await pbs.unassigned.collection("trips").getFullList()).length, 0)
+  })
+
+  it("the users collection enforces hardened 026 updateRule blocking visible_peers/email/verified self-PATCH", async () => {
     const users = await admin.collections.getOne("users")
-    const self = '@request.auth.id != "" && (id = @request.auth.id || @request.auth.visible_peers.id ?= id)'
-    assert.equal(users.listRule, self)
-    assert.equal(users.viewRule, self)
+    assert.equal(users.listRule, rules.SPINE_RULES.users.listRule)
+    assert.equal(users.viewRule, rules.SPINE_RULES.users.viewRule)
     assert.equal(users.createRule, null)
-    assert.equal(users.updateRule, "id = @request.auth.id")
+    assert.equal(users.updateRule, rules.SPINE_RULES.users.updateRule)
     assert.equal(users.deleteRule, null)
+    await denied(() =>
+      pbs.member.collection("users").update(u.member.id, { visible_peers: [u.outsider.id] })
+    )
+    await denied(() =>
+      pbs.member.collection("users").update(u.member.id, { verified: false })
+    )
+    // Self-updating display_name still succeeds
+    const updated = await pbs.member.collection("users").update(u.member.id, {
+      display_name: "AW member renamed",
+    })
+    assert.equal(updated.display_name, "AW member renamed")
   })
 
   it("asset_workers is server-only (T5)", async () => {

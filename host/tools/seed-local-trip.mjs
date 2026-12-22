@@ -66,7 +66,10 @@ const workerUser = await pb.collection("users").create({
   display_name: "Asset worker",
   verified: true,
 })
-await pb.collection("asset_workers").create({ user: workerUser.id })
+await pb.collection("asset_workers").create({
+  user: workerUser.id,
+  scope: seeded.scopes.A,
+})
 
 console.log(
   JSON.stringify(

@@ -123,6 +123,7 @@ const EXPECTED_SHAPE = {
   "checkins.day": { required: false, cascadeDelete: false },
   "trip_items.trip": { required: true, cascadeDelete: false },
   "asset_workers.user": { required: true, cascadeDelete: false },
+  "asset_workers.scope": { required: false, cascadeDelete: false },
 
   // ---- Collections steps 1.6-1.20 add ----
   "invites.user": { required: true, cascadeDelete: false },
