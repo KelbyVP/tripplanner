@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/core-kernel/src/deviceid.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          90707a347b26ebe40e56904fb0341a67b4589ded80203992d53296e8fe76ee27
+ * sha256:          c765cf61520bbe2b3dbbf703e54637d839b85f09cc9d18901ad194a4c81fc3dc
  */
 #include "kvp/core/deviceid.h"
 
@@ -20,7 +20,12 @@ namespace kvp {
 namespace {
 
 QMutex g_mutex;
+/// The id, and the path it was read for. A different path is a miss, so one
+/// folder cannot answer for another. An empty path is a real key: a refused
+/// folder must stay empty, not inherit the folder cached before it.
 QString g_cached;
+QString g_cachedPath;
+bool g_cacheFilled = false;
 QString g_pathOverride;
 
 /// Reads the stored id, scratch file included.
@@ -80,8 +85,12 @@ QString DefaultDeviceIdPath(const QString &appFolder)
 QString DeviceId(const QString &appFolder)
 {
     QMutexLocker lock(&g_mutex);
-    if (g_cached.isEmpty())
-        g_cached = ReadOrCreateDeviceId(storagePathFor(appFolder));
+    const QString path = storagePathFor(appFolder);
+    if (!g_cacheFilled || g_cachedPath != path) {
+        g_cached = ReadOrCreateDeviceId(path);
+        g_cachedPath = path;
+        g_cacheFilled = true;
+    }
     return g_cached;
 }
 
@@ -89,6 +98,8 @@ void ClearDeviceIdCacheForTest()
 {
     QMutexLocker lock(&g_mutex);
     g_cached.clear();
+    g_cachedPath.clear();
+    g_cacheFilled = false;
 }
 
 void SetDeviceIdPathForTest(const QString &absolutePath)
@@ -96,6 +107,8 @@ void SetDeviceIdPathForTest(const QString &absolutePath)
     QMutexLocker lock(&g_mutex);
     g_pathOverride = absolutePath;
     g_cached.clear();
+    g_cachedPath.clear();
+    g_cacheFilled = false;
 }
 
 } // namespace kvp

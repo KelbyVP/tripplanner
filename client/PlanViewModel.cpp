@@ -1,4 +1,5 @@
 #include "PlanViewModel.h"
+#include "AppPaths.h"
 #include "JsonFileStore.h"
 #include "QmlSingleton.h"
 #include "RecordId.h"
@@ -15,12 +16,19 @@
 
 namespace {
 
-QString extrasPathFor(const SegmentCatalogStore *store)
+QString storageDirFor(const SegmentCatalogStore *store)
 {
     if (!store || store->storagePath().isEmpty())
         return {};
     const QFileInfo info(store->storagePath());
-    const QString dir = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+    return info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+}
+
+QString extrasPathFor(const SegmentCatalogStore *store)
+{
+    const QString dir = storageDirFor(store);
+    if (dir.isEmpty())
+        return {};
     return QDir(dir).filePath(QStringLiteral("segment_extras.json"));
 }
 
@@ -67,6 +75,19 @@ QString formatOffsetLabel(int minutes, bool includeZero)
         .arg(sign)
         .arg(hours)
         .arg(mins, 2, 10, QLatin1Char('0'));
+}
+
+QVariantList buildCodeLabelOptions(const QVector<QPair<QString, QString>> &pairs)
+{
+    QVariantList out;
+    out.reserve(pairs.size());
+    for (const auto &pair : pairs) {
+        QVariantMap row;
+        row.insert(QStringLiteral("code"), pair.first);
+        row.insert(QStringLiteral("label"), pair.second);
+        out.append(row);
+    }
+    return out;
 }
 
 } // namespace
@@ -211,11 +232,55 @@ PlanViewModel::PlanViewModel(SegmentCatalogStore *segments, QObject *parent)
     , m_segments(segments)
     , m_upcomingPorts(this)
     , m_segmentModel(this)
+    , m_groupCabinsModel(
+          {"cabinId", "cabinNumber", "deck", "shipName", "travelersLine", "notes", "summaryLine"},
+          this)
+    , m_meetingPointsModel(
+          {"meetingId", "dayIso", "timeHhmm", "place", "fallbackNote", "whenPlaceLine"},
+          this)
+    , m_excursionTalliesModel(
+          {"dayKey", "topActivity", "tallyLine", "splitParty", "splitSummaryLine", "voterCount"},
+          this)
+    , m_partyTasksModel(
+          {"taskId", "item", "assignedTo", "done", "statusLabel", "taskLine"},
+          this)
+    , m_flightOptionsModel(
+          {"optionId",
+           "label",
+           "airline",
+           "route",
+           "effectiveCostLine",
+           "riskLevel",
+           "riskDetailLine",
+           "isLowRisk",
+           "isHighRisk"},
+          this)
+    , m_cabinCandidatesModel(
+          {"candidateId",
+           "shipName",
+           "cabinNumber",
+           "deck",
+           "zone",
+           "side",
+           "category",
+           "score",
+           "scoreBadgeLine",
+           "headlineLine",
+           "verticalNoiseLine",
+           "motionLine",
+           "sightlineLine",
+           "proximityLine",
+           "acousticLine",
+           "prosLine",
+           "consLine"},
+          this)
 {
     if (m_segments)
         connect(m_segments, &SegmentCatalogStore::segmentsChanged,
                 this, &PlanViewModel::reloadSegments);
+    syncModuleStorageDir();
     reloadSegments();
+    refreshModules();
 }
 
 PlanViewModel *PlanViewModel::create(QQmlEngine *engine, QJSEngine *)
@@ -226,7 +291,6 @@ PlanViewModel *PlanViewModel::create(QQmlEngine *engine, QJSEngine *)
         return instance;
     });
 }
-
 
 void PlanViewModel::setTripRepository(ITripRepository *repo)
 {
@@ -255,7 +319,34 @@ void PlanViewModel::setSegmentStore(SegmentCatalogStore *store)
     if (m_segments)
         connect(m_segments, &SegmentCatalogStore::segmentsChanged,
                 this, &PlanViewModel::reloadSegments);
+    syncModuleStorageDir();
     reloadSegments();
+    refreshModules();
+}
+
+void PlanViewModel::setPlanStorageDir(const QString &dirPath)
+{
+    m_explicitStorageDir = dirPath.trimmed();
+    syncModuleStorageDir();
+    refreshModules();
+}
+
+void PlanViewModel::setVotesFilePath(const QString &votesPath)
+{
+    m_groupService.setVotesFilePath(votesPath);
+    reloadGroupModels();
+}
+
+void PlanViewModel::syncModuleStorageDir()
+{
+    QString dir = m_explicitStorageDir;
+    if (dir.isEmpty())
+        dir = storageDirFor(m_segments);
+    if (dir.isEmpty())
+        dir = AppPaths::appData();
+    m_groupService.setStorageDir(dir);
+    m_flightService.setStorageDir(dir);
+    m_cabinService.setStorageDir(dir);
 }
 
 QAbstractItemModel *PlanViewModel::upcomingPorts() const
@@ -266,6 +357,36 @@ QAbstractItemModel *PlanViewModel::upcomingPorts() const
 QAbstractItemModel *PlanViewModel::segments() const
 {
     return const_cast<SegmentListModel *>(&m_segmentModel);
+}
+
+QAbstractItemModel *PlanViewModel::groupCabins() const
+{
+    return const_cast<PlanMapListModel *>(&m_groupCabinsModel);
+}
+
+QAbstractItemModel *PlanViewModel::meetingPoints() const
+{
+    return const_cast<PlanMapListModel *>(&m_meetingPointsModel);
+}
+
+QAbstractItemModel *PlanViewModel::excursionTallies() const
+{
+    return const_cast<PlanMapListModel *>(&m_excursionTalliesModel);
+}
+
+QAbstractItemModel *PlanViewModel::partyTasks() const
+{
+    return const_cast<PlanMapListModel *>(&m_partyTasksModel);
+}
+
+QAbstractItemModel *PlanViewModel::flightOptions() const
+{
+    return const_cast<PlanMapListModel *>(&m_flightOptionsModel);
+}
+
+QAbstractItemModel *PlanViewModel::cabinCandidates() const
+{
+    return const_cast<PlanMapListModel *>(&m_cabinCandidatesModel);
 }
 
 int PlanViewModel::segmentCount() const
@@ -298,10 +419,49 @@ QVariantList PlanViewModel::segmentKindOptions() const
     return out;
 }
 
+QVariantList PlanViewModel::cabinZoneOptions() const
+{
+    return buildCodeLabelOptions({
+        {QStringLiteral("fore"), QStringLiteral("Fore")},
+        {QStringLiteral("mid_fore"), QStringLiteral("Mid-fore")},
+        {QStringLiteral("mid"), QStringLiteral("Midship")},
+        {QStringLiteral("mid_aft"), QStringLiteral("Mid-aft")},
+        {QStringLiteral("aft"), QStringLiteral("Aft")},
+    });
+}
+
+QVariantList PlanViewModel::cabinSideOptions() const
+{
+    return buildCodeLabelOptions({
+        {QStringLiteral("port"), QStringLiteral("Port")},
+        {QStringLiteral("starboard"), QStringLiteral("Starboard")},
+    });
+}
+
+QVariantList PlanViewModel::cabinCategoryOptions() const
+{
+    return buildCodeLabelOptions({
+        {QStringLiteral("inside"), QStringLiteral("Inside")},
+        {QStringLiteral("oceanview"), QStringLiteral("Oceanview")},
+        {QStringLiteral("balcony"), QStringLiteral("Balcony")},
+        {QStringLiteral("club_balcony"), QStringLiteral("Club Balcony")},
+        {QStringLiteral("haven"), QStringLiteral("Haven")},
+    });
+}
+
 void PlanViewModel::refresh()
 {
     if (m_trips)
         m_trips->refresh();
+    refreshModules();
+}
+
+void PlanViewModel::refreshModules()
+{
+    syncModuleStorageDir();
+    reloadGroupModels();
+    reloadFlightModels();
+    reloadCabinModels();
 }
 
 void PlanViewModel::setActiveTrip(const QString &id, const QString &name,
@@ -322,6 +482,7 @@ void PlanViewModel::setActiveTrip(const QString &id, const QString &name,
         m_tripDateSpan.clear();
     }
     reloadSegments();
+    refreshModules();
     emit tripChromeChanged();
 }
 
@@ -346,7 +507,6 @@ QString PlanViewModel::segmentKindLabel(const QString &kind)
 QString PlanViewModel::addCruise(const QString &operatorName)
 {
     if (hasSailSegment()) {
-        // Already have the sail leg; still report the existing id.
         for (const SegmentCatalogEntry &s : m_segments->forTrip(m_activeTripId)) {
             if (s.kind == QLatin1String("sail"))
                 return s.id;
@@ -457,6 +617,224 @@ bool PlanViewModel::removeSegment(const QString &id)
     return false;
 }
 
+QString PlanViewModel::saveGroupCabin(const QString &id,
+                                      const QString &cabinNumber,
+                                      const QString &deck,
+                                      const QString &shipName,
+                                      const QString &travelersCsv,
+                                      const QString &notes)
+{
+    syncModuleStorageDir();
+    GroupCabinAssignment entry;
+    entry.id = id;
+    entry.cabinNumber = cabinNumber;
+    entry.deck = deck;
+    entry.shipName = shipName;
+    entry.travelers = GroupCoordinationService::splitTravelersCsv(travelersCsv);
+    entry.notes = notes;
+    const QString savedId = m_groupService.saveCabinAssignment(m_activeTripId, entry);
+    if (!savedId.isEmpty())
+        reloadGroupModels();
+    return savedId;
+}
+
+bool PlanViewModel::removeGroupCabin(const QString &id)
+{
+    syncModuleStorageDir();
+    if (!m_groupService.removeCabinAssignment(m_activeTripId, id))
+        return false;
+    reloadGroupModels();
+    return true;
+}
+
+QString PlanViewModel::saveMeetingPoint(const QString &id,
+                                        const QString &dayIso,
+                                        const QString &timeHhmm,
+                                        const QString &place,
+                                        const QString &fallbackNote)
+{
+    syncModuleStorageDir();
+    GroupMeetingPoint pt;
+    pt.id = id;
+    pt.dayIso = dayIso;
+    pt.timeHhmm = timeHhmm;
+    pt.place = place;
+    pt.fallbackNote = fallbackNote;
+    const QString savedId = m_groupService.saveMeetingPoint(m_activeTripId, pt);
+    if (!savedId.isEmpty())
+        reloadGroupModels();
+    return savedId;
+}
+
+bool PlanViewModel::removeMeetingPoint(const QString &id)
+{
+    syncModuleStorageDir();
+    if (!m_groupService.removeMeetingPoint(m_activeTripId, id))
+        return false;
+    reloadGroupModels();
+    return true;
+}
+
+QString PlanViewModel::recordGroupVote(const QString &dayKey,
+                                       const QString &traveler,
+                                       const QString &activity,
+                                       int rank)
+{
+    syncModuleStorageDir();
+    const QString savedId =
+        m_groupService.recordExcursionBallot(m_activeTripId, dayKey, traveler, activity, rank);
+    if (!savedId.isEmpty())
+        reloadGroupModels();
+    return savedId;
+}
+
+QString PlanViewModel::savePartyTask(const QString &id,
+                                     const QString &item,
+                                     const QString &assignedTo)
+{
+    syncModuleStorageDir();
+    GroupPartyTask task;
+    task.id = id;
+    task.item = item;
+    task.assignedTo = assignedTo;
+    const QString savedId = m_groupService.savePartyTask(m_activeTripId, task);
+    if (!savedId.isEmpty())
+        reloadGroupModels();
+    return savedId;
+}
+
+bool PlanViewModel::togglePartyTask(const QString &id)
+{
+    syncModuleStorageDir();
+    if (!m_groupService.togglePartyTaskDone(m_activeTripId, id))
+        return false;
+    reloadGroupModels();
+    return true;
+}
+
+bool PlanViewModel::removePartyTask(const QString &id)
+{
+    syncModuleStorageDir();
+    if (!m_groupService.removePartyTask(m_activeTripId, id))
+        return false;
+    reloadGroupModels();
+    return true;
+}
+
+QString PlanViewModel::saveFlightOption(const QString &id,
+                                        const QString &label,
+                                        const QString &airline,
+                                        const QString &route,
+                                        double priceUsd,
+                                        int stops,
+                                        int shortestLayoverMin,
+                                        int arrivalDaysBeforeEmbark,
+                                        double arrivalHour,
+                                        double allAboardHour,
+                                        double hotelCostUsd,
+                                        bool isDisembarkReturn,
+                                        double departureHour,
+                                        double gangwayOpenHour)
+{
+    syncModuleStorageDir();
+    FlightSandboxOption opt;
+    opt.id = id;
+    opt.label = label;
+    opt.airline = airline;
+    opt.route = route;
+    opt.priceUsd = priceUsd;
+    opt.stops = stops;
+    opt.shortestLayoverMin = shortestLayoverMin;
+    opt.arrivalDaysBeforeEmbark = arrivalDaysBeforeEmbark;
+    opt.arrivalHour = arrivalHour;
+    opt.allAboardHour = allAboardHour;
+    opt.hotelCostUsd = hotelCostUsd;
+    opt.isDisembarkReturn = isDisembarkReturn;
+    opt.departureHour = departureHour;
+    opt.gangwayOpenHour = gangwayOpenHour;
+    const QString savedId = m_flightService.saveOption(m_activeTripId, opt);
+    if (!savedId.isEmpty())
+        reloadFlightModels();
+    return savedId;
+}
+
+bool PlanViewModel::removeFlightOption(const QString &id)
+{
+    syncModuleStorageDir();
+    if (!m_flightService.removeOption(m_activeTripId, id))
+        return false;
+    reloadFlightModels();
+    return true;
+}
+
+QString PlanViewModel::saveCabinCandidate(const QString &id,
+                                          const QString &shipName,
+                                          const QString &cabinNumber,
+                                          int deck,
+                                          const QString &zone,
+                                          const QString &side,
+                                          const QString &category,
+                                          bool connectingDoor,
+                                          bool travelingWithAdjoining)
+{
+    syncModuleStorageDir();
+    CabinCandidateInput c;
+    c.id = id;
+    c.shipName = shipName;
+    c.cabinNumber = cabinNumber;
+    c.deck = deck;
+    c.zone = zone;
+    c.side = side;
+    c.category = category;
+    c.connectingDoor = connectingDoor;
+    c.travelingWithAdjoining = travelingWithAdjoining;
+    const QString savedId = m_cabinService.saveCandidate(m_activeTripId, c);
+    if (!savedId.isEmpty())
+        reloadCabinModels();
+    return savedId;
+}
+
+bool PlanViewModel::removeCabinCandidate(const QString &id)
+{
+    syncModuleStorageDir();
+    if (!m_cabinService.removeCandidate(m_activeTripId, id))
+        return false;
+    reloadCabinModels();
+    return true;
+}
+
+QVariantMap PlanViewModel::previewCabinScore(const QString &shipName,
+                                             const QString &cabinNumber,
+                                             int deck,
+                                             const QString &zone,
+                                             const QString &side,
+                                             const QString &category,
+                                             bool connectingDoor,
+                                             bool travelingWithAdjoining) const
+{
+    CabinCandidateInput c;
+    c.shipName = shipName;
+    c.cabinNumber = cabinNumber;
+    c.deck = deck;
+    c.zone = zone;
+    c.side = side;
+    c.category = category;
+    c.connectingDoor = connectingDoor;
+    c.travelingWithAdjoining = travelingWithAdjoining;
+    const CabinScoreReport rep = CabinScorerService::scoreCabin(c);
+
+    QVariantMap out;
+    out.insert(QStringLiteral("score"), rep.overallScore);
+    out.insert(QStringLiteral("verticalNoiseNote"), rep.verticalNoiseNote);
+    out.insert(QStringLiteral("motionNote"), rep.motionNote);
+    out.insert(QStringLiteral("sightlineNote"), rep.sightlineNote);
+    out.insert(QStringLiteral("proximityNote"), rep.proximityNote);
+    out.insert(QStringLiteral("acousticBleedNote"), rep.acousticBleedNote);
+    out.insert(QStringLiteral("pros"), rep.pros);
+    out.insert(QStringLiteral("cons"), rep.cons);
+    return out;
+}
+
 QString PlanViewModel::addSegment(const QString &kind, const QString &operatorName)
 {
     const QString id = SegmentEditor::add(m_segments, m_activeTripId, kind, operatorName);
@@ -500,6 +878,159 @@ void PlanViewModel::reloadSegments()
     }
     m_segmentModel.setRows(rows);
     emit segmentsChanged();
+}
+
+void PlanViewModel::reloadGroupModels()
+{
+    QVector<QVariantMap> cabinRows;
+    if (!m_activeTripId.isEmpty()) {
+        for (const GroupCabinAssignment &c : m_groupService.cabinAssignments(m_activeTripId)) {
+            QVariantMap row;
+            const QString travelersLine = c.travelers.join(QStringLiteral(", "));
+            QStringList summaryParts;
+            summaryParts.append(QStringLiteral("Cabin %1").arg(c.cabinNumber));
+            if (!c.deck.isEmpty())
+                summaryParts.append(QStringLiteral("Deck %1").arg(c.deck));
+            if (!c.shipName.isEmpty())
+                summaryParts.append(c.shipName);
+            if (!travelersLine.isEmpty())
+                summaryParts.append(travelersLine);
+
+            row.insert(QStringLiteral("cabinId"), c.id);
+            row.insert(QStringLiteral("cabinNumber"), c.cabinNumber);
+            row.insert(QStringLiteral("deck"), c.deck);
+            row.insert(QStringLiteral("shipName"), c.shipName);
+            row.insert(QStringLiteral("travelersLine"), travelersLine);
+            row.insert(QStringLiteral("notes"), c.notes);
+            row.insert(QStringLiteral("summaryLine"), summaryParts.join(QStringLiteral(" · ")));
+            cabinRows.append(row);
+        }
+    }
+    m_groupCabinsModel.setRows(cabinRows);
+
+    QVector<QVariantMap> meetingRows;
+    if (!m_activeTripId.isEmpty()) {
+        for (const GroupMeetingPoint &pt : m_groupService.meetingPoints(m_activeTripId)) {
+            QVariantMap row;
+            QStringList headParts;
+            if (!pt.dayIso.isEmpty())
+                headParts.append(pt.dayIso);
+            if (!pt.timeHhmm.isEmpty())
+                headParts.append(pt.timeHhmm);
+            headParts.append(pt.place);
+
+            row.insert(QStringLiteral("meetingId"), pt.id);
+            row.insert(QStringLiteral("dayIso"), pt.dayIso);
+            row.insert(QStringLiteral("timeHhmm"), pt.timeHhmm);
+            row.insert(QStringLiteral("place"), pt.place);
+            row.insert(QStringLiteral("fallbackNote"), pt.fallbackNote);
+            row.insert(QStringLiteral("whenPlaceLine"), headParts.join(QStringLiteral(" · ")));
+            meetingRows.append(row);
+        }
+    }
+    m_meetingPointsModel.setRows(meetingRows);
+
+    QVector<QVariantMap> tallyRows;
+    for (const GroupExcursionDayTally &t : m_groupService.excursionTallies(m_activeTripId)) {
+        QVariantMap row;
+        row.insert(QStringLiteral("dayKey"), t.dayKey);
+        row.insert(QStringLiteral("topActivity"), t.topActivity);
+        row.insert(QStringLiteral("tallyLine"), t.tallyLine);
+        row.insert(QStringLiteral("splitParty"), t.splitParty);
+        row.insert(QStringLiteral("splitSummaryLine"), t.splitSummaryLine);
+        row.insert(QStringLiteral("voterCount"), t.voterCount);
+        tallyRows.append(row);
+    }
+    m_excursionTalliesModel.setRows(tallyRows);
+    m_splitPartyOverview = m_groupService.splitPartyOverview(m_activeTripId);
+
+    QVector<QVariantMap> taskRows;
+    if (!m_activeTripId.isEmpty()) {
+        for (const GroupPartyTask &task : m_groupService.partyTasks(m_activeTripId)) {
+            QVariantMap row;
+            const QString taskLine = task.assignedTo.isEmpty()
+                ? task.item
+                : QStringLiteral("%1 · %2").arg(task.item, task.assignedTo);
+            row.insert(QStringLiteral("taskId"), task.id);
+            row.insert(QStringLiteral("item"), task.item);
+            row.insert(QStringLiteral("assignedTo"), task.assignedTo);
+            row.insert(QStringLiteral("done"), task.done);
+            row.insert(QStringLiteral("statusLabel"),
+                       task.done ? QStringLiteral("Done") : QStringLiteral("To do"));
+            row.insert(QStringLiteral("taskLine"), taskLine);
+            taskRows.append(row);
+        }
+    }
+    m_partyTasksModel.setRows(taskRows);
+
+    emit groupChanged();
+}
+
+void PlanViewModel::reloadFlightModels()
+{
+    QVector<QVariantMap> rows;
+    if (!m_activeTripId.isEmpty()) {
+        for (const FlightOptionEvaluation &e : m_flightService.evaluatedOptions(m_activeTripId)) {
+            QVariantMap row;
+            QString costLine = QStringLiteral("$%1 total").arg(qRound(e.effectiveCostUsd));
+            if (e.option.arrivalDaysBeforeEmbark > 0 && !e.option.isDisembarkReturn) {
+                costLine += QStringLiteral(" ($%1 air + %2n hotel)")
+                                .arg(qRound(e.option.priceUsd))
+                                .arg(e.option.arrivalDaysBeforeEmbark);
+            }
+            row.insert(QStringLiteral("optionId"), e.option.id);
+            row.insert(QStringLiteral("label"), e.option.label);
+            row.insert(QStringLiteral("airline"), e.option.airline);
+            row.insert(QStringLiteral("route"), e.option.route);
+            row.insert(QStringLiteral("effectiveCostLine"), costLine);
+            row.insert(QStringLiteral("riskLevel"), e.riskLevel);
+            row.insert(QStringLiteral("riskDetailLine"), e.riskDetailLine);
+            row.insert(QStringLiteral("isLowRisk"), e.riskRank == 0);
+            row.insert(QStringLiteral("isHighRisk"), e.riskRank == 2);
+            rows.append(row);
+        }
+    }
+    m_flightOptionsModel.setRows(rows);
+    m_bestOptionSummaryLine = m_flightService.bestOptionSummaryLine(m_activeTripId);
+    emit flightsChanged();
+}
+
+void PlanViewModel::reloadCabinModels()
+{
+    QVector<QVariantMap> rows;
+    if (!m_activeTripId.isEmpty()) {
+        for (const CabinScoreReport &rep : m_cabinService.rankedReports(m_activeTripId)) {
+            QVariantMap row;
+            const QString headline = QStringLiteral("%1 · Cabin %2 · Deck %3 (%4, %5)")
+                                         .arg(rep.candidate.shipName,
+                                              rep.candidate.cabinNumber,
+                                              QString::number(rep.candidate.deck),
+                                              rep.candidate.zone,
+                                              rep.candidate.category);
+            row.insert(QStringLiteral("candidateId"), rep.candidate.id);
+            row.insert(QStringLiteral("shipName"), rep.candidate.shipName);
+            row.insert(QStringLiteral("cabinNumber"), rep.candidate.cabinNumber);
+            row.insert(QStringLiteral("deck"), rep.candidate.deck);
+            row.insert(QStringLiteral("zone"), rep.candidate.zone);
+            row.insert(QStringLiteral("side"), rep.candidate.side);
+            row.insert(QStringLiteral("category"), rep.candidate.category);
+            row.insert(QStringLiteral("score"), rep.overallScore);
+            row.insert(QStringLiteral("scoreBadgeLine"),
+                       QStringLiteral("%1 / 100").arg(rep.overallScore));
+            row.insert(QStringLiteral("headlineLine"), headline);
+            row.insert(QStringLiteral("verticalNoiseLine"), rep.verticalNoiseNote);
+            row.insert(QStringLiteral("motionLine"), rep.motionNote);
+            row.insert(QStringLiteral("sightlineLine"), rep.sightlineNote);
+            row.insert(QStringLiteral("proximityLine"), rep.proximityNote);
+            row.insert(QStringLiteral("acousticLine"), rep.acousticBleedNote);
+            row.insert(QStringLiteral("prosLine"), rep.pros.join(QStringLiteral(" · ")));
+            row.insert(QStringLiteral("consLine"), rep.cons.join(QStringLiteral(" · ")));
+            rows.append(row);
+        }
+    }
+    m_cabinCandidatesModel.setRows(rows);
+    m_cabinComparisonSummaryLine = m_cabinService.comparisonSummaryLine(m_activeTripId);
+    emit cabinsChanged();
 }
 
 void PlanViewModel::applySnapshot()

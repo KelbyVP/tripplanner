@@ -1514,24 +1514,39 @@ describe("restore-rehearsal.ps1 wrapper", { skip: process.platform !== "win32" }
   })
 
   it("fails closed when -Port is 8090 (error)", () => {
-    const env = { ...process.env }
-    const r = spawnSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        ps1Path,
-        "-CopyPath",
-        join(root, "missing-pb-data-copy"),
-        "-Port",
-        "8090",
-      ],
-      { encoding: "utf8", env }
-    )
-    assert.notEqual(r.status, 0)
-    assert.match((r.stdout || "") + (r.stderr || ""), /8090/)
+    const covDir = mkdtempSync(join(tmpdir(), "tp-rehearsal-cov-"))
+    try {
+      const env = { ...process.env, NODE_V8_COVERAGE: covDir }
+      const r = spawnSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          ps1Path,
+          "-CopyPath",
+          join(root, "missing-pb-data-copy"),
+          "-Port",
+          "8090",
+        ],
+        { encoding: "utf8", env }
+      )
+      assert.notEqual(r.status, 0)
+      assert.doesNotMatch(r.stderr || "", /NativeCommandError|FullyQualifiedErrorId/)
+      assert.match((r.stdout || "") + (r.stderr || ""), /8090/)
+      const covFiles = existsSync(covDir)
+        ? spawnSync("cmd.exe", ["/c", "dir", "/b", covDir], { encoding: "utf8" })
+            .stdout.trim()
+            .split(/\r?\n/)
+            .filter(Boolean)
+        : []
+      for (const f of covFiles) {
+        assert.ok(readFileSync(join(covDir, f)).length > 0, `empty V8 coverage file: ${f}`)
+      }
+    } finally {
+      rmSync(covDir, { recursive: true, force: true })
+    }
   })
 
   it("fails closed when -Port is 8091 (error)", () => {

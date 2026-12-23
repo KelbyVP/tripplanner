@@ -16,10 +16,7 @@
 #include "support/EscapeDays.h"
 
 namespace {
-QVector<DayRow> escapeDays()
-{
-    return tptest::escapeDays();
-}
+using tptest::escapeDays;
 
 DayRow day(const QDate &date, const QString &kind, const QString &portName,
            const QString &country)
@@ -31,7 +28,6 @@ DayRow day(const QDate &date, const QString &kind, const QString &portName,
     row.country = country;
     return row;
 }
-
 } // namespace
 
 class TstPrepareViewModel : public QObject

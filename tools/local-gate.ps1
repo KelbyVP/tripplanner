@@ -3,6 +3,28 @@
 # Structural checks, then the server suite, then the client suite when Qt is installed.
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+
+# Git runs .githooks/pre-push under MSYS2 sh.exe, which prepends Git\mingw64\bin
+# and Git\usr\bin to PATH and hands Cygwin pseudo-pipe handles to child processes.
+# Strip MSYS2 DLL directories and env vars so CMake and OpenCppCoverage run in the
+# same native Win32 environment as direct PowerShell invocations.
+if ($env:OS -eq "Windows_NT" -and $env:PATH) {
+  $cleanParts = @()
+  foreach ($part in ($env:PATH -split ';')) {
+    if (-not $part) { continue }
+    if ($part -match '(?i)[\\/]Git[\\/](usr|mingw64)[\\/]bin([\\/])?$') { continue }
+    $cleanParts += $part
+  }
+  $gitCmd = Join-Path ${env:ProgramFiles} "Git\cmd"
+  if ((Test-Path -LiteralPath $gitCmd) -and -not ($cleanParts -contains $gitCmd)) {
+    $cleanParts += $gitCmd
+  }
+  $env:PATH = ($cleanParts -join ';')
+  foreach ($msysVar in @("MSYSTEM", "MSYS", "SHLVL", "ORIGINAL_PATH", "EXECIGNORE")) {
+    Remove-Item ("Env:" + $msysVar) -ErrorAction SilentlyContinue
+  }
+}
+
 $Ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 if (-not (Test-Path -LiteralPath $Ps)) {
   Write-Host "FAIL  System32 PowerShell missing at $Ps"
@@ -27,11 +49,28 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 function Invoke-Gate([string]$Script, [string[]]$GateArgs = @()) {
   $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $Script) + @($GateArgs)
-  $proc = Start-Process -FilePath $Ps -ArgumentList $argList -WorkingDirectory $Root -Wait -PassThru -NoNewWindow
-  if ($null -eq $proc.ExitCode -or $proc.ExitCode -ne 0) {
-    $code = $proc.ExitCode
-    if ($null -eq $code) { $code = 1 }
-    exit $code
+  $gateId = [guid]::NewGuid().ToString("N").Substring(0, 8)
+  $gateOut = Join-Path $env:TEMP ("tp-local-gate-out-" + $gateId + ".log")
+  $gateErr = Join-Path $env:TEMP ("tp-local-gate-err-" + $gateId + ".log")
+  try {
+    $proc = Start-Process -FilePath $Ps -ArgumentList $argList -WorkingDirectory $Root `
+      -RedirectStandardOutput $gateOut -RedirectStandardError $gateErr `
+      -WindowStyle Hidden -Wait -PassThru
+    if (Test-Path -LiteralPath $gateOut) {
+      $outTail = Get-Content -LiteralPath $gateOut -Tail 30 -ErrorAction SilentlyContinue
+      if ($outTail) { Write-Host ($outTail -join [Environment]::NewLine) }
+    }
+    if (Test-Path -LiteralPath $gateErr) {
+      $errTail = Get-Content -LiteralPath $gateErr -Tail 30 -ErrorAction SilentlyContinue
+      if ($errTail) { Write-Host ($errTail -join [Environment]::NewLine) }
+    }
+    if ($null -eq $proc.ExitCode -or $proc.ExitCode -ne 0) {
+      $code = $proc.ExitCode
+      if ($null -eq $code) { $code = 1 }
+      exit $code
+    }
+  } finally {
+    Remove-Item -LiteralPath $gateOut, $gateErr -Force -ErrorAction SilentlyContinue
   }
 }
 

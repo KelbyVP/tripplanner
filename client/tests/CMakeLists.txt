@@ -266,6 +266,9 @@ tp_add_cpp_test(tst_ports_view_model tst_ports_view_model.cpp
 tp_add_cpp_test(tst_money_view_model tst_money_view_model.cpp
     LIBRARIES TripPlannerMoney
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_money_budget_settle tst_money_budget_settle.cpp
+    LIBRARIES TripPlannerMoney
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_pack_view_model tst_pack_view_model.cpp
     LIBRARIES TripPlannerPack
     INCLUDES ${TP_CLIENT_FAKES})
@@ -305,15 +308,24 @@ tp_add_cpp_test(tst_review_tray tst_review_tray.cpp
 tp_add_cpp_test(tst_voyage_stats tst_voyage_stats.cpp
     LIBRARIES TripPlannerMemories
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_memories_albums_export tst_memories_albums_export.cpp
+    LIBRARIES TripPlannerMemories
+    INCLUDES ${TP_CLIENT_FAKES})
 
 tp_add_cpp_test(tst_plan_view_model tst_plan_view_model.cpp
     LIBRARIES TripPlannerPlan
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_plan_modules tst_plan_modules.cpp
+    LIBRARIES TripPlannerPlan TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
 
 tp_add_qml_test(tst_qml_client
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
     LIBRARIES TripPlannerSkinplugin TripPlannerPrepareplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMoneyplugin TripPlannerMemoriesplugin TripPlannerMemoriesUiplugin TripPlannerCaptureUiplugin TripPlannerScreeningplugin TripPlannerOverlaysplugin TripPlannerRouteMapplugin TripPlannerInTownplugin)
 tp_add_cpp_test(tst_prepare_view_model tst_prepare_view_model.cpp
+    LIBRARIES TripPlannerPack
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_prepare_modules tst_prepare_modules.cpp
     LIBRARIES TripPlannerPack
     INCLUDES ${TP_CLIENT_FAKES})
 

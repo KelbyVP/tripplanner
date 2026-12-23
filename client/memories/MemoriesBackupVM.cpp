@@ -56,8 +56,11 @@ void MemoriesBackupVM::setDriveBackup(DriveBackupController *backup)
         // a pass, a consent, or a revoked grant all repaint the offer.
         connect(backup, &DriveBackupController::backupChanged,
                 &m_owner, &MemoriesViewModel::driveChanged);
+        connect(backup, &DriveBackupController::backupChanged,
+                &m_owner, [this] { m_owner.m_studio.syncPurge(); });
     }
     emit m_owner.driveChanged();
+    m_owner.m_studio.syncPurge();
 }
 
 void MemoriesBackupVM::setDriveSignIn(DriveSignIn *signIn)
@@ -80,8 +83,10 @@ void MemoriesBackupVM::connectDrive()
         // thing this lambda does is hand the plan the finished consent.
         if (guard && guard->m_drive)
             guard->m_drive->completeConsent(scopeId, accountId, folderId, ok);
-        if (guard)
+        if (guard) {
             emit guard->driveChanged();
+            guard->m_studio.syncPurge();
+        }
     });
 }
 
@@ -91,4 +96,5 @@ void MemoriesBackupVM::notNow()
         return;
     m_owner.m_drive->decline(m_owner.m_scopeName);
     emit m_owner.driveChanged();
+    m_owner.m_studio.syncPurge();
 }

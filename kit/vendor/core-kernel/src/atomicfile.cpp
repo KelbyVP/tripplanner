@@ -3,13 +3,28 @@
  *
  * Source of truth: kvp-shared/core-kernel/src/atomicfile.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          2f3ca8fa86aab63aee01090e815682be4e94b7e1bd7ac52b695963461048328e
+ * sha256:          fbde092f11ede8825f72dbb56fdec312396775c609b64b8a9a0d1d8fa0aa757c
  */
 #include "kvp/core/atomicfile.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+
+#ifdef Q_OS_WIN
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#ifdef interface
+#undef interface
+#endif
+#else
+#include <cstdio>
+#endif
 
 namespace kvp {
 
@@ -26,15 +41,26 @@ bool slurp(const QString &path, QByteArray *out)
     return true;
 }
 
-/// Moves a completed scratch file onto its destination. QFile::rename refuses
-/// an existing destination, so the old file goes first. A move that still
-/// cannot land takes the scratch file with it, so a caller never inherits a
-/// stray file under a name it did not ask for.
+/// Moves a completed scratch file onto its destination in one step. The bytes
+/// already at `path` stay until that step lands, so a failure leaves them
+/// byte for byte. A move that cannot land then takes the scratch file with
+/// it, so a caller never inherits a stray file under a name it did not ask for.
 bool commit(const QString &scratch, const QString &path)
 {
-    QFile::remove(path);
-    if (QFile::rename(scratch, path))
+#ifdef Q_OS_WIN
+    const QString from = QDir::toNativeSeparators(scratch);
+    const QString to = QDir::toNativeSeparators(path);
+    if (MoveFileExW(reinterpret_cast<const wchar_t *>(from.utf16()),
+                    reinterpret_cast<const wchar_t *>(to.utf16()),
+                    MOVEFILE_REPLACE_EXISTING) != 0) {
         return true;
+    }
+#else
+    const QByteArray from = QFile::encodeName(scratch);
+    const QByteArray to = QFile::encodeName(path);
+    if (std::rename(from.constData(), to.constData()) == 0)
+        return true;
+#endif
     QFile::remove(scratch);
     return false;
 }

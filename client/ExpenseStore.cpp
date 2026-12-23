@@ -1,6 +1,7 @@
 #include "ExpenseStore.h"
 
 #include "AppPaths.h"
+#include "ExpenseCodec.h"
 
 #include <algorithm>
 
@@ -70,6 +71,10 @@ void ExpenseStore::saveExpense(const ExpenseEntry &expense, CatalogWriteOrigin o
 
     ExpenseEntry normalized = expense;
     normalized.currency = normalized.currency.trimmed().toUpper();
+    normalized.category = normalized.category.trimmed().toLower();
+    normalized.paidBy = normalized.paidBy.trimmed();
+    normalized.participants = ExpenseCodec::cleanParticipantList(normalized.participants);
+    normalized.receiptPath = normalized.receiptPath.trimmed();
 
     m_backend.configure(storagePath(), m_scopeId);
     CatalogSyncMarks marks(m_backend);

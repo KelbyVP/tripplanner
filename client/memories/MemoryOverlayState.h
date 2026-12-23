@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QString>
 
 class MemoriesViewModel;
 
@@ -15,9 +16,9 @@ public:
     void closeTrash();
     void openConfirm();
     void closeConfirm();
-    // MemoryOverlayState 6
     void openSearch();
     void closeSearch();
+    QString trashWarningLine() const;
 
 private:
     MemoriesViewModel &m_owner;

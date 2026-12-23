@@ -1,6 +1,7 @@
 #include "PackRowsBuilder.h"
 
 #include "TravelerId.h"
+#include "prepare/LuggageBalanceCalculator.h"
 #include "ui/Formats.h"
 
 #include <QJsonArray>
@@ -47,6 +48,8 @@ PackRows build(const QJsonArray &plans, const QJsonObject &states, const QString
         row.worn = state == QLatin1String("worn");
         row.packed = row.worn || state == QLatin1String("packed");
         row.coverCount = line.value(QStringLiteral("covers_occasion_ids")).toArray().size();
+        row.weightKg = TripPlanner::LuggageBalanceCalculator::estimateItemWeightKg(
+            row.category, line.value(QStringLiteral("weight_kg")).toDouble(0.0));
         row.reason = line.value(QStringLiteral("reason")).toString().trimmed();
         const auto why = Formats::splitReason(row.reason);
         row.whyLead = why.first;

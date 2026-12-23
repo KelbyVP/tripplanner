@@ -1,11 +1,14 @@
 #pragma once
 
 #include "ITripRepository.h"
+#include "PackItemStore.h"
 
 #include <QAbstractListModel>
 #include <QObject>
 #include <QQmlEngine>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 struct PackLineView {
@@ -14,7 +17,10 @@ struct PackLineView {
     QString category;
     bool packed{false};
     bool worn{false};
+    bool locked{false};
+    bool isCustom{false};
     int coverCount{0};
+    double weightKg{0.0};
     QString reason;
     QString whyLead;
     QString whyRest;
@@ -45,7 +51,11 @@ public:
         CoverCountRole,
         ReasonRole,
         WhyLeadRole,
-        WhyRestRole
+        WhyRestRole,
+        CategoryRole,
+        LockedRole,
+        IsCustomRole,
+        WeightKgRole
     };
     explicit PackLineModel(QObject *parent = nullptr);
     void setRows(const QVector<PackLineView> &rows);
@@ -88,11 +98,7 @@ private:
     QVector<PackGapView> m_rows;
 };
 
-class PackItemStore;
-
-/// Brief 17. Packing checklist. Painter only: ITripRepository is the one data
-/// seam, augmented by local custom items for non-solver trips. No network,
-/// no channel type, no item-name invention.
+/// Brief 17. Packing checklist + offline builder.
 class PackViewModel : public QObject
 {
     Q_OBJECT
@@ -117,6 +123,19 @@ class PackViewModel : public QObject
     Q_PROPERTY(QString whyLead READ whyLead NOTIFY whyChanged)
     Q_PROPERTY(QString whyRest READ whyRest NOTIFY whyChanged)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner CONSTANT)
+
+    Q_PROPERTY(QString prohibitedWarningLine READ prohibitedWarningLine NOTIFY prohibitedWarningChanged)
+    Q_PROPERTY(double estimatedWeightKg READ totalEstimatedWeightKg NOTIFY linesChanged)
+    Q_PROPERTY(QString estimatedWeightLine READ estimatedWeightLine NOTIFY linesChanged)
+    Q_PROPERTY(QString selectedCategory READ selectedCategory WRITE setSelectedCategory NOTIFY selectedCategoryChanged)
+    Q_PROPERTY(QStringList categoryChoices READ categoryChoices CONSTANT)
+
+    Q_PROPERTY(QString generatePlanLabel READ generatePlanLabel CONSTANT)
+    Q_PROPERTY(QString addCustomLabel READ addCustomLabel CONSTANT)
+    Q_PROPERTY(QString customPlaceholderLabel READ customPlaceholderLabel CONSTANT)
+    Q_PROPERTY(QString lockItemLabel READ lockItemLabel CONSTANT)
+    Q_PROPERTY(QString unlockItemLabel READ unlockItemLabel CONSTANT)
+    Q_PROPERTY(QString removeItemLabel READ removeItemLabel CONSTANT)
 
 public:
     explicit PackViewModel(QObject *parent);
@@ -151,11 +170,29 @@ public:
     QString whyRest() const { return m_whyRest; }
     QString fixtureBanner() const;
 
+    QString prohibitedWarningLine() const { return m_prohibitedWarningLine; }
+    QString estimatedWeightLine() const;
+    QString selectedCategory() const { return m_selectedCategory; }
+    void setSelectedCategory(const QString &category);
+    QStringList categoryChoices() const;
+
+    QString generatePlanLabel() const { return QStringLiteral("Build offline plan"); }
+    QString addCustomLabel() const { return QStringLiteral("Add"); }
+    QString customPlaceholderLabel() const { return QStringLiteral("Add packing item"); }
+    QString lockItemLabel() const { return QStringLiteral("Lock"); }
+    QString unlockItemLabel() const { return QStringLiteral("Locked"); }
+    QString removeItemLabel() const { return QStringLiteral("Remove"); }
+
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void setPacked(const QString &itemId, bool packed);
     Q_INVOKABLE QString addCustomItem(const QString &name,
                                       const QString &category = QStringLiteral("essential"));
     Q_INVOKABLE void removeCustomItem(const QString &itemId);
+    Q_INVOKABLE void toggleItemLocked(const QString &itemId);
+    Q_INVOKABLE bool isItemLocked(const QString &itemId) const;
+    Q_INVOKABLE bool checkProhibitedItem(const QString &name);
+    Q_INVOKABLE void generateOfflinePlan();
+    Q_INVOKABLE double totalEstimatedWeightKg() const;
     Q_INVOKABLE void toggleLeave();
     Q_INVOKABLE void openWhy(const QString &lead, const QString &rest);
     Q_INVOKABLE void closeWhy();
@@ -171,10 +208,14 @@ signals:
     void canEditChanged();
     void writeMessageChanged();
     void whyChanged();
+    void prohibitedWarningChanged();
+    void selectedCategoryChanged();
 
 private:
     void applySnapshot();
     void paintPlans(const QJsonArray &plans, const QJsonObject &states);
+    void publishLuggageEstimate() const;
+    static QString detectProhibitedWarning(const QString &name);
 
     ITripRepository *m_trips{nullptr};
     PackItemStore *m_customStore{nullptr};
@@ -182,6 +223,8 @@ private:
     PackLineModel m_lines;
     PackLeaveModel m_leave;
     PackGapModel m_gaps;
+    QVector<CustomPackItem> m_ephemeralItems;
+    QSet<QString> m_ephemeralLocks;
     bool m_leaveOpen{false};
     QString m_travelerLabel;
     bool m_hasOtherTraveler{false};
@@ -191,4 +234,6 @@ private:
     QString m_whyLead;
     QString m_whyRest;
     QString m_emptyKind;
+    QString m_prohibitedWarningLine;
+    QString m_selectedCategory{QStringLiteral("essential")};
 };

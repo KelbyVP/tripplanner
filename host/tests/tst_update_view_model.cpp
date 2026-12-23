@@ -299,11 +299,14 @@ void TstUpdateViewModel::currentVersionReadsInstalledIdentity()
 {
     QCoreApplication::setApplicationVersion(QStringLiteral("0.6.9"));
     UpdateService *service = UpdateService::instance();
+    service->setUpdateBaseUrl(QStringLiteral("http://127.0.0.1:1"));
+    QSignalSpy failSpy(service, &UpdateService::checkFailed);
     // Force the service to re-read applicationVersion.
     service->checkForUpdate();
     UpdateViewModel vm(nullptr);
     QCOMPARE(vm.currentVersion(), QStringLiteral("0.6.9"));
     QVERIFY(vm.metaObject()->indexOfProperty("currentVersion") >= 0);
+    failSpy.wait(2000);
 }
 
 void TstUpdateViewModel::downloadAndInstallReusesAlreadyVerifiedCachedPackageWithoutRedownload()
@@ -365,15 +368,13 @@ void TstUpdateViewModel::cancelDownloadClearsDownloadingStateAndSetsCancelledMes
     QCoreApplication::setApplicationVersion(QStringLiteral("0.6.0"));
     QTcpServer slowServer;
     QVERIFY(slowServer.listen(QHostAddress::LocalHost, 0));
-    QList<QTcpSocket *> sockets;
     const QString base = QStringLiteral("http://127.0.0.1:%1").arg(slowServer.serverPort());
     const QUrl pkgUrl(base + QStringLiteral("/SlowSetup.exe"));
     QFile::remove(UpdateApplier::targetDownloadPath(QStringLiteral("0.7.6"), pkgUrl));
 
-    QObject::connect(&slowServer, &QTcpServer::newConnection, [&]() {
+    QObject::connect(&slowServer, &QTcpServer::newConnection, [&slowServer, pkgUrl]() {
         QTcpSocket *sock = slowServer.nextPendingConnection();
-        sockets.append(sock);
-        QObject::connect(sock, &QTcpSocket::readyRead, [&, sock]() {
+        QObject::connect(sock, &QTcpSocket::readyRead, [sock, pkgUrl]() {
             const QByteArray req = sock->readAll();
             if (req.contains("/latest.json")) {
                 QJsonObject pkgObj{
@@ -415,6 +416,9 @@ void TstUpdateViewModel::cancelDownloadClearsDownloadingStateAndSetsCancelledMes
     vm.cancelDownload();
     QVERIFY(!vm.isDownloading());
     QCOMPARE(vm.statusMessage(), QStringLiteral("Download cancelled."));
+    slowServer.close();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents();
 }
 
 QTEST_MAIN(TstUpdateViewModel)

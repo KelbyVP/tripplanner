@@ -111,6 +111,7 @@ void MemoryDetailVM::paintSelection(const CaptureRecord &row)
         }
     }
     emit m_owner.selectionChanged();
+    emit m_owner.purgeChanged();
 }
 
 QString MemoryDetailVM::whereLine(const CaptureRecord &rec) const

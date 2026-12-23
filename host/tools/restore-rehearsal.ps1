@@ -104,8 +104,17 @@ if (-not $node) { Write-Fail "node is missing" }
 
 # Port, production pb_data, and copy-path guards live in the node preflight.
 # It must fail before this script copies data or calls Start-LocalPocketBase.
-$preflight = & node $Mjs --preflight --port "$Port" --copy "$CopyPath" 2>&1
-if ($LASTEXITCODE -ne 0) {
+# Temporarily relax ErrorActionPreference so Windows PowerShell 5.1 does not
+# abort node mid-exit with NativeCommandError when stderr prints FAIL.
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+  $preflight = (& node $Mjs --preflight --port "$Port" --copy "$CopyPath" 2>&1 | ForEach-Object { $_.ToString() })
+  $preflightExit = $LASTEXITCODE
+} finally {
+  $ErrorActionPreference = $prevEap
+}
+if ($preflightExit -ne 0) {
   Write-Fail (($preflight | Out-String).Trim())
 }
 

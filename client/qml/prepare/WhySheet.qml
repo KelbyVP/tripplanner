@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import TripPlanner.Skin
+import TripPlanner.Prepare
 
 Rectangle {
     id: sheet
@@ -53,6 +54,17 @@ Rectangle {
                 color: Skin.ink
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(14)
+                wrapMode: Text.WordWrap
+            }
+
+            Text {
+                objectName: "whyCitation"
+                width: parent.width
+                visible: Prepare.entrySourceCitation.length > 0
+                text: Prepare.entrySourceCitation
+                color: Skin.muted
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(11)
                 wrapMode: Text.WordWrap
             }
         }

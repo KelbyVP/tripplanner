@@ -11,12 +11,9 @@ Column {
     signal metricChosen(bool metric)
     signal explain(string title, string body)
 
-    // K5. Luggage weigh-in: bars fill left to right, turn
-    // warn at 90 percent and alert when over. The unit
-    // toggle answers in kg or lb.
     Item {
         width: parent.width
-        height: 24
+        height: Math.max(30, Math.ceil(Theme.sp(24)))
 
         Text {
             anchors.left: parent.left
@@ -28,7 +25,36 @@ Column {
             font.bold: true
         }
 
+        Rectangle {
+            id: syncPackBtn
+            objectName: "syncLuggageBtn"
+            anchors.right: unitRow.left
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            width: syncPackLabel.implicitWidth + 14
+            height: Math.max(26, Math.ceil(Theme.sp(22)))
+            radius: 11
+            color: Skin.card
+            border.color: Skin.rule
+            border.width: 1
+
+            Text {
+                id: syncPackLabel
+                anchors.centerIn: parent
+                text: Prepare.syncFromPackLabel
+                color: Skin.navy
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(11)
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: Prepare.syncLuggageFromPack()
+            }
+        }
+
         Row {
+            id: unitRow
             anchors.right: luggageHelp.left
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
@@ -36,8 +62,8 @@ Column {
 
             Rectangle {
                 objectName: "unitKg"
-                width: 34
-                height: 22
+                width: Math.max(34, Math.ceil(Theme.sp(28)))
+                height: Math.max(24, Math.ceil(Theme.sp(20)))
                 radius: 11
                 color: panel.isMetric ? Skin.tabChoiceOn : Skin.tabChoiceOff
                 border.color: Skin.rule
@@ -59,8 +85,8 @@ Column {
 
             Rectangle {
                 objectName: "unitLb"
-                width: 34
-                height: 22
+                width: Math.max(34, Math.ceil(Theme.sp(28)))
+                height: Math.max(24, Math.ceil(Theme.sp(20)))
                 radius: 11
                 color: !panel.isMetric ? Skin.tabChoiceOn : Skin.tabChoiceOff
                 border.color: Skin.rule
@@ -103,12 +129,15 @@ Column {
         property string tag: ""
         property string bagName: ""
         property string weightText: ""
+        property string limitText: ""
         property real ratio: 0
         property bool isOver: false
         property bool nearLimit: false
+        signal stepDown()
+        signal stepUp()
 
         objectName: barRow.tag + "Row"
-        height: 52
+        height: Math.max(66, Math.ceil(Theme.sp(56)))
         radius: 8
         color: Skin.card
         border.color: Skin.rule
@@ -125,11 +154,74 @@ Column {
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(13)
             elide: Text.ElideRight
-            width: parent.width - 90
+            width: parent.width - 170
         }
 
-        // K5. The answer is the weight, in the chosen unit.
+        Row {
+            id: stepperRow
+            anchors.right: weightReadout.left
+            anchors.rightMargin: 8
+            anchors.top: parent.top
+            anchors.topMargin: 4
+            spacing: 4
+
+            Rectangle {
+                objectName: barRow.tag + "LimitMinus"
+                width: Math.max(24, Math.ceil(Theme.sp(20)))
+                height: Math.max(22, Math.ceil(Theme.sp(18)))
+                radius: 4
+                color: Skin.kraft
+                border.color: Skin.rule
+                border.width: 1
+
+                Text {
+                    anchors.centerIn: parent
+                    text: Prepare.minusLimitLabel
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(11)
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: barRow.stepDown()
+                }
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: barRow.limitText
+                color: Skin.muted
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(11)
+            }
+
+            Rectangle {
+                objectName: barRow.tag + "LimitPlus"
+                width: Math.max(24, Math.ceil(Theme.sp(20)))
+                height: Math.max(22, Math.ceil(Theme.sp(18)))
+                radius: 4
+                color: Skin.kraft
+                border.color: Skin.rule
+                border.width: 1
+
+                Text {
+                    anchors.centerIn: parent
+                    text: Prepare.plusLimitLabel
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(11)
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: barRow.stepUp()
+                }
+            }
+        }
+
         Text {
+            id: weightReadout
             objectName: barRow.tag + "Weight"
             anchors.right: overMark.visible ? overMark.left : parent.right
             anchors.rightMargin: overMark.visible ? 6 : 10
@@ -142,8 +234,6 @@ Column {
             font.bold: true
         }
 
-        // K11. Colour never carries the meaning alone: an over bag pairs the
-        // alert bar with this mark and the numeral.
         Text {
             id: overMark
             objectName: barRow.tag + "Over"
@@ -199,9 +289,12 @@ Column {
             tag: "checked"
             bagName: LuggageCalc.bagLabel("checked")
             weightText: Prepare.checkedWeightLine
+            limitText: Prepare.checkedLimitLine
             ratio: Prepare.luggageRatio
             nearLimit: Prepare.checkedNearLimit
             isOver: LuggageCalc.isCheckedOver
+            onStepDown: Prepare.setCheckedLimitKg(Prepare.checkedLimitKg - 1.0)
+            onStepUp: Prepare.setCheckedLimitKg(Prepare.checkedLimitKg + 1.0)
         }
 
         LuggageBarRow {
@@ -209,9 +302,12 @@ Column {
             tag: "carryOn"
             bagName: LuggageCalc.bagLabel("carryon")
             weightText: Prepare.carryOnWeightLine
+            limitText: Prepare.carryOnLimitLine
             ratio: Prepare.carryOnLuggageRatio
             nearLimit: Prepare.carryOnNearLimit
             isOver: LuggageCalc.isCarryOnOver
+            onStepDown: Prepare.setCarryOnLimitKg(Prepare.carryOnLimitKg - 1.0)
+            onStepUp: Prepare.setCarryOnLimitKg(Prepare.carryOnLimitKg + 1.0)
         }
     }
 

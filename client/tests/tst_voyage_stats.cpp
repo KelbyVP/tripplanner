@@ -1,4 +1,6 @@
 #include <QtTest>
+#include "fake/FakeTripRepository.h"
+#include "memories/MemoriesViewModel.h"
 #include "memories/VoyageStatsService.h"
 #include "support/EscapeDays.h"
 
@@ -11,6 +13,7 @@ private slots:
     void test17DayEscapeSchedule();
     void testSinglePort();
     void testInternationalWatersAndOvernightPort();
+    void testRoadTripDriveAndRestItinerary();
 };
 
 namespace {
@@ -39,8 +42,12 @@ void TstVoyageStats::testEmptyDays()
     QCOMPARE(stats.voyageDurationDays, 0);
     QCOMPARE(stats.portDaysCount, 0);
     QCOMPARE(stats.seaDaysCount, 0);
+    QCOMPARE(stats.driveDaysCount, 0);
+    QCOMPARE(stats.restDaysCount, 0);
+    QVERIFY(!stats.isLandTrip);
     QCOMPARE(stats.uniqueCountriesCount, 0);
     QCOMPARE(stats.totalDistanceNauticalMiles, 0);
+    QCOMPARE(stats.totalDistanceKilometers, 0);
     QVERIFY(stats.mostWesternPort.isEmpty());
     QVERIFY(stats.mostEasternPort.isEmpty());
 }
@@ -53,6 +60,7 @@ void TstVoyageStats::test17DayEscapeSchedule()
     QCOMPARE(stats.voyageDurationDays, 17);
     QCOMPARE(stats.portDaysCount, 9);
     QCOMPARE(stats.seaDaysCount, 6);
+    QVERIFY(!stats.isLandTrip);
     QCOMPARE(stats.uniqueCountriesCount, 5); // USA, Canada, Portugal, UK territory, Spain
     QVERIFY(stats.totalDistanceNauticalMiles > 3000);
     QCOMPARE(stats.mostWesternPort, QStringLiteral("New York"));
@@ -70,6 +78,7 @@ void TstVoyageStats::testSinglePort()
     QCOMPARE(stats.voyageDurationDays, 1);
     QCOMPARE(stats.portDaysCount, 1);
     QCOMPARE(stats.seaDaysCount, 0);
+    QVERIFY(!stats.isLandTrip);
     QCOMPARE(stats.uniqueCountriesCount, 1);
     QCOMPARE(stats.totalDistanceNauticalMiles, 0);
     QCOMPARE(stats.mostWesternPort, QStringLiteral("Halifax"));
@@ -90,5 +99,41 @@ void TstVoyageStats::testInternationalWatersAndOvernightPort()
     QCOMPARE(stats.totalDistanceNauticalMiles, 0); // 0 nautical miles added since same port and sea/unknown
 }
 
-QTEST_APPLESS_MAIN(TstVoyageStats)
+void TstVoyageStats::testRoadTripDriveAndRestItinerary()
+{
+    VoyageStatsService service;
+    QVector<DayRow> roadDays = {
+        makeDay(QDate(2027, 5, 10), QStringLiteral("drive"), QStringLiteral("I-90 west"), QStringLiteral("USA")),
+        makeDay(QDate(2027, 5, 11), QStringLiteral("drive"), QStringLiteral("Billings"), QStringLiteral("USA")),
+        makeDay(QDate(2027, 5, 12), QStringLiteral("rest"), QStringLiteral("Bozeman"), QStringLiteral("USA")),
+        makeDay(QDate(2027, 5, 13), QStringLiteral("drive"), QStringLiteral("Highway 3"), QStringLiteral("Canada")),
+        makeDay(QDate(2027, 5, 14), QStringLiteral("rest"), QStringLiteral("Banff"), QStringLiteral("Canada")),
+        makeDay(QDate(2027, 5, 15), QStringLiteral("drive"), QStringLiteral("Vancouver"), QStringLiteral("Canada")),
+    };
+
+    const VoyageStats stats = service.calculateStats(roadDays);
+    QVERIFY(stats.isLandTrip);
+    QCOMPARE(stats.voyageDurationDays, 6);
+    QCOMPARE(stats.driveDaysCount, 4);
+    QCOMPARE(stats.restDaysCount, 2);
+    QCOMPARE(stats.portDaysCount, 0);
+    QCOMPARE(stats.seaDaysCount, 0);
+    QCOMPARE(stats.uniqueCountriesCount, 2);
+    QVERIFY(stats.totalDistanceKilometers > 2000);
+    QCOMPARE(stats.mostWesternPort, QStringLiteral("Vancouver"));
+    QCOMPARE(stats.mostEasternPort, QStringLiteral("I-90 west"));
+
+    FakeTripRepository repo;
+    repo.setDayRows(roadDays);
+    MemoriesViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QVERIFY(vm.voyageStatsAvailable());
+    QVERIFY(vm.voyageDistanceLine().endsWith(QStringLiteral(" km")));
+    QCOMPARE(vm.voyagePortSeaLine(), QStringLiteral("4 drive \u00B7 2 rest"));
+    QCOMPARE(vm.voyageCountriesLine(), QStringLiteral("2"));
+    QCOMPARE(vm.voyageDurationLine(), QStringLiteral("6 days"));
+    QCOMPARE(vm.voyageSpanLine(), QStringLiteral("Vancouver \u2192 I-90 west"));
+}
+
+QTEST_MAIN(TstVoyageStats)
 #include "tst_voyage_stats.moc"

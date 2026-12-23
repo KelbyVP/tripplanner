@@ -281,6 +281,11 @@ tp_forbid_network(TripPlannerPorts)
 qt_add_library(TripPlannerPlan STATIC
     PlanViewModel.cpp
     SegmentEditor.cpp
+    plan/PlanTripStore.cpp
+    plan/PlanMapListModel.cpp
+    plan/GroupCoordinationService.cpp
+    plan/FlightSandboxService.cpp
+    plan/CabinScorerService.cpp
 )
 target_include_directories(TripPlannerPlan PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerPlan PUBLIC
@@ -291,6 +296,9 @@ tp_forbid_network(TripPlannerPlan)
 
 qt_add_library(TripPlannerMoney STATIC
     money/MoneyViewModel.cpp
+    money/MoneyRates.cpp
+    money/MoneySettleService.cpp
+    money/CruiseBudgetService.cpp
 )
 target_include_directories(TripPlannerMoney PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -305,6 +313,10 @@ qt_add_library(TripPlannerPrepare STATIC
     prepare/PrepareViewModel.cpp
     prepare/LuggageBalanceCalculator.cpp
     prepare/PortClimateAdvisoryService.cpp
+    prepare/TaskInboxService.cpp
+    prepare/DocumentVaultService.cpp
+    prepare/MedPlanService.cpp
+    prepare/WardrobeService.cpp
 )
 target_include_directories(TripPlannerPrepare PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -341,6 +353,11 @@ qt_add_library(TripPlannerMemories STATIC
     memories/MemoriesBackupVM.cpp
     memories/ShareGate.cpp
     memories/MemoriesCopy.cpp
+    memories/JournalService.cpp
+    memories/MediaPurgeService.cpp
+    memories/AlbumExportService.cpp
+    memories/RetrospectiveService.cpp
+    memories/MemoriesStudioVM.cpp
 )
 target_include_directories(TripPlannerMemories PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -403,6 +420,9 @@ qt_add_qml_module(TripPlannerPlan
     QML_FILES
         qml/PlanScreen.qml
         qml/PortsTab.qml
+        qml/plan/GroupCoordinationView.qml
+        qml/plan/FlightSandboxView.qml
+        qml/plan/CabinScorerView.qml
 )
 
 qt_add_qml_module(TripPlannerMoney
@@ -419,6 +439,7 @@ qt_add_qml_module(TripPlannerMoney
         qml/money/ExchangeRateCard.qml
         qml/money/TipCalculatorCard.qml
         qml/money/ExpenseLedgerCard.qml
+        qml/money/BudgetBreakEvenCard.qml
 )
 
 qt_add_qml_module(TripPlannerPrepare
@@ -443,6 +464,9 @@ qt_add_qml_module(TripPlannerPack
         qml/prepare/LuggagePanel.qml
         qml/prepare/WhySheet.qml
         qml/prepare/PackTab.qml
+        qml/prepare/TasksVaultPanel.qml
+        qml/prepare/HealthMedPanel.qml
+        qml/prepare/WardrobePanel.qml
 )
 
 qt_add_qml_module(TripPlannerMemories
@@ -494,6 +518,14 @@ set_source_files_properties(qml/MemoryDetail.qml
     PROPERTIES QT_RESOURCE_ALIAS MemoryDetail.qml)
 set_source_files_properties(qml/memories/VoyageStatsCard.qml
     PROPERTIES QT_RESOURCE_ALIAS VoyageStatsCard.qml)
+set_source_files_properties(qml/memories/MemoriesJournalView.qml
+    PROPERTIES QT_RESOURCE_ALIAS MemoriesJournalView.qml)
+set_source_files_properties(qml/memories/MemoriesAlbumsView.qml
+    PROPERTIES QT_RESOURCE_ALIAS MemoriesAlbumsView.qml)
+set_source_files_properties(qml/memories/MemoriesPurgeView.qml
+    PROPERTIES QT_RESOURCE_ALIAS MemoriesPurgeView.qml)
+set_source_files_properties(qml/memories/MemoriesRetroView.qml
+    PROPERTIES QT_RESOURCE_ALIAS MemoriesRetroView.qml)
 qt_add_qml_module(TripPlannerMemoriesUi
     URI TripPlanner.MemoriesUi
     VERSION 1.0
@@ -509,6 +541,10 @@ qt_add_qml_module(TripPlannerMemoriesUi
         qml/MemoriesPeopleRegion.qml
         qml/MemoryDetail.qml
         qml/memories/VoyageStatsCard.qml
+        qml/memories/MemoriesJournalView.qml
+        qml/memories/MemoriesAlbumsView.qml
+        qml/memories/MemoriesPurgeView.qml
+        qml/memories/MemoriesRetroView.qml
 )
 
 qt_add_qml_module(TripPlannerScreening

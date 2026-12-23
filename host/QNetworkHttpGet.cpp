@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPointer>
 #include <memory>
 
 void QNetworkHttpGet::get(const QUrl &url, const Done &done)
@@ -34,13 +35,15 @@ void QNetworkHttpGet::download(const QUrl &url, QFile *file, const Progress &pro
     m_activeDownload = reply;
 
     auto writeError = std::make_shared<QString>();
-    QObject::connect(reply, &QNetworkReply::readyRead, reply, [file, reply, writeError]() {
-        if (!file || !writeError->isEmpty())
+    const QPointer<QFile> safeFile(file);
+    auto finishedOnce = std::make_shared<bool>(false);
+    QObject::connect(reply, &QNetworkReply::readyRead, reply, [safeFile, reply, writeError, finishedOnce]() {
+        if (!safeFile || *finishedOnce || !writeError->isEmpty())
             return;
         const QByteArray chunk = reply->readAll();
         if (chunk.isEmpty())
             return;
-        if (file->write(chunk) != chunk.size()) {
+        if (safeFile->write(chunk) != chunk.size()) {
             *writeError = QStringLiteral("Disk write failed while saving file");
             reply->abort();
         }
@@ -50,12 +53,15 @@ void QNetworkHttpGet::download(const QUrl &url, QFile *file, const Progress &pro
                          if (progress)
                              progress(received, total);
                      });
-    QObject::connect(reply, &QNetworkReply::finished, reply, [this, file, reply, writeError, done]() {
+    QObject::connect(reply, &QNetworkReply::finished, reply, [this, safeFile, reply, writeError, finishedOnce, done]() {
+        if (*finishedOnce)
+            return;
+        *finishedOnce = true;
         if (m_activeDownload == reply)
             m_activeDownload = nullptr;
-        if (file && writeError->isEmpty() && reply->bytesAvailable() > 0) {
+        if (safeFile && writeError->isEmpty() && reply->bytesAvailable() > 0) {
             const QByteArray chunk = reply->readAll();
-            if (!chunk.isEmpty() && file->write(chunk) != chunk.size())
+            if (!chunk.isEmpty() && safeFile->write(chunk) != chunk.size())
                 *writeError = QStringLiteral("Disk write failed while saving file");
         }
         reply->deleteLater();
