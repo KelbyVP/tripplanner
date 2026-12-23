@@ -16,7 +16,8 @@ Item {
     required property color meridiemColor
     property string leaveByNote: ""
 
-    height: entry.critical ? Theme.diaryCriticalRowHeight : Theme.diaryRowHeight
+    height: Math.max(entry.critical ? Theme.diaryCriticalRowHeight : Theme.diaryRowHeight,
+                     copy.implicitHeight + copy.y + 8)
 
     signal activated()
 
@@ -54,6 +55,7 @@ Item {
     }
 
     Column {
+        id: copy
         x: Theme.ruleX + Theme.gutter
         y: 18
         width: entry.width - x - 20

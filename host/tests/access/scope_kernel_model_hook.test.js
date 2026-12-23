@@ -94,6 +94,12 @@ globalThis.onRecordDelete = collect(registered.delete)
 globalThis.onRecordCreateRequest = collect(registered.createRequest)
 globalThis.onRecordUpdateRequest = collect(registered.updateRequest)
 globalThis.onRecordDeleteRequest = collect(registered.deleteRequest)
+globalThis.onRecordsListRequest = () => {}
+globalThis.onRecordViewRequest = () => {}
+globalThis.onFileDownloadRequest = () => {}
+globalThis.onFileTokenRequest = () => {}
+globalThis.onRecordAuthRefreshRequest = () => {}
+globalThis.onRealtimeSubscribeRequest = () => {}
 
 require(join(hooksDir, "denorm.pb.js"))
 

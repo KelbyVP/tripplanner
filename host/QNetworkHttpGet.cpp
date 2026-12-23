@@ -4,6 +4,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPointer>
+#include <QVariant>
 #include <memory>
 
 void QNetworkHttpGet::get(const QUrl &url, const Done &done)
@@ -65,6 +66,14 @@ void QNetworkHttpGet::download(const QUrl &url, QFile *file, const Progress &pro
                 *writeError = QStringLiteral("Disk write failed while saving file");
         }
         reply->deleteLater();
+        if (writeError->isEmpty() && safeFile) {
+            const QVariant advertised = reply->header(QNetworkRequest::ContentLengthHeader);
+            if (advertised.isValid()) {
+                const qint64 expected = advertised.toLongLong();
+                if (expected >= 0 && safeFile->size() != expected)
+                    *writeError = QStringLiteral("Download ended before the full file arrived");
+            }
+        }
         if (!done)
             return;
         if (!writeError->isEmpty())

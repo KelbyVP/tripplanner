@@ -70,7 +70,13 @@ function userHasRedeemedInvite(app, userId) {
     )
     return !!(inv && typeof inv.get === "function" && inv.get("redeemed") === true)
   } catch (err) {
-    return false
+    var message = String(err && err.message ? err.message : err)
+    // PocketBase throws this when the filter matches nothing. The test double
+    // says "no redeemed invite" for the same miss. Any other throw is a store
+    // failure, and a store failure must not look like "this traveler has no invite".
+    if (message.indexOf("no rows in result set") !== -1 || message.indexOf("no redeemed invite") !== -1)
+      return false
+    throw new ForbiddenError("device revoked or unauthorized")
   }
 }
 

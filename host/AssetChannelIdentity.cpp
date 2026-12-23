@@ -144,6 +144,11 @@ void DayIdentityChannel::loadIdentityLastGood()
     DayIdentitySnapshot cached;
     if (!m_owner->m_descriptor.identity.cacheRead(m_owner->m_cacheRoot, &cached))
         return;
+    // One file holds the last calendar. It belongs to one trip. Painting it
+    // for a different open trip shows that trip's ports under the new name.
+    if (!m_owner->m_tripId.isEmpty() && !cached.trip.id.isEmpty()
+        && cached.trip.id != m_owner->m_tripId)
+        return;
     if (m_owner->m_liveDateOverride.isValid())
         cached.liveDate = m_owner->m_liveDateOverride; // K8: the override still wins
     m_owner->m_identity = cached;

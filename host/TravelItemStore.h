@@ -95,6 +95,7 @@ private:
     QSet<QString> m_ackedIds;
     QSet<QString> m_dirtyIds;
     QSet<QString> m_tombstones;
+    QSet<QString> m_contestedIds;
     QSet<QString> m_pushInFlight;
     QSet<QString> m_deleteInFlight;
     std::unique_ptr<QNetworkArtworkTransport> m_transport;

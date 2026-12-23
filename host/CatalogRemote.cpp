@@ -71,13 +71,8 @@ bool catalogRemoteWins(bool localExists, bool sameContent, bool dirty, bool tomb
         return false;
     if (!localExists || sameContent)
         return true;
-    if (dirty)
+    if (dirty || awaitingEcho)
         return false;
-    if (awaitingEcho) {
-        if (remoteUpdated.isEmpty() || localUpdated.isEmpty())
-            return false;
-        return remoteUpdated > localUpdated;
-    }
     if (remoteUpdated.isEmpty())
         return false;
     if (localUpdated.isEmpty())
@@ -1554,7 +1549,7 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                             if (holdLegacyRow(marks, t.id, exists, same, remoteUpdated))
                                                 continue;
                                             const QString baseUpd = marks.updated(t.id);
-                                            if (exists && marks.dirty(t.id) && !same
+                                            if (exists && (marks.dirty(t.id) || marks.awaitingEcho(t.id)) && !same
                                                 && !baseUpd.isEmpty() && !remoteUpdated.isEmpty()
                                                 && remoteUpdated > baseUpd) {
                                                 self->notePullConflict(QStringLiteral("trips"), key, t.id,
@@ -1627,7 +1622,7 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                             if (holdLegacyRow(marks, s.id, exists, same, remoteUpdated))
                                                 continue;
                                             const QString baseUpd = marks.updated(s.id);
-                                            if (exists && marks.dirty(s.id) && !same
+                                            if (exists && (marks.dirty(s.id) || marks.awaitingEcho(s.id)) && !same
                                                 && !baseUpd.isEmpty() && !remoteUpdated.isEmpty()
                                                 && remoteUpdated > baseUpd) {
                                                 self->notePullConflict(QStringLiteral("segments"), key, s.id,
@@ -1708,7 +1703,7 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                             if (holdLegacyRow(marks, ev.id, exists, same, remoteUpdated))
                                                 continue;
                                             const QString baseUpd = marks.updated(ev.id);
-                                            if (exists && marks.dirty(ev.id) && !same
+                                            if (exists && (marks.dirty(ev.id) || marks.awaitingEcho(ev.id)) && !same
                                                 && !baseUpd.isEmpty() && !remoteUpdated.isEmpty()
                                                 && remoteUpdated > baseUpd) {
                                                 self->notePullConflict(QStringLiteral("occasions"), key, ev.id,
@@ -1787,7 +1782,7 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                             if (holdLegacyRow(marks, ex.id, exists, same, remoteUpdated))
                                                 continue;
                                             const QString baseUpd = marks.updated(ex.id);
-                                            if (exists && marks.dirty(ex.id) && !same
+                                            if (exists && (marks.dirty(ex.id) || marks.awaitingEcho(ex.id)) && !same
                                                 && !baseUpd.isEmpty() && !remoteUpdated.isEmpty()
                                                 && remoteUpdated > baseUpd) {
                                                 self->notePullConflict(QStringLiteral("expenses"), key, ex.id,

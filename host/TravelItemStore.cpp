@@ -8,6 +8,7 @@
 #include "OnboardingService.h"
 #include "QNetworkArtworkTransport.h"
 #include "TripGateViewModel.h"
+#include "conflict/ContestedSheetModel.h"
 
 #include <QDate>
 #include <QDebug>
@@ -328,12 +329,96 @@ QString TravelItemStore::storagePath() const
     return QDir(dir).filePath(fileName);
 }
 
+namespace {
+
+QJsonObject travelComparable(const TravelItem &item)
+{
+    return QJsonObject{
+        {QStringLiteral("title"), item.title},
+        {QStringLiteral("details"), item.details},
+        {QStringLiteral("date"), item.date},
+        {QStringLiteral("end_date"), item.endDate},
+        {QStringLiteral("item_type"), item.itemType},
+        {QStringLiteral("traveler_id"), item.travelerId},
+        {QStringLiteral("author_id"), item.authorId},
+        {QStringLiteral("data_json"), item.dataJson},
+        {QStringLiteral("trip"), item.tripId},
+        {QStringLiteral("scope"), item.scope},
+    };
+}
+
+bool travelContentDiffers(const TravelItem &local, const TravelItem &remote)
+{
+    return travelComparable(local) != travelComparable(remote);
+}
+
+void reportTravelConflict(const TravelItem &local, const TravelItem &remote,
+                          const QJsonObject &rawRemote)
+{
+    ContestedSheetModel *sheet = ContestedSheetModel::installed();
+    if (!sheet)
+        return;
+
+    const QJsonObject localComp = travelComparable(local);
+    const QJsonObject remoteComp = travelComparable(remote);
+    QSet<QString> keys;
+    for (auto it = localComp.constBegin(); it != localComp.constEnd(); ++it)
+        keys.insert(it.key());
+    for (auto it = remoteComp.constBegin(); it != remoteComp.constEnd(); ++it)
+        keys.insert(it.key());
+
+    QStringList contested;
+    QJsonArray conflicts;
+    const QString entityRef = QStringLiteral("trip_items/") + local.id;
+    QString remoteBy = rawRemote.value(QStringLiteral("updated_by")).toString().trimmed();
+    if (remoteBy.isEmpty())
+        remoteBy = QStringLiteral("co-traveler");
+    const QString localAt = local.updated.isValid()
+        ? local.updated.toUTC().toString(Qt::ISODateWithMs)
+        : QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    const QString remoteAt = rawRemote.value(QStringLiteral("updated")).toString();
+
+    for (const QString &field : keys) {
+        const QJsonValue localVal = localComp.value(field);
+        const QJsonValue remoteVal = remoteComp.value(field);
+        if (localVal == remoteVal)
+            continue;
+        contested.append(field);
+        QJsonObject vLocal;
+        vLocal.insert(QStringLiteral("field"), field);
+        vLocal.insert(QStringLiteral("by"), QStringLiteral("this device"));
+        vLocal.insert(QStringLiteral("at"), localAt);
+        vLocal.insert(QStringLiteral("value"), localVal);
+        QJsonObject vRemote;
+        vRemote.insert(QStringLiteral("field"), field);
+        vRemote.insert(QStringLiteral("by"), remoteBy);
+        vRemote.insert(QStringLiteral("at"), remoteAt);
+        vRemote.insert(QStringLiteral("value"), remoteVal);
+        QJsonObject row;
+        row.insert(QStringLiteral("entity_ref"), entityRef);
+        row.insert(QStringLiteral("field"), field);
+        row.insert(QStringLiteral("resolution"), QString());
+        row.insert(QStringLiteral("versions"), QJsonArray{vLocal, vRemote});
+        conflicts.append(row);
+    }
+    if (contested.isEmpty())
+        return;
+    contested.sort();
+    QJsonObject sheetRow = localComp;
+    sheetRow.insert(QStringLiteral("id"), local.id);
+    sheetRow.insert(QStringLiteral("contested_fields"), QJsonArray::fromStringList(contested));
+    sheet->load(QStringLiteral("trip_items"), sheetRow, conflicts);
+}
+
+} // namespace
+
 void TravelItemStore::clear()
 {
     m_items.clear();
     m_ackedIds.clear();
     m_dirtyIds.clear();
     m_tombstones.clear();
+    m_contestedIds.clear();
     saveLocal();
     emit itemsChanged();
 }
@@ -344,6 +429,7 @@ void TravelItemStore::loadLocal()
     m_ackedIds.clear();
     m_dirtyIds.clear();
     m_tombstones.clear();
+    m_contestedIds.clear();
 
     QFile file(storagePath());
     if (!file.open(QIODevice::ReadOnly))
@@ -519,6 +605,9 @@ void TravelItemStore::pushRemote(const TravelItem &item, bool isNew)
     if (m_pushInFlight.contains(item.id))
         return;
 
+    if (m_contestedIds.contains(item.id))
+        return;
+
     m_pushInFlight.insert(item.id);
     const QString itemId = item.id;
     const QDateTime sentUpdated = item.updated;
@@ -647,13 +736,22 @@ void TravelItemStore::refreshRemote()
             }
 
             if (localIdx >= 0) {
+                const TravelItem &local = self->m_items.at(localIdx);
+                // A dirty local booking and a different remote copy are both
+                // kept. Replacing the local row here was silent last-write-wins.
+                if (self->m_dirtyIds.contains(remote.id) && travelContentDiffers(local, remote)) {
+                    self->m_contestedIds.insert(remote.id);
+                    reportTravelConflict(local, remote, val.toObject());
+                    continue;
+                }
+                self->m_contestedIds.remove(remote.id);
                 if (!self->m_ackedIds.contains(remote.id)) {
                     self->m_ackedIds.insert(remote.id);
                     marksChanged = true;
                 }
                 if (remote.updated.isValid()
-                    && (!self->m_items[localIdx].updated.isValid()
-                        || remote.updated > self->m_items[localIdx].updated)) {
+                    && (!local.updated.isValid()
+                        || remote.updated > local.updated)) {
                     self->m_items[localIdx] = remote;
                     if (self->m_dirtyIds.remove(remote.id))
                         marksChanged = true;

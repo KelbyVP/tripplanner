@@ -133,6 +133,7 @@ private slots:
     void manifestParsesWindowsAndAndroidPlatformArtifacts();
     void checkForUpdateSendsCacheBustQueryAndNoCacheHeaders();
     void downloadUpdateFailsClosedOnEmptySha256();
+    void downloadUpdateRejectsShortBodyEvenWhenShaMatches();
     void cancelDownloadAbortsInFlightTransfer();
     void screenModelFetcherVerifiesSha256AndCachesModel();
 };
@@ -636,6 +637,34 @@ void TstUpdateService::downloadUpdateFailsClosedOnEmptySha256()
     QVERIFY(failSpy.at(0).at(0).toString().contains(QStringLiteral("SHA-256")));
     QCOMPARE(http.getCount, 0);
     QVERIFY(!QFile::exists(target));
+}
+
+void TstUpdateService::downloadUpdateRejectsShortBodyEvenWhenShaMatches()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    const QByteArray shortBody = QByteArrayLiteral("part");
+    const QString shortSha = QString::fromLatin1(
+        QCryptographicHash::hash(shortBody, QCryptographicHash::Sha256).toHex()).toLower();
+    http.script(QStringLiteral("GET"), QStringLiteral("/pkg.exe"), 200, shortBody);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString target = dir.filePath(QStringLiteral("TripPlanner-Setup.exe"));
+
+    UpdateService service;
+    UpdateArtifact artifact;
+    artifact.url = http.baseUrl().resolved(QUrl(QStringLiteral("/pkg.exe")));
+    artifact.sha256 = shortSha;
+    artifact.size = 1048576;
+
+    QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
+    QSignalSpy okSpy(&service, &UpdateService::downloadFinished);
+    service.downloadUpdate(artifact, target);
+    QVERIFY(failSpy.wait(5000));
+    QCOMPARE(okSpy.count(), 0);
+    QVERIFY(!QFile::exists(target));
+    QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
 }
 
 void TstUpdateService::cancelDownloadAbortsInFlightTransfer()

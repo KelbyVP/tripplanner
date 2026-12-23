@@ -30,6 +30,7 @@ void UpdateDownloader::save(IHttpGet &http, const UpdateArtifact &artifact, cons
     }
 
     const QString expectedSha = artifact.sha256.trimmed().toLower();
+    const qint64 expectedSize = artifact.size;
     if (expectedSha.isEmpty()) {
         if (finished)
             finished({}, QStringLiteral("Missing SHA-256 checksum in update manifest"));
@@ -49,7 +50,7 @@ void UpdateDownloader::save(IHttpGet &http, const UpdateArtifact &artifact, cons
     }
 
     http.download(artifact.url, file, progress,
-                  [file, targetPath, partPath, expectedSha, finished](const QByteArray &, const QString &error) {
+                  [file, targetPath, partPath, expectedSha, expectedSize, finished](const QByteArray &, const QString &error) {
                       const bool flushed = file->flush();
                       const bool fileErr = (file->error() != QFileDevice::NoError);
                       file->close();
@@ -65,6 +66,13 @@ void UpdateDownloader::save(IHttpGet &http, const UpdateArtifact &artifact, cons
                           QFile::remove(partPath);
                           if (finished)
                               finished({}, QStringLiteral("Disk write failed while saving file"));
+                          return;
+                      }
+
+                      if (expectedSize > 0 && QFileInfo(partPath).size() != expectedSize) {
+                          QFile::remove(partPath);
+                          if (finished)
+                              finished({}, QStringLiteral("Downloaded file is shorter than the manifest size"));
                           return;
                       }
 

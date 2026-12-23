@@ -38,6 +38,8 @@
 #include "memories/MemoriesViewModel.h"
 #include "faces/FaceIndex.h"
 #include "fake/FakeScreenBackend.h"
+#include "media/ScreenVerdict.h"
+#include "screening/FileScreenMedia.h"
 #include "screening/ScreeningService.h"
 #include "screening/ScreeningViewModel.h"
 #include "capture/CaptureIndex.h"
@@ -102,6 +104,7 @@ private slots:
     void planAndMoneyRePointAcrossAttachOrdersAndSessionTeardown();
     void freshInstancesSurviveQmlGarbageCollectionAndDieWithTheirEngine();
     void lateFaceIndexAndScreeningPropagateToAttachedMemories();
+    void approvePersistsTheShareOnTheCaptureLedger();
 };
 
 namespace {
@@ -1303,6 +1306,71 @@ void TstSessionAttach::lateFaceIndexAndScreeningPropagateToAttachedMemories()
     cap->setFaceIndex(savedFaces);
     cap->setIndex(savedIdx);
     CaptureController::setProductionRootForTest(QString());
+}
+
+void TstSessionAttach::approvePersistsTheShareOnTheCaptureLedger()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+    auto *cap = CaptureController::instance();
+    cap->ensureProduction();
+    CaptureIndex *savedIdx = cap->index();
+    FileCaptureIndex idx(tmp.path(), *stubPlatformServices());
+    cap->setIndex(&idx);
+
+    QDir mediaDir(tmp.path());
+    QVERIFY(mediaDir.mkpath(QStringLiteral("media")));
+    QFile photo(mediaDir.filePath(QStringLiteral("media/shot.jpg")));
+    QVERIFY(photo.open(QIODevice::WriteOnly));
+    QCOMPARE(photo.write("jpeg-bytes"), qint64(10));
+    photo.close();
+
+    CaptureRecord row;
+    row.id = QStringLiteral("shotapprove0001");
+    row.kind = QStringLiteral("photo");
+    row.source = QStringLiteral("app_capture");
+    row.mime = QStringLiteral("image/jpeg");
+    row.path = QStringLiteral("media/shot.jpg");
+    row.dayDate = QStringLiteral("2026-10-01");
+    QVERIFY(idx.append(row));
+    QCOMPARE(idx.get(row.id).scopeKind, QStringLiteral("personal"));
+
+    FakeScreenBackend backend;
+    backend.isReady = true;
+    ScreenReading reading;
+    reading.state = ScreenReadingState::Classified;
+    backend.reading = reading;
+    ScreeningService service(backend);
+    FileScreenMedia mediaSource;
+
+    ScreeningViewModel screening(nullptr);
+    screening.setService(&service);
+    screening.setMedia(&mediaSource);
+    screening.setTargetScope(QStringLiteral("trip_escape_01"));
+    ArtworkSession::attachTo(&screening);
+    QCOMPARE(screening.index(), static_cast<ICaptureCatalog *>(&idx));
+
+    screening.screenAll();
+    QCOMPARE(screening.proposedCount(), 1);
+
+    QCOMPARE(screening.approveProposed(), 1);
+    const CaptureRecord shared = idx.get(row.id);
+    QCOMPARE(shared.scopeKind, QStringLiteral("trip"));
+    QCOMPARE(shared.scopeId, QStringLiteral("trip_escape_01"));
+
+    screening.clear();
+    QCOMPARE(idx.get(row.id).scopeKind, QStringLiteral("trip"));
+    QCOMPARE(idx.get(row.id).scopeId, QStringLiteral("trip_escape_01"));
+
+    QVERIFY(screening.revokeShared(row.id));
+    QCOMPARE(idx.get(row.id).scopeKind, QStringLiteral("personal"));
+    QVERIFY(idx.get(row.id).scopeId.isEmpty());
+
+    screening.setIndex(nullptr);
+    cap->setIndex(savedIdx);
+    CaptureController::setProductionRootForTest(QString());
+    ScreeningViewModel::setSharePersistHook({});
 }
 
 QTEST_MAIN(TstSessionAttach)

@@ -116,6 +116,19 @@ function onDeleteRequest(e) {
   checkCallerDevice(e)
 }
 
+/**
+ * Read, file, realtime, and auth-refresh requests. A revoked device must not
+ * keep reading or mint a fresh token. `auth-refresh` puts the user on
+ * `e.record` when `e.auth` is still empty, so the same check covers it.
+ */
+function onReadRequest(e) {
+  if (e && !routeCommon.callerId(e) && e.record && typeof e.record.collection === "function") {
+    var col = e.record.collection()
+    if (col && String(col.name) === "users") e.auth = e.record
+  }
+  checkCallerDevice(e)
+}
+
 module.exports = {
   onBoot: onBoot,
   onCreate: onCreate,
@@ -124,4 +137,5 @@ module.exports = {
   onCreateRequest: onCreateRequest,
   onUpdateRequest: onUpdateRequest,
   onDeleteRequest: onDeleteRequest,
+  onReadRequest: onReadRequest,
 }

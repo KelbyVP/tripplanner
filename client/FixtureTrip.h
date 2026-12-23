@@ -44,9 +44,10 @@ public:
     /// Asynchronously parses fixture off the GUI thread and emits tripChanged() when ready.
     void loadAsync(const QString &path);
 
-    /// Projects a catalog trip entry onto the fallback calendar. When
-    /// `fixtureKey` is non-empty (Escape), preserves or reloads the loaded
-    /// Escape fixture; otherwise synthesizes day rows across `[start, end]`.
+    /// Projects a catalog trip entry onto the fallback calendar. A non-empty
+    /// `fixtureKey` loads that fixture file. The calendar already on screen is
+    /// kept only when it is that same file. An empty key synthesizes day rows
+    /// across `[start, end]`.
     void applyCatalogTrip(const QString &id, const QString &name, const QString &kind,
                           const QDate &start, const QDate &end,
                           const QString &fixtureKey = QString(),

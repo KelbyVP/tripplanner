@@ -80,12 +80,20 @@ void FixtureTrip::applyCatalogTrip(const QString &id, const QString &name, const
     Q_UNUSED(id);
     const QString key = fixtureKey.trimmed();
     if (!key.isEmpty()) {
-        if (!m_synthesized && !m_days.isEmpty())
-            return;
-        if (!m_lastFixturePath.isEmpty() && QFile::exists(m_lastFixturePath) && load(m_lastFixturePath))
-            return;
         const QString exact = QStringLiteral(":/qt/qml/TripPlanner/fixtures/") + key + QStringLiteral(".json");
+        const QString fileSuffix = QLatin1Char('/') + key + QStringLiteral(".json");
+        const QString winSuffix = QLatin1Char('\\') + key + QStringLiteral(".json");
+        const bool alreadyThisFile = !m_synthesized && !m_days.isEmpty()
+            && (m_lastFixturePath == exact
+                || m_lastFixturePath.endsWith(fileSuffix)
+                || m_lastFixturePath.endsWith(winSuffix));
+        if (alreadyThisFile)
+            return;
         if (QFile::exists(exact) && load(exact))
+            return;
+        if (!m_lastFixturePath.isEmpty()
+            && (m_lastFixturePath.endsWith(fileSuffix) || m_lastFixturePath.endsWith(winSuffix))
+            && QFile::exists(m_lastFixturePath) && load(m_lastFixturePath))
             return;
         load(QString::fromLatin1(kFixturePath));
         return;

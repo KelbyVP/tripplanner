@@ -43,6 +43,7 @@ private slots:
     void authOneTripAndSeventeenDaysProjectsHalifaxLive();
     void shipTimeOffsetReachesTheCacheFileAndTheProjectedRow();
     void tripIdHitsTheRecordEndpointThenListsDays();
+    void lastGoodFromAnotherTripIsNotPainted();
     void reservationPicksAmongTwoTrips();
     void twoPagesConcatenateAndTheSecondGetIsPageTwo();
     void aReadWhileReadyMakesNoExtraRequest();
@@ -580,6 +581,26 @@ void TstDayIdentityDescriptor::tripIdHitsTheRecordEndpointThenListsDays()
     QCOMPARE(fake.count(QStringLiteral("GET"), kTripsPath), 0);
     QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 1);
     QCOMPARE(channel.identitySnapshot().days.size(), 17);
+}
+
+void TstDayIdentityDescriptor::lastGoodFromAnotherTripIsNotPainted()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kTripPath, 404, QByteArrayLiteral("{}"));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.setTripId(QStringLiteral("trip-other"));
+    channel.ensureIdentity();
+    QTRY_VERIFY(channel.identityState() != QStringLiteral("checking"));
+
+    for (const DayIdentityRow &row : channel.identitySnapshot().days)
+        QVERIFY(row.portName != QStringLiteral("Halifax"));
 }
 
 void TstDayIdentityDescriptor::reservationPicksAmongTwoTrips()

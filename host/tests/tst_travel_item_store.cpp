@@ -26,6 +26,7 @@
 #include "AssetChannel.h"
 #include "DayIdentityCache.h"
 #include "DayIdentityDescriptor.h"
+#include "conflict/ContestedSheetModel.h"
 #include "fake/FakeArtworkTransport.h"
 #include "OnboardingViewModel.h"
 
@@ -209,6 +210,7 @@ private slots:
     void testDisplayNameDoesNotMatchTravelerId();
     void saveItemStampsTheInjectedClock();
     void refreshKeepsANewerLocalRowAndNamesAnHttpError();
+    void refreshKeepsDirtyLocalBookingWhenRemoteIsNewer();
     void identityScopeFallsThroughTheDayThenTheLiveDayThenAnyScope();
     void testOfflineCreateEditedBeforeAckRetriesPostNeverPatch();
     void testOfflineDeleteTombstoneFlushesOnRefreshAndRemoteDeletePrunesAcked();
@@ -1311,7 +1313,9 @@ void TstTravelItemStore::testStoreLoadSaveEdgesAndRemoteMerge()
     QSignalSpy failSpy(&store, &TravelItemStore::syncFailed);
     QVERIFY(store.isSyncing() == store.isSyncing());
     store.refreshRemote();
-    QTRY_COMPARE(store.findItem(QStringLiteral("local-1")).title, QStringLiteral("Newer"));
+    QTRY_VERIFY_WITH_TIMEOUT(!store.isSyncing(), 5000);
+    QCOMPARE(store.findItem(QStringLiteral("local-1")).title, QStringLiteral("Old"));
+    QVERIFY(store.isItemDirty(QStringLiteral("local-1")));
 
     store.removeItem(QStringLiteral("local-1"));
     QTRY_VERIFY(failSpy.count() >= 1);
@@ -1689,6 +1693,74 @@ void TstTravelItemStore::refreshKeepsANewerLocalRowAndNamesAnHttpError()
     QCOMPARE(store.findItem(QStringLiteral("local-1")).title, QStringLiteral("Local"));
     QCOMPARE(store.findItem(QStringLiteral("")).id, QString());
     qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::refreshKeepsDirtyLocalBookingWhenRemoteIsNewer()
+{
+    // A dirty local booking must survive a newer remote copy. Last-write-wins
+    // would replace "Local cabin" and clear the dirty flag.
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.clear();
+
+    const QDateTime localStamp(QDate(2026, 1, 2), QTime(3, 4, 5), QTimeZone::UTC);
+    FixedClock clock(localStamp);
+    store.setClock(clock);
+
+    TravelItem local;
+    local.id = QStringLiteral("booklocal000001");
+    local.itemType = QStringLiteral("hotel");
+    local.date = QStringLiteral("2026-09-23");
+    local.title = QStringLiteral("Local cabin");
+    local.details = QStringLiteral("Deck 8");
+    store.saveItem(local);
+    QVERIFY(store.isItemDirty(local.id));
+
+    ContestedSheetModel sheet;
+    ContestedSheetModel::install(&sheet);
+    struct SheetGuard {
+        ~SheetGuard() { ContestedSheetModel::install(nullptr); }
+    } guard;
+
+    QJsonObject remote;
+    remote.insert(QStringLiteral("id"), local.id);
+    remote.insert(QStringLiteral("item_type"), QStringLiteral("hotel"));
+    remote.insert(QStringLiteral("date"), QStringLiteral("2026-09-23"));
+    remote.insert(QStringLiteral("title"), QStringLiteral("Remote cabin"));
+    remote.insert(QStringLiteral("details"), QStringLiteral("Deck 12"));
+    remote.insert(QStringLiteral("updated"), QStringLiteral("2099-01-01T00:00:00.000Z"));
+    remote.insert(QStringLiteral("updated_by"), QStringLiteral("Jill"));
+    QJsonObject body;
+    body.insert(QStringLiteral("items"), QJsonArray{remote});
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"), 200,
+                QJsonDocument(body).toJson(QJsonDocument::Compact));
+
+    const QUrl records = http.baseUrl();
+    QUrl origin;
+    origin.setScheme(records.scheme());
+    origin.setHost(records.host());
+    origin.setPort(records.port());
+    store.configureEndpoint(origin.toString());
+    QVERIFY(!store.isSyncing());
+    store.refreshRemote();
+    QVERIFY(store.isSyncing());
+    QTRY_VERIFY_WITH_TIMEOUT(!store.isSyncing(), 5000);
+
+    QCOMPARE(store.findItem(local.id).title, QStringLiteral("Local cabin"));
+    QCOMPARE(store.findItem(local.id).details, QStringLiteral("Deck 8"));
+    QVERIFY(store.isItemDirty(local.id));
+    QVERIFY(sheet.hasContest());
+    QVERIFY(sheet.contestedFields().contains(QStringLiteral("title")));
+    QVERIFY(sheet.contestedFields().contains(QStringLiteral("details")));
+    for (const QString &seen : http.methodsSeen) {
+        QVERIFY2(!seen.startsWith(QStringLiteral("POST ")), qPrintable(seen));
+        QVERIFY2(!seen.startsWith(QStringLiteral("PATCH ")), qPrintable(seen));
+    }
 }
 
 void TstTravelItemStore::identityScopeFallsThroughTheDayThenTheLiveDayThenAnyScope()

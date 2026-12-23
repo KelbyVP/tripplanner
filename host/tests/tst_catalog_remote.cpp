@@ -177,6 +177,7 @@ private slots:
     void remoteDeletesPropagateToCleanAckedRowsWithoutDeletingDirtyRows();
     void defaultWriteScopePrefersSharedMultiMemberScopeAndSupportsOverride();
     void concurrentEditConflictReportsToContestedSheetWithoutSilentClobber();
+    void echoedExpenseConflictsWhenANewerRemoteBodyDiffers();
 };
 
 void TstCatalogRemote::localCreatesPushTripsSegmentsAndOccasionsWithJwt()
@@ -2398,6 +2399,87 @@ void TstCatalogRemote::concurrentEditConflictReportsToContestedSheetWithoutSilen
     QVERIFY(sheet.contestedFields().contains(QStringLiteral("note")));
     QCOMPARE(sheet.versions(QStringLiteral("note")).size(), 2);
     QCOMPARE(catalogs.expenses.forTrip(tripId).first().note, QStringLiteral("Local Edited Tapas"));
+    QCOMPARE(pullFake.count(QStringLiteral("PATCH"), kExpensesPath + QLatin1Char('/') + expId), 0);
+}
+
+void TstCatalogRemote::echoedExpenseConflictsWhenANewerRemoteBodyDiffers()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+
+    ContestedSheetModel sheet;
+    ContestedSheetModel::install(&sheet);
+    struct SheetGuard {
+        ~SheetGuard() { ContestedSheetModel::install(nullptr); }
+    } guard;
+
+    const QString tripId = QStringLiteral("trpecho00000001");
+    const QString expId = QStringLiteral("expecho00000001");
+    const QString baseStamp = QStringLiteral("2026-07-10 00:00:01.000Z");
+    const QString remoteStamp = QStringLiteral("2026-07-10 00:00:09.000Z");
+
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    fake.script(QStringLiteral("POST"), kExpensesPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("id"), expId},
+                                           {QStringLiteral("updated"), baseStamp}}));
+    scriptFacts(fake);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+
+    ExpenseEntry ex;
+    ex.id = expId;
+    ex.tripId = tripId;
+    ex.date = QDate(2026, 7, 11);
+    ex.amount = 30.0;
+    ex.currency = QStringLiteral("EUR");
+    ex.note = QStringLiteral("Baseline Tapas");
+    catalogs.expenses.saveExpense(ex);
+    drain(fake);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kExpensesPath), 1);
+    QVERIFY(!catalogs.expenses.syncMarks().dirty(expId));
+    QVERIFY(catalogs.expenses.syncMarks().awaitingEcho(expId));
+
+    FakeArtworkTransport pullFake;
+    pullFake.script(QStringLiteral("GET"), kTripsPath,
+                    jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    pullFake.script(QStringLiteral("GET"), kSegmentsPath,
+                    jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    pullFake.script(QStringLiteral("GET"), kOccasionsPath,
+                    jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    pullFake.script(QStringLiteral("GET"), kExpensesPath,
+                    jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                        QJsonObject{
+                            {QStringLiteral("id"), expId},
+                            {QStringLiteral("trip"), tripId},
+                            {QStringLiteral("amount"), 60.0},
+                            {QStringLiteral("currency"), QStringLiteral("EUR")},
+                            {QStringLiteral("note"), QStringLiteral("Remote CoTraveler Tapas")},
+                            {QStringLiteral("updated"), remoteStamp},
+                            {QStringLiteral("updated_by"), QStringLiteral("Jill")},
+                            {QStringLiteral("expand"), QJsonObject{
+                                {QStringLiteral("day"), QJsonObject{
+                                    {QStringLiteral("trip"), tripId},
+                                    {QStringLiteral("date"), QStringLiteral("2026-07-11 00:00:00.000Z")},
+                                }}
+                            }}
+                        }
+                    }}}));
+    scriptFacts(pullFake);
+
+    CatalogRemote conflictRemote;
+    bindCatalogRemote(conflictRemote, pullFake, catalogs);
+    bool refreshed = false;
+    conflictRemote.refresh([&](bool ok, const QString &err) {
+        QVERIFY2(ok, qPrintable(err));
+        refreshed = true;
+    });
+    QTRY_VERIFY(refreshed);
+
+    QVERIFY(sheet.hasContest());
+    QVERIFY(sheet.contestedFields().contains(QStringLiteral("note")));
+    QCOMPARE(catalogs.expenses.forTrip(tripId).first().note, QStringLiteral("Baseline Tapas"));
     QCOMPARE(pullFake.count(QStringLiteral("PATCH"), kExpensesPath + QLatin1Char('/') + expId), 0);
 }
 

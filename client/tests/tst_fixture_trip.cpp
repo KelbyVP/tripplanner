@@ -106,6 +106,8 @@ private slots:
     void instanceLoadsTheBundledFixture();
     void fixtureAndTripDataHaveNoCountryOrPortNameKeys();
     void loadsFullJourneyFixture();
+    void catalogFixtureKeyLoadsThatFixture();
+    void catalogFixtureKeyAfterASynthesizedTripLoadsThatFixture();
 
 private:
     static QString writeTemp(const QString &name, const QByteArray &body);
@@ -1234,6 +1236,38 @@ void TstFixtureTrip::loadsFullJourneyFixture()
     QCOMPARE(fixture.days().first().date, QDate(2026, 9, 23));
     QCOMPARE(fixture.days().last().date, QDate(2026, 10, 14));
     QCOMPARE(fixture.packingPlans().size(), 4);
+}
+
+void TstFixtureTrip::catalogFixtureKeyLoadsThatFixture()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
+
+    fixture.applyCatalogTrip(QStringLiteral("road-1"), QStringLiteral("West"),
+                             QStringLiteral("road"), QDate(2027, 5, 10), QDate(2027, 5, 15),
+                             QStringLiteral("roadtrip_west"), QStringLiteral("Car"));
+
+    QCOMPARE(fixture.days().size(), 6);
+    QCOMPARE(fixture.days().first().portTitle, QStringLiteral("I-90 west, USA"));
+}
+
+void TstFixtureTrip::catalogFixtureKeyAfterASynthesizedTripLoadsThatFixture()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    fixture.applyCatalogTrip(QStringLiteral("synth"), QStringLiteral("Stay"),
+                             QStringLiteral("flight_hotel"), QDate(2026, 1, 1), QDate(2026, 1, 3),
+                             QString(), QStringLiteral("Plane"));
+    QVERIFY(!fixture.days().isEmpty());
+    QVERIFY(fixture.days().first().portTitle != QStringLiteral("I-90 west, USA"));
+
+    fixture.applyCatalogTrip(QStringLiteral("road-1"), QStringLiteral("West"),
+                             QStringLiteral("road"), QDate(2027, 5, 10), QDate(2027, 5, 15),
+                             QStringLiteral("roadtrip_west"), QStringLiteral("Car"));
+
+    QCOMPARE(fixture.days().size(), 6);
+    QCOMPARE(fixture.days().first().portTitle, QStringLiteral("I-90 west, USA"));
 }
 
 QTEST_MAIN(TstFixtureTrip)

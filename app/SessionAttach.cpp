@@ -12,6 +12,7 @@
 #include "money/MoneyViewModel.h"
 #include "TodayViewModel.h"
 #include "capture/CaptureController.h"
+#include "capture/CaptureIndex.h"
 #include "backup/DriveBackupController.h"
 #include "memories/MemoriesViewModel.h"
 #include "store/FileKeyValueStore.h"
@@ -497,10 +498,17 @@ void ArtworkSession::attachTo(ScreeningViewModel *viewModel)
 {
     if (!viewModel)
         return;
-    // Brief 19 K10 and K11. Screening is a device-local read of the device's
-    // own capture index: no channel, no repository, nothing that arrives over
-    // the wire and nothing that goes back. There is therefore no session state
-    // to re-point when a session is destroyed, and this holds no pointer.
+    // Brief 19 K10 and K11. Screening reads this device's capture index. It
+    // opens no channel and no repository. Approve still has to write the share
+    // onto that ledger, or the click lives only in memory and clear() drops it.
+    ScreeningViewModel::setSharePersistHook(
+        [](ICaptureCatalog *catalog, const QString &id, const QString &targetScope, bool shared) {
+            auto *index = dynamic_cast<CaptureIndex *>(catalog);
+            if (!index)
+                return false;
+            return shared ? index->promoteShared(id, targetScope)
+                          : index->revokeShared(id);
+        });
     auto *cap = CaptureController::instance();
     cap->ensureProduction();
     viewModel->setIndex(cap->index());

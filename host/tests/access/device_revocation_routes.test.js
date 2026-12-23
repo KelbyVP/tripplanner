@@ -384,6 +384,106 @@ describe("X-TP-Device fail-closed enforcement across routes & kernel request hoo
       )
     )
   })
+
+  it("rejects list, view, file, and auth-refresh when the device is gone", () => {
+    const revokedApp = seedDeviceBoundApp({ devicePresent: false })
+    assert.throws(
+      () =>
+        kernel.onReadRequest(
+          makeEvent(revokedApp, {
+            auth: authUser("partner"),
+            headers: {},
+          })
+        ),
+      /device revoked or unauthorized/
+    )
+    assert.throws(
+      () =>
+        kernel.onReadRequest(
+          makeEvent(revokedApp, {
+            auth: authUser("partner"),
+            headers: { "X-TP-Device": "dev_partner" },
+          })
+        ),
+      /device revoked or unauthorized/
+    )
+    // auth-refresh carries the user on e.record when e.auth is still empty.
+    assert.throws(
+      () =>
+        kernel.onReadRequest(
+          makeEvent(revokedApp, {
+            auth: null,
+            record: authUser("partner"),
+            headers: {},
+          })
+        ),
+      /device revoked or unauthorized/
+    )
+
+    const activeApp = seedDeviceBoundApp({ devicePresent: true, revokedOn: "" })
+    assert.doesNotThrow(() =>
+      kernel.onReadRequest(
+        makeEvent(activeApp, {
+          auth: authUser("partner"),
+          headers: { "X-TP-Device": "dev_partner" },
+        })
+      )
+    )
+
+    // A scoped worker is not a users row. Device standing does not apply.
+    const worker = makeRecord("asset_workers", { id: "aw1" })
+    assert.doesNotThrow(() =>
+      kernel.onReadRequest(makeEvent(revokedApp, { auth: worker }))
+    )
+
+    // Legacy password user with no redeemed invite still reads without a device.
+    assert.doesNotThrow(() =>
+      kernel.onReadRequest(
+        makeEvent(revokedApp, {
+          auth: authUser("owner"),
+          headers: {},
+        })
+      )
+    )
+
+    const denorm = readFileSync(join(hooksDir, "denorm.pb.js"), "utf8")
+    for (const hook of [
+      "onRecordsListRequest",
+      "onRecordViewRequest",
+      "onFileDownloadRequest",
+      "onFileTokenRequest",
+      "onRecordAuthRefreshRequest",
+      "onRealtimeSubscribeRequest",
+    ]) {
+      const start = denorm.indexOf(hook)
+      assert.ok(start >= 0, hook + " must be registered in denorm.pb.js")
+      const body = denorm.slice(start, start + 240)
+      assert.match(body, /onReadRequest/, hook + " must call onReadRequest inside the callback")
+    }
+  })
+
+  it("a database error while checking a redeemed invite fails closed", () => {
+    const app = makeTransactionalApp({
+      users: [{ id: "partner", email: "partner@test" }],
+    })
+    app.findFirstRecordByFilter = () => {
+      throw new Error("database is locked")
+    }
+    assert.throws(
+      () => routeCommon.assertActiveDevice(app, "partner", ""),
+      /device revoked or unauthorized/
+    )
+  })
+
+  it("a missing invite row still lets a password user through", () => {
+    const app = makeTransactionalApp({
+      users: [{ id: "owner", email: "owner@test" }],
+    })
+    app.findFirstRecordByFilter = () => {
+      throw new Error("sql: no rows in result set")
+    }
+    assert.doesNotThrow(() => routeCommon.assertActiveDevice(app, "owner", ""))
+  })
 })
 
 describe("postInvite, postRegister, and getReference(currency/USD)", () => {
