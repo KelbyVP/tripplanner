@@ -1,14 +1,16 @@
 #include "CatalogRemote.h"
 
-#include "store/CatalogSyncMarks.h"
-
 #include "ArtworkEnsure.h"
+#include "AssetAuthenticator.h"
 #include "AssetDescriptor.h"
 #include "AssetLoginPool.h"
 #include "AssetReplyRouter.h"
 #include "CurrencyConverterService.h"
+#include "OnboardingService.h"
 #include "PasswordGrant.h"
 #include "RecordId.h"
+#include "conflict/ContestedSheetModel.h"
+#include "store/CatalogSyncMarks.h"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -18,6 +20,7 @@
 #include <QSet>
 #include <QStringList>
 #include <QUrlQuery>
+#include <QVariantMap>
 
 namespace {
 
@@ -30,8 +33,6 @@ bool replyFailed(const ArtworkReply &reply, QString *why)
     return true;
 }
 
-/// A catalog list page is a 2xx body. `replyFailed` treats a redirect as
-/// success, and a redirect is not a page of rows.
 bool listPageFailed(const ArtworkReply &reply, QString *why)
 {
     if (reply.status >= 200 && reply.status < 300)
@@ -49,9 +50,6 @@ QDate parsePbIsoDate(const QString &raw)
     return QDate::fromString(trimmed.left(10), Qt::ISODate);
 }
 
-/// True when the store is now showing a different scope than the one the id
-/// set was snapshotted from. The store reload itself is not a user edit, so the
-/// caller re-snapshots and returns without pushing or deleting remote rows.
 template <typename Entry>
 bool scopeReloaded(const QString &scope, QString *knownScope, QSet<QString> *knownIds,
                    const QVector<Entry> &entries)
@@ -65,12 +63,6 @@ bool scopeReloaded(const QString &scope, QString *knownScope, QSet<QString> *kno
     return true;
 }
 
-/// A pulled row may replace the local one.
-///
-/// The local row wins while it still has an unpushed edit, while it is
-/// tombstoned, or while this device is waiting for a pull to echo a push the
-/// server has not yet shown back. A strictly newer `updated` stamp is a write
-/// from somewhere else and may land.
 bool catalogRemoteWins(bool localExists, bool sameContent, bool dirty, bool tombstoned,
                        bool awaitingEcho, const QString &localUpdated,
                        const QString &remoteUpdated)
@@ -93,9 +85,6 @@ bool catalogRemoteWins(bool localExists, bool sameContent, bool dirty, bool tomb
     return remoteUpdated > localUpdated;
 }
 
-/// A legacy row has no known relation to the server. The first refresh compares
-/// it and does not let the server copy replace the local one. Returns true when
-/// the caller must keep the local row.
 bool holdLegacyRow(CatalogSyncMarks marks, const QString &id, bool exists, bool sameContent,
                    const QString &remoteUpdated)
 {
@@ -105,7 +94,6 @@ bool holdLegacyRow(CatalogSyncMarks marks, const QString &id, bool exists, bool 
     return true;
 }
 
-/// Legacy rows the successful list did not include must be created.
 void finishLegacyPull(CatalogSyncMarks marks, const QStringList &localIds,
                       const QSet<QString> &remoteIds)
 {
@@ -116,8 +104,6 @@ void finishLegacyPull(CatalogSyncMarks marks, const QStringList &localIds,
     }
 }
 
-/// Applies one push answer to the ledger. True when another push has to follow
-/// (a newer edit, a delete that won the race, or a create the server already had).
 bool settleCatalogWrite(CatalogSyncMarks marks, const QString &id, int generation, bool update,
                         const ArtworkReply &reply)
 {
@@ -138,6 +124,118 @@ bool settleCatalogWrite(CatalogSyncMarks marks, const QString &id, int generatio
     return false;
 }
 
+QString inflightKey(QChar kind, const QString &id)
+{
+    return QString(kind) + QLatin1Char(':') + id;
+}
+
+template <typename Entry>
+QSet<QString> snapshotCleanAckedIds(const QVector<Entry> &entries, CatalogSyncMarks marks)
+{
+    QSet<QString> out;
+    for (const Entry &entry : entries) {
+        if (entry.id.isEmpty())
+            continue;
+        if (marks.acked(entry.id) && !marks.dirty(entry.id)
+            && !marks.tombstoned(entry.id) && !marks.legacy(entry.id)
+            && !marks.awaitingEcho(entry.id)) {
+            out.insert(entry.id);
+        }
+    }
+    return out;
+}
+
+void reportCatalogConflictToSheet(const QString &collection, const QString &id,
+                                  const QString &remoteUpdated,
+                                  const QJsonObject &localComparable,
+                                  const QJsonObject &remoteComparable,
+                                  const QJsonObject &rawRemote)
+{
+    ContestedSheetModel *sheet = ContestedSheetModel::installed();
+    if (!sheet)
+        return;
+
+    QSet<QString> allKeys;
+    for (auto it = localComparable.constBegin(); it != localComparable.constEnd(); ++it)
+        allKeys.insert(it.key());
+    for (auto it = remoteComparable.constBegin(); it != remoteComparable.constEnd(); ++it)
+        allKeys.insert(it.key());
+
+    QStringList contested;
+    QJsonArray conflicts;
+    const QString entityRef = collection + QLatin1Char('/') + id;
+    QString remoteBy = rawRemote.value(QStringLiteral("updated_by")).toString().trimmed();
+    if (remoteBy.isEmpty())
+        remoteBy = rawRemote.value(QStringLiteral("created_by")).toString().trimmed();
+    if (remoteBy.isEmpty())
+        remoteBy = QStringLiteral("co-traveler");
+    const QString localAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+
+    for (const QString &field : allKeys) {
+        if (field == QLatin1String("id") || field == QLatin1String("tripId")
+            || field == QLatin1String("trip") || field == QLatin1String("fixtureKey")
+            || field == QLatin1String("scope")) {
+            continue;
+        }
+        const QJsonValue localVal = localComparable.value(field);
+        const QJsonValue remoteVal = remoteComparable.value(field);
+        if (localVal == remoteVal)
+            continue;
+        contested.append(field);
+
+        QJsonObject vLocal;
+        vLocal.insert(QStringLiteral("field"), field);
+        vLocal.insert(QStringLiteral("by"), QStringLiteral("this device"));
+        vLocal.insert(QStringLiteral("at"), localAt);
+        vLocal.insert(QStringLiteral("value"), localVal);
+
+        QJsonObject vRemote;
+        vRemote.insert(QStringLiteral("field"), field);
+        vRemote.insert(QStringLiteral("by"), remoteBy);
+        vRemote.insert(QStringLiteral("at"), remoteUpdated);
+        vRemote.insert(QStringLiteral("value"), remoteVal);
+
+        QJsonObject conflictRow;
+        conflictRow.insert(QStringLiteral("entity_ref"), entityRef);
+        conflictRow.insert(QStringLiteral("field"), field);
+        conflictRow.insert(QStringLiteral("resolution"), QString());
+        conflictRow.insert(QStringLiteral("versions"), QJsonArray{vLocal, vRemote});
+        conflicts.append(conflictRow);
+    }
+    if (contested.isEmpty())
+        return;
+
+    contested.sort();
+    QJsonObject row = remoteComparable;
+    row.insert(QStringLiteral("id"), id);
+    row.insert(QStringLiteral("rev"), rawRemote.value(QStringLiteral("rev")).toInt(1));
+    row.insert(QStringLiteral("contested_fields"), QJsonArray::fromStringList(contested));
+    sheet->load(collection, row, conflicts);
+}
+
+QJsonObject occasionComparable(const DayEventEntry &ev)
+{
+    return QJsonObject{
+        {QStringLiteral("date"), ev.date.toString(Qt::ISODate)},
+        {QStringLiteral("start"), ev.start},
+        {QStringLiteral("label"), ev.name},
+        {QStringLiteral("note"), ev.note},
+        {QStringLiteral("detail"), ev.detail},
+        {QStringLiteral("kind"), ev.kind},
+    };
+}
+
+QJsonObject expenseComparable(const ExpenseEntry &ex)
+{
+    return QJsonObject{
+        {QStringLiteral("date"), ex.date.toString(Qt::ISODate)},
+        {QStringLiteral("amount"), ex.amount},
+        {QStringLiteral("currency"), ex.currency},
+        {QStringLiteral("note"), ex.note},
+        {QStringLiteral("split_rule"), ex.splitRule},
+    };
+}
+
 } // namespace
 
 CatalogRemote::CatalogRemote(QObject *parent)
@@ -150,8 +248,28 @@ CatalogRemote::~CatalogRemote() = default;
 void CatalogRemote::setTransport(IAssetTransport *transport)
 {
     m_router.reset();
-    if (transport)
+    if (transport) {
         m_router = std::make_unique<AssetReplyRouter>(*transport);
+        m_router->setDeviceIdProvider([] { return OnboardingService::storedDeviceId(); });
+        m_router->setUnauthorizedRefreshHandler(
+            [this](const QString &failedBearer,
+                   std::function<void(const QString &freshBearer)> done) {
+                if (!m_password.isEmpty() && m_pool) {
+                    if (done)
+                        done(QString());
+                    return;
+                }
+                AssetAuthenticator::refreshBearer(
+                    *m_router, m_baseUrl, failedBearer,
+                    [this, done = std::move(done)](const QString &newToken, const QString &,
+                                                   int status, const QString &) {
+                        if (status == 200 && !newToken.isEmpty())
+                            m_refreshedBearer = newToken;
+                        if (done)
+                            done(status == 200 ? newToken : QString());
+                    });
+            });
+    }
 }
 
 void CatalogRemote::setLoginPool(AssetLoginPool *pool)
@@ -163,6 +281,7 @@ void CatalogRemote::setBaseUrl(const QString &baseUrl)
 {
     m_baseUrl = baseUrl.trimmed();
     m_cachedScopeId.clear();
+    m_availableScopes.clear();
 }
 
 void CatalogRemote::setIdentity(const QString &email, const QString &password)
@@ -174,6 +293,7 @@ void CatalogRemote::setIdentity(const QString &email, const QString &password)
 void CatalogRemote::setBearerFallback(std::function<QString()> fn)
 {
     m_bearerFallback = std::move(fn);
+    m_refreshedBearer.clear();
 }
 
 void CatalogRemote::setScopeFallback(std::function<QString()> fn)
@@ -181,9 +301,58 @@ void CatalogRemote::setScopeFallback(std::function<QString()> fn)
     m_scopeFallback = std::move(fn);
 }
 
+void CatalogRemote::setPersonalScopeHint(std::function<QString()> fn)
+{
+    m_personalScopeHint = std::move(fn);
+}
+
+void CatalogRemote::setActiveWriteScope(const QString &scopeId)
+{
+    m_activeWriteScopeId = scopeId.trimmed();
+    m_cachedScopeId.clear();
+}
+
 bool CatalogRemote::hasEndpoint() const
 {
     return !m_baseUrl.isEmpty() && m_router != nullptr;
+}
+
+bool CatalogRemote::isContestedHold(const QString &key, int currentGen) const
+{
+    auto it = m_contestedGeneration.constFind(key);
+    return it != m_contestedGeneration.constEnd() && it.value() == currentGen;
+}
+
+bool CatalogRemote::checkPatchConflict(const QString &collection, const QString &key,
+                                       const QString &id, int currentGen,
+                                       const QString &baselineUpdated,
+                                       const QJsonObject &localComparable)
+{
+    if (baselineUpdated.isEmpty())
+        return false;
+    const QString seenUpdated = m_lastSeenRemoteUpdated.value(key);
+    if (seenUpdated.isEmpty() || seenUpdated <= baselineUpdated)
+        return false;
+    const QJsonObject remoteComparable = m_lastSeenRemoteComparable.value(key);
+    if (remoteComparable.isEmpty() || remoteComparable == localComparable)
+        return false;
+
+    m_contestedGeneration.insert(key, currentGen);
+    reportCatalogConflictToSheet(collection, id, seenUpdated, localComparable,
+                                 remoteComparable, m_lastSeenRemoteRaw.value(key));
+    return true;
+}
+
+void CatalogRemote::notePullConflict(const QString &collection, const QString &key,
+                                     const QString &id, int currentGen,
+                                     const QString &remoteUpdated,
+                                     const QJsonObject &localComparable,
+                                     const QJsonObject &remoteComparable,
+                                     const QJsonObject &rawRemote)
+{
+    m_contestedGeneration.insert(key, currentGen);
+    reportCatalogConflictToSheet(collection, id, remoteUpdated, localComparable,
+                                 remoteComparable, rawRemote);
 }
 
 void CatalogRemote::syncStoreSnapshots()
@@ -309,10 +478,29 @@ void CatalogRemote::withAuth(
         return;
     }
     if (m_password.isEmpty() || !m_pool) {
-        const QString jwt = m_bearerFallback ? m_bearerFallback().trimmed() : QString();
+        const QString jwt = !m_refreshedBearer.isEmpty()
+            ? m_refreshedBearer
+            : (m_bearerFallback ? m_bearerFallback().trimmed() : QString());
         if (jwt.isEmpty()) {
             if (next)
                 next({}, false, QStringLiteral("not authenticated"));
+            return;
+        }
+        if (AssetAuthenticator::bearerNeedsRefresh(jwt)) {
+            const QPointer<CatalogRemote> self(this);
+            AssetAuthenticator::refreshBearer(
+                *m_router, m_baseUrl, jwt,
+                [self, next](const QString &newToken, const QString &,
+                             int status, const QString &err) {
+                    if (!self || status != 200 || newToken.isEmpty()) {
+                        if (next)
+                            next({}, false, err.isEmpty() ? QStringLiteral("token refresh failed") : err);
+                        return;
+                    }
+                    self->m_refreshedBearer = newToken;
+                    if (next)
+                        next(newToken, true, {});
+                });
             return;
         }
         if (next)
@@ -358,15 +546,29 @@ void CatalogRemote::withAuth(
 }
 
 void CatalogRemote::withAuthAndScope(
+    const QString &forTripId,
     std::function<void(const QString &bearer, const QString &scopeId,
                        bool ok, const QString &error)> next)
 {
     const QPointer<CatalogRemote> self(this);
-    withAuth([self, next](const QString &bearer, bool ok, const QString &error) {
+    withAuth([self, forTripId, next](const QString &bearer, bool ok, const QString &error) {
         if (!self || !ok) {
             if (next)
                 next({}, {}, false, error);
             return;
+        }
+        if (!self->m_activeWriteScopeId.isEmpty()) {
+            if (next)
+                next(bearer, self->m_activeWriteScopeId, true, {});
+            return;
+        }
+        if (!forTripId.isEmpty()) {
+            const QString knownTripScope = self->m_tripScopeByTripId.value(forTripId).trimmed();
+            if (!knownTripScope.isEmpty()) {
+                if (next)
+                    next(bearer, knownTripScope, true, {});
+                return;
+            }
         }
         const QString explicitScope = self->m_scopeFallback ? self->m_scopeFallback().trimmed() : QString();
         if (!explicitScope.isEmpty()) {
@@ -383,25 +585,85 @@ void CatalogRemote::withAuthAndScope(
         QUrlQuery q;
         q.addQueryItem(QStringLiteral("perPage"), QStringLiteral("50"));
         url.setQuery(q);
-        self->m_router->get(url, bearer, [self, bearer, next](const ArtworkReply &reply) {
+        self->m_router->get(url, bearer, [self, bearer, forTripId, next](const ArtworkReply &reply) {
             if (!self)
                 return;
+            const QString personalHint = self->m_personalScopeHint
+                ? self->m_personalScopeHint().trimmed()
+                : QString();
             QString why;
             if (replyFailed(reply, &why)) {
+                if (!personalHint.isEmpty()) {
+                    if (next)
+                        next(bearer, personalHint, true, {});
+                    return;
+                }
                 if (next)
                     next({}, {}, false, why);
                 return;
             }
             const QJsonArray items = QJsonDocument::fromJson(reply.body).object()
                                          .value(QStringLiteral("items")).toArray();
-            QString picked;
+
+            QString activeTripScope;
+            if (!forTripId.isEmpty())
+                activeTripScope = self->m_tripScopeByTripId.value(forTripId).trimmed();
+            else if (self->m_trips && !self->m_trips->lastTripId().isEmpty())
+                activeTripScope = self->m_tripScopeByTripId.value(self->m_trips->lastTripId()).trimmed();
+
+            QVariantList scopesOut;
+            QString matchedTripScope;
+            QString bestSharedScope;
+            int bestSharedMembers = 1;
+            QString personalScopeFound;
+            QString firstScope;
+
             for (const QJsonValue &v : items) {
-                const QString id = v.toObject().value(QStringLiteral("id")).toString().trimmed();
-                if (!id.isEmpty()) {
-                    picked = id;
-                    break;
+                const QJsonObject obj = v.toObject();
+                const QString id = obj.value(QStringLiteral("id")).toString().trimmed();
+                if (id.isEmpty())
+                    continue;
+                if (firstScope.isEmpty())
+                    firstScope = id;
+
+                const QJsonArray members = obj.value(QStringLiteral("members")).toArray();
+                const QJsonArray editors = obj.value(QStringLiteral("editors")).toArray();
+                const QJsonArray owners = obj.value(QStringLiteral("owners")).toArray();
+                const int memberCount = static_cast<int>(members.size());
+                const bool isShared = (memberCount > 1)
+                    || (!personalHint.isEmpty() && id != personalHint && memberCount >= 1);
+                const bool writable = !editors.isEmpty() || !owners.isEmpty() || memberCount == 0;
+
+                QVariantMap entry;
+                entry.insert(QStringLiteral("id"), id);
+                entry.insert(QStringLiteral("label"), obj.value(QStringLiteral("label")).toString());
+                entry.insert(QStringLiteral("memberCount"), memberCount);
+                entry.insert(QStringLiteral("isShared"), memberCount > 1);
+                scopesOut.append(entry);
+
+                if (!activeTripScope.isEmpty() && id == activeTripScope && writable)
+                    matchedTripScope = id;
+                if (memberCount > bestSharedMembers && writable) {
+                    bestSharedMembers = memberCount;
+                    bestSharedScope = id;
+                } else if (bestSharedScope.isEmpty() && isShared && memberCount > 1) {
+                    bestSharedScope = id;
                 }
+                if (!personalHint.isEmpty() && id == personalHint)
+                    personalScopeFound = id;
             }
+
+            self->m_availableScopes = scopesOut;
+            emit self->availableScopesChanged();
+
+            QString picked = matchedTripScope;
+            if (picked.isEmpty())
+                picked = bestSharedScope;
+            if (picked.isEmpty())
+                picked = !personalScopeFound.isEmpty() ? personalScopeFound : personalHint;
+            if (picked.isEmpty())
+                picked = firstScope;
+
             if (picked.isEmpty()) {
                 if (next)
                     next({}, {}, false, QStringLiteral("no accessible scope"));
@@ -413,15 +675,6 @@ void CatalogRemote::withAuthAndScope(
         });
     });
 }
-
-namespace {
-
-QString inflightKey(QChar kind, const QString &id)
-{
-    return QString(kind) + QLatin1Char(':') + id;
-}
-
-} // namespace
 
 void CatalogRemote::pushOutstanding()
 {
@@ -457,10 +710,11 @@ void CatalogRemote::pushOutstandingTrips()
         if (!marks.dirty(trip.id))
             continue;
         const QString key = inflightKey(QLatin1Char('t'), trip.id);
-        if (m_syncInFlight.contains(key))
+        const int gen = marks.generation(trip.id);
+        if (m_syncInFlight.contains(key) || isContestedHold(key, gen))
             continue;
         m_syncInFlight.insert(key);
-        sendTrip(trip, marks.acked(trip.id), marks.generation(trip.id));
+        sendTrip(trip, marks.acked(trip.id), gen);
     }
 }
 
@@ -490,10 +744,11 @@ void CatalogRemote::pushOutstandingSegments()
         if (!marks.dirty(segment.id))
             continue;
         const QString key = inflightKey(QLatin1Char('s'), segment.id);
-        if (m_syncInFlight.contains(key))
+        const int gen = marks.generation(segment.id);
+        if (m_syncInFlight.contains(key) || isContestedHold(key, gen))
             continue;
         m_syncInFlight.insert(key);
-        sendSegment(segment, marks.acked(segment.id), marks.generation(segment.id));
+        sendSegment(segment, marks.acked(segment.id), gen);
     }
 }
 
@@ -523,10 +778,11 @@ void CatalogRemote::pushOutstandingEvents()
         if (!marks.dirty(event.id))
             continue;
         const QString key = inflightKey(QLatin1Char('e'), event.id);
-        if (m_syncInFlight.contains(key))
+        const int gen = marks.generation(event.id);
+        if (m_syncInFlight.contains(key) || isContestedHold(key, gen))
             continue;
         m_syncInFlight.insert(key);
-        sendEvent(event, marks.acked(event.id), marks.generation(event.id));
+        sendEvent(event, marks.acked(event.id), gen);
     }
 }
 
@@ -556,10 +812,11 @@ void CatalogRemote::pushOutstandingExpenses()
         if (!marks.dirty(expense.id))
             continue;
         const QString key = inflightKey(QLatin1Char('x'), expense.id);
-        if (m_syncInFlight.contains(key))
+        const int gen = marks.generation(expense.id);
+        if (m_syncInFlight.contains(key) || isContestedHold(key, gen))
             continue;
         m_syncInFlight.insert(key);
-        sendExpense(expense, marks.acked(expense.id), marks.generation(expense.id));
+        sendExpense(expense, marks.acked(expense.id), gen);
     }
 }
 
@@ -579,14 +836,21 @@ void CatalogRemote::sendTrip(const TripCatalogEntry &trip, bool update, int gene
     const QString key = inflightKey(QLatin1Char('t'), trip.id);
     const QString scopeAtSend = m_trips ? m_trips->scopeId() : QString();
     const QPointer<CatalogRemote> self(this);
-    auto finish = [self, key, trip, update, generation, scopeAtSend, done](bool ok, const QString &error,
-                                                                           const ArtworkReply *reply) {
+    auto finish = [self, key, trip, update, generation, scopeAtSend, done](
+                      bool ok, const QString &error, const ArtworkReply *reply) {
         if (!self)
             return;
         self->m_syncInFlight.remove(key);
         bool follow = false;
         if (self->m_trips && self->m_trips->scopeId() == scopeAtSend && reply
             && (ok || reply->status == 400)) {
+            if (ok) {
+                const QString updated = QJsonDocument::fromJson(reply->body).object()
+                                            .value(QStringLiteral("updated")).toString();
+                if (!updated.isEmpty())
+                    self->m_lastSeenRemoteUpdated.insert(key, updated);
+                self->m_contestedGeneration.remove(key);
+            }
             follow = settleCatalogWrite(self->m_trips->syncMarks(), trip.id, generation, update, *reply);
         }
         if (done)
@@ -599,8 +863,14 @@ void CatalogRemote::sendTrip(const TripCatalogEntry &trip, bool update, int gene
         finish(false, QStringLiteral("non-syncable trip id"), nullptr);
         return;
     }
-    withAuthAndScope([self, trip, update, finish](const QString &bearer, const QString &scopeId,
-                                                  bool ok, const QString &error) {
+    if (update && m_trips
+        && checkPatchConflict(QStringLiteral("trips"), key, trip.id, generation,
+                              m_trips->syncMarks().updated(trip.id), trip.toJson())) {
+        finish(false, QStringLiteral("concurrent edit conflict"), nullptr);
+        return;
+    }
+    withAuthAndScope(trip.id, [self, trip, update, finish](const QString &bearer, const QString &scopeId,
+                                                           bool ok, const QString &error) {
         if (!self || !ok) {
             finish(false, error, nullptr);
             return;
@@ -656,6 +926,13 @@ void CatalogRemote::sendSegment(const SegmentCatalogEntry &segment, bool update,
         bool follow = false;
         if (self->m_segments && self->m_segments->scopeId() == scopeAtSend && reply
             && (ok || reply->status == 400)) {
+            if (ok) {
+                const QString updated = QJsonDocument::fromJson(reply->body).object()
+                                            .value(QStringLiteral("updated")).toString();
+                if (!updated.isEmpty())
+                    self->m_lastSeenRemoteUpdated.insert(key, updated);
+                self->m_contestedGeneration.remove(key);
+            }
             follow = settleCatalogWrite(self->m_segments->syncMarks(), segment.id, generation, update,
                                         *reply);
         }
@@ -669,8 +946,15 @@ void CatalogRemote::sendSegment(const SegmentCatalogEntry &segment, bool update,
         finish(false, QStringLiteral("non-syncable segment id"), nullptr);
         return;
     }
-    withAuthAndScope([self, segment, update, finish](const QString &bearer, const QString &scopeId,
-                                                     bool ok, const QString &error) {
+    if (update && m_segments
+        && checkPatchConflict(QStringLiteral("segments"), key, segment.id, generation,
+                              m_segments->syncMarks().updated(segment.id), segment.toJson())) {
+        finish(false, QStringLiteral("concurrent edit conflict"), nullptr);
+        return;
+    }
+    withAuthAndScope(segment.tripId, [self, segment, update, finish](
+                                         const QString &bearer, const QString &scopeId,
+                                         bool ok, const QString &error) {
         if (!self || !ok) {
             finish(false, error, nullptr);
             return;
@@ -783,6 +1067,13 @@ void CatalogRemote::sendEvent(const DayEventEntry &event, bool update, int gener
         bool follow = false;
         if (self->m_events && self->m_events->scopeId() == scopeAtSend && reply
             && (ok || reply->status == 400)) {
+            if (ok) {
+                const QString updated = QJsonDocument::fromJson(reply->body).object()
+                                            .value(QStringLiteral("updated")).toString();
+                if (!updated.isEmpty())
+                    self->m_lastSeenRemoteUpdated.insert(key, updated);
+                self->m_contestedGeneration.remove(key);
+            }
             follow = settleCatalogWrite(self->m_events->syncMarks(), event.id, generation, update,
                                         *reply);
         }
@@ -796,8 +1087,15 @@ void CatalogRemote::sendEvent(const DayEventEntry &event, bool update, int gener
         finish(false, QStringLiteral("non-syncable day event"), nullptr);
         return;
     }
-    withAuthAndScope([self, event, update, finish](const QString &bearer, const QString &scopeId,
-                                                   bool ok, const QString &error) {
+    if (update && m_events
+        && checkPatchConflict(QStringLiteral("occasions"), key, event.id, generation,
+                              m_events->syncMarks().updated(event.id), occasionComparable(event))) {
+        finish(false, QStringLiteral("concurrent edit conflict"), nullptr);
+        return;
+    }
+    withAuthAndScope(event.tripId, [self, event, update, finish](
+                                       const QString &bearer, const QString &scopeId,
+                                       bool ok, const QString &error) {
         if (!self || !ok) {
             finish(false, error, nullptr);
             return;
@@ -838,9 +1136,6 @@ void CatalogRemote::sendEvent(const DayEventEntry &event, bool update, int gener
     });
 }
 
-/// 404 means the row is already gone, which is a successful delete. The
-/// tombstone is dropped only when it is still one, so an undo during the
-/// delete keeps the mark the undo wrote. Any other failure leaves it.
 template <typename Store>
 void finishCatalogDelete(Store *store, const QString &id, const ArtworkReply &reply,
                          const std::function<void(bool, const QString &)> &done)
@@ -955,6 +1250,13 @@ void CatalogRemote::sendExpense(const ExpenseEntry &expense, bool update, int ge
         bool follow = false;
         if (self->m_expenses && self->m_expenses->scopeId() == scopeAtSend && reply
             && (ok || reply->status == 400)) {
+            if (ok) {
+                const QString updated = QJsonDocument::fromJson(reply->body).object()
+                                            .value(QStringLiteral("updated")).toString();
+                if (!updated.isEmpty())
+                    self->m_lastSeenRemoteUpdated.insert(key, updated);
+                self->m_contestedGeneration.remove(key);
+            }
             follow = settleCatalogWrite(self->m_expenses->syncMarks(), expense.id, generation, update,
                                         *reply);
         }
@@ -968,8 +1270,15 @@ void CatalogRemote::sendExpense(const ExpenseEntry &expense, bool update, int ge
         finish(false, QStringLiteral("non-syncable expense"), nullptr);
         return;
     }
-    withAuthAndScope([self, expense, update, finish](const QString &bearer, const QString &scopeId,
-                                                     bool ok, const QString &error) {
+    if (update && m_expenses
+        && checkPatchConflict(QStringLiteral("expenses"), key, expense.id, generation,
+                              m_expenses->syncMarks().updated(expense.id), expenseComparable(expense))) {
+        finish(false, QStringLiteral("concurrent edit conflict"), nullptr);
+        return;
+    }
+    withAuthAndScope(expense.tripId, [self, expense, update, finish](
+                                         const QString &bearer, const QString &scopeId,
+                                         bool ok, const QString &error) {
         if (!self || !ok) {
             finish(false, error, nullptr);
             return;
@@ -1044,18 +1353,8 @@ void CatalogRemote::deleteRemoteExpense(const QString &expenseId,
 
 namespace {
 
-/// 200 rows a page. Fifty pages is 10,000 rows in one collection. Past that
-/// the server is not a catalog we can apply: a prefix would drop tombstones
-/// whose ids sit on a page we never got.
 constexpr int kCatalogListPageCap = 50;
 
-/// One PocketBase list, walked page by page. Trips, segments, occasions, and
-/// expenses all use this. The page counter is the page we asked for. A server
-/// that answers every request with `"page": 1` cannot keep the walk alive.
-///
-/// Any non-2xx, transport error, or a list that runs past the cap fails the
-/// whole collection. The pages already in hand are thrown away. Applying them
-/// would make a tombstone on a missing page look deleted on the server.
 class CatalogListWalk : public QObject
 {
 public:
@@ -1130,6 +1429,24 @@ void fetchCatalogList(QObject *parent, AssetReplyRouter *router, const QUrl &url
     walk->start();
 }
 
+void applyCurrencyReferenceFacts(const QByteArray &body)
+{
+    const QJsonObject rootObj = QJsonDocument::fromJson(body).object();
+    QJsonArray rows = rootObj.value(QStringLiteral("facts")).toArray();
+    if (rows.isEmpty())
+        rows = rootObj.value(QStringLiteral("items")).toArray();
+    for (const QJsonValue &itemVal : rows) {
+        const QJsonValue val = itemVal.toObject().value(QStringLiteral("value"));
+        if (val.isObject()) {
+            CurrencyConverterService::instance()->applyLiveQuotes(val.toObject());
+            return;
+        }
+    }
+    const QJsonValue directVal = rootObj.value(QStringLiteral("value"));
+    if (directVal.isObject())
+        CurrencyConverterService::instance()->applyLiveQuotes(directVal.toObject());
+}
+
 } // namespace
 
 void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> done)
@@ -1141,249 +1458,400 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                 done(false, error);
             return;
         }
+
+        QSet<QString> prePullTrips;
+        if (self->m_trips) {
+            for (const TripCatalogEntry &t : self->m_trips->trips()) {
+                if (!t.fixtureKey.isEmpty() || t.id.isEmpty())
+                    continue;
+                const CatalogSyncMarks marks = self->m_trips->syncMarks();
+                if (marks.acked(t.id) && !marks.dirty(t.id)
+                    && !marks.tombstoned(t.id) && !marks.legacy(t.id)
+                    && !marks.awaitingEcho(t.id)) {
+                    prePullTrips.insert(t.id);
+                }
+            }
+        }
+        const QSet<QString> prePullSegs = self->m_segments
+            ? snapshotCleanAckedIds(self->m_segments->segments(), self->m_segments->syncMarks())
+            : QSet<QString>{};
+        const QSet<QString> prePullOccs = self->m_events
+            ? snapshotCleanAckedIds(self->m_events->events(), self->m_events->syncMarks())
+            : QSet<QString>{};
+        const QSet<QString> prePullExps = self->m_expenses
+            ? snapshotCleanAckedIds(self->m_expenses->expenses(), self->m_expenses->syncMarks())
+            : QSet<QString>{};
+
         QUrlQuery listQuery;
         listQuery.addQueryItem(QStringLiteral("perPage"), QStringLiteral("200"));
         const QUrl base(self->m_baseUrl);
         fetchCatalogList(
             self, self->m_router.get(), recordsUrl(base, QStringLiteral("trips")), listQuery, bearer,
-            [self, bearer, listQuery, base, done](bool tripsOk, const QJsonArray &remoteTrips,
-                                                  const QString &why) {
-            if (!self)
-                return;
-            if (!tripsOk) {
-                if (done)
-                    done(false, why);
-                return;
-            }
-
-            fetchCatalogList(
-                self, self->m_router.get(), recordsUrl(base, QStringLiteral("segments")), listQuery, bearer,
-                [self, bearer, listQuery, base, remoteTrips, done](bool segsOk, const QJsonArray &remoteSegs,
-                                                                   const QString &) {
+            [self, bearer, listQuery, base, prePullTrips, prePullSegs, prePullOccs, prePullExps, done](
+                bool tripsOk, const QJsonArray &remoteTrips, const QString &why) {
                 if (!self)
                     return;
-                QUrlQuery occQuery = listQuery;
-                occQuery.addQueryItem(QStringLiteral("expand"), QStringLiteral("day"));
+                if (!tripsOk) {
+                    if (done)
+                        done(false, why);
+                    return;
+                }
+
                 fetchCatalogList(
-                    self, self->m_router.get(), recordsUrl(base, QStringLiteral("occasions")), occQuery, bearer,
-                    [self, bearer, base, occQuery, remoteTrips, remoteSegs, segsOk, done](
-                        bool occsOk, const QJsonArray &remoteOccs, const QString &) {
+                    self, self->m_router.get(), recordsUrl(base, QStringLiteral("segments")), listQuery, bearer,
+                    [self, bearer, listQuery, base, remoteTrips, prePullTrips, prePullSegs, prePullOccs, prePullExps, done](
+                        bool segsOk, const QJsonArray &remoteSegs, const QString &) {
                         if (!self)
                             return;
-
-                        auto finishApply = [self, bearer, remoteTrips, remoteSegs, segsOk, remoteOccs, occsOk, done](
-                                               const QJsonArray &remoteExps, bool expsOk) {
-                            if (!self)
-                                return;
-                            self->m_applyingRemote = true;
-                            if (self->m_trips) {
-                                QSet<QString> seen;
-                                for (const QJsonValue &v : remoteTrips) {
-                                    const QJsonObject obj = v.toObject();
-                                    const QString remoteUpdated = obj.value(QStringLiteral("updated")).toString();
-                                    TripCatalogEntry t;
-                                    t.id = obj.value(QStringLiteral("id")).toString();
-                                    if (!t.id.isEmpty())
-                                        seen.insert(t.id);
-                                    t.name = obj.value(QStringLiteral("name")).toString();
-                                    t.kind = obj.value(QStringLiteral("type")).toString();
-                                    t.start = parsePbIsoDate(obj.value(QStringLiteral("start")).toString());
-                                    t.end = parsePbIsoDate(obj.value(QStringLiteral("end")).toString());
-                                    if (t.id.isEmpty() || t.name.isEmpty())
-                                        continue;
-                                    const TripCatalogEntry local = self->m_trips->find(t.id);
-                                    const bool exists = !local.id.isEmpty();
-                                    const CatalogSyncMarks marks = self->m_trips->syncMarks();
-                                    const bool same = exists && local.toJson() == t.toJson();
-                                    if (holdLegacyRow(marks, t.id, exists, same, remoteUpdated))
-                                        continue;
-                                    if (!catalogRemoteWins(exists, same, marks.dirty(t.id),
-                                                           marks.tombstoned(t.id), marks.awaitingEcho(t.id),
-                                                           marks.updated(t.id), remoteUpdated))
-                                        continue;
-                                    self->m_trips->saveTrip(t, CatalogWriteOrigin::Remote, remoteUpdated);
-                                }
-                                QStringList localIds;
-                                for (const TripCatalogEntry &have : self->m_trips->trips())
-                                    localIds.append(have.id);
-                                finishLegacyPull(self->m_trips->syncMarks(), localIds, seen);
-                                self->m_trips->syncMarks().forgetMissingTombstones(seen);
-                            }
-                            if (self->m_segments && segsOk) {
-                                QSet<QString> seen;
-                                for (const QJsonValue &v : remoteSegs) {
-                                    const QJsonObject obj = v.toObject();
-                                    const QString remoteUpdated = obj.value(QStringLiteral("updated")).toString();
-                                    SegmentCatalogEntry s;
-                                    s.id = obj.value(QStringLiteral("id")).toString();
-                                    if (!s.id.isEmpty())
-                                        seen.insert(s.id);
-                                    s.tripId = obj.value(QStringLiteral("trip")).toString();
-                                    s.kind = obj.value(QStringLiteral("kind")).toString();
-                                    s.operatorName = obj.value(QStringLiteral("operator")).toString();
-                                    if (s.operatorName.isEmpty())
-                                        s.operatorName = obj.value(QStringLiteral("vehicle_name")).toString();
-                                    s.start = parsePbIsoDate(obj.value(QStringLiteral("start")).toString());
-                                    s.end = parsePbIsoDate(obj.value(QStringLiteral("end")).toString());
-                                    if (s.id.isEmpty() || s.tripId.isEmpty() || s.kind.isEmpty())
-                                        continue;
-                                    SegmentCatalogEntry local;
-                                    for (const SegmentCatalogEntry &have : self->m_segments->segments()) {
-                                        if (have.id == s.id) {
-                                            local = have;
-                                            break;
-                                        }
-                                    }
-                                    const bool exists = !local.id.isEmpty();
-                                    const CatalogSyncMarks marks = self->m_segments->syncMarks();
-                                    const bool same = exists && local.toJson() == s.toJson();
-                                    if (holdLegacyRow(marks, s.id, exists, same, remoteUpdated))
-                                        continue;
-                                    if (!catalogRemoteWins(exists, same, marks.dirty(s.id),
-                                                           marks.tombstoned(s.id), marks.awaitingEcho(s.id),
-                                                           marks.updated(s.id), remoteUpdated))
-                                        continue;
-                                    self->m_segments->saveSegment(s, CatalogWriteOrigin::Remote, remoteUpdated);
-                                }
-                                QStringList localIds;
-                                for (const SegmentCatalogEntry &have : self->m_segments->segments())
-                                    localIds.append(have.id);
-                                finishLegacyPull(self->m_segments->syncMarks(), localIds, seen);
-                                self->m_segments->syncMarks().forgetMissingTombstones(seen);
-                            }
-                            if (self->m_events && occsOk) {
-                                QSet<QString> seen;
-                                for (const QJsonValue &v : remoteOccs) {
-                                    const QJsonObject obj = v.toObject();
-                                    const QString remoteUpdated = obj.value(QStringLiteral("updated")).toString();
-                                    const QString id = obj.value(QStringLiteral("id")).toString();
-                                    if (!id.isEmpty())
-                                        seen.insert(id);
-                                    const QJsonObject dayObj = obj.value(QStringLiteral("expand")).toObject()
-                                                                   .value(QStringLiteral("day")).toObject();
-                                    const QString tripId = dayObj.value(QStringLiteral("trip")).toString();
-                                    const QDate date = parsePbIsoDate(dayObj.value(QStringLiteral("date")).toString());
-                                    const QString label = obj.value(QStringLiteral("label")).toString();
-                                    if (id.isEmpty() || tripId.isEmpty() || !date.isValid() || label.trimmed().isEmpty())
-                                        continue;
-                                    DayEventEntry ev;
-                                    ev.id = id;
-                                    ev.tripId = tripId;
-                                    ev.date = date;
-                                    ev.start = obj.value(QStringLiteral("start")).toString();
-                                    ev.name = label;
-                                    ev.note = obj.value(QStringLiteral("note")).toString();
-                                    ev.detail = obj.value(QStringLiteral("detail")).toString();
-                                    ev.kind = obj.value(QStringLiteral("kind")).toString(QStringLiteral("other"));
-                                    ev.scope = QStringLiteral("Trip");
-                                    DayEventEntry local;
-                                    for (const DayEventEntry &have : self->m_events->events()) {
-                                        if (have.id == ev.id) {
-                                            local = have;
-                                            break;
-                                        }
-                                    }
-                                    const bool exists = !local.id.isEmpty();
-                                    const CatalogSyncMarks marks = self->m_events->syncMarks();
-                                    const bool same = exists && local.toJson() == ev.toJson();
-                                    if (holdLegacyRow(marks, ev.id, exists, same, remoteUpdated))
-                                        continue;
-                                    if (!catalogRemoteWins(exists, same, marks.dirty(ev.id),
-                                                           marks.tombstoned(ev.id), marks.awaitingEcho(ev.id),
-                                                           marks.updated(ev.id), remoteUpdated))
-                                        continue;
-                                    self->m_events->saveEvent(ev, CatalogWriteOrigin::Remote, remoteUpdated);
-                                }
-                                QStringList localIds;
-                                for (const DayEventEntry &have : self->m_events->events())
-                                    localIds.append(have.id);
-                                finishLegacyPull(self->m_events->syncMarks(), localIds, seen);
-                                self->m_events->syncMarks().forgetMissingTombstones(seen);
-                            }
-                            if (self->m_expenses && expsOk) {
-                                QSet<QString> seen;
-                                for (const QJsonValue &v : remoteExps) {
-                                    const QJsonObject obj = v.toObject();
-                                    const QString remoteUpdated = obj.value(QStringLiteral("updated")).toString();
-                                    ExpenseEntry ex;
-                                    ex.id = obj.value(QStringLiteral("id")).toString();
-                                    if (!ex.id.isEmpty())
-                                        seen.insert(ex.id);
-                                    ex.tripId = obj.value(QStringLiteral("trip")).toString();
-                                    const QJsonObject dayObj = obj.value(QStringLiteral("expand")).toObject()
-                                                                   .value(QStringLiteral("day")).toObject();
-                                    if (ex.tripId.isEmpty())
-                                        ex.tripId = dayObj.value(QStringLiteral("trip")).toString();
-                                    ex.date = parsePbIsoDate(dayObj.value(QStringLiteral("date")).toString());
-                                    if (!ex.date.isValid())
-                                        ex.date = parsePbIsoDate(obj.value(QStringLiteral("created")).toString());
-                                    ex.amount = obj.value(QStringLiteral("amount")).toDouble();
-                                    ex.currency = obj.value(QStringLiteral("currency")).toString().trimmed().toUpper();
-                                    ex.note = obj.value(QStringLiteral("note")).toString();
-                                    ex.splitRule = obj.value(QStringLiteral("split_rule")).toString();
-                                    if (ex.id.isEmpty() || ex.amount <= 0.0 || ex.currency.isEmpty())
-                                        continue;
-                                    ExpenseEntry local;
-                                    for (const ExpenseEntry &have : self->m_expenses->expenses()) {
-                                        if (have.id == ex.id) {
-                                            local = have;
-                                            break;
-                                        }
-                                    }
-                                    const bool exists = !local.id.isEmpty();
-                                    const CatalogSyncMarks marks = self->m_expenses->syncMarks();
-                                    const bool same = exists && local.toJson() == ex.toJson();
-                                    if (holdLegacyRow(marks, ex.id, exists, same, remoteUpdated))
-                                        continue;
-                                    if (!catalogRemoteWins(exists, same, marks.dirty(ex.id),
-                                                           marks.tombstoned(ex.id),
-                                                           marks.awaitingEcho(ex.id), marks.updated(ex.id),
-                                                           remoteUpdated))
-                                        continue;
-                                    self->m_expenses->saveExpense(ex, CatalogWriteOrigin::Remote, remoteUpdated);
-                                }
-                                QStringList localIds;
-                                for (const ExpenseEntry &have : self->m_expenses->expenses())
-                                    localIds.append(have.id);
-                                finishLegacyPull(self->m_expenses->syncMarks(), localIds, seen);
-                                self->m_expenses->syncMarks().forgetMissingTombstones(seen);
-                            }
-                            self->syncStoreSnapshots();
-                            self->m_applyingRemote = false;
-                            self->pushOutstanding();
-
-                            QUrl factsUrl = recordsUrl(QUrl(self->m_baseUrl), QStringLiteral("facts"));
-                            QUrlQuery fq;
-                            fq.addQueryItem(QStringLiteral("filter"),
-                                            QStringLiteral("(subject_ref='currency/USD')"));
-                            fq.addQueryItem(QStringLiteral("perPage"), QStringLiteral("1"));
-                            factsUrl.setQuery(fq);
-                            self->m_router->get(factsUrl, bearer, [done](const ArtworkReply &fReply) {
-                                if (fReply.status >= 200 && fReply.status < 300) {
-                                    const QJsonArray items = QJsonDocument::fromJson(fReply.body).object()
-                                                                 .value(QStringLiteral("items")).toArray();
-                                    if (!items.isEmpty()) {
-                                        const QJsonValue val = items.first().toObject().value(QStringLiteral("value"));
-                                        if (val.isObject())
-                                            CurrencyConverterService::instance()->applyLiveQuotes(val.toObject());
-                                    }
-                                }
-                                if (done)
-                                    done(true, {});
-                            });
-                        };
-
-                        if (!self->m_expenses) {
-                            finishApply(QJsonArray(), false);
-                            return;
-                        }
+                        QUrlQuery occQuery = listQuery;
+                        occQuery.addQueryItem(QStringLiteral("expand"), QStringLiteral("day"));
                         fetchCatalogList(
-                            self, self->m_router.get(), recordsUrl(base, QStringLiteral("expenses")), occQuery,
-                            bearer, [finishApply](bool expsOk, const QJsonArray &remoteExps, const QString &) {
-                                finishApply(remoteExps, expsOk);
+                            self, self->m_router.get(), recordsUrl(base, QStringLiteral("occasions")), occQuery, bearer,
+                            [self, bearer, base, occQuery, remoteTrips, remoteSegs, segsOk,
+                             prePullTrips, prePullSegs, prePullOccs, prePullExps, done](
+                                bool occsOk, const QJsonArray &remoteOccs, const QString &) {
+                                if (!self)
+                                    return;
+
+                                auto finishApply = [self, bearer, remoteTrips, remoteSegs, segsOk,
+                                                    remoteOccs, occsOk, prePullTrips, prePullSegs,
+                                                    prePullOccs, prePullExps, done](
+                                                       const QJsonArray &remoteExps, bool expsOk) {
+                                    if (!self)
+                                        return;
+                                    self->m_applyingRemote = true;
+                                    if (self->m_trips) {
+                                        QSet<QString> seen;
+                                        for (const QJsonValue &v : remoteTrips) {
+                                            const QJsonObject obj = v.toObject();
+                                            const QString remoteUpdated = obj.value(QStringLiteral("updated")).toString();
+                                            const QString remoteScope = obj.value(QStringLiteral("scope")).toString().trimmed();
+                                            TripCatalogEntry t;
+                                            t.id = obj.value(QStringLiteral("id")).toString();
+                                            if (!t.id.isEmpty()) {
+                                                seen.insert(t.id);
+                                                if (!remoteScope.isEmpty())
+                                                    self->m_tripScopeByTripId.insert(t.id, remoteScope);
+                                            }
+                                            t.name = obj.value(QStringLiteral("name")).toString();
+                                            t.kind = obj.value(QStringLiteral("type")).toString();
+                                            t.start = parsePbIsoDate(obj.value(QStringLiteral("start")).toString());
+                                            t.end = parsePbIsoDate(obj.value(QStringLiteral("end")).toString());
+                                            if (t.id.isEmpty() || t.name.isEmpty())
+                                                continue;
+                                            const QString key = inflightKey(QLatin1Char('t'), t.id);
+                                            if (!remoteUpdated.isEmpty()
+                                                && remoteUpdated >= self->m_lastSeenRemoteUpdated.value(key)) {
+                                                self->m_lastSeenRemoteUpdated.insert(key, remoteUpdated);
+                                                self->m_lastSeenRemoteComparable.insert(key, t.toJson());
+                                                self->m_lastSeenRemoteRaw.insert(key, obj);
+                                            }
+
+                                            const TripCatalogEntry local = self->m_trips->find(t.id);
+                                            const bool exists = !local.id.isEmpty();
+                                            const CatalogSyncMarks marks = self->m_trips->syncMarks();
+                                            const bool same = exists && local.toJson() == t.toJson();
+                                            if (holdLegacyRow(marks, t.id, exists, same, remoteUpdated))
+                                                continue;
+                                            const QString baseUpd = marks.updated(t.id);
+                                            if (exists && marks.dirty(t.id) && !same
+                                                && !baseUpd.isEmpty() && !remoteUpdated.isEmpty()
+                                                && remoteUpdated > baseUpd) {
+                                                self->notePullConflict(QStringLiteral("trips"), key, t.id,
+                                                                       marks.generation(t.id), remoteUpdated,
+                                                                       local.toJson(), t.toJson(), obj);
+                                                continue;
+                                            }
+                                            if (!catalogRemoteWins(exists, same, marks.dirty(t.id),
+                                                                   marks.tombstoned(t.id), marks.awaitingEcho(t.id),
+                                                                   baseUpd, remoteUpdated))
+                                                continue;
+                                            self->m_trips->saveTrip(t, CatalogWriteOrigin::Remote, remoteUpdated);
+                                        }
+                                        QStringList localIds;
+                                        QStringList toDeleteLocally;
+                                        for (const TripCatalogEntry &have : self->m_trips->trips()) {
+                                            localIds.append(have.id);
+                                            if (have.fixtureKey.isEmpty() && prePullTrips.contains(have.id)
+                                                && !seen.contains(have.id)) {
+                                                const CatalogSyncMarks marks = self->m_trips->syncMarks();
+                                                if (marks.acked(have.id) && !marks.dirty(have.id)
+                                                    && !marks.tombstoned(have.id)) {
+                                                    toDeleteLocally.append(have.id);
+                                                }
+                                            }
+                                        }
+                                        for (const QString &goneId : toDeleteLocally) {
+                                            self->m_trips->removeTrip(goneId);
+                                            self->m_trips->syncMarks().dropTombstone(goneId);
+                                        }
+                                        finishLegacyPull(self->m_trips->syncMarks(), localIds, seen);
+                                        self->m_trips->syncMarks().forgetMissingTombstones(seen);
+                                    }
+                                    if (self->m_segments && segsOk) {
+                                        QSet<QString> seen;
+                                        for (const QJsonValue &v : remoteSegs) {
+                                            const QJsonObject obj = v.toObject();
+                                            const QString remoteUpdated = obj.value(QStringLiteral("updated")).toString();
+                                            SegmentCatalogEntry s;
+                                            s.id = obj.value(QStringLiteral("id")).toString();
+                                            if (!s.id.isEmpty())
+                                                seen.insert(s.id);
+                                            s.tripId = obj.value(QStringLiteral("trip")).toString();
+                                            s.kind = obj.value(QStringLiteral("kind")).toString();
+                                            s.operatorName = obj.value(QStringLiteral("operator")).toString();
+                                            if (s.operatorName.isEmpty())
+                                                s.operatorName = obj.value(QStringLiteral("vehicle_name")).toString();
+                                            s.start = parsePbIsoDate(obj.value(QStringLiteral("start")).toString());
+                                            s.end = parsePbIsoDate(obj.value(QStringLiteral("end")).toString());
+                                            if (s.id.isEmpty() || s.tripId.isEmpty() || s.kind.isEmpty())
+                                                continue;
+                                            const QString key = inflightKey(QLatin1Char('s'), s.id);
+                                            if (!remoteUpdated.isEmpty()
+                                                && remoteUpdated >= self->m_lastSeenRemoteUpdated.value(key)) {
+                                                self->m_lastSeenRemoteUpdated.insert(key, remoteUpdated);
+                                                self->m_lastSeenRemoteComparable.insert(key, s.toJson());
+                                                self->m_lastSeenRemoteRaw.insert(key, obj);
+                                            }
+
+                                            SegmentCatalogEntry local;
+                                            for (const SegmentCatalogEntry &have : self->m_segments->segments()) {
+                                                if (have.id == s.id) {
+                                                    local = have;
+                                                    break;
+                                                }
+                                            }
+                                            const bool exists = !local.id.isEmpty();
+                                            const CatalogSyncMarks marks = self->m_segments->syncMarks();
+                                            const bool same = exists && local.toJson() == s.toJson();
+                                            if (holdLegacyRow(marks, s.id, exists, same, remoteUpdated))
+                                                continue;
+                                            const QString baseUpd = marks.updated(s.id);
+                                            if (exists && marks.dirty(s.id) && !same
+                                                && !baseUpd.isEmpty() && !remoteUpdated.isEmpty()
+                                                && remoteUpdated > baseUpd) {
+                                                self->notePullConflict(QStringLiteral("segments"), key, s.id,
+                                                                       marks.generation(s.id), remoteUpdated,
+                                                                       local.toJson(), s.toJson(), obj);
+                                                continue;
+                                            }
+                                            if (!catalogRemoteWins(exists, same, marks.dirty(s.id),
+                                                                   marks.tombstoned(s.id), marks.awaitingEcho(s.id),
+                                                                   baseUpd, remoteUpdated))
+                                                continue;
+                                            self->m_segments->saveSegment(s, CatalogWriteOrigin::Remote, remoteUpdated);
+                                        }
+                                        QStringList localIds;
+                                        QStringList toDeleteLocally;
+                                        for (const SegmentCatalogEntry &have : self->m_segments->segments()) {
+                                            localIds.append(have.id);
+                                            if (prePullSegs.contains(have.id) && !seen.contains(have.id)) {
+                                                const CatalogSyncMarks marks = self->m_segments->syncMarks();
+                                                if (marks.acked(have.id) && !marks.dirty(have.id)
+                                                    && !marks.tombstoned(have.id)) {
+                                                    toDeleteLocally.append(have.id);
+                                                }
+                                            }
+                                        }
+                                        for (const QString &goneId : toDeleteLocally) {
+                                            self->m_segments->removeSegment(goneId);
+                                            self->m_segments->syncMarks().dropTombstone(goneId);
+                                        }
+                                        finishLegacyPull(self->m_segments->syncMarks(), localIds, seen);
+                                        self->m_segments->syncMarks().forgetMissingTombstones(seen);
+                                    }
+                                    if (self->m_events && occsOk) {
+                                        QSet<QString> seen;
+                                        for (const QJsonValue &v : remoteOccs) {
+                                            const QJsonObject obj = v.toObject();
+                                            const QString remoteUpdated = obj.value(QStringLiteral("updated")).toString();
+                                            const QString id = obj.value(QStringLiteral("id")).toString();
+                                            if (!id.isEmpty())
+                                                seen.insert(id);
+                                            const QJsonObject dayObj = obj.value(QStringLiteral("expand")).toObject()
+                                                                           .value(QStringLiteral("day")).toObject();
+                                            const QString tripId = dayObj.value(QStringLiteral("trip")).toString();
+                                            const QDate date = parsePbIsoDate(dayObj.value(QStringLiteral("date")).toString());
+                                            const QString label = obj.value(QStringLiteral("label")).toString();
+                                            if (id.isEmpty() || tripId.isEmpty() || !date.isValid() || label.trimmed().isEmpty())
+                                                continue;
+                                            DayEventEntry ev;
+                                            ev.id = id;
+                                            ev.tripId = tripId;
+                                            ev.date = date;
+                                            ev.start = obj.value(QStringLiteral("start")).toString();
+                                            ev.name = label;
+                                            ev.note = obj.value(QStringLiteral("note")).toString();
+                                            ev.detail = obj.value(QStringLiteral("detail")).toString();
+                                            ev.kind = obj.value(QStringLiteral("kind")).toString(QStringLiteral("other"));
+                                            ev.scope = QStringLiteral("Trip");
+
+                                            const QString key = inflightKey(QLatin1Char('e'), ev.id);
+                                            const QJsonObject remoteComp = occasionComparable(ev);
+                                            if (!remoteUpdated.isEmpty()
+                                                && remoteUpdated >= self->m_lastSeenRemoteUpdated.value(key)) {
+                                                self->m_lastSeenRemoteUpdated.insert(key, remoteUpdated);
+                                                self->m_lastSeenRemoteComparable.insert(key, remoteComp);
+                                                self->m_lastSeenRemoteRaw.insert(key, obj);
+                                            }
+
+                                            DayEventEntry local;
+                                            for (const DayEventEntry &have : self->m_events->events()) {
+                                                if (have.id == ev.id) {
+                                                    local = have;
+                                                    break;
+                                                }
+                                            }
+                                            const bool exists = !local.id.isEmpty();
+                                            const CatalogSyncMarks marks = self->m_events->syncMarks();
+                                            const bool same = exists && local.toJson() == ev.toJson();
+                                            if (holdLegacyRow(marks, ev.id, exists, same, remoteUpdated))
+                                                continue;
+                                            const QString baseUpd = marks.updated(ev.id);
+                                            if (exists && marks.dirty(ev.id) && !same
+                                                && !baseUpd.isEmpty() && !remoteUpdated.isEmpty()
+                                                && remoteUpdated > baseUpd) {
+                                                self->notePullConflict(QStringLiteral("occasions"), key, ev.id,
+                                                                       marks.generation(ev.id), remoteUpdated,
+                                                                       occasionComparable(local), remoteComp, obj);
+                                                continue;
+                                            }
+                                            if (!catalogRemoteWins(exists, same, marks.dirty(ev.id),
+                                                                   marks.tombstoned(ev.id), marks.awaitingEcho(ev.id),
+                                                                   baseUpd, remoteUpdated))
+                                                continue;
+                                            self->m_events->saveEvent(ev, CatalogWriteOrigin::Remote, remoteUpdated);
+                                        }
+                                        QStringList localIds;
+                                        QStringList toDeleteLocally;
+                                        for (const DayEventEntry &have : self->m_events->events()) {
+                                            localIds.append(have.id);
+                                            if (prePullOccs.contains(have.id) && !seen.contains(have.id)) {
+                                                const CatalogSyncMarks marks = self->m_events->syncMarks();
+                                                if (marks.acked(have.id) && !marks.dirty(have.id)
+                                                    && !marks.tombstoned(have.id)) {
+                                                    toDeleteLocally.append(have.id);
+                                                }
+                                            }
+                                        }
+                                        for (const QString &goneId : toDeleteLocally) {
+                                            self->m_events->removeEvent(goneId);
+                                            self->m_events->syncMarks().dropTombstone(goneId);
+                                        }
+                                        finishLegacyPull(self->m_events->syncMarks(), localIds, seen);
+                                        self->m_events->syncMarks().forgetMissingTombstones(seen);
+                                    }
+                                    if (self->m_expenses && expsOk) {
+                                        QSet<QString> seen;
+                                        for (const QJsonValue &v : remoteExps) {
+                                            const QJsonObject obj = v.toObject();
+                                            const QString remoteUpdated = obj.value(QStringLiteral("updated")).toString();
+                                            ExpenseEntry ex;
+                                            ex.id = obj.value(QStringLiteral("id")).toString();
+                                            if (!ex.id.isEmpty())
+                                                seen.insert(ex.id);
+                                            ex.tripId = obj.value(QStringLiteral("trip")).toString();
+                                            const QJsonObject dayObj = obj.value(QStringLiteral("expand")).toObject()
+                                                                           .value(QStringLiteral("day")).toObject();
+                                            if (ex.tripId.isEmpty())
+                                                ex.tripId = dayObj.value(QStringLiteral("trip")).toString();
+                                            ex.date = parsePbIsoDate(dayObj.value(QStringLiteral("date")).toString());
+                                            if (!ex.date.isValid())
+                                                ex.date = parsePbIsoDate(obj.value(QStringLiteral("created")).toString());
+                                            ex.amount = obj.value(QStringLiteral("amount")).toDouble();
+                                            ex.currency = obj.value(QStringLiteral("currency")).toString().trimmed().toUpper();
+                                            ex.note = obj.value(QStringLiteral("note")).toString();
+                                            ex.splitRule = obj.value(QStringLiteral("split_rule")).toString();
+                                            if (ex.id.isEmpty() || ex.amount <= 0.0 || ex.currency.isEmpty())
+                                                continue;
+
+                                            const QString key = inflightKey(QLatin1Char('x'), ex.id);
+                                            const QJsonObject remoteComp = expenseComparable(ex);
+                                            if (!remoteUpdated.isEmpty()
+                                                && remoteUpdated >= self->m_lastSeenRemoteUpdated.value(key)) {
+                                                self->m_lastSeenRemoteUpdated.insert(key, remoteUpdated);
+                                                self->m_lastSeenRemoteComparable.insert(key, remoteComp);
+                                                self->m_lastSeenRemoteRaw.insert(key, obj);
+                                            }
+
+                                            ExpenseEntry local;
+                                            for (const ExpenseEntry &have : self->m_expenses->expenses()) {
+                                                if (have.id == ex.id) {
+                                                    local = have;
+                                                    break;
+                                                }
+                                            }
+                                            const bool exists = !local.id.isEmpty();
+                                            const CatalogSyncMarks marks = self->m_expenses->syncMarks();
+                                            const bool same = exists && local.toJson() == ex.toJson();
+                                            if (holdLegacyRow(marks, ex.id, exists, same, remoteUpdated))
+                                                continue;
+                                            const QString baseUpd = marks.updated(ex.id);
+                                            if (exists && marks.dirty(ex.id) && !same
+                                                && !baseUpd.isEmpty() && !remoteUpdated.isEmpty()
+                                                && remoteUpdated > baseUpd) {
+                                                self->notePullConflict(QStringLiteral("expenses"), key, ex.id,
+                                                                       marks.generation(ex.id), remoteUpdated,
+                                                                       expenseComparable(local), remoteComp, obj);
+                                                continue;
+                                            }
+                                            if (!catalogRemoteWins(exists, same, marks.dirty(ex.id),
+                                                                   marks.tombstoned(ex.id),
+                                                                   marks.awaitingEcho(ex.id), baseUpd,
+                                                                   remoteUpdated))
+                                                continue;
+                                            self->m_expenses->saveExpense(ex, CatalogWriteOrigin::Remote, remoteUpdated);
+                                        }
+                                        QStringList localIds;
+                                        QStringList toDeleteLocally;
+                                        for (const ExpenseEntry &have : self->m_expenses->expenses()) {
+                                            localIds.append(have.id);
+                                            if (prePullExps.contains(have.id) && !seen.contains(have.id)) {
+                                                const CatalogSyncMarks marks = self->m_expenses->syncMarks();
+                                                if (marks.acked(have.id) && !marks.dirty(have.id)
+                                                    && !marks.tombstoned(have.id)) {
+                                                    toDeleteLocally.append(have.id);
+                                                }
+                                            }
+                                        }
+                                        for (const QString &goneId : toDeleteLocally) {
+                                            self->m_expenses->removeExpense(goneId);
+                                            self->m_expenses->syncMarks().dropTombstone(goneId);
+                                        }
+                                        finishLegacyPull(self->m_expenses->syncMarks(), localIds, seen);
+                                        self->m_expenses->syncMarks().forgetMissingTombstones(seen);
+                                    }
+                                    self->syncStoreSnapshots();
+                                    self->m_applyingRemote = false;
+                                    self->pushOutstanding();
+
+                                    QUrl refUrl(self->m_baseUrl);
+                                    refUrl.setPath(QStringLiteral("/api/tp/reference"));
+                                    QUrlQuery fq;
+                                    fq.addQueryItem(QStringLiteral("subject_collection"),
+                                                    QStringLiteral("currency"));
+                                    fq.addQueryItem(QStringLiteral("subject_id"),
+                                                    QStringLiteral("USD"));
+                                    refUrl.setQuery(fq);
+                                    self->m_router->get(refUrl, bearer, [done](const ArtworkReply &fReply) {
+                                        if (fReply.status >= 200 && fReply.status < 300)
+                                            applyCurrencyReferenceFacts(fReply.body);
+                                        if (done)
+                                            done(true, {});
+                                    });
+                                };
+
+                                if (!self->m_expenses) {
+                                    finishApply(QJsonArray(), false);
+                                    return;
+                                }
+                                fetchCatalogList(
+                                    self, self->m_router.get(), recordsUrl(base, QStringLiteral("expenses")), occQuery,
+                                    bearer, [finishApply](bool expsOk, const QJsonArray &remoteExps, const QString &) {
+                                        finishApply(remoteExps, expsOk);
+                                    });
                             });
                     });
-                });
             });
     });
 }

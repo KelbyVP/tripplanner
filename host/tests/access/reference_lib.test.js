@@ -42,7 +42,15 @@ describe("decideReferenceRequest", () => {
       "occasions",
       "activities",
       "trips",
+      "currency",
     ])
+    assert.deepEqual(
+      reference.decideReferenceRequest({
+        subject_collection: "currency",
+        subject_id: "USD",
+      }),
+      { collection: "currency", id: "USD", errors: [] }
+    )
   })
 
   it("subjectRef is the one shape subject_ref takes (boundary)", () => {

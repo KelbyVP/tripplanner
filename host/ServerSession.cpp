@@ -24,6 +24,7 @@
 #include "OnboardingViewModel.h"
 #include "OccasionDescriptor.h"
 #include "PackingDescriptor.h"
+#include "PushTokenChannel.h"
 #include "QNetworkArtworkTransport.h"
 #include "SyncPushChannel.h"
 #include "SyncPullChannel.h"
@@ -72,6 +73,7 @@ public:
     std::optional<WriteQueue> writes;
     std::optional<SyncPushChannel> push;
     std::optional<SyncPullChannel> pull;
+    std::optional<PushTokenChannel> pushTokens;
     CatalogRemote catalogRemote;
 
     /// Every channel this session owns. Defect D-16 wires them onto `logins`
@@ -114,6 +116,8 @@ ServerSession::ServerSession(QObject *parent)
         channel->setLoginPool(&m_impl->logins);
         channel->setPipelineLog(&m_impl->pipelineLog);
     }
+    QObject::connect(&m_impl->catalogRemote, &CatalogRemote::availableScopesChanged,
+                     this, &ServerSession::availableScopesChanged);
 }
 
 ServerSession::~ServerSession()
@@ -132,18 +136,24 @@ ServerSession::~ServerSession()
 void ArtworkSession::configureFromEnvironment()
 {
     const AppConfig config = AppConfig::fromEnvironment();
-    const QString url = !config.url.isEmpty() ? config.url : config.travelSyncUrl;
+    const QString envUrl = !config.url.isEmpty() ? config.url : config.travelSyncUrl;
     OnboardingService *onboardingSvc = OnboardingService::instance();
     const QString onboardToken = onboardingSvc ? onboardingSvc->authToken() : QString();
     const QString onboardUser = onboardingSvc ? onboardingSvc->userId() : QString();
     const QString onboardDevice = onboardingSvc ? onboardingSvc->deviceId() : QString();
     const QString onboardHomeScope = onboardingSvc ? onboardingSvc->homeScopeId() : QString();
+    QString url = envUrl;
+    if (url.isEmpty() && onboardingSvc
+        && (onboardingSvc->hasToken() || onboardingSvc->hasExplicitServerUrl())) {
+        url = onboardingSvc->effectiveServerUrl(envUrl);
+    }
     const QString scopeKey = !onboardUser.isEmpty() ? onboardUser : QStringLiteral("default");
     TripGateViewModel::defaultStore()->setScopeId(scopeKey);
     PlanViewModel::defaultSegmentStore()->setScopeId(scopeKey);
     DayEventStore::defaultStore()->setScopeId(scopeKey);
     ExpenseStore::defaultStore()->setScopeId(scopeKey);
     PackItemStore::defaultStore()->setScopeId(scopeKey);
+    TravelItemStore::instance()->setScopeId(scopeKey);
 
     const QString gateTripId = TripGateViewModel::instance()->activeTripId();
     const QString effectiveTripId = !config.tripId.isEmpty()
@@ -225,6 +235,7 @@ void ArtworkSession::configureFromEnvironment()
     const QString effectiveDeviceId = !onboardDevice.isEmpty()
         ? onboardDevice
         : platformServices()->deviceId();
+    TravelItemStore::instance()->configureEndpoint(url, onboardDevice);
     m_impl->writeStore.emplace(appData + QLatin1StringView("/sync/"),
                                DeviceStore::Backend::Sqlite);
     m_impl->writes.emplace(m_impl->writeStore->records(), m_impl->registry,
@@ -244,6 +255,14 @@ void ArtworkSession::configureFromEnvironment()
     SyncWiring::bind(m_impl->transport, m_impl->packing, *m_impl->writeStore, *m_impl->writes,
                      *m_impl->push, *m_impl->pull, m_impl->repository, url);
 
+    m_impl->pushTokens.emplace(m_impl->transport, resolveSyncBearer);
+    m_impl->pushTokens->setBaseUrl(url);
+    m_impl->pushTokens->setDeviceId(onboardDevice);
+    m_impl->pushTokens->setScopeId(onboardHomeScope);
+    m_impl->pushTokens->setWriteQueue(&(*m_impl->writes), &(*m_impl->push));
+    if (!url.isEmpty() && !onboardToken.isEmpty() && !onboardDevice.isEmpty())
+        m_impl->pushTokens->registerFromEnvironment();
+
     // The push channel lives here. A proposal queued by the sheet flushes it.
     // configureFromEnvironment can run again and replace the channel, so the
     // previous connection is dropped before the new one captures this object.
@@ -259,7 +278,7 @@ void ArtworkSession::configureFromEnvironment()
     m_impl->catalogRemote.setBaseUrl(url);
     m_impl->catalogRemote.setIdentity(email, password);
     m_impl->catalogRemote.setBearerFallback(resolveSyncBearer);
-    m_impl->catalogRemote.setScopeFallback([onboardHomeScope]() {
+    m_impl->catalogRemote.setPersonalScopeHint([onboardHomeScope]() {
         if (OnboardingService *svc = OnboardingService::instance()) {
             const QString live = svc->homeScopeId();
             if (!live.isEmpty())
@@ -285,8 +304,11 @@ void ArtworkSession::configureFromEnvironment()
                              const QString nextId = !envTrip.isEmpty()
                                  ? envTrip
                                  : (isPbRecordId(activatedId) ? activatedId : QString());
+                             m_impl->identity.clearIdentitySnapshot();
                              m_impl->identity.setTripId(nextId);
                              m_impl->packing.setTripId(nextId);
+                             m_impl->identity.refresh();
+                             m_impl->repository.refresh();
                              TravelItemStore::instance()->setActiveTripId(activatedId);
                              TravelItemStore::instance()->refreshRemote();
                              if (m_impl->pull)
@@ -330,4 +352,14 @@ AssetChannel *ArtworkSession::channel(const AssetDescriptor &descriptor)
 ITripRepository *ArtworkSession::tripRepository()
 {
     return &m_impl->repository;
+}
+
+QVariantList ArtworkSession::availableWriteScopes() const
+{
+    return m_impl->catalogRemote.availableScopes();
+}
+
+void ArtworkSession::setActiveWriteScope(const QString &scopeId)
+{
+    m_impl->catalogRemote.setActiveWriteScope(scopeId);
 }

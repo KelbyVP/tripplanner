@@ -6,10 +6,13 @@
 #include "SegmentCatalogStore.h"
 #include "TripCatalogStore.h"
 
+#include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QSet>
 #include <QString>
 #include <QUrl>
+#include <QVariantList>
 
 #include <functional>
 #include <memory>
@@ -17,24 +20,6 @@
 class AssetLoginPool;
 class AssetReplyRouter;
 
-/// Bidirectional PocketBase sync for traveler-created trips, Plan segments,
-/// Today diary events, and expenses (`trips`, `segments`, `days`, `occasions`,
-/// `expenses`).
-///
-/// Authenticates via either `AssetLoginPool` (email/password) or the onboarded
-/// traveler's persisted JWT (`bearerFallback`), and resolves the target scope
-/// from `scopeFallback` (`OnboardingService::homeScopeId()`) or the caller's
-/// first editable `scopes` row.
-///
-/// Creates, edits, and deletes all go out. A refresh applies a remote row only
-/// when the local row has no unpushed edit and the snapshot is newer than the
-/// write this device last had acknowledged. A row saved before the ledger
-/// existed is compared on the first refresh and is not replaced. A local delete
-/// is a tombstone: it is pushed, and a later refresh cannot put that row back
-/// while the server still lists it. A delete the server answers with 404 drops
-/// that tombstone at once. Any other failure keeps it, so the delete is sent
-/// again. Refresh reads every page of each collection. One failed page fails
-/// that collection, so a short list cannot drop a tombstone the server still has.
 class CatalogRemote : public QObject
 {
     Q_OBJECT
@@ -49,6 +34,11 @@ public:
     void setIdentity(const QString &email, const QString &password);
     void setBearerFallback(std::function<QString()> fn);
     void setScopeFallback(std::function<QString()> fn);
+    void setPersonalScopeHint(std::function<QString()> fn);
+
+    void setActiveWriteScope(const QString &scopeId);
+    QString activeWriteScope() const { return m_activeWriteScopeId; }
+    QVariantList availableScopes() const { return m_availableScopes; }
 
     void bindStores(TripCatalogStore *trips, SegmentCatalogStore *segments,
                     DayEventStore *events, ExpenseStore *expenses = nullptr);
@@ -70,8 +60,12 @@ public:
                              std::function<void(bool ok, const QString &error)> done = {});
     void refresh(std::function<void(bool ok, const QString &error)> done = {});
 
+signals:
+    void availableScopesChanged();
+
 private:
     void withAuthAndScope(
+        const QString &forTripId,
         std::function<void(const QString &bearer, const QString &scopeId,
                            bool ok, const QString &error)> next);
     void withAuth(
@@ -80,14 +74,22 @@ private:
                          const QString &tripId, const QDate &date,
                          std::function<void(const QString &dayId, const QString &error)> next);
     void syncStoreSnapshots();
-    /// Pushes dirty rows (create or update) and tombstoned deletes. A row
-    /// already in flight is left to its callback, which calls back here if a
-    /// newer edit or a delete arrived while it was out.
     void pushOutstanding();
     void pushOutstandingTrips();
     void pushOutstandingSegments();
     void pushOutstandingEvents();
     void pushOutstandingExpenses();
+    bool isContestedHold(const QString &key, int currentGen) const;
+    bool checkPatchConflict(const QString &collection, const QString &key,
+                            const QString &id, int currentGen,
+                            const QString &baselineUpdated,
+                            const QJsonObject &localComparable);
+    void notePullConflict(const QString &collection, const QString &key,
+                          const QString &id, int currentGen,
+                          const QString &remoteUpdated,
+                          const QJsonObject &localComparable,
+                          const QJsonObject &remoteComparable,
+                          const QJsonObject &rawRemote);
     void sendTrip(const TripCatalogEntry &trip, bool update, int generation,
                   std::function<void(bool ok, const QString &error)> done = {});
     void sendSegment(const SegmentCatalogEntry &segment, bool update, int generation,
@@ -106,9 +108,18 @@ private:
     QString m_baseUrl;
     QString m_email;
     QString m_password;
+    QString m_activeWriteScopeId;
     QString m_cachedScopeId;
+    QString m_refreshedBearer;
+    QVariantList m_availableScopes;
+    QHash<QString, QString> m_tripScopeByTripId;
+    QHash<QString, int> m_contestedGeneration;
+    QHash<QString, QString> m_lastSeenRemoteUpdated;
+    QHash<QString, QJsonObject> m_lastSeenRemoteComparable;
+    QHash<QString, QJsonObject> m_lastSeenRemoteRaw;
     std::function<QString()> m_bearerFallback;
     std::function<QString()> m_scopeFallback;
+    std::function<QString()> m_personalScopeHint;
 
     TripCatalogStore *m_trips{nullptr};
     SegmentCatalogStore *m_segments{nullptr};
@@ -118,14 +129,10 @@ private:
     QSet<QString> m_knownSegmentIds;
     QSet<QString> m_knownEventIds;
     QSet<QString> m_knownExpenseIds;
-    /// Scope each set above was snapshotted from. A `setScopeId` reload changes
-    /// the store's scope, which is not a user delete; comparing these keeps the
-    /// reload path from pushing or deleting remote rows.
     QString m_knownTripScope;
     QString m_knownSegmentScope;
     QString m_knownEventScope;
     QString m_knownExpenseScope;
     bool m_applyingRemote{false};
-    /// One in-flight create, update, or delete per catalog row (`"t:" + id`).
     QSet<QString> m_syncInFlight;
 };

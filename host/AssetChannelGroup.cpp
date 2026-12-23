@@ -44,7 +44,7 @@ bool GroupChannel::groupIsConfigured() const
 {
     if (!m_owner->m_descriptor.group.listUrl)
         return false;
-    return !m_owner->m_baseUrl.isEmpty() && !m_owner->m_password.isEmpty();
+    return !m_owner->m_baseUrl.isEmpty() && m_owner->hasCredentials();
 }
 
 bool GroupChannel::groupCanRun() const
@@ -83,7 +83,7 @@ void GroupChannel::ensureGroup()
 {
     if (!m_owner->m_descriptor.group.listUrl)
         return; // artwork, caption, day identity and occasions carry no group
-    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty())
+    if (m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials())
         return; // K11: an unconfigured build reaches no host and opens no store
     if (!m_owner->m_descriptor.group.actorAllowed(m_owner->m_email)) {
         // K16 step 1. The verdict is read off the login, so the service account
@@ -265,7 +265,7 @@ void GroupChannel::finishGroup()
 
 QString GroupChannel::shareCheckin(const QString &status, bool hasSlack, int slackMinutes)
 {
-    if (!m_owner->m_descriptor.group.createUrl || m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty())
+    if (!m_owner->m_descriptor.group.createUrl || m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials())
         return setShareOutcome(kShareOff);
     if (!m_owner->m_descriptor.group.actorAllowed(m_owner->m_email) || m_owner->m_groupActor == kDenied)
         return setShareOutcome(kDenied);

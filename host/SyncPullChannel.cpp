@@ -1,14 +1,15 @@
 #include "SyncPullChannel.h"
 
+#include "AssetAuthenticator.h"
 #include "AssetChannel.h"
 #include "AssetReplyRouter.h"
+#include "OnboardingService.h"
 
 #include <QJsonDocument>
 #include <QUrl>
 
 namespace {
 
-/// The one route that reads the twinned synced set back (step 3.6 remainder).
 const QLatin1StringView kPullPath("/api/tp/sync/pull");
 
 } // namespace
@@ -102,8 +103,10 @@ void SyncPullChannel::pull()
     if (m_channel->baseUrl().trimmed().isEmpty())
         m_channel->setBaseUrl(effectiveUrl);
 
-    const QString bearer = m_bearer ? m_bearer() : m_channel->token();
-    if (bearer.isEmpty() && m_channel->token().isEmpty() && m_channel->password().isEmpty()) {
+    const QString bearer = !m_refreshedBearer.isEmpty()
+        ? m_refreshedBearer
+        : (m_bearer ? m_bearer() : m_channel->token());
+    if (bearer.isEmpty() && m_channel->token().isEmpty() && !m_channel->hasCredentials()) {
         m_lastError = QStringLiteral("not signed in yet; the writes are still here");
         return;
     }
@@ -121,31 +124,71 @@ void SyncPullChannel::pull()
 
 void SyncPullChannel::pullRoute(const QString &bearer)
 {
-    // Not signed in yet. Nothing was sent, so nothing is owed: the pack pull
-    // authenticated for itself, and the next pull asks the bearer again - a
-    // token the first pull's auth produced is the one it goes out under.
     if (bearer.isEmpty())
         return;
     if (m_routeInFlight)
         return;
 
+    const QString base = !m_baseUrl.trimmed().isEmpty() ? m_baseUrl.trimmed()
+                                                        : m_channel->baseUrl().trimmed();
     if (!m_router) {
-        // Built on first send, from the transport this class was given or the
-        // channel's own - one router for the life of this object, so its
-        // destructor is the one place that disconnects.
         m_router = std::make_unique<AssetReplyRouter>(
             m_transport ? *m_transport : m_channel->transport());
         if (!m_deviceId.isEmpty())
             m_router->setDeviceId(m_deviceId);
+        m_router->setDeviceIdProvider([this]() {
+            return !m_deviceId.isEmpty() ? m_deviceId : OnboardingService::storedDeviceId();
+        });
+        m_router->setUnauthorizedRefreshHandler(
+            [this](const QString &failedBearer,
+                   std::function<void(const QString &freshBearer)> done) {
+                const QString effectiveBase = !m_baseUrl.trimmed().isEmpty()
+                    ? m_baseUrl.trimmed()
+                    : (m_channel ? m_channel->baseUrl().trimmed() : QString());
+                AssetAuthenticator::refreshBearer(
+                    *m_router, effectiveBase, failedBearer,
+                    [this, done = std::move(done)](const QString &newToken, const QString &userId,
+                                                   int status, const QString &) {
+                        if (status == 200 && !newToken.isEmpty()) {
+                            m_refreshedBearer = newToken;
+                            if (m_channel && m_channel->password().isEmpty())
+                                m_channel->setBearerToken(newToken, userId);
+                        }
+                        if (done)
+                            done(status == 200 ? newToken : QString());
+                    });
+            });
     }
 
-    const QString base = !m_baseUrl.trimmed().isEmpty() ? m_baseUrl.trimmed()
-                                                        : m_channel->baseUrl().trimmed();
+    if (AssetAuthenticator::bearerNeedsRefresh(bearer)) {
+        m_routeError.clear();
+        m_routeInFlight = true;
+        AssetAuthenticator::refreshBearer(
+            *m_router, base, bearer,
+            [this, base](const QString &newToken, const QString &userId,
+                         int status, const QString &error) {
+                if (status != 200 || newToken.isEmpty()) {
+                    m_routeInFlight = false;
+                    m_routeError = error.isEmpty()
+                        ? QStringLiteral("token refresh failed; nothing pulled")
+                        : error;
+                    return;
+                }
+                m_refreshedBearer = newToken;
+                if (m_channel && m_channel->password().isEmpty())
+                    m_channel->setBearerToken(newToken, userId);
+                QUrl url(base);
+                url.setPath(QString(kPullPath));
+                m_router->get(url, newToken, [this](ArtworkReply reply) {
+                    finishRoute(reply);
+                });
+            });
+        return;
+    }
+
     QUrl url(base);
     url.setPath(QString(kPullPath));
 
-    // This attempt has an address and a token, so whatever stopped the last
-    // one is answered - the same rule the push channel keeps.
     m_routeError.clear();
     m_routeInFlight = true;
     m_router->get(url, bearer, [this](ArtworkReply reply) {
@@ -170,8 +213,6 @@ void SyncPullChannel::finishRoute(const ArtworkReply &reply)
     const QJsonObject body = QJsonDocument::fromJson(reply.body).object();
     const QJsonArray collections = body.value(QStringLiteral("collections")).toArray();
     if (collections.isEmpty()) {
-        // A 200 whose body says nothing is not "nothing to pull". Dropping the
-        // answer here would report a proxy's error page as an empty sync.
         m_pulled.clear();
         m_pulledDeleted.clear();
         m_pulledNames.clear();

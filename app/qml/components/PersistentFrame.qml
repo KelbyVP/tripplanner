@@ -32,11 +32,12 @@ Column {
 
     visible: Chrome.tripLine.length > 0 || Chrome.scopeLabel.length > 0
              || Chrome.badgeText.length > 0 || Chrome.statusVisible
+             || Chrome.scopeConfirmationLine.length > 0
 
     Item {
         id: topBar
         width: bar.width
-        height: visible ? 34 : 0
+        height: visible ? Math.max(34, Math.ceil(Theme.sp(24))) : 0
         visible: Chrome.tripLine.length > 0 || Chrome.scopeLabel.length > 0
                  || Chrome.badgeText.length > 0
 
@@ -74,6 +75,16 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 10
 
+            Rectangle {
+                objectName: "frameScopeAccent"
+                width: 8
+                height: 8
+                radius: 4
+                anchors.verticalCenter: parent.verticalCenter
+                visible: Chrome.scopeLabel.length > 0
+                color: Chrome.scopeAccentColor
+            }
+
             Text {
                 objectName: "frameScopeChip"
                 text: Chrome.scopeLabel
@@ -81,6 +92,13 @@ Column {
                 color: bar.ink
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(13)
+                MouseArea {
+                    objectName: "frameScopeTap"
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    enabled: Chrome.hasScopeChoice && !Chrome.scopeLocked
+                    onClicked: Chrome.cycleWriteScope()
+                }
             }
 
             // The lock is drawn, not written, so no device can fall back to a
@@ -102,6 +120,13 @@ Column {
                 color: bar.ink
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(12)
+                MouseArea {
+                    objectName: "frameBellTap"
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    enabled: Contested.hasContest
+                    onClicked: Contested.reopen()
+                }
             }
 
             Text {
@@ -127,13 +152,13 @@ Column {
         }
     }
 
-    // app-spec 5.2. Present only when the state is not synced.
+    // app-spec 5.2. Present only when the state is not synced or a write scope was switched.
     Item {
         id: statusStrip
         objectName: "frameStatusStrip"
         width: bar.width
-        height: visible ? 22 : 0
-        visible: Chrome.statusVisible
+        height: visible ? Math.max(22, Math.ceil(Theme.sp(18))) : 0
+        visible: Chrome.statusVisible || Chrome.scopeConfirmationLine.length > 0
 
         Rectangle {
             anchors.fill: parent
@@ -144,7 +169,19 @@ Column {
             anchors.left: parent.left
             anchors.leftMargin: Theme.pageInset
             anchors.verticalCenter: parent.verticalCenter
+            visible: Chrome.scopeConfirmationLine.length === 0
             text: Chrome.statusLine
+            color: bar.statusInk
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(12)
+        }
+
+        Text {
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.pageInset
+            anchors.verticalCenter: parent.verticalCenter
+            visible: Chrome.scopeConfirmationLine.length > 0
+            text: Chrome.scopeConfirmationLine
             color: bar.statusInk
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(12)
@@ -154,12 +191,18 @@ Column {
             id: statusMouseArea
             anchors.fill: parent
             hoverEnabled: true
+            onClicked: {
+                if (Contested.hasContest)
+                    Contested.reopen()
+            }
             ToolTip.visible: containsMouse || pressed
             ToolTip.text: Chrome.syncFault === Chrome.FailedSyncFault
                 ? qsTr("Sync failed: Unable to reach server. Showing cached data.")
                 : (Chrome.syncFault === Chrome.OfflineSyncFault
                     ? qsTr("Offline: Showing cached data.")
-                    : Chrome.statusLine)
+                    : (Chrome.scopeConfirmationLine.length > 0
+                        ? Chrome.scopeConfirmationLine
+                        : Chrome.statusLine))
             ToolTip.delay: 300
         }
     }

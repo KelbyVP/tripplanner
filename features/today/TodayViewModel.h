@@ -103,10 +103,32 @@ public:
     Q_PROPERTY(QString detailHeroSource READ detailHeroSource NOTIFY detailChanged)
     Q_PROPERTY(QString closeLabel READ closeLabel CONSTANT)
     Q_PROPERTY(QString addEventLabel READ addEventLabel CONSTANT)
+    Q_PROPERTY(QString editEventLabel READ editEventLabel CONSTANT)
+    Q_PROPERTY(QString deleteEventLabel READ deleteEventLabel CONSTANT)
     Q_PROPERTY(QString saveEventLabel READ saveEventLabel CONSTANT)
+    Q_PROPERTY(QString emergencyLabel READ emergencyLabel CONSTANT)
+    Q_PROPERTY(QString skinChipLabel READ skinChipLabel NOTIFY skinChipChanged)
     Q_PROPERTY(QString eventTimePlaceholder READ eventTimePlaceholder CONSTANT)
+    Q_PROPERTY(QString eventEndPlaceholder READ eventEndPlaceholder CONSTANT)
     Q_PROPERTY(QString eventTitlePlaceholder READ eventTitlePlaceholder CONSTANT)
     Q_PROPERTY(QString eventNotePlaceholder READ eventNotePlaceholder CONSTANT)
+    Q_PROPERTY(QString eventDressPlaceholder READ eventDressPlaceholder CONSTANT)
+    Q_PROPERTY(QString eventCostPlaceholder READ eventCostPlaceholder CONSTANT)
+    Q_PROPERTY(QString eventBookingRefPlaceholder READ eventBookingRefPlaceholder CONSTANT)
+    Q_PROPERTY(QString cashRequiredLabel READ cashRequiredLabel CONSTANT)
+    Q_PROPERTY(QStringList exposureChoices READ exposureChoices CONSTANT)
+    Q_PROPERTY(QStringList activityLevelChoices READ activityLevelChoices CONSTANT)
+    Q_PROPERTY(bool selectedCanEdit READ selectedCanEdit NOTIFY detailChanged)
+    Q_PROPERTY(QString selectedEventId READ selectedEventId NOTIFY detailChanged)
+    Q_PROPERTY(QString selectedStartHhmm READ selectedStartHhmm NOTIFY detailChanged)
+    Q_PROPERTY(QString selectedEndHhmm READ selectedEndHhmm NOTIFY detailChanged)
+    Q_PROPERTY(QString selectedRawNote READ selectedRawNote NOTIFY detailChanged)
+    Q_PROPERTY(QString selectedDressCode READ selectedDressCode NOTIFY detailChanged)
+    Q_PROPERTY(QString selectedExposure READ selectedExposure NOTIFY detailChanged)
+    Q_PROPERTY(QString selectedActivityLevel READ selectedActivityLevel NOTIFY detailChanged)
+    Q_PROPERTY(QString selectedCost READ selectedCost NOTIFY detailChanged)
+    Q_PROPERTY(QString selectedBookingRef READ selectedBookingRef NOTIFY detailChanged)
+    Q_PROPERTY(bool selectedCashRequired READ selectedCashRequired NOTIFY detailChanged)
     Q_PROPERTY(bool canGoPrev READ canGoPrev NOTIFY journalChanged)
     Q_PROPERTY(bool canGoNext READ canGoNext NOTIFY journalChanged)
     Q_PROPERTY(bool isLiveDay READ isLiveDay NOTIFY journalChanged)
@@ -172,16 +194,50 @@ public:
     QString detailHeroSource() const;
     QString closeLabel() const;
     QString addEventLabel() const { return QStringLiteral("Add event"); }
+    QString editEventLabel() const { return QStringLiteral("Edit"); }
+    QString deleteEventLabel() const { return QStringLiteral("Delete"); }
     QString saveEventLabel() const { return QStringLiteral("Save"); }
+    QString emergencyLabel() const { return QStringLiteral("Emergency"); }
+    QString skinChipLabel() const;
     QString eventTimePlaceholder() const { return QStringLiteral("HH:mm"); }
+    QString eventEndPlaceholder() const { return QStringLiteral("End HH:mm"); }
     QString eventTitlePlaceholder() const { return QStringLiteral("Title"); }
     QString eventNotePlaceholder() const { return QStringLiteral("Note"); }
+    QString eventDressPlaceholder() const { return QStringLiteral("Dress code"); }
+    QString eventCostPlaceholder() const { return QStringLiteral("Cost (e.g. 45 EUR)"); }
+    QString eventBookingRefPlaceholder() const { return QStringLiteral("Booking ref"); }
+    QString cashRequiredLabel() const { return QStringLiteral("Cash required"); }
+    QStringList exposureChoices() const;
+    QStringList activityLevelChoices() const;
+    bool selectedCanEdit() const;
+    QString selectedEventId() const;
+    QString selectedStartHhmm() const;
+    QString selectedEndHhmm() const;
+    QString selectedRawNote() const;
+    QString selectedDressCode() const;
+    QString selectedExposure() const;
+    QString selectedActivityLevel() const;
+    QString selectedCost() const;
+    QString selectedBookingRef() const;
+    bool selectedCashRequired() const;
 
     /// TP-15. Traveler diary write. Empty day stays empty until this is called.
     /// Scope is always trip Scope A (TP-16) — no share-some UI.
     Q_INVOKABLE QString addEvent(const QString &startHhmm, const QString &name,
                                  const QString &note = QString());
+    Q_INVOKABLE QString saveRichEvent(const QString &existingId,
+                                      const QString &startHhmm,
+                                      const QString &endHhmm,
+                                      const QString &name,
+                                      const QString &note,
+                                      const QString &dressCode,
+                                      const QString &exposure,
+                                      const QString &activityLevel,
+                                      const QString &cost,
+                                      const QString &bookingRef,
+                                      bool cashRequired);
     Q_INVOKABLE void removeEvent(const QString &id);
+    Q_INVOKABLE bool deleteSelectedEvent();
 
     Q_INVOKABLE void selectPrevDay();
     Q_INVOKABLE void selectNextDay();
@@ -202,6 +258,7 @@ signals:
     void detailChanged();
     void artworkStateChanged();
     void syncChanged();
+    void skinChipChanged();
 
 private slots:
     void onPollTimeout();

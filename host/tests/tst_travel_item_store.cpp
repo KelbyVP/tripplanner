@@ -210,6 +210,9 @@ private slots:
     void saveItemStampsTheInjectedClock();
     void refreshKeepsANewerLocalRowAndNamesAnHttpError();
     void identityScopeFallsThroughTheDayThenTheLiveDayThenAnyScope();
+    void testOfflineCreateEditedBeforeAckRetriesPostNeverPatch();
+    void testOfflineDeleteTombstoneFlushesOnRefreshAndRemoteDeletePrunesAcked();
+    void testPerUserScopeIdIsolatesLocalStorageFiles();
 };
 
 void TstTravelItemStore::saveItemStampsTheInjectedClock()
@@ -745,10 +748,13 @@ void TstTravelItemStore::testUpdateExistingItemUsesPatch()
 {
     LocalHttpServer http;
     QVERIFY(http.start());
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/collections/trip_items/records"),
+                200, QByteArrayLiteral("{\"id\":\"existing-1\"}"));
     http.script(QStringLiteral("PATCH"), QStringLiteral("/api/collections/trip_items/records/existing-1"),
                 200, QByteArrayLiteral("{}"));
 
     qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    qputenv("TP_SCOPE_ID", "scope-patch-1");
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
 
@@ -758,14 +764,17 @@ void TstTravelItemStore::testUpdateExistingItemUsesPatch()
 
     TravelItem item;
     item.id = QStringLiteral("existing-1");
+    item.scope = QStringLiteral("scope-patch-1");
     item.date = QStringLiteral("2026-09-23");
     item.title = QStringLiteral("First");
     store.saveItem(item);
+    QTRY_VERIFY(store.isItemAcked(QStringLiteral("existing-1")));
 
     item.title = QStringLiteral("Updated");
     store.saveItem(item);
 
     QTRY_VERIFY(http.methodsSeen.contains(QStringLiteral("PATCH /api/collections/trip_items/records/existing-1")));
+    qunsetenv("TP_SCOPE_ID");
     qunsetenv("TP_TRAVEL_SYNC_URL");
 }
 
@@ -1801,6 +1810,150 @@ void TstTravelItemStore::testActiveTripIsolationFiltersItemsAcrossTrips()
     QCOMPARE(store.itemsForDate(QStringLiteral("2026-07-10")).size(), 1);
     QCOMPARE(store.itemsForDate(QStringLiteral("2026-07-10")).first().title,
              QStringLiteral("DL 101: LAX -> ANC"));
+}
+
+void TstTravelItemStore::testOfflineCreateEditedBeforeAckRetriesPostNeverPatch()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/collections/trip_items/records"),
+                503, QByteArrayLiteral("{\"message\":\"offline\"}"));
+
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    qputenv("TP_SCOPE_ID", "scope-offline-1");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("offline_create.json"));
+
+    {
+        TravelItemStore store;
+        store.setStoragePath(path);
+        store.clear();
+
+        TravelItem item;
+        item.id = QStringLiteral("unacked00000001");
+        item.scope = QStringLiteral("scope-offline-1");
+        item.date = QStringLiteral("2026-09-23");
+        item.title = QStringLiteral("Draft 1");
+        store.saveItem(item);
+        QTRY_VERIFY(!http.methodsSeen.isEmpty());
+        QVERIFY(!store.isItemAcked(item.id));
+        QVERIFY(store.isItemDirty(item.id));
+
+        // Edit again while still un-acked: must retry POST, never PATCH an uncreated ID!
+        http.methodsSeen.clear();
+        http.script(QStringLiteral("POST"), QStringLiteral("/api/collections/trip_items/records"),
+                    200, QByteArrayLiteral("{\"id\":\"unacked00000001\"}"));
+        item.title = QStringLiteral("Draft 2");
+        store.saveItem(item);
+        QTRY_VERIFY(store.isItemAcked(item.id));
+        QVERIFY(!store.isItemDirty(item.id));
+        QVERIFY(http.methodsSeen.contains(QStringLiteral("POST /api/collections/trip_items/records")));
+        QVERIFY(!http.methodsSeen.contains(
+            QStringLiteral("PATCH /api/collections/trip_items/records/unacked00000001")));
+    }
+
+    // Reopen from disk and confirm acked ledger survived persistence.
+    TravelItemStore reopened;
+    reopened.setStoragePath(path);
+    QVERIFY(reopened.isItemAcked(QStringLiteral("unacked00000001")));
+    QVERIFY(!reopened.isItemDirty(QStringLiteral("unacked00000001")));
+
+    qunsetenv("TP_SCOPE_ID");
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::testOfflineDeleteTombstoneFlushesOnRefreshAndRemoteDeletePrunesAcked()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/collections/trip_items/records"),
+                200, QByteArrayLiteral("{}"));
+    http.script(QStringLiteral("DELETE"),
+                QStringLiteral("/api/collections/trip_items/records/tombstone000001"),
+                503, QByteArrayLiteral("{}"));
+
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    qputenv("TP_SCOPE_ID", "scope-del-1");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("tombstone_items.json"));
+
+    TravelItemStore store;
+    store.setStoragePath(path);
+    store.clear();
+
+    TravelItem localDel;
+    localDel.id = QStringLiteral("tombstone000001");
+    localDel.scope = QStringLiteral("scope-del-1");
+    localDel.date = QStringLiteral("2026-09-23");
+    localDel.title = QStringLiteral("Delete Me Offline");
+    store.saveItem(localDel);
+    QTRY_VERIFY(store.isItemAcked(localDel.id));
+
+    TravelItem remoteDel;
+    remoteDel.id = QStringLiteral("remotedel000001");
+    remoteDel.scope = QStringLiteral("scope-del-1");
+    remoteDel.date = QStringLiteral("2026-09-23");
+    remoteDel.title = QStringLiteral("Deleted On Another Device");
+    store.saveItem(remoteDel);
+    QTRY_VERIFY(store.isItemAcked(remoteDel.id));
+
+    // Delete localDel while server returns 503 -> tombstone persists.
+    store.removeItem(localDel.id);
+    QTRY_VERIFY(http.methodsSeen.contains(
+        QStringLiteral("DELETE /api/collections/trip_items/records/tombstone000001")));
+    QVERIFY(store.isItemTombstoned(localDel.id));
+
+    // Reconnect: server still lists tombstone000001 (until DELETE lands), omits remotedel000001.
+    QJsonObject staleServerRow;
+    staleServerRow.insert(QStringLiteral("id"), localDel.id);
+    staleServerRow.insert(QStringLiteral("trip"), QStringLiteral("escape-2026"));
+    staleServerRow.insert(QStringLiteral("item_type"), QStringLiteral("flight"));
+    staleServerRow.insert(QStringLiteral("date"), QStringLiteral("2026-09-23"));
+    staleServerRow.insert(QStringLiteral("title"), QStringLiteral("Should Not Resurrect"));
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trip_items/records"),
+                200, QJsonDocument(QJsonObject{{QStringLiteral("items"), QJsonArray{staleServerRow}}})
+                         .toJson(QJsonDocument::Compact));
+    http.script(QStringLiteral("DELETE"),
+                QStringLiteral("/api/collections/trip_items/records/tombstone000001"),
+                204, QByteArray());
+
+    http.methodsSeen.clear();
+    store.refreshRemote();
+    QTRY_VERIFY(!store.isSyncing());
+    // Tombstoned item did NOT resurrect, and pending DELETE flushed cleanly on reconnect.
+    QVERIFY(store.findItem(localDel.id).id.isEmpty());
+    QTRY_VERIFY(!store.isItemTombstoned(localDel.id));
+    QVERIFY(http.methodsSeen.contains(
+        QStringLiteral("DELETE /api/collections/trip_items/records/tombstone000001")));
+    // Remotely deleted acked item was pruned locally.
+    QVERIFY(store.findItem(remoteDel.id).id.isEmpty());
+
+    qunsetenv("TP_SCOPE_ID");
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::testPerUserScopeIdIsolatesLocalStorageFiles()
+{
+    TravelItemStore store;
+    store.setScopeId(QStringLiteral("scope_user_alpha"));
+    store.clear();
+
+    TravelItem alpha;
+    alpha.id = QStringLiteral("alpha0000000001");
+    alpha.date = QStringLiteral("2026-09-23");
+    alpha.title = QStringLiteral("Alpha Flight");
+    store.saveItem(alpha);
+    QCOMPARE(store.findItem(alpha.id).title, QStringLiteral("Alpha Flight"));
+
+    store.setScopeId(QStringLiteral("scope_user_beta"));
+    store.clear();
+    QVERIFY(store.findItem(alpha.id).id.isEmpty());
+
+    store.setScopeId(QStringLiteral("scope_user_alpha"));
+    QCOMPARE(store.findItem(alpha.id).title, QStringLiteral("Alpha Flight"));
+    store.clear();
 }
 
 QTEST_MAIN(TstTravelItemStore)

@@ -93,11 +93,17 @@ module.exports = {
     {
       "code": "fr",
       "match": [
-        "Canada",
         "Quebec",
-        "Halifax",
-        "Sydney NS",
-        "Nova Scotia"
+        "Quebec City",
+        "Montreal",
+        "France",
+        "Marseille",
+        "Nice",
+        "Cannes",
+        "Le Havre",
+        "Martinique",
+        "Guadeloupe",
+        "St. Barts"
       ],
       "phrases": [
         {
@@ -129,6 +135,50 @@ module.exports = {
           "english": "Thank you",
           "translated": "Merci",
           "phonetic": "Mehr-see"
+        }
+      ]
+    },
+    {
+      "code": "it",
+      "match": [
+        "Italy",
+        "Rome",
+        "Civitavecchia",
+        "Naples",
+        "Florence",
+        "Livorno",
+        "Venice"
+      ],
+      "phrases": [
+        {
+          "category": "Directions",
+          "english": "Where is the cruise port?",
+          "translated": "Dov'è il porto crociere?",
+          "phonetic": "Doh-veh eel por-toh kroh-cheh-reh?"
+        },
+        {
+          "category": "Directions",
+          "english": "How much is a taxi to the ship?",
+          "translated": "Quanto costa un taxi per la nave?",
+          "phonetic": "Kwahn-toh kos-tah oon tahx-ee pehr lah nah-veh?"
+        },
+        {
+          "category": "Emergency",
+          "english": "Where is the hospital/pharmacy?",
+          "translated": "Dov'è l'ospedale/la farmacia?",
+          "phonetic": "Doh-veh lohs-peh-dah-leh/lah far-mah-chee-ah?"
+        },
+        {
+          "category": "Dining",
+          "english": "Check, please",
+          "translated": "Il conto, per favore",
+          "phonetic": "Eel kohn-toh, pehr fah-voh-reh"
+        },
+        {
+          "category": "Numbers",
+          "english": "Thank you",
+          "translated": "Grazie",
+          "phonetic": "Graht-see-eh"
         }
       ]
     }

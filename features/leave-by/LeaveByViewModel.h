@@ -144,6 +144,15 @@ class LeaveByViewModel : public QObject
 
     Q_PROPERTY(int slackMinutes READ slackMinutes NOTIFY slackMinutesChanged)
     Q_PROPERTY(QColor borderColor READ borderColor NOTIFY borderColorChanged)
+    Q_PROPERTY(QString currentMode READ currentMode NOTIFY fixtureChanged)
+    Q_PROPERTY(int bufferMin READ bufferMin NOTIFY fixtureChanged)
+    Q_PROPERTY(QString walkModeLabel READ walkModeLabel CONSTANT)
+    Q_PROPERTY(QString taxiModeLabel READ taxiModeLabel CONSTANT)
+    Q_PROPERTY(QString bufferMinusLabel READ bufferMinusLabel CONSTANT)
+    Q_PROPERTY(QString bufferPlusLabel READ bufferPlusLabel CONSTANT)
+    Q_PROPERTY(QString bufferValueLine READ bufferValueLine NOTIFY fixtureChanged)
+    Q_PROPERTY(double slackDrainFraction READ slackDrainFraction NOTIFY slackMinutesChanged)
+    Q_PROPERTY(bool hasDemoOverride READ hasDemoOverride NOTIFY demoOffsetMinutesChanged)
 
 public:
     // No default argument on purpose: Qt picks the default constructor over
@@ -237,11 +246,25 @@ public:
     bool alarmPermissionDenied() const;
     QAbstractItemModel *subtractionRows() const;
 
-    /// K12, K13. Device-local terms of the formula. They default to the pack's
-    /// own default_buffer_min and to walking; persistence lands in the brief
-    /// that gives the user a control to set them.
+    /// K12, K13. Device-local terms of the formula. Kept non-invokable per
+    /// TstLeaveByViewModel::demoAndClockApiAreNotQml; QML uses chooseMode /
+    /// adjustBuffer / triggerPrimaryAction.
     void setBufferMinutes(int minutes);
     void setMode(const QString &mode);
+
+    QString currentMode() const { return m_mode; }
+    int bufferMin() const { return m_bufferMin; }
+    QString walkModeLabel() const;
+    QString taxiModeLabel() const;
+    QString bufferMinusLabel() const;
+    QString bufferPlusLabel() const;
+    QString bufferValueLine() const;
+    double slackDrainFraction() const;
+    bool hasDemoOverride() const { return m_demoActive; }
+
+    Q_INVOKABLE void chooseMode(const QString &mode);
+    Q_INVOKABLE void adjustBuffer(int deltaMinutes);
+    Q_INVOKABLE void triggerPrimaryAction();
 
     /// C++ test API. Not QML.
     QString borderState() const;

@@ -72,7 +72,7 @@ void SyncWiring::bind(IAssetTransport &transport, AssetChannel &packing, DeviceS
         emit repoPtr->notifier().changed();
     });
 
-    push.setSettledHook([pullPtr, repoPtr](const QString &) {
+    push.addSettledHook([pullPtr, repoPtr](const QString &) {
         emit repoPtr->notifier().changed();
         pullPtr->pull();
     });

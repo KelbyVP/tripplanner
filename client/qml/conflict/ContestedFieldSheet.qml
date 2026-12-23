@@ -1,107 +1,341 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
 import TripPlanner.Skin
 
 /// TDD 01 Phase 5 step 5.3, the client half of the contested-fields rule.
-///
-/// The side-by-side sheet for one synced row's contested fields. It is handed a
-/// ready `ContestedSheetModel` (whose `load` a screen has already fed the row
-/// and its conflict rows) and paints each contested field with the contesting
-/// versions side by side - who entered what and when. A tap proposes one
-/// version through the ordinary sync push; it never resolves anything itself,
-/// because clearing happens only when the server subtracts on a settling push.
-/// A contested value is never shown as settled fact: the row's own value is not
-/// offered here as "the answer".
+/// Side-by-side author versions, prev/next conflict queue navigation, and
+/// traveler discussion thread. Dismissing via Esc marks the sheet hidden via
+/// `dismiss()` while keeping unresolved conflicts reachable via `reopen()`.
 Popup {
     id: sheet
+    objectName: "contestedFieldSheet"
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    /// The model to paint. A screen that paints a synced row supplies one.
+    /// The ContestedSheetModel to paint.
     required property var model
+    property int replyTick: 0
 
-    width: 360
-    height: Math.min(520, bodyHeight)
+    width: Math.min(Overlay.overlay ? Overlay.overlay.width - 24 : 380, 420)
+    height: Math.min(Overlay.overlay ? Overlay.overlay.height - 40 : 560, 560)
+    padding: 16
 
-    // The popup's own contentHeight stays the control's. This is the column.
-    property int bodyHeight: column.implicitHeight + 2 * column.anchors.margins
+    onClosed: {
+        if (sheet.model && typeof sheet.model.dismiss === "function")
+            sheet.model.dismiss()
+    }
+
+    Connections {
+        target: sheet.model
+        function onRepliesChanged() {
+            sheet.replyTick += 1
+        }
+    }
 
     background: Rectangle {
         color: Skin.card
         border.color: Skin.rule
+        border.width: 1
         radius: Skin.radiusCard
     }
 
-    Column {
-        id: column
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: 16
-        spacing: 12
+    Overlay.modal: Rectangle {
+        color: Skin.scrim
+    }
 
-        Text {
-            text: qsTr("Some values here are in conflict")
-            color: Skin.ink
-            font.pixelSize: Theme.sp(18)
-            font.bold: true
-        }
-        Text {
-            text: qsTr("Nothing is settled until you and the other travellers agree. "
-                       + "Each version below is a proposal.")
-            color: Skin.muted
-            font.pixelSize: Theme.sp(13)
-            wrapMode: Text.Wrap
-        }
+    contentItem: Flickable {
+        contentWidth: width
+        contentHeight: column.implicitHeight + 12
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
 
-        Repeater {
-            model: sheet.model ? sheet.model.contestedFields : []
-            delegate: Rectangle {
-                required property string modelData
+        Column {
+            id: column
+            width: parent.width
+            spacing: 12
 
-                width: column.width
-                height: inner.implicitHeight + 16
-                color: Skin.kraft
-                border.color: Skin.warn
-                radius: Skin.radiusCard * 0.5
+            RowLayout {
+                width: parent.width
+                spacing: 8
 
-                Column {
-                    id: inner
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.margins: 8
-                    spacing: 6
+                Text {
+                    text: qsTr("Values in conflict")
+                    color: Skin.ink
+                    font.family: Skin.fontSerif
+                    font.pixelSize: Theme.sp(18)
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
+
+                Rectangle {
+                    objectName: "conflictPrevButton"
+                    visible: sheet.model && sheet.model.conflictCount > 1
+                    width: prevLabel.implicitWidth + 16
+                    height: Math.max(30, Math.ceil(Theme.sp(24)))
+                    radius: 4
+                    color: Skin.kraft
+                    border.color: Skin.rule
+                    border.width: 1
 
                     Text {
-                        text: qsTr("“%1” is in conflict").arg(modelData)
-                        color: Skin.ink
-                        font.pixelSize: Theme.sp(15)
-                        font.bold: true
+                        id: prevLabel
+                        anchors.centerIn: parent
+                        text: qsTr("Prev")
+                        color: Skin.navy
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(12)
+                        font.weight: Font.DemiBold
                     }
 
-                    Repeater {
-                        model: sheet.model.versions(modelData)
-                        delegate: Row {
-                            required property var modelData
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: sheet.model.previousConflict()
+                    }
+                }
 
+                Text {
+                    visible: sheet.model && sheet.model.conflictCount > 1
+                    text: sheet.model ? sheet.model.queuePositionLine : ""
+                    color: Skin.muted
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                }
+
+                Rectangle {
+                    objectName: "conflictNextButton"
+                    visible: sheet.model && sheet.model.conflictCount > 1
+                    width: nextLabel.implicitWidth + 16
+                    height: Math.max(30, Math.ceil(Theme.sp(24)))
+                    radius: 4
+                    color: Skin.kraft
+                    border.color: Skin.rule
+                    border.width: 1
+
+                    Text {
+                        id: nextLabel
+                        anchors.centerIn: parent
+                        text: qsTr("Next")
+                        color: Skin.navy
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(12)
+                        font.weight: Font.DemiBold
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: sheet.model.nextConflict()
+                    }
+                }
+            }
+
+            Text {
+                visible: sheet.model && sheet.model.currentEntityLabel.length > 0
+                width: parent.width
+                text: sheet.model ? sheet.model.currentEntityLabel : ""
+                color: Skin.navy
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(12)
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+            }
+
+            Text {
+                width: parent.width
+                text: qsTr("Pick a version to propose.")
+                color: Skin.muted
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(13)
+                wrapMode: Text.Wrap
+            }
+
+            Repeater {
+                model: sheet.model ? sheet.model.contestedFields : []
+                delegate: Rectangle {
+                    id: fieldCard
+                    required property string modelData
+
+                    width: column.width
+                    height: inner.implicitHeight + 20
+                    color: Skin.kraft
+                    border.color: Skin.warn
+                    border.width: 1
+                    radius: Skin.radiusCard * 0.5
+
+                    Column {
+                        id: inner
+                        x: 10
+                        y: 10
+                        width: parent.width - 20
+                        spacing: 8
+
+                        Text {
+                            width: parent.width
+                            text: fieldCard.modelData
+                            color: Skin.ink
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(15)
+                            font.bold: true
+                        }
+
+                        // Side-by-side author version cards.
+                        Flow {
+                            id: versionsFlow
+                            width: parent.width
                             spacing: 8
-                            Text {
-                                text: qsTr("%1 · %2").arg(modelData.by, modelData.at)
-                                color: Skin.muted
-                                font.pixelSize: Theme.sp(12)
+
+                            Repeater {
+                                model: sheet.model ? sheet.model.versions(fieldCard.modelData) : []
+                                delegate: Rectangle {
+                                    id: versionCard
+                                    required property var modelData
+                                    width: Math.max(136, Math.floor((versionsFlow.width - 8) / 2))
+                                    height: versionCol.implicitHeight + 16
+                                    radius: 6
+                                    color: Skin.card
+                                    border.color: Skin.rule
+                                    border.width: 1
+
+                                    Column {
+                                        id: versionCol
+                                        x: 8
+                                        y: 8
+                                        width: parent.width - 16
+                                        spacing: 4
+
+                                        Text {
+                                            width: parent.width
+                                            text: versionCard.modelData.by
+                                            color: Skin.navy
+                                            font.family: Skin.fontSans
+                                            font.pixelSize: Theme.sp(12)
+                                            font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            width: parent.width
+                                            text: versionCard.modelData.at
+                                            color: Skin.muted
+                                            font.family: Skin.fontSans
+                                            font.pixelSize: Theme.sp(11)
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            width: parent.width
+                                            text: "" + versionCard.modelData.value
+                                            color: Skin.ink
+                                            font.family: Skin.fontSans
+                                            font.pixelSize: Theme.sp(13)
+                                            wrapMode: Text.WordWrap
+                                        }
+
+                                        Rectangle {
+                                            width: parent.width
+                                            height: Math.max(32, Math.ceil(Theme.sp(26)))
+                                            radius: 4
+                                            color: Skin.navy
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: qsTr("Propose")
+                                                color: Skin.frame
+                                                font.family: Skin.fontSans
+                                                font.pixelSize: Theme.sp(12)
+                                                font.weight: Font.DemiBold
+                                            }
+
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                onClicked: sheet.model.propose(
+                                                               versionCard.modelData.field,
+                                                               versionCard.modelData.value)
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            Text {
-                                text: modelData.value
-                                color: Skin.ink
-                                font.pixelSize: Theme.sp(13)
+                        }
+
+                        // Discussion thread for this contested field.
+                        Column {
+                            width: parent.width
+                            spacing: 4
+
+                            Repeater {
+                                model: {
+                                    void(sheet.replyTick)
+                                    return sheet.model
+                                        ? sheet.model.replies(fieldCard.modelData) : []
+                                }
+                                delegate: Rectangle {
+                                    id: replyItem
+                                    required property var modelData
+                                    width: inner.width
+                                    height: replyText.implicitHeight + 10
+                                    radius: 4
+                                    color: Skin.card
+
+                                    Text {
+                                        id: replyText
+                                        x: 8
+                                        y: 5
+                                        width: parent.width - 16
+                                        text: replyItem.modelData.by + ": " + replyItem.modelData.text
+                                        color: Skin.ink
+                                        font.family: Skin.fontSans
+                                        font.pixelSize: Theme.sp(12)
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
                             }
-                            Button {
-                                text: qsTr("Propose")
-                                onClicked: sheet.model.propose(modelData.field, modelData.value)
+
+                            RowLayout {
+                                width: parent.width
+                                spacing: 6
+
+                                TextField {
+                                    id: replyInput
+                                    objectName: "conflictReplyField"
+                                    Layout.fillWidth: true
+                                    placeholderText: qsTr("Add note")
+                                    font.family: Skin.fontSans
+                                    font.pixelSize: Theme.sp(12)
+                                }
+
+                                Rectangle {
+                                    objectName: "conflictReplySend"
+                                    width: replySendText.implicitWidth + 16
+                                    height: Math.max(32, Math.ceil(Theme.sp(26)))
+                                    radius: 4
+                                    color: Skin.navy
+
+                                    Text {
+                                        id: replySendText
+                                        anchors.centerIn: parent
+                                        text: qsTr("Send")
+                                        color: Skin.frame
+                                        font.family: Skin.fontSans
+                                        font.pixelSize: Theme.sp(12)
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            if (sheet.model && replyInput.text.trim().length > 0) {
+                                                sheet.model.addReply(fieldCard.modelData,
+                                                                     "",
+                                                                     replyInput.text)
+                                                replyInput.text = ""
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

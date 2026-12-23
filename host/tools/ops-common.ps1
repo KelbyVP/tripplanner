@@ -129,21 +129,29 @@ function Initialize-TripPlannerDpapi {
   }
 }
 
-function Protect-TripPlannerBytes([byte[]]$Bytes) {
+function Protect-TripPlannerBytes([byte[]]$Bytes, [switch]$LocalMachine) {
   Initialize-TripPlannerDpapi
-  return [System.Security.Cryptography.ProtectedData]::Protect(
-    $Bytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+  $scope = [System.Security.Cryptography.DataProtectionScope]::CurrentUser
+  if ($LocalMachine) {
+    $scope = [System.Security.Cryptography.DataProtectionScope]::LocalMachine
+  }
+  return [System.Security.Cryptography.ProtectedData]::Protect($Bytes, $null, $scope)
 }
 
 function Unprotect-TripPlannerBytes([byte[]]$Blob) {
   Initialize-TripPlannerDpapi
-  return [System.Security.Cryptography.ProtectedData]::Unprotect(
-    $Blob, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+  try {
+    return [System.Security.Cryptography.ProtectedData]::Unprotect(
+      $Blob, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+  } catch {
+    return [System.Security.Cryptography.ProtectedData]::Unprotect(
+      $Blob, $null, [System.Security.Cryptography.DataProtectionScope]::LocalMachine)
+  }
 }
 
-function Protect-TripPlannerText([string]$Plain) {
+function Protect-TripPlannerText([string]$Plain, [switch]$LocalMachine) {
   $bytes = [System.Text.Encoding]::UTF8.GetBytes($Plain)
-  return [Convert]::ToBase64String((Protect-TripPlannerBytes $bytes))
+  return [Convert]::ToBase64String((Protect-TripPlannerBytes -Bytes $bytes -LocalMachine:$LocalMachine))
 }
 
 function Unprotect-TripPlannerText([string]$Stored) {

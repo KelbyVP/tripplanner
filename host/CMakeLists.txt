@@ -32,12 +32,16 @@ set(TP_SOURCES
     InviteCode.cpp
     OnboardingService.cpp
     OnboardingViewModel.cpp
+    PushTokenChannel.cpp
     ChannelIdentityPolicy.cpp
 )
 qt_add_library(TripPlannerHost STATIC ${TP_SOURCES})
 target_include_directories(TripPlannerHost PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerHost PUBLIC TripPlannerClient TripPlannerKit Qt6::Core Qt6::Gui Qt6::Qml)
+if(WIN32)
+    target_link_libraries(TripPlannerHost PRIVATE crypt32)
+endif()
 tp_forbid_network(TripPlannerHost)
 
 set(TP_NETWORK_SOURCES
@@ -63,6 +67,7 @@ set(TP_NETWORK_SOURCES
     TravelItemStore.cpp
     TravelItemsRemote.cpp
     QNetworkHttpGet.cpp
+    ScreenModelFetcher.cpp
     UpdateFeed.cpp
     UpdateDownloader.cpp
     UpdateService.cpp

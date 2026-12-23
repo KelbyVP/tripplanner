@@ -27,11 +27,13 @@ try {
     $version = $Matches[1]
     $versioned = Join-Path $dist ("TripPlanner-{0}-arm64.apk" -f $version)
     $alias = Join-Path $dist "TripPlanner-release.apk"
-    # latest.json names a windows-x64 artifact when the release has one. The
-    # fallback used to copy only the two APKs and latest.json, so a release
-    # published through this task advertised a Windows zip that never reached
-    # the share. Copy it too, and check every copied file by SHA-256.
     $sources = @($versioned, $alias, $manifestPath)
+
+    $indexHtml = Join-Path $dist "index.html"
+    if (Test-Path -LiteralPath $indexHtml) {
+        $sources += $indexHtml
+    }
+
     $winMatch = [regex]::Match($json, '"windows-x64"\s*:\s*\{[^}]*"url"\s*:\s*"([^"]+)"')
     $winListed = $winMatch.Success
     if ($winListed) {
@@ -40,6 +42,10 @@ try {
         $winSrc = Join-Path $dist $winName
         if (-not (Test-Path -LiteralPath $winSrc)) { throw "latest.json lists windows-x64 but $winSrc is missing" }
         $sources += $winSrc
+        $winSetupAlias = Join-Path $dist "TripPlanner-Setup.exe"
+        if (($winName -ne "TripPlanner-Setup.exe") -and (Test-Path -LiteralPath $winSetupAlias)) {
+            $sources += $winSetupAlias
+        }
     }
     foreach ($src in $sources) {
         if (-not (Test-Path -LiteralPath $src)) { throw "missing $src" }
@@ -50,6 +56,20 @@ try {
         $dstHash = (Get-FileHash -LiteralPath $final -Algorithm SHA256).Hash
         if ($srcHash -ne $dstHash) { throw "SHA-256 mismatch on the share for $name" }
     }
+
+    $stagedModel = Join-Path $dist "models\clip_vision_int8.onnx"
+    if (Test-Path -LiteralPath $stagedModel) {
+        $shareModelsDir = Join-Path $share "models"
+        if (-not (Test-Path -LiteralPath $shareModelsDir)) {
+            New-Item -ItemType Directory -Path $shareModelsDir -Force | Out-Null
+        }
+        $finalModel = Join-Path $shareModelsDir "clip_vision_int8.onnx"
+        Copy-Item -LiteralPath $stagedModel -Destination $finalModel -Force
+        $srcModelHash = (Get-FileHash -LiteralPath $stagedModel -Algorithm SHA256).Hash
+        $dstModelHash = (Get-FileHash -LiteralPath $finalModel -Algorithm SHA256).Hash
+        if ($srcModelHash -ne $dstModelHash) { throw "SHA-256 mismatch on the share for clip_vision_int8.onnx" }
+    }
+
     $apkLen = (Get-Item -LiteralPath $versioned).Length
     Write-Utf8NoBom -Path $result -Text ("COPY-OK version={0} apkBytes={1} windows={2} sha256=ok`r`n" -f $version, $apkLen, $winListed)
 } catch {

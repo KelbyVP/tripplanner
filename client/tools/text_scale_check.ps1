@@ -86,7 +86,10 @@ $roots = @(
     (Join-Path $RepoRoot "client\qml"),
     (Join-Path $RepoRoot "app\qml"),
     (Join-Path $RepoRoot "features\today\qml"),
-    (Join-Path $RepoRoot "features\leave-by\qml")
+    (Join-Path $RepoRoot "features\leave-by\qml"),
+    (Join-Path $RepoRoot "features\onboarding\qml"),
+    (Join-Path $RepoRoot "features\travel\qml"),
+    (Join-Path $RepoRoot "features\update\qml")
 )
 foreach ($r in $roots) {
     if (-not (Test-Path $r)) {

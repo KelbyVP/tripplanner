@@ -11,6 +11,7 @@
 #include <QObject>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 /// The space report. It informs and does not block (app-spec 3.5): a
@@ -21,6 +22,15 @@ struct DriveSpaceReport
     qint64 neededBytes{0};
     qint64 freeBytes{0};
     bool fits{false};
+};
+
+struct DriveRestoreReport
+{
+    bool ok{false};
+    bool manifestPresent{false};
+    int expectedFiles{0};
+    int verifiedFiles{0};
+    QStringList missingIds;
 };
 
     /// The per-traveler backup plan over a CaptureIndex (product-spec 14.6,
@@ -125,6 +135,22 @@ public:
     ///   a target with no wire          -> `pending`
     QVector<CaptureRecord> drain(const QString &scopeId);
 
+    /// Optional per-scope authenticated backup encryption (`encrypt` toggle).
+    bool setEncryptionEnabled(const QString &scopeId, bool enabled);
+    bool encryptionEnabled(const QString &scopeId) const;
+    QByteArray encryptPayload(const QString &scopeId, const QByteArray &plaintext) const;
+    QByteArray decryptPayload(const QString &scopeId, const QByteArray &ciphertext,
+                              bool *ok = nullptr) const;
+
+    /// Sanitized portable `index.json` backup manifest for one scope (no raw
+    /// tokens, no local-only screening verdicts, no foreign scope rows).
+    QByteArray buildSanitizedManifest(const QString &scopeId) const;
+    QByteArray lastManifestBytes(const QString &scopeId) const;
+
+    /// Checks remote manifest and uploaded capture presence for `scopeId`.
+    DriveRestoreReport verifyRestore(const QString &scopeId) const;
+    Q_INVOKABLE bool verifyRestoreOk(const QString &scopeId) const;
+
 signals:
     /// One signal behind the offer's state: connected, and the space line the
     /// report answers with. The Memories ViewModel forwards it as driveChanged.
@@ -136,6 +162,7 @@ private:
     /// on the device's own (empty) scope still backs up.
     QString resolveScope(const QString &scopeId) const;
     QVector<CaptureRecord> scopeRows(const QString &scopeId) const;
+    void enqueueManifestForScope(const QString &resolvedScope, const DriveBackupTarget &target);
     void save() const;
     void load();
 
@@ -146,4 +173,5 @@ private:
     QHash<QString, DriveBackupTarget> m_targets;
     QSet<QString> m_declined;
     QHash<QString, qint64> m_freeCache;
+    mutable QHash<QString, QByteArray> m_lastManifests;
 };

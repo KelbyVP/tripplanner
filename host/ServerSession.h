@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QVariantList>
 
 class AssetChannel;
 class IPipelineLog;
@@ -41,6 +42,13 @@ public:
     /// Brief 10 K5 source order over the fixture, the cache, and the channel.
     /// PR 3 owns it; PR 4 binds it to TodayViewModel.
     ITripRepository *tripRepository();
+    QVariantList availableWriteScopes() const;
+    void setActiveWriteScope(const QString &scopeId);
+
+signals:
+    void availableScopesChanged();
+
+public:
 
     /// Today owns the one session. Brief 14 K26: the two ViewModels find each
     /// other here, in either creation order, rather than through a process

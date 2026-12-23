@@ -3,6 +3,7 @@
 
 #include "JsonFileStore.h"
 #include "faces/FaceEmbedder.h"
+#include "faces/FaceModelSpec.h"
 #include "RecordId.h"
 
 #include <QDir>
@@ -244,4 +245,47 @@ float FaceIndex::bestCosine(const QVector<float> &probe,
             best = c;
     }
     return best;
+}
+
+int FaceIndex::countUnmatchedDetectedFaces(const QByteArray &image,
+                                           const QVector<FaceSignature> &signatures,
+                                           const QString &probeModel) const
+{
+    ensureLoaded();
+    if (m_blocked || !m_detector || !m_embedder || image.isEmpty())
+        return -1;
+    const QVector<DetectedFace> boxes = m_detector->detect(image);
+    if (boxes.isEmpty())
+        return -1;
+    if (m_gallery.isEmpty() && signatures.isEmpty())
+        return boxes.size();
+
+    int unmatched = 0;
+    for (const DetectedFace &box : boxes) {
+        const QVector<float> unit = FaceSignature::l2Normalize(m_embedder->embed(image, box));
+        if (unit.isEmpty()) {
+            ++unmatched;
+            continue;
+        }
+        bool matched = false;
+        for (const GalleryRow &row : m_gallery) {
+            if (row.userId.isEmpty() || row.embedding.isEmpty())
+                continue;
+            if (FaceSignature::cosine(unit, row.embedding) >= kSfaceCosineFloor) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            for (const FaceSignature &sig : signatures) {
+                if (sig.match(unit, probeModel).ok) {
+                    matched = true;
+                    break;
+                }
+            }
+        }
+        if (!matched)
+            ++unmatched;
+    }
+    return unmatched;
 }

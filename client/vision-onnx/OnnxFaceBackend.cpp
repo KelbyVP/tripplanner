@@ -1,12 +1,15 @@
 #include "vision-onnx/OnnxFaceBackend.h"
 #include "vision-onnx/YunetDetector.h"
 #include "vision-onnx/SfaceEmbedder.h"
+#include "faces/UprightImage.h"
 #include "faces/YunetDecode.h"
 #include "vision-onnx/OrtRuntime.h"
 #include "vision-onnx/OrtSession.h"
 
 #include <QDir>
 #include <QImage>
+#include <QPainter>
+#include <QTransform>
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +37,9 @@ struct OrtFace {
     float rightEyeY = 0;
     float leftEyeX = 0;
     float leftEyeY = 0;
+    bool hasNose = false;
+    float noseX = 0;
+    float noseY = 0;
 };
 
 float iouOf(const OrtFace &a, const OrtFace &b)
@@ -127,6 +133,13 @@ std::vector<OrtFace> decodeYunet(const std::vector<Ort::Value> &outs, int padW, 
                         * static_cast<float>(stride);
                     box.leftEyeY = (static_cast<float>(r) + packedAt(kps, kpsN, idx, 3, 10))
                         * static_cast<float>(stride);
+                    if (kpsN >= static_cast<size_t>(rows * cols * 6)) {
+                        box.hasNose = true;
+                        box.noseX = (static_cast<float>(c) + packedAt(kps, kpsN, idx, 4, 10))
+                            * static_cast<float>(stride);
+                        box.noseY = (static_cast<float>(r) + packedAt(kps, kpsN, idx, 5, 10))
+                            * static_cast<float>(stride);
+                    }
                 }
                 faces.push_back(box);
             }
@@ -193,10 +206,64 @@ void fillNchw(const QImage &rgb, std::vector<float> *blob, bool bgr)
 
 QImage decodeImage(const QByteArray &bytes)
 {
-    QImage src = QImage::fromData(bytes);
+    const QImage src = decodeUprightImage(bytes);
     if (src.isNull())
         return {};
     return src.convertToFormat(QImage::Format_RGB888);
+}
+
+QImage alignSfaceCrop(const QImage &src, const DetectedFace &face)
+{
+    if (face.hasLandmarks) {
+        const double dx = double(face.leftEyeX) - double(face.rightEyeX);
+        const double dy = double(face.leftEyeY) - double(face.rightEyeY);
+        const double eyeDist = std::hypot(dx, dy);
+        if (eyeDist >= 4.0) {
+            constexpr double kTargetEyeDist = 35.2377;
+            constexpr double kTargetMidX = 55.9132;
+            constexpr double kTargetMidY = 51.5989;
+            const double midX = 0.5 * (double(face.rightEyeX) + double(face.leftEyeX));
+            const double midY = 0.5 * (double(face.rightEyeY) + double(face.leftEyeY));
+            double scale = kTargetEyeDist / eyeDist;
+            if (face.hasNose) {
+                const double noseVecX = double(face.noseX) - midX;
+                const double noseVecY = double(face.noseY) - midY;
+                const double noseDist = std::hypot(noseVecX, noseVecY);
+                if (noseDist >= 2.0) {
+                    constexpr double kTargetNoseDrop = 20.1377;
+                    scale = 0.75 * scale + 0.25 * (kTargetNoseDrop / noseDist);
+                }
+            }
+            const double angleDeg = -std::atan2(dy, dx) * (180.0 / 3.14159265358979323846);
+            QImage aligned(kSfaceEdge, kSfaceEdge, QImage::Format_RGB888);
+            aligned.fill(0);
+            QPainter painter(&aligned);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            QTransform xform;
+            xform.translate(kTargetMidX, kTargetMidY);
+            xform.rotate(angleDeg);
+            xform.scale(scale, scale);
+            xform.translate(-midX, -midY);
+            painter.setTransform(xform);
+            painter.drawImage(0, 0, src);
+            painter.end();
+            return aligned;
+        }
+    }
+    const float cx = face.x + face.w * 0.5f;
+    const float cy = face.y + face.h * 0.5f;
+    const float side = std::max(face.w, face.h);
+    const int x0 = std::max(0, static_cast<int>(std::floor(cx - side * 0.5f)));
+    const int y0 = std::max(0, static_cast<int>(std::floor(cy - side * 0.5f)));
+    const int x1 = std::min(src.width(), static_cast<int>(std::ceil(cx + side * 0.5f)));
+    const int y1 = std::min(src.height(), static_cast<int>(std::ceil(cy + side * 0.5f)));
+    if (x1 - x0 < 4 || y1 - y0 < 4)
+        return {};
+    float scale = 1.f;
+    int padX = 0;
+    int padY = 0;
+    return letterbox(src.copy(x0, y0, x1 - x0, y1 - y0), kSfaceEdge, kSfaceEdge,
+                     &scale, &padX, &padY);
 }
 
 #endif
@@ -291,6 +358,11 @@ QVector<DetectedFace> YunetDetector::detect(const QByteArray &image) const
                 d.rightEyeY = (box.rightEyeY - static_cast<float>(padY)) / scale;
                 d.leftEyeX = (box.leftEyeX - static_cast<float>(padX)) / scale;
                 d.leftEyeY = (box.leftEyeY - static_cast<float>(padY)) / scale;
+                if (box.hasNose) {
+                    d.hasNose = true;
+                    d.noseX = (box.noseX - static_cast<float>(padX)) / scale;
+                    d.noseY = (box.noseY - static_cast<float>(padY)) / scale;
+                }
             }
             faces.append(d);
         }
@@ -313,19 +385,13 @@ QVector<float> SfaceEmbedder::embed(const QByteArray &image, const DetectedFace 
     const QImage src = decodeImage(image);
     if (src.isNull())
         return {};
-    const int x0 = std::max(0, static_cast<int>(std::floor(face.x)));
-    const int y0 = std::max(0, static_cast<int>(std::floor(face.y)));
-    const int x1 = std::min(src.width(), static_cast<int>(std::ceil(face.x + face.w)));
-    const int y1 = std::min(src.height(), static_cast<int>(std::ceil(face.y + face.h)));
-    if (x1 - x0 < 4 || y1 - y0 < 4)
+    const QImage crop = alignSfaceCrop(src, face);
+    if (crop.isNull())
         return {};
-    const QImage crop = src.copy(x0, y0, x1 - x0, y1 - y0)
-                            .scaled(kSfaceEdge, kSfaceEdge, Qt::IgnoreAspectRatio,
-                                    Qt::SmoothTransformation)
-                            .convertToFormat(QImage::Format_RGB888);
     try {
         std::vector<float> blob;
-        fillNchw(crop, &blob, false);
+        // sface.onnx (OpenCV Zoo SFace) expects BGR channel ordering.
+        fillNchw(crop, &blob, true);
         Ort::AllocatorWithDefaultOptions allocator;
         auto inName = sface->GetInputNameAllocated(0, allocator);
         auto outName = sface->GetOutputNameAllocated(0, allocator);

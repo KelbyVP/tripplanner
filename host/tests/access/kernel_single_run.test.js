@@ -266,7 +266,7 @@ describe("the kernel runs once per write, not once per hook level", () => {
           record,
           collection: collectionOf("expenses"),
           auth: { id: "u1" },
-          requestInfo: () => ({ body: o.body || {} }),
+          requestInfo: () => ({ body: {} }),
           next: () => {},
         })
       }

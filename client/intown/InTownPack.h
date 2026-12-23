@@ -60,5 +60,7 @@ public:
 
     const InTownPlace *findPlace(const QString &placeName, const QString &country) const;
 
+    static InTownPlace buildGenericFallbackPlace(const QString &placeName,
+                                                 const QString &country);
     static InTownPack load(const QString &path);
 };

@@ -239,6 +239,8 @@ private slots:
     void anOpenedConsentIsThePendingOneUntilItIsClearedOrReplaced();
     void uploadEndpointAndEmptyFolderParentContract();
     void expiredToken401RetryRefreshInvalidGrantAndAsyncQuota();
+    void desktopClientIdSecretAndLoopbackRedirectUriContract();
+    void windowsLoopbackServerCompletesConsentAndServesClosingHtml();
 };
 
 void TstDriveTransport::unsetEnvironmentConsentsAsTheRegisteredClient()
@@ -376,7 +378,7 @@ void TstDriveTransport::theMintedVerifierIsOneGoogleAccepts()
     // exchange the challenge commits to is one Google will accept.
     const QString verifier = transport.codeVerifier();
     QVERIFY(verifier.size() >= 43 && verifier.size() <= 128);
-    QVERIFY(QRegularExpression(QStringLiteral("^[A-Za-z0-9._~\-]+$"))
+    QVERIFY(QRegularExpression(QStringLiteral("^[A-Za-z0-9._~-]+$"))
                 .match(verifier)
                 .hasMatch());
 }
@@ -1960,6 +1962,112 @@ void TstDriveTransport::expiredToken401RetryRefreshInvalidGrantAndAsyncQuota()
         QCOMPARE(tokenCalls, 1);
         QCOMPARE(transport.lastState(), QStringLiteral("uploaded"));
     }
+}
+
+void TstDriveTransport::desktopClientIdSecretAndLoopbackRedirectUriContract()
+{
+    const QString loopbackUri = driveLoopbackRedirectUri(54321);
+    QCOMPARE(loopbackUri, QStringLiteral("http://127.0.0.1:54321/oauth2redirect"));
+
+    qputenv("TP_GOOGLE_DRIVE_DESKTOP_CLIENT_ID", "desktop-win-client.apps.googleusercontent.com");
+    qputenv("TP_GOOGLE_DRIVE_CLIENT_SECRET", "desktop-installed-secret");
+#ifdef Q_OS_WIN
+    QCOMPARE(DriveUploadTransport::oauthClientId(),
+             QStringLiteral("desktop-win-client.apps.googleusercontent.com"));
+#endif
+    QCOMPARE(DriveUploadTransport::oauthClientSecret(),
+             QStringLiteral("desktop-installed-secret"));
+
+    const QByteArray tokenBody = driveTokenRequestBody(
+        QStringLiteral("code-1"), QLatin1String(kRfc7636Verifier),
+        QStringLiteral("desktop-win-client.apps.googleusercontent.com"),
+        loopbackUri, QStringLiteral("desktop-installed-secret"));
+    const QUrlQuery tokenForm(QUrl(QString::fromUtf8("https://token.test/?" + tokenBody)));
+    QCOMPARE(tokenForm.queryItemValue(QStringLiteral("redirect_uri")), loopbackUri);
+    QCOMPARE(tokenForm.queryItemValue(QStringLiteral("client_secret")),
+             QStringLiteral("desktop-installed-secret"));
+
+    qunsetenv("TP_GOOGLE_DRIVE_DESKTOP_CLIENT_ID");
+    qunsetenv("TP_GOOGLE_DRIVE_CLIENT_SECRET");
+}
+
+void TstDriveTransport::windowsLoopbackServerCompletesConsentAndServesClosingHtml()
+{
+#ifndef Q_OS_WIN
+    QSKIP("Windows loopback OAuth listener test");
+#else
+    qunsetenv("TP_GOOGLE_DRIVE_CLIENT_ID");
+    qunsetenv("TP_GOOGLE_DRIVE_DESKTOP_CLIENT_ID");
+    qunsetenv("TP_GOOGLE_DRIVE_CLIENT_SECRET");
+
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    QJsonObject tokenBody{
+        {QStringLiteral("access_token"), QStringLiteral("ya29.win-loopback")},
+        {QStringLiteral("refresh_token"), QStringLiteral("1//win-refresh")},
+        {QStringLiteral("expires_in"), 3600},
+        {QStringLiteral("scope"), QStringLiteral("drive.file")},
+        {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+    };
+    http.script(QStringLiteral("POST"), QStringLiteral("/token"), 200,
+                QJsonDocument(tokenBody).toJson(QJsonDocument::Compact));
+    http.script(QStringLiteral("GET"), QStringLiteral("/files"), 200,
+                QByteArrayLiteral("{\"files\":[{\"id\":\"folder-win\"}]}"));
+    http.script(QStringLiteral("GET"), QStringLiteral("/about"), 200,
+                QByteArrayLiteral("{\"user\":{\"displayName\":\"Kelby\"}}"));
+
+    kvp::auth::NullSecretStore store;
+    DriveUploadTransport transport(store);
+    transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                 http.baseUrl().toString() + QStringLiteral("/files"),
+                                 http.baseUrl().toString() + QStringLiteral("/about"));
+
+    QString openedConsentUrl;
+    DriveConsentConfig cfg;
+    cfg.useLoopbackServer = true;
+    cfg.openPage = [&openedConsentUrl](const QString &url) {
+        openedConsentUrl = url;
+        return true;
+    };
+
+    bool completed = false;
+    bool okResult = false;
+    QString gotAccount;
+    QString gotFolder;
+    DriveConsentSignIn signIn(&transport, cfg);
+    signIn.startSignIn(QStringLiteral("scope_win"),
+                       [&](const QString &account, const QString &folder, bool ok) {
+                           gotAccount = account;
+                           gotFolder = folder;
+                           okResult = ok;
+                           completed = true;
+                       });
+
+    const quint16 port = signIn.loopbackPort();
+    QVERIFY(port > 0);
+    const QUrlQuery consentQuery{QUrl(openedConsentUrl)};
+    QCOMPARE(consentQuery.queryItemValue(QStringLiteral("redirect_uri")),
+             driveLoopbackRedirectUri(port));
+
+    // Simulate browser redirect hitting the ephemeral 127.0.0.1 loopback listener.
+    QTcpSocket browser;
+    browser.connectToHost(QHostAddress::LocalHost, port);
+    QVERIFY(browser.waitForConnected(3000));
+    const QByteArray req = QByteArrayLiteral("GET /oauth2redirect?code=4%2Fwin_code&scope=drive.file&state=")
+        + transport.pendingState().toUtf8()
+        + QByteArrayLiteral(" HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    browser.write(req);
+    browser.flush();
+    QTRY_VERIFY(browser.bytesAvailable() > 0 || browser.state() == QAbstractSocket::UnconnectedState);
+    const QByteArray htmlResp = browser.readAll();
+    QVERIFY(htmlResp.contains("Google Drive connected. You may close this tab."));
+
+    QTRY_VERIFY_WITH_TIMEOUT(completed, 5000);
+    QVERIFY(okResult);
+    QCOMPARE(gotAccount, QStringLiteral("Kelby"));
+    QCOMPARE(gotFolder, QStringLiteral("folder-win"));
+#endif
 }
 
 QTEST_MAIN(TstDriveTransport)

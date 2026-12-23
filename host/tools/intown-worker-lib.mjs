@@ -61,7 +61,7 @@ export function readReasonRule(path) {
 }
 
 export function parseIntownWorkerFlags(argv) {
-  return parseAssetWorkerFlags(argv, {
+  const parsed = parseAssetWorkerFlags(argv, {
     maxKey: "maxOptions",
     maxFlag: "--max-options",
     maxDefault: 1,
@@ -69,6 +69,52 @@ export function parseIntownWorkerFlags(argv) {
     leaseDefault: 20,
     clamp: true,
     hold: true,
+  })
+  parsed.force = Array.isArray(argv) && argv.includes("--force")
+  return parsed
+}
+
+export function hasNonEmptyReason(row) {
+  return Boolean(row && typeof row.reason === "string" && row.reason.trim().length > 0)
+}
+
+export function eligibleOptionRows(rows, force = false) {
+  const list = Array.isArray(rows) ? rows : []
+  if (force) return list.slice()
+  return list.filter((row) => !hasNonEmptyReason(row))
+}
+
+export function needsInterestHydration(rows) {
+  const list = Array.isArray(rows) ? rows : []
+  return list.some(
+    (row) =>
+      row &&
+      !Array.isArray(row.traveler_tags) &&
+      (Boolean(row.window) || Boolean(row.scope))
+  )
+}
+
+export function hydrateOptionTravelerTags(rows, interestRows) {
+  const list = Array.isArray(rows) ? rows : []
+  const interests = Array.isArray(interestRows) ? interestRows : []
+  return list.map((row) => {
+    if (!row || Array.isArray(row.traveler_tags)) return row
+    const tags = []
+    const winId = String(row.window || "").trim()
+    const scopeId = String(row.scope || "").trim()
+    for (const ir of interests) {
+      if (!ir || !Array.isArray(ir.interest_tags)) continue
+      const irWin = String(ir.window || "").trim()
+      const irScope = String(ir.scope || "").trim()
+      const matchWin = Boolean(winId && irWin && winId === irWin)
+      const matchScope = Boolean(!irWin && scopeId && irScope && scopeId === irScope)
+      if (!matchWin && !matchScope) continue
+      for (const raw of ir.interest_tags) {
+        const tag = String(raw || "").trim()
+        if (tag && !tags.includes(tag)) tags.push(tag)
+      }
+    }
+    return { ...row, traveler_tags: tags }
   })
 }
 

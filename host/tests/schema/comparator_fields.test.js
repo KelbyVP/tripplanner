@@ -331,6 +331,11 @@ const BINDINGS = {
     fields: [],
     why: "compareCounts sorts collection names for a stable comparison order",
   },
+  "host/tools/capture-prod-manifest.mjs#0": {
+    collection: null,
+    fields: [],
+    why: "orders collection names alphabetically for the Phase A manifest table",
+  },
 }
 
 const siteKey = (s) => s.file + "#" + s.index

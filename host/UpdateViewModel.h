@@ -38,6 +38,7 @@ public:
 
     Q_INVOKABLE void checkForUpdate();
     Q_INVOKABLE void downloadAndInstall();
+    Q_INVOKABLE void cancelDownload();
     Q_INVOKABLE void dismiss();
     Q_INVOKABLE void openDownloadUrl();
 
@@ -54,6 +55,7 @@ private:
     UpdateInfo m_info;
     bool m_hasUpdate{false};
     bool m_isDownloading{false};
+    bool m_cancelledByUser{false};
     qreal m_progress{0.0};
     QString m_statusMessage;
 };

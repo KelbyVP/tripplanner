@@ -16,7 +16,8 @@ QString messageFromBody(const QByteArray &body)
 }
 
 DeviceRegisterChannel::DeviceRegisterChannel(IAssetTransport &transport)
-    : m_router(transport)
+    : m_transport(transport)
+    , m_router(transport)
 {
 }
 
@@ -47,10 +48,23 @@ void DeviceRegisterChannel::registerDevice(const QString &inviteCode, const QStr
                                            const QString &platform,
                                            std::function<void(const Registration &, const QString &)> done)
 {
+    registerDevice(QString(), inviteCode, label, platform, QString(), std::move(done));
+}
+
+void DeviceRegisterChannel::registerDevice(const QString &travelerName,
+                                           const QString &inviteCode,
+                                           const QString &label,
+                                           const QString &platform,
+                                           const QString &serverUrlOverride,
+                                           std::function<void(const Registration &, const QString &)> done)
+{
     if (m_inFlight)
         return;
 
-    if (m_baseUrl.trimmed().isEmpty()) {
+    const QString effectiveBase = !serverUrlOverride.trimmed().isEmpty()
+        ? serverUrlOverride.trimmed()
+        : m_baseUrl.trimmed();
+    if (effectiveBase.isEmpty()) {
         fail(QStringLiteral("no server address"), done);
         return;
     }
@@ -65,20 +79,23 @@ void DeviceRegisterChannel::registerDevice(const QString &inviteCode, const QStr
     m_inFlight = true;
     m_done = std::move(done);
 
+    const QString trimmedName = travelerName.trimmed();
     QJsonObject body;
     body.insert(QStringLiteral("code"), actualCode);
+    if (!trimmedName.isEmpty())
+        body.insert(QStringLiteral("name"), trimmedName);
     if (!label.isEmpty())
         body.insert(QStringLiteral("label"), label);
     if (!platform.isEmpty())
         body.insert(QStringLiteral("platform"), platform);
 
-    QUrl url(m_baseUrl);
+    QUrl url(effectiveBase);
     url.setPath(QString(kRegisterPath));
     m_router.post(url, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact),
-                  [this](ArtworkReply reply) { finish(reply); });
+                  [this, trimmedName](ArtworkReply reply) { finish(reply, trimmedName); });
 }
 
-void DeviceRegisterChannel::finish(const ArtworkReply &reply)
+void DeviceRegisterChannel::finish(const ArtworkReply &reply, const QString &requestedName)
 {
     m_inFlight = false;
 
@@ -96,6 +113,11 @@ void DeviceRegisterChannel::finish(const ArtworkReply &reply)
         registration.userId = answer.value(QStringLiteral("user")).toString();
         registration.homeScopeId = answer.value(QStringLiteral("home_scope")).toString();
         registration.token = answer.value(QStringLiteral("token")).toString();
+        registration.displayName = answer.value(QStringLiteral("name")).toString().trimmed();
+        if (registration.displayName.isEmpty())
+            registration.displayName = answer.value(QStringLiteral("display_name")).toString().trimmed();
+        if (registration.displayName.isEmpty())
+            registration.displayName = requestedName;
         if (registration.deviceId.isEmpty() || registration.userId.isEmpty()) {
             registration = {};
             m_lastError = QStringLiteral("invalid response format");

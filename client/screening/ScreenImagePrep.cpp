@@ -1,5 +1,7 @@
 #include "screening/ScreenImagePrep.h"
 
+#include "faces/UprightImage.h"
+
 #include <QImage>
 
 #include <cmath>
@@ -18,7 +20,7 @@ QVector<float> screenClipTensor(const QByteArray &image, int side)
 {
     if (side <= 0 || image.isEmpty())
         return {};
-    QImage decoded = QImage::fromData(image);
+    QImage decoded = decodeUprightImage(image);
     if (decoded.isNull() || decoded.width() <= 0 || decoded.height() <= 0)
         return {};
 

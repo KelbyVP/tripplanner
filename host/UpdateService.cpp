@@ -5,7 +5,9 @@
 #include "UpdateFeed.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QUrl>
+#include <QUrlQuery>
 
 #ifdef Q_OS_ANDROID
 #include <QJniObject>
@@ -129,6 +131,10 @@ void UpdateService::checkForUpdate()
     if (path.endsWith(QLatin1Char('/')))
         path.chop(1);
     url.setPath(path + QStringLiteral("/latest.json"));
+    QUrlQuery query(url);
+    query.addQueryItem(QStringLiteral("t"),
+                       QString::number(QDateTime::currentSecsSinceEpoch()));
+    url.setQuery(query);
 
     qInfo() << "[UpdateService] Checking for updates at:" << url.toString() << "currentVersionCode:" << m_currentVersionCode;
 
@@ -170,4 +176,9 @@ void UpdateService::downloadUpdate(const UpdateArtifact &artifact, const QString
             else
                 emit downloadFinished(path);
         });
+}
+
+void UpdateService::cancelDownload()
+{
+    m_http.cancelDownload();
 }

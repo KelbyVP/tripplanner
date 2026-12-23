@@ -67,7 +67,7 @@ void OccasionChannel::ensureOccasions()
 {
     if (!m_owner->m_descriptor.occasions.listUrl)
         return; // artwork, caption and day identity carry no diary
-    if (!m_owner->m_occasionDate.isValid() || m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty()
+    if (!m_owner->m_occasionDate.isValid() || m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials()
         || m_owner->m_occasionDayId.isEmpty()) {
         // Idle, an unusable date, and a missing day id all end the same way:
         // no request, no file read (K13), and no row painted from another day.
@@ -217,7 +217,7 @@ void OccasionChannel::prefetchOccasions(const QDate &date, const QString &dayId)
     const QString id = dayId.trimmed();
     if (!date.isValid() || id.isEmpty())
         return; // K8 on this leg too: no day id, no request
-    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty())
+    if (m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials())
         return; // K13: an idle process reaches no host and opens no store
     const QString key = date.toString(QStringLiteral("yyyy-MM-dd"));
     if (key == occasionDateKey())

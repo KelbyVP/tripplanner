@@ -5,6 +5,19 @@
 
 var intownPack = require("../intown_pack.js")
 var scopeLib = require("../shared/scope_lib.js")
+var dayKindLib = require("../shared/day_kind_lib.js")
+
+function windowKey(placeName, country, firstDate, lastDate) {
+  return (
+    String(placeName || "").trim() +
+    "\n" +
+    String(country || "").trim() +
+    "\n" +
+    String(firstDate || "").slice(0, 10) +
+    "\n" +
+    String(lastDate || "").slice(0, 10)
+  )
+}
 
 function groupWindows(days) {
   if (!days || !days.length) return []
@@ -70,47 +83,117 @@ function groupWindows(days) {
   return windows
 }
 
+function deleteDependentRows(app, collection, scopeId, windowId) {
+  var rows = app.findRecordsByFilter(
+    collection,
+    "scope = {:scope} && window = {:w}",
+    "",
+    500,
+    0,
+    { scope: scopeId, w: windowId }
+  )
+  for (var i = 0; i < rows.length; i++) {
+    if (scopeLib.asId(rows[i].get("window")) === windowId) {
+      app.delete(rows[i])
+    }
+  }
+}
+
+function hasCommittedItinerary(app, scopeId, windowId) {
+  var receipts = app.findRecordsByFilter(
+    "intown_itineraries",
+    "scope = {:scope} && window = {:w}",
+    "",
+    50,
+    0,
+    { scope: scopeId, w: windowId }
+  )
+  for (var i = 0; i < receipts.length; i++) {
+    if (scopeLib.asId(receipts[i].get("window")) === windowId) return true
+  }
+  return false
+}
+
+function removeStaleTripWindows(app, scopeId, tripId, activeKeys) {
+  if (!tripId || typeof app.delete !== "function") return
+  var existingWins = app.findRecordsByFilter(
+    "intown_windows",
+    "scope = {:scope} && trip = {:trip}",
+    "",
+    500,
+    0,
+    { scope: scopeId, trip: tripId }
+  )
+  for (var i = 0; i < existingWins.length; i++) {
+    var w = existingWins[i]
+    if (scopeLib.asId(w.get("scope")) !== scopeId) continue
+    if (scopeLib.asId(w.get("trip")) !== tripId) continue
+    var key = windowKey(
+      w.get("place_name"),
+      w.get("country"),
+      w.get("first_date"),
+      w.get("last_date")
+    )
+    if (activeKeys[key]) continue
+    var wid = String(w.id || "")
+    if (hasCommittedItinerary(app, scopeId, wid)) continue
+    deleteDependentRows(app, "intown_votes", scopeId, wid)
+    deleteDependentRows(app, "intown_options", scopeId, wid)
+    app.delete(w)
+  }
+}
+
 function rebuildInTownWindows(app, dayRecord) {
   if (!dayRecord) return
-  var scopeId = dayRecord.get("scope")
+  var scopeId = scopeLib.asId(dayRecord.get("scope"))
   if (!scopeId) return
 
   try {
-    var daysCol = app.findCollectionByNameOrId("days")
-    var days = app.findRecordsByFilter("days", "scope = {:scope}", "-date", 100, 0, { scope: scopeId })
+    app.findCollectionByNameOrId("days")
+    var tripId = ""
+    try {
+      tripId = scopeLib.asId(dayRecord.get("trip"))
+    } catch (e) {
+      tripId = ""
+    }
+    var filter = tripId ? "scope = {:scope} && trip = {:trip}" : "scope = {:scope}"
+    var params = tripId ? { scope: scopeId, trip: tripId } : { scope: scopeId }
+    var days = app.findRecordsByFilter("days", filter, "date", 500, 0, params)
 
     var dayList = []
     for (var i = 0; i < days.length; i++) {
       var r = days[i]
+      if (tripId && scopeLib.asId(r.get("trip")) !== tripId) continue
+      var kind = r.get("kind")
       dayList.push({
         id: r.id,
         date: r.get("date"),
         place_name: r.get("place_name"),
         country: r.get("country"),
-        is_moving: r.get("is_moving"),
-        spends_local_cash: r.get("spends_local_cash"),
+        is_moving: dayKindLib.isMoving(kind),
+        spends_local_cash: dayKindLib.spendsLocalCash(kind),
       })
     }
 
     var author = ""
-    if (dayRecord) {
-      try {
-        author = String(dayRecord.get("created_by") || "")
-      } catch (e) {}
-    }
+    try {
+      author = scopeLib.asId(dayRecord.get("created_by"))
+    } catch (e) {}
     if (!author) {
       try {
         var scopeRec = app.findRecordById("scopes", scopeId)
-        var owners = scopeRec.get("owners") || []
-        if (owners.length > 0) author = String(owners[0])
+        var owners = scopeLib.asIdList(scopeRec.get("owners"))
+        if (owners.length > 0) author = owners[0]
       } catch (e) {}
     }
 
     var groups = groupWindows(dayList)
+    var activeKeys = {}
     var windowsCol = app.findCollectionByNameOrId("intown_windows")
 
     for (var g = 0; g < groups.length; g++) {
       var grp = groups[g]
+      activeKeys[windowKey(grp.place_name, grp.country, grp.first_date, grp.last_date)] = true
       var existing = null
       try {
         existing = app.findFirstRecordByFilter(
@@ -132,6 +215,9 @@ function rebuildInTownWindows(app, dayRecord) {
       winRecord.set("scope", scopeId)
       if (!existing && author) {
         winRecord.set("created_by", author)
+      }
+      if (tripId) {
+        winRecord.set("trip", tripId)
       }
       winRecord.set("place_name", grp.place_name)
       winRecord.set("country", grp.country)
@@ -167,6 +253,8 @@ function rebuildInTownWindows(app, dayRecord) {
         }
       }
     }
+
+    removeStaleTripWindows(app, scopeId, tripId, activeKeys)
   } catch (err) {
     // Rebuild must not throw on legal ashore save (K23)
   }
@@ -174,15 +262,14 @@ function rebuildInTownWindows(app, dayRecord) {
 
 function mayCommit(auth, scopeRecord) {
   if (!auth || !scopeRecord) return false
-  var authId = auth.id
+  var authId = String(auth.id || "").trim()
   if (!authId) return false
 
-  var editors = scopeRecord.get("editors") || []
-  var owners = scopeRecord.get("owners") || []
+  var editors = scopeLib.asIdList(scopeRecord.get("editors"))
+  var owners = scopeLib.asIdList(scopeRecord.get("owners"))
 
-  // Check if authId is an editor or owner
-  if (Array.isArray(editors) && editors.indexOf(authId) !== -1) return true
-  if (Array.isArray(owners) && owners.indexOf(authId) !== -1) return true
+  if (editors.indexOf(authId) !== -1) return true
+  if (owners.indexOf(authId) !== -1) return true
 
   return false
 }
@@ -197,7 +284,6 @@ function postCommit(e) {
   return require("../routes/intown_route_lib.js").postCommit(e)
 }
 
-
 module.exports = {
   groupWindows: groupWindows,
   rebuildInTownWindows: rebuildInTownWindows,
@@ -205,4 +291,3 @@ module.exports = {
   postCommit: postCommit,
   requestBody: requestBody,
 }
-

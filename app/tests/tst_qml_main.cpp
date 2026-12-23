@@ -13,6 +13,7 @@
 #include "TravelItemViewModel.h"
 #include "TripGateViewModel.h"
 #include "UpdateViewModel.h"
+#include "conflict/ContestedSheetModel.h"
 
 #include <QtQuickTest>
 #include <QCoreApplication>
@@ -34,6 +35,9 @@ public slots:
         settings.sync();
         qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", OnboardingViewModel::instance());
         qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", OnboardingViewModel::instance());
+        static ContestedSheetModel contestedSheet;
+        ContestedSheetModel::install(&contestedSheet);
+        qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Contested", &contestedSheet);
         qmlRegisterSingletonType<TripGateViewModel>("TripPlanner", 1, 0, "TripGate", &TripGateViewModel::create);
         qmlRegisterSingletonType<TripGateViewModel>("TripPlanner.Skin", 1, 0, "TripGate", &TripGateViewModel::create);
         qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Travel", 1, 0, "Travel", &TravelItemViewModel::create);

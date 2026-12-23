@@ -65,25 +65,13 @@ public:
     /// is a public installed-app client id, not a secret, and no client
     /// secret exists in this repo.
     static QString oauthClientId();
+    static QString oauthClientSecret();
 
-    /// The consent URL for the drive.file scope: the effective client id,
-    /// response_type=code, a PKCE S256 challenge over a verifier this call
-    /// minted, the state the consent page must echo back, and the app's
-    /// custom-scheme redirect_uri that the Android manifest's intent-filter
-    /// answers. The redirect scheme is the client id reversed, per Google's
-    /// installed-app convention. No client secret exists and none is asked
-    /// for: the exchange stands on the PKCE pair.
-    ///
-    /// Before the URL is returned, on every platform, `scopeId` and the
-    /// pending verifier are persisted into the secret store under the pending
-    /// keys, so a redirect that returns later can be matched back to the scope
-    /// that launched it.
-    QString consentUrl(const QString &scopeId);
+    QString consentUrl(const QString &scopeId,
+                       const QString &redirectUriOverride = QString());
 
-    /// The scope id the last consentUrl persisted under the pending key. A
-    /// redirect loads it back so the exchange stores the token record under
-    /// that scope's token_ref.
     QString pendingScopeId() const;
+    QString pendingRedirectUri() const;
 
     /// The code verifier the last consentUrl minted. The challenge on that
     /// URL is its S256 hash, and the code exchange posts it as code_verifier.
@@ -98,7 +86,8 @@ public:
     /// reply has arrived, and `completion` gets the access-token string, or
     /// empty when the exchange was refused - lastState says why.
     void exchangeCode(const QString &code,
-                      const std::function<void(const QString &accessToken)> &completion);
+                      const std::function<void(const QString &accessToken)> &completion,
+                      const QString &redirectUriOverride = QString());
 
     /// The traveler's own Drive folder: found by name before it is made, so
     /// a second consent does not pile up a second folder, created through the
@@ -166,6 +155,7 @@ private:
     QString m_codeVerifier;
     QString m_pendingState;
     QString m_pendingScopeId;
+    QString m_pendingRedirectUri;
     std::function<void(const QString &)> m_onGrantRevoked;
     std::function<void(const std::function<void(const QString &)> &)> m_accessRefresher;
     bool m_exchanging{false};

@@ -5,12 +5,34 @@
 #include <QFile>
 #include <QFileInfo>
 
+bool UpdateDownloader::verifyFileSha256(const QString &filePath, const QString &expectedSha256)
+{
+    const QString expected = expectedSha256.trimmed().toLower();
+    if (expected.isEmpty())
+        return false;
+    QFile checkFile(filePath);
+    if (!checkFile.open(QIODevice::ReadOnly))
+        return false;
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!hash.addData(&checkFile))
+        return false;
+    const QString actualHash = QString::fromLatin1(hash.result().toHex()).toLower();
+    return actualHash == expected;
+}
+
 void UpdateDownloader::save(IHttpGet &http, const UpdateArtifact &artifact, const QString &targetPath,
                             const Progress &progress, const Finished &finished)
 {
     if (!artifact.url.isValid()) {
         if (finished)
             finished({}, QStringLiteral("Invalid download URL"));
+        return;
+    }
+
+    const QString expectedSha = artifact.sha256.trimmed().toLower();
+    if (expectedSha.isEmpty()) {
+        if (finished)
+            finished({}, QStringLiteral("Missing SHA-256 checksum in update manifest"));
         return;
     }
 
@@ -27,8 +49,9 @@ void UpdateDownloader::save(IHttpGet &http, const UpdateArtifact &artifact, cons
     }
 
     http.download(artifact.url, file, progress,
-                  [file, targetPath, partPath, artifact, finished](const QByteArray &, const QString &error) {
-                      file->flush();
+                  [file, targetPath, partPath, expectedSha, finished](const QByteArray &, const QString &error) {
+                      const bool flushed = file->flush();
+                      const bool fileErr = (file->error() != QFileDevice::NoError);
                       file->close();
                       delete file;
 
@@ -38,27 +61,23 @@ void UpdateDownloader::save(IHttpGet &http, const UpdateArtifact &artifact, cons
                               finished({}, error);
                           return;
                       }
+                      if (!flushed || fileErr) {
+                          QFile::remove(partPath);
+                          if (finished)
+                              finished({}, QStringLiteral("Disk write failed while saving file"));
+                          return;
+                      }
 
-                      if (!artifact.sha256.isEmpty()) {
-                          QFile checkFile(partPath);
-                          if (checkFile.open(QIODevice::ReadOnly)) {
-                              QCryptographicHash hash(QCryptographicHash::Sha256);
-                              if (hash.addData(&checkFile)) {
-                                  const QString actualHash =
-                                      QString::fromLatin1(hash.result().toHex()).toLower();
-                                  if (actualHash != artifact.sha256) {
-                                      checkFile.close();
-                                      QFile::remove(partPath);
-                                      if (finished)
-                                          finished({}, QStringLiteral("SHA-256 checksum mismatch"));
-                                      return;
-                                  }
-                              }
-                          }
+                      if (!verifyFileSha256(partPath, expectedSha)) {
+                          QFile::remove(partPath);
+                          if (finished)
+                              finished({}, QStringLiteral("SHA-256 checksum mismatch"));
+                          return;
                       }
 
                       QFile::remove(targetPath);
                       if (!QFile::rename(partPath, targetPath)) {
+                          QFile::remove(partPath);
                           if (finished)
                               finished({}, QStringLiteral("Failed to rename downloaded file"));
                           return;

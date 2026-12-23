@@ -14,6 +14,9 @@ struct DetectedFace {
     float rightEyeY{0};
     float leftEyeX{0};
     float leftEyeY{0};
+    bool hasNose{false};
+    float noseX{0};
+    float noseY{0};
 };
 
 class FaceDetector

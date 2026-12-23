@@ -26,7 +26,7 @@ var licenseLib = require("../license_lib.js")
  * cover. Each entry is a scoped collection, so "is the caller a member" has an
  * answer for every one of them.
  */
-var SUBJECT_COLLECTIONS = ["days", "occasions", "activities", "trips"]
+var SUBJECT_COLLECTIONS = ["days", "occasions", "activities", "trips", "currency"]
 
 /** `collection/id`, the one shape a `facts.subject_ref` takes. */
 function subjectRef(collection, id) {

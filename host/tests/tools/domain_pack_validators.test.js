@@ -762,15 +762,23 @@ describe("sync-port-coordinates validatePack", () => {
 describe("sync-port-phrases validatePack", () => {
   const phrases = JSON.parse(readFileSync(portPhrasePaths().jsonPath, "utf8"))
 
-  it("keeps the three language tables and their match tokens (expected)", () => {
+  it("keeps the four language tables (es, pt, fr, it) and French-only destinations so Nova Scotia defaults to English (expected)", () => {
     const result = validatePortPhrases(phrases)
     assert.deepEqual(result.issues, [])
     assert.equal(phrases.default_language, "en")
-    assert.deepEqual(phrases.languages.map((language) => language.code), ["es", "pt", "fr"])
+    assert.deepEqual(phrases.languages.map((language) => language.code), ["es", "pt", "fr", "it"])
     assert.deepEqual(phrases.languages[0].match, ["Barcelona", "Spain", "Motril", "Melilla", "Ibiza", "Palma"])
+    const fr = phrases.languages.find((l) => l.code === "fr")
+    assert.equal(fr.match.includes("Halifax"), false)
+    assert.equal(fr.match.includes("Sydney NS"), false)
+    assert.equal(fr.match.includes("Quebec"), true)
+    assert.equal(fr.match.includes("France"), true)
+    const itLang = phrases.languages.find((l) => l.code === "it")
+    assert.ok(itLang.match.includes("Italy") && itLang.match.includes("Rome"))
     assert.equal(phrases.languages[0].phrases.length, 5)
     assert.equal(phrases.languages[1].phrases.length, 5)
     assert.equal(phrases.languages[2].phrases.length, 5)
+    assert.equal(phrases.languages[3].phrases.length, 5)
   })
 
   it("refuses a short phrase table and a missing pack (error)", () => {

@@ -95,6 +95,21 @@ public:
     /// input, so the signature is the proof.
     QString resolve(Light light, Time time, Place place, bool leaveByOpen) const;
 
+    struct AutoProposal
+    {
+        QString skinId;
+        QString categoryId;
+        bool applyImmediately{false};
+    };
+
+    /// Evaluates the §2.7 proposal table with the user's automatic-proposal
+    /// toggle: row 8 (`leaveByOpen && light == Sun`) applies immediately
+    /// regardless of toggle (§2.7 rule 5); other rows propose only when
+    /// `autoProposalsEnabled` is true.
+    AutoProposal evaluateAutoProposal(Light light, Time time, Place place,
+                                      bool leaveByOpen,
+                                      bool autoProposalsEnabled) const;
+
 private:
     void load();
     bool writeOverrides() const;

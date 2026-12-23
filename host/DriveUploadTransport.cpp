@@ -65,38 +65,43 @@ DriveUploadTransport::~DriveUploadTransport()
 
 QString DriveUploadTransport::oauthClientId()
 {
-    // The environment still wins when it names a client. Unset, the build
-    // consents as the registered Android client above - a public id, so
-    // baking it in invents no secret.
+#ifdef Q_OS_WIN
+    const QString desktopClientId = qEnvironmentVariable("TP_GOOGLE_DRIVE_DESKTOP_CLIENT_ID").trimmed();
+    if (!desktopClientId.isEmpty())
+        return desktopClientId;
+#endif
     const QString fromEnvironment = AppConfig::fromEnvironment().driveClientId;
     return fromEnvironment.isEmpty() ? QLatin1String(kRegisteredClientId)
                                      : fromEnvironment;
 }
 
-QString DriveUploadTransport::consentUrl(const QString &scopeId)
+QString DriveUploadTransport::oauthClientSecret()
+{
+    return qEnvironmentVariable("TP_GOOGLE_DRIVE_CLIENT_SECRET").trimmed();
+}
+
+QString DriveUploadTransport::consentUrl(const QString &scopeId,
+                                         const QString &redirectUriOverride)
 {
     m_codeVerifier = DriveTokenVault::mintPkceVerifier();
     m_pendingState = DriveTokenVault::mintOAuthConsentToken();
     m_pendingScopeId = scopeId;
-    // Persist the pending consent before the URL returns, on every platform.
-    // The redirect that answers later reads the scope and verifier back from
-    // the store, so the exchange stores the token under this scope's ref.
     m_secrets.setSecret(QLatin1String(kPendingScopeKey), scopeId);
     m_secrets.setSecret(QLatin1String(kPendingVerifierKey), m_codeVerifier);
 
     const QString clientId = oauthClientId();
+    m_pendingRedirectUri = !redirectUriOverride.trimmed().isEmpty()
+        ? redirectUriOverride.trimmed()
+        : driveRedirectUri(clientId);
+
     QUrl url(kConsentEndpoint);
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("client_id"), clientId);
     query.addQueryItem(QStringLiteral("response_type"), QStringLiteral("code"));
     query.addQueryItem(QStringLiteral("scope"), QLatin1String(kDriveScope));
-    query.addQueryItem(QStringLiteral("redirect_uri"),
-                       driveRedirectUri(clientId));
+    query.addQueryItem(QStringLiteral("redirect_uri"), m_pendingRedirectUri);
     query.addQueryItem(QStringLiteral("access_type"), QStringLiteral("offline"));
     query.addQueryItem(QStringLiteral("prompt"), QStringLiteral("consent"));
-    // PKCE, S256 only: the challenge is the hash of the verifier this consent
-    // minted, and the exchange posts that verifier. No client secret rides
-    // anywhere - an installed app has none to give.
     query.addQueryItem(QStringLiteral("code_challenge"),
                        drivePkceChallenge(m_codeVerifier));
     query.addQueryItem(QStringLiteral("code_challenge_method"),
@@ -111,6 +116,11 @@ QString DriveUploadTransport::pendingScopeId() const
     return m_pendingScopeId;
 }
 
+QString DriveUploadTransport::pendingRedirectUri() const
+{
+    return m_pendingRedirectUri;
+}
+
 QString DriveUploadTransport::codeVerifier() const
 {
     return m_codeVerifier;
@@ -123,29 +133,23 @@ QString DriveUploadTransport::pendingState() const
 
 void DriveUploadTransport::exchangeCode(
     const QString &code,
-    const std::function<void(const QString &accessToken)> &completion)
+    const std::function<void(const QString &accessToken)> &completion,
+    const QString &redirectUriOverride)
 {
     m_lastState.clear();
     const QString clientId = oauthClientId();
-    // The exchange is asynchronous: the call returns before the reply, and the
-    // completion runs from DriveHttp's finished slot - never from a nested
-    // event loop. A refused exchange names itself in lastState.
-    m_http.exchangeCode(code, m_codeVerifier, clientId,
-                        driveRedirectUri(clientId),
+    const QString effectiveRedirect = !redirectUriOverride.trimmed().isEmpty()
+        ? redirectUriOverride.trimmed()
+        : (!m_pendingRedirectUri.isEmpty() ? m_pendingRedirectUri : driveRedirectUri(clientId));
+    m_http.exchangeCode(code, m_codeVerifier, clientId, effectiveRedirect,
                         [this, completion](const DriveParsedToken &parsed) {
                             if (!parsed.ok) {
-                                // A refused exchange names itself in lastState
-                                // and completes with no token.
                                 if (m_lastState.isEmpty())
                                     m_lastState = QStringLiteral("token_refused");
                                 if (completion)
                                     completion(QString());
                                 return;
                             }
-                            // A consented exchange mints the refresh token and
-                            // the token record: what is stored is the record
-                            // resolveToken and refreshTokenFor read back, so
-                            // the token survives its access expiry.
                             if (!m_pendingScopeId.isEmpty())
                                 m_secrets.setSecret(
                                     QStringLiteral("tripplanner.drive.token.%1")
@@ -155,7 +159,8 @@ void DriveUploadTransport::exchangeCode(
                                         parsed.expiresIn, parsed.scope));
                             if (completion)
                                 completion(parsed.accessToken);
-                        });
+                        },
+                        oauthClientSecret());
 }
 
 void DriveUploadTransport::refresh(
@@ -182,7 +187,6 @@ void DriveUploadTransport::refresh(
                                completion(QString());
                            return;
                        }
-                       // Store the refreshed record back under the scope ref.
                        m_secrets.setSecret(
                            QStringLiteral("tripplanner.drive.token.%1").arg(scopeId),
                            DriveTokenVault::encodeTokenRecord(parsed.accessToken,
@@ -192,7 +196,8 @@ void DriveUploadTransport::refresh(
                                              parsed.expiresIn, parsed.scope));
                        if (completion)
                            completion(parsed.accessToken);
-                   });
+                   },
+                   oauthClientSecret());
 }
 
 void DriveUploadTransport::setScriptEndpoints(const QString &tokenUrl,

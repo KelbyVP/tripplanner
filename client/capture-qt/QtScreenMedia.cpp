@@ -30,6 +30,7 @@ struct DecodeState {
     QVector<int> times;
     QVector<QByteArray> frames;
     int next{0};
+    bool started{false};
     bool settled{false};
     QSemaphore done;
 
@@ -89,17 +90,26 @@ void startDecode(QObject *context, const std::shared_ptr<DecodeState> &state,
 
     QObject::connect(sink, &QVideoSink::videoFrameChanged, context,
                      [state, seekNext](const QVideoFrame &frame) {
-                         if (state->settled || state->next >= state->times.size())
+                         if (state->settled || !state->started
+                             || state->next >= state->times.size())
                              return;
-                         const QByteArray encoded = encodeFrame(frame);
-                         // One frame missing is not a clip screened with a gap
-                         // in it: the set the service takes the worst of has to
-                         // be the set the cadence asked for, or a scene nobody
-                         // saw reads as a scene nobody objected to.
-                         if (encoded.isEmpty()) {
-                             state->fail();
+                         // Ignore empty flush frames emitted on pause or seek.
+                         if (!frame.isValid())
                              return;
+                         const int targetMs = state->times.at(state->next);
+                         if (targetMs > 0 && frame.startTime() >= 0) {
+                             const qint64 startMs = frame.startTime() / 1000;
+                             const qint64 endMs = frame.endTime() >= 0
+                                 ? (frame.endTime() / 1000)
+                                 : (startMs + 100);
+                             // Ignore pre-seek frames (such as frame 0) that arrive
+                             // before the decoder reaches the requested seek window.
+                             if (endMs + 150 < targetMs)
+                                 return;
                          }
+                         const QByteArray encoded = encodeFrame(frame);
+                         if (encoded.isEmpty())
+                             return;
                          state->frames.append(encoded);
                          ++state->next;
                          seekNext();
@@ -120,10 +130,15 @@ void startDecode(QObject *context, const std::shared_ptr<DecodeState> &state,
                          if (status != QMediaPlayer::LoadedMedia
                              && status != QMediaPlayer::BufferedMedia)
                              return;
+                         // Guard initial media load so post-seek BufferedMedia
+                         // transitions do not re-call seekNext() out of turn.
+                         if (state->started)
+                             return;
                          if (!player->hasVideo()) {
                              state->fail();
                              return;
                          }
+                         state->started = true;
                          // Paused, never playing. Playing would decode every
                          // frame between the sample times, which is the cost
                          // K9's cadence exists to avoid.

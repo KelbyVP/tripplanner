@@ -7,22 +7,17 @@
 #include <QString>
 #include <QUrl>
 #include <functional>
+#include <memory>
 
 /// Maps a request id to one continuation. Dtor disconnects.
 class AssetReplyRouter
 {
 public:
-    /// Whether a chain reset may drop this request.
-    ///
-    /// Defect D-16. A login is not one chain's request any more: the channels of
-    /// a session share it, and a waiter's continuation runs only when the
-    /// leader's reply arrives. `AssetChannel::resetPipeline` cancels the chain
-    /// it replaces, and cancelling the login there strands every waiter on a run
-    /// that never settles - no request in the air, no error, and no retry. A
-    /// Kept request survives `cancelAll` and does not count towards
-    /// `pendingCount`, because a login in the air is not a chain in the air. A
-    /// named `cancel` and the destructor still reach it.
     enum class Lifetime { Cancellable, Kept };
+
+    using UnauthorizedRefreshFn = std::function<void(
+        const QString &failedBearer,
+        std::function<void(const QString &freshBearer)> done)>;
 
     explicit AssetReplyRouter(IAssetTransport &transport);
     ~AssetReplyRouter();
@@ -30,6 +25,8 @@ public:
     void setDeviceId(const QString &deviceId);
     void setDeviceIdProvider(std::function<QString()> provider);
     QString deviceId() const;
+
+    void setUnauthorizedRefreshHandler(UnauthorizedRefreshFn handler);
 
     QString get(const QUrl &url, const QString &bearer,
                 std::function<void(ArtworkReply)> done);
@@ -46,6 +43,10 @@ public:
     int pendingCount() const;
 
 private:
+    enum class Verb { Get, Post, Patch, Delete };
+    QString dispatch(Verb verb, const QUrl &url, const QString &bearer,
+                     const QByteArray &json, std::function<void(ArtworkReply)> done,
+                     Lifetime lifetime, bool allowUnauthorizedRetry);
     void remember(const QString &id, std::function<void(ArtworkReply)> done, Lifetime lifetime);
 
     IAssetTransport &m_transport;
@@ -53,5 +54,7 @@ private:
     QHash<QString, std::function<void(ArtworkReply)>> m_kept;
     QString m_deviceId;
     std::function<QString()> m_deviceIdProvider;
+    UnauthorizedRefreshFn m_unauthorizedRefresh;
+    std::shared_ptr<bool> m_alive{std::make_shared<bool>(true)};
     QMetaObject::Connection m_conn;
 };

@@ -7,6 +7,7 @@
 #include "LeaveByNotifier.h"
 #include "LeaveByWalkPack.h"
 #include "SkinController.h"
+#include "capture/LocationSource.h"
 
 #include <QLatin1Char>
 #include <QtGlobal>
@@ -72,13 +73,18 @@ LeaveBySnapshot LeaveByService::compute(ITripRepository *repo,
                                         bool demoActive,
                                         const QDateTime &nowUtc,
                                         const QDateTime &nowLocal,
-                                        QString &lastWrittenHash)
+                                        QString &lastWrittenHash,
+                                        const LocationSource *location)
 {
     const LeaveByWalkPack &pack = LeaveByWalkPack::shipped();
     const DayRow *day = repo ? repo->visibleDay() : nullptr;
-    const LeaveByInputs in = leaveByInputsFor(day, bufferMin, mode, pack);
+    const LeaveByInputs in = leaveByInputsFor(day, bufferMin, mode, pack, location);
 
     LeaveBySnapshot out = computeLeaveBy(in, nowUtc, nowLocal);
+    if (!SkinController::lookLock() && location && location->coords().has_value()
+        && out.hasLeaveBy) {
+        out.positionLabel = QStringLiteral("GPS");
+    }
     if (SkinController::lookLock() && repo)
         applyLookLock(out, repo->snapshot().visible);
     // K18. The operating system is brought in line with the answer that was

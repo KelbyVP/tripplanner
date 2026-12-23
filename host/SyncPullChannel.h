@@ -97,6 +97,7 @@ private:
     bool m_routeInFlight{false};
     QString m_routeError;
     QString m_deviceId;
+    QString m_refreshedBearer;
     QStringList m_pulledNames;
     QMap<QString, QJsonArray> m_pulled;
     QMap<QString, QJsonArray> m_pulledDeleted;

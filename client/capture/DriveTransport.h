@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QJsonObject>
+#include <QSet>
 #include <QString>
 
 #include <functional>
@@ -70,4 +71,16 @@ public:
                               const CaptureRecord &row,
                               const QString &absolutePath,
                               const std::function<void(bool)> &done);
+
+    /// Optional sanitized `index.json` backup manifest upload seam. Default
+    /// implementation completes cleanly without invoking per-row `putFile`.
+    virtual void putManifestLater(const DriveBackupTarget &target,
+                                  const QByteArray &manifestBytes,
+                                  const std::function<void(bool)> &done);
+
+    /// Optional remote folder listing seam for `verifyRestore`. Returns true
+    /// when the transport supports remote inventory listing and fills `outIds`
+    /// with uploaded record IDs (and `"index.json"` when the manifest exists).
+    virtual bool listRemoteItems(const DriveBackupTarget &target,
+                                 QSet<QString> *outIds);
 };

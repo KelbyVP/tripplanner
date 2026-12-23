@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QVector>
 
@@ -23,7 +24,7 @@ struct TravelItem
     QString itemType; // "flight" or "hotel"
     QString date;     // YYYY-MM-DD
     QString endDate;  // YYYY-MM-DD (optional, for hotel checkout)
-    QString travelerId{QStringLiteral("all")}; // "all", "kelby", "jill", "clint", "dawnell"
+    QString travelerId{QStringLiteral("all")};
     QString authorId;
     QString title;
     QString details;
@@ -44,18 +45,21 @@ public:
     explicit TravelItemStore(QObject *parent = nullptr);
     ~TravelItemStore() override;
     static TravelItemStore *instance();
-    /// The day-identity channel the session already holds. A create reads its scope.
     static void followIdentity(AssetChannel *identity);
-    /// Drops the channel when it is the one `followIdentity` stored.
     static void unfollowIdentity(AssetChannel *identity);
-    /// Last-good day calendar. Empty uses the session's days directory.
     void setIdentityCacheRoot(const QString &root);
+
+    void setScopeId(const QString &scopeId);
+    QString scopeId() const { return m_scopeId; }
+
+    void configureEndpoint(const QString &baseUrl, const QString &deviceId = QString());
 
     void setActiveTripId(const QString &tripId);
     QString activeTripId() const { return m_activeTripId; }
 
     QVector<TravelItem> items() const { return m_items; }
-    QVector<TravelItem> itemsForDate(const QString &date, const QString &travelerId = QString(), bool includeAll = true) const;
+    QVector<TravelItem> itemsForDate(const QString &date, const QString &travelerId = QString(),
+                                     bool includeAll = true) const;
 
     TravelItem findItem(const QString &id) const;
     void saveItem(const TravelItem &item);
@@ -68,6 +72,10 @@ public:
     void setStoragePath(const QString &path);
     void setClock(IClock &clock);
 
+    bool isItemAcked(const QString &id) const { return m_ackedIds.contains(id); }
+    bool isItemDirty(const QString &id) const { return m_dirtyIds.contains(id); }
+    bool isItemTombstoned(const QString &id) const { return m_tombstones.contains(id); }
+
 signals:
     void itemsChanged();
     void syncStatusChanged(bool isSyncing);
@@ -77,16 +85,23 @@ signals:
 private:
     void loadLocal();
     void saveLocal();
+    void flushPending();
     void pushRemote(const TravelItem &item, bool isNew);
     void deleteRemote(const QString &id);
     QString storagePath() const;
 
     IClock *m_clock{&systemClock()};
     QVector<TravelItem> m_items;
+    QSet<QString> m_ackedIds;
+    QSet<QString> m_dirtyIds;
+    QSet<QString> m_tombstones;
+    QSet<QString> m_pushInFlight;
+    QSet<QString> m_deleteInFlight;
     std::unique_ptr<QNetworkArtworkTransport> m_transport;
     std::unique_ptr<AssetLoginPool> m_logins;
     TravelItemsRemote m_remote;
     bool m_isSyncing{false};
+    QString m_scopeId{QStringLiteral("default")};
     QString m_storagePath;
     QString m_identityCacheRoot;
     QString m_activeTripId;

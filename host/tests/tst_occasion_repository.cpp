@@ -54,7 +54,7 @@ private slots:
     void aPrefetchWithoutADateOrADayIdMakesNoRequest();
     void anIdlePrefetchMakesNoRequest();
     void aPrefetchOnADescriptorWithoutADiaryIsANoop();
-    void thePrefetchWalkStopsAtSeventeenOtherDays();
+    void thePrefetchWalkCoversMultiWeekTripsUpToYearCap();
     void aFailedPrefetchStoresNothingAndLeavesTheDiaryAlone();
     void aPrefetchOfAStoredDayAsksNothingAndASecondPrefetchStaysQuiet();
     void aPrefetchAuthFailureDropsTheDateSoTheNextOneCanAsk();
@@ -692,13 +692,12 @@ void TstOccasionRepository::aPrefetchOnADescriptorWithoutADiaryIsANoop()
     QCOMPARE(fake.calls().size(), 0);
 }
 
-void TstOccasionRepository::thePrefetchWalkStopsAtSeventeenOtherDays()
+void TstOccasionRepository::thePrefetchWalkCoversMultiWeekTripsUpToYearCap()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
 
-    // Twenty days on the server: one visible, nineteen candidates, and the walk
-    // must stop at seventeen (K23).
+    // Multi-week trips (>17 days) prefetch every dated day up to the 366-day cap.
     QJsonArray days;
     for (int i = 0; i < 20; ++i) {
         const QDate date = QDate(2026, 9, 26).addDays(i);
@@ -721,10 +720,7 @@ void TstOccasionRepository::thePrefetchWalkStopsAtSeventeenOtherDays()
     DayTripRepository repo(&fixture, &identity, &occasions);
 
     QTRY_COMPARE(repo.occasionState(), QStringLiteral("ready"));
-    QTest::qWait(100);
-    // One visible list plus a capped seventeen. An Escape sailing is 17 days,
-    // and a longer calendar must not turn one paint into a request storm.
-    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 18);
+    QTRY_COMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 20);
 }
 
 void TstOccasionRepository::aFailedPrefetchStoresNothingAndLeavesTheDiaryAlone()

@@ -1,24 +1,22 @@
 #include "AssetChannel.h"
 #include "AssetChannelDetail.h"
 
+#include "ArtworkCache.h"
 #include "ArtworkCacheWriter.h"
 #include "AssetAuthenticator.h"
+#include "AssetLoginPool.h"
 #include "ChannelIdentityPolicy.h"
 #include "IPipelineLog.h"
+#include "OnboardingService.h"
 #include "ReplyJson.h"
 
-#include "AssetLoginPool.h"
-
-#include <memory>
-
-#include "ArtworkCache.h"
-
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QDebug>
 #include <QUrl>
 #include <QUrlQuery>
+#include <memory>
 
 using namespace tpchannel;
 
@@ -56,6 +54,25 @@ AssetChannel::AssetChannel(IAssetTransport &transport, const AssetDescriptor &de
     , m_packState(QStringLiteral("idle"))
     , m_ensure({})
 {
+    m_router.setDeviceIdProvider([] { return OnboardingService::storedDeviceId(); });
+    m_router.setUnauthorizedRefreshHandler(
+        [this](const QString &failedBearer,
+               std::function<void(const QString &freshBearer)> done) {
+            if (!m_seededBearer || !m_password.isEmpty()) {
+                if (done)
+                    done(QString());
+                return;
+            }
+            AssetLogin &login = m_core.loginState();
+            login.session.clear();
+            if (login.refreshableBearer.trimmed().isEmpty())
+                login.refreshableBearer = failedBearer.trimmed();
+            m_core.authenticateThen(false, [this, done = std::move(done)](bool ok) {
+                if (done)
+                    done(ok ? m_token : QString());
+            });
+        });
+
     if (m_descriptor.refreshMs > 0)
         m_pollIntervalMs = m_descriptor.refreshMs;
     m_jobs.bind(AssetJob::Kind::Primary, [this](const AssetJob &job) {
@@ -77,7 +94,10 @@ void AssetChannel::setBearerToken(const QString &token, const QString &userId)
     const QString trimmed = token.trimmed();
     if (trimmed.isEmpty()) {
         if (m_seededBearer) {
-            m_core.loginState().session.clear();
+            AssetLogin &login = m_core.loginState();
+            login.session.clear();
+            login.refreshableBearer.clear();
+            login.bearerUserId.clear();
             m_token.clear();
             m_userId.clear();
             if (m_seededSyntheticEmail) {
@@ -107,39 +127,36 @@ void AssetChannel::setBearerToken(const QString &token, const QString &userId)
         m_email = localPart + QStringLiteral("@onboarded.tp");
         m_seededSyntheticEmail = true;
     }
-    if (m_password.isEmpty() || m_seededSyntheticPassword) {
-        m_password = QStringLiteral("__tp_jwt_bearer__");
-        m_seededSyntheticPassword = true;
+    if (m_seededSyntheticPassword) {
+        m_password.clear();
+        m_seededSyntheticPassword = false;
     }
+
+    m_userId = resolvedUser;
+    m_seededBearer = true;
 
     const QDateTime at = m_core.now();
     AssetLogin &login = m_core.loginState();
+    login.refreshableBearer = trimmed;
+    login.bearerUserId = resolvedUser;
+
     const kvp::Result<void> taken = login.session.adopt(
         trimmed,
         kvp::auth::AuthIdentity{resolvedUser, m_core.loginEmail()},
-        kvp::auth::AuthMethod::Password,
+        kvp::auth::AuthMethod::InviteRedemption,
         at);
     if (!taken.ok()) {
+        // If the stored JWT is already inside the refresh margin or expired,
+        // keep m_seededBearer + login.refreshableBearer armed so the first
+        // authenticateThen refreshes via POST /api/collections/users/auth-refresh.
         login.session.clear();
         m_token.clear();
-        m_userId.clear();
-        if (m_seededSyntheticEmail) {
-            m_email.clear();
-            m_seededSyntheticEmail = false;
-        }
-        if (m_seededSyntheticPassword) {
-            m_password.clear();
-            m_seededSyntheticPassword = false;
-        }
-        m_seededBearer = false;
         return;
     }
 
     login.outcome.clear();
     login.error.clear();
     m_token = login.session.token(at);
-    m_userId = resolvedUser;
-    m_seededBearer = true;
 }
 
 void AssetChannel::applyPulledPackingPlans(const QJsonArray &rows)

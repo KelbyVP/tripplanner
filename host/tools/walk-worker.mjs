@@ -16,7 +16,12 @@ import {
   claimableFilter,
   shouldContinueLoop,
 } from "./walk-worker-lib.mjs"
-import { logQueueResult, runCli, runWorkerMain } from "./artwork-cli-bootstrap.mjs"
+import {
+  logQueueResult,
+  runCli,
+  runWorkerMain,
+  connectAdminOrWorker,
+} from "./artwork-cli-bootstrap.mjs"
 
 async function runPass(flags, got, pb) {
   const now = new Date()
@@ -45,5 +50,6 @@ runCli(import.meta.url, () =>
     getProvider,
     shouldContinueLoop,
     runPass,
+    connect: connectAdminOrWorker,
   })
 )

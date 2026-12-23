@@ -86,6 +86,7 @@ private slots:
     void aRefusedCreateAndAPatchRefusedNameTheirStatus();
     void aFailedLoginWithNoContinuationIsQuiet();
     void onboardingJwtBearerFallbackAuthenticatesWithoutPassword();
+    void deviceHeaderAnd401BearerRefreshPropagateAcrossCrud();
 };
 
 void TstTravelItemsRemote::noEndpointRefusesBeforeARequest()
@@ -632,6 +633,40 @@ void TstTravelItemsRemote::onboardingJwtBearerFallbackAuthenticatesWithoutPasswo
     const QJsonObject sent = QJsonDocument::fromJson(fake.calls().constLast().json).object();
     QCOMPARE(sent.value(QStringLiteral("scope")).toString(), QStringLiteral("scope-personal-1"));
     QCOMPARE(sent.value(QStringLiteral("trip")).toString(), QStringLiteral("trp000000000001"));
+}
+
+void TstTravelItemsRemote::deviceHeaderAnd401BearerRefreshPropagateAcrossCrud()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply unauth;
+    unauth.status = 401;
+    unauth.body = QByteArrayLiteral("{\"message\":\"expired\"}");
+    fake.scriptOnce(QStringLiteral("GET"), kRecordsPath, unauth);
+    script(fake, QStringLiteral("POST"), QStringLiteral("/api/collections/users/auth-refresh"),
+           200, authBody(QStringLiteral("fresh-jwt-bearer")));
+    script(fake, QStringLiteral("GET"), kRecordsPath, 200,
+           QByteArrayLiteral("{\"items\":[{\"id\":\"flt-ok\"}]}"));
+
+    TravelItemsRemote remote;
+    remote.setTransport(&fake);
+    remote.setBaseUrl(QStringLiteral("http://records.example"));
+    remote.setDeviceId(QStringLiteral("dev-travel-42"));
+    remote.setBearerFallback([] { return QStringLiteral("stale-jwt-bearer"); });
+
+    Done refreshed;
+    remote.refresh([&](bool ok, const QString &err, const QJsonArray &items) {
+        refreshed.called = true;
+        refreshed.ok = ok;
+        refreshed.error = err;
+        refreshed.items = items;
+    });
+    QTRY_VERIFY(refreshed.called);
+    QVERIFY2(refreshed.ok, qPrintable(refreshed.error));
+    QCOMPARE(refreshed.items.size(), 1);
+    QCOMPARE(fake.deviceId(), QStringLiteral("dev-travel-42"));
+    QCOMPARE(fake.count(QStringLiteral("POST"),
+                        QStringLiteral("/api/collections/users/auth-refresh")), 1);
+    QCOMPARE(fake.calls().constLast().bearer, QStringLiteral("fresh-jwt-bearer"));
 }
 
 QTEST_MAIN(TstTravelItemsRemote)

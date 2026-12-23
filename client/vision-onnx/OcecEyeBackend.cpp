@@ -1,5 +1,6 @@
 #include "vision-onnx/OcecEyeBackend.h"
 
+#include "faces/UprightImage.h"
 #include "vision-onnx/OrtRuntime.h"
 #include "vision-onnx/OrtSession.h"
 
@@ -22,7 +23,7 @@ const char kOcec[] = "ocec.onnx";
 
 QImage decodeCrop(const QByteArray &bytes)
 {
-    QImage src = QImage::fromData(bytes);
+    const QImage src = decodeUprightImage(bytes);
     if (src.isNull())
         return {};
     return src.convertToFormat(QImage::Format_RGB888);

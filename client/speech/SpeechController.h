@@ -3,7 +3,41 @@
 #include "speech/ISpeechController.h"
 #include "speech/NullSpeechBackend.h"
 
+#include <QProcess>
 #include <QTimer>
+
+#include <functional>
+
+/// Platform speech recognizer back end: non-blocking PowerShell
+/// System.Speech.Recognition.SpeechRecognitionEngine file recognizer on Windows
+/// and JNI callback seam on Android.
+class PlatformSpeechBackend : public ISpeechBackend
+{
+    Q_OBJECT
+
+public:
+    using AndroidStartFn = std::function<void(const QString &path,
+                                              std::function<void(const QString &)> onText,
+                                              std::function<void(const QString &)> onErr)>;
+    using AndroidCancelFn = std::function<void()>;
+    using AndroidAvailableFn = std::function<bool()>;
+
+    explicit PlatformSpeechBackend(QObject *parent = nullptr);
+    ~PlatformSpeechBackend() override;
+
+    bool available() const override;
+    void start(const QString &path) override;
+    void cancel() override;
+
+    static void setAndroidHooks(AndroidAvailableFn availFn,
+                                AndroidStartFn startFn,
+                                AndroidCancelFn cancelFn);
+
+private:
+    QProcess *m_process{nullptr};
+    quint64 m_generation{0};
+    bool m_active{false};
+};
 
 /// Platform speech-to-text behind ISpeechController. Adopted from Diet's
 /// owner machine (Free | Owned(ownerId) | OwnedListening(ownerId)); not a
@@ -37,6 +71,11 @@ public:
 
     /// Current owner token, empty when Free. Test / debug only.
     QString currentOwner() const { return m_ownerId; }
+
+    /// Factory for the real platform backend, and opt-in switch for default
+    /// construction outside unit-test binaries.
+    static ISpeechBackend *createPlatformBackend(QObject *parent = nullptr);
+    static void setUsePlatformDefault(bool enabled);
 
 protected:
     /// Updates m_listening, arms/clears the watchdog, and emits

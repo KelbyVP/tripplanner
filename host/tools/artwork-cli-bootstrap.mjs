@@ -13,9 +13,14 @@
  */
 import { fileURLToPath } from "node:url"
 import path from "node:path"
-import { adminEnv, connectAdmin, connectWorker } from "./lib/pb-connect.mjs"
+import {
+  adminEnv,
+  connectAdmin,
+  connectAdminOrWorker,
+  connectWorker,
+} from "./lib/pb-connect.mjs"
 
-export { adminEnv, connectAdmin, connectWorker }
+export { adminEnv, connectAdmin, connectAdminOrWorker, connectWorker }
 
 export function isCliMain(metaUrl) {
   return (

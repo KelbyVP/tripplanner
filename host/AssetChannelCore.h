@@ -31,6 +31,7 @@ public:
     void setBaseUrl(const QString &url);
     void setEmail(const QString &email);
     void setPassword(const QString &password);
+    bool hasCredentials() const;
     void setLoginPool(AssetLoginPool *pool);
     AssetLoginPool *loginPool() const;
     QString loginEmail() const;

@@ -29,6 +29,7 @@
 #include "AssetLoginPool.h"
 #include "DayIdentityDescriptor.h"
 #include "OccasionDescriptor.h"
+#include "OnboardingService.h"
 #include "fake/FakeArtworkTransport.h"
 
 namespace {
@@ -152,6 +153,8 @@ private slots:
     void aWaiterIsNotStrandedWhenTheLeaderResetsItsPipeline();
     void aReplacedChainDoesNotResumeWhenItsLoginLands();
     void aDestroyedWaiterIsNotCalledBackWhenTheLoginLands();
+    void aSeededBearerRefreshesViaAuthRefreshNeverPasswordGrant();
+    void aSeededBearer401RefreshesAndRetriesRequest();
 };
 
 void TstAssetChannelToken::aLiveTokenIsReusedAndNotReAuthenticated()
@@ -773,6 +776,83 @@ void TstAssetChannelToken::aDestroyedWaiterIsNotCalledBackWhenTheLoginLands()
     // The dead waiter issued nothing: it is not merely un-crashed, it is not run.
     QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 0);
     QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+}
+
+void TstAssetChannelToken::aSeededBearerRefreshesViaAuthRefreshNeverPasswordGrant()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QCoreApplication::setOrganizationName(QStringLiteral("TripPlanner"));
+    QCoreApplication::setApplicationName(QStringLiteral("TripPlanner"));
+
+    const QString refreshPath = QStringLiteral("/api/collections/users/auth-refresh");
+    const QString initialJwt = tokenExpiringAt(kEmbark.addDays(1));
+    const QString refreshedJwt = tokenExpiringAt(kEmbark.addDays(30));
+
+    FakeArtworkTransport fake;
+    scriptReply(fake, QStringLiteral("POST"), refreshPath, 200, authBody(refreshedJwt));
+    scriptCalendar(fake);
+
+    OnboardingService::updateStoredAuthToken(initialJwt);
+
+    AssetLoginPool pool;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    channel.setLoginPool(&pool);
+    channel.setBaseUrl(kHost);
+    channel.setCacheRoot(dir.path());
+    channel.setLiveDateOverride(kHalifax);
+    channel.setClock(FixedClock(kEmbark));
+    channel.setBearerToken(initialJwt, QStringLiteral("u1"));
+
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 0);
+    QCOMPARE(fake.count(QStringLiteral("POST"), refreshPath), 0);
+
+    // Advance past JWT expiry: must call /auth-refresh with Bearer header, never /auth-with-password.
+    channel.setClock(FixedClock(kEmbark.addDays(2)));
+    channel.refresh();
+    QTRY_COMPARE(fake.count(QStringLiteral("POST"), refreshPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 0);
+    QTRY_COMPARE(channel.token(), refreshedJwt);
+    QCOMPARE(OnboardingService::storedAuthToken(), refreshedJwt);
+
+    OnboardingService::updateStoredAuthToken(QString());
+}
+
+void TstAssetChannelToken::aSeededBearer401RefreshesAndRetriesRequest()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QCoreApplication::setOrganizationName(QStringLiteral("TripPlanner"));
+    QCoreApplication::setApplicationName(QStringLiteral("TripPlanner"));
+
+    const QString refreshPath = QStringLiteral("/api/collections/users/auth-refresh");
+    const QString initialJwt = tokenExpiringAt(kEmbark.addDays(14));
+    const QString refreshedJwt = tokenExpiringAt(kEmbark.addDays(30));
+
+    FakeArtworkTransport fake;
+    ArtworkReply unauthorized;
+    unauthorized.status = 401;
+    unauthorized.body = QByteArrayLiteral("{\"message\":\"unauthorized\"}");
+    fake.scriptOnce(QStringLiteral("GET"), kTripsPath, unauthorized);
+    scriptCalendar(fake);
+    scriptReply(fake, QStringLiteral("POST"), refreshPath, 200, authBody(refreshedJwt));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    channel.setBaseUrl(kHost);
+    channel.setCacheRoot(dir.path());
+    channel.setLiveDateOverride(kHalifax);
+    channel.setClock(FixedClock(kEmbark));
+    channel.setBearerToken(initialJwt, QStringLiteral("u1"));
+
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), refreshPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 0);
+    QCOMPARE(OnboardingService::storedAuthToken(), refreshedJwt);
+
+    OnboardingService::updateStoredAuthToken(QString());
 }
 
 QTEST_MAIN(TstAssetChannelToken)

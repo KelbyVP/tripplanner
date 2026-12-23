@@ -20,6 +20,19 @@ void DayIdentityChannel::setTripId(const QString &id)
     m_owner->m_tripId = id.trimmed();
 }
 
+void DayIdentityChannel::clearIdentitySnapshot()
+{
+    m_owner->m_identity = DayIdentitySnapshot{};
+    m_owner->m_identityTrip = QJsonObject();
+    m_owner->m_identityItems = QJsonArray();
+    m_owner->m_identitySegments = QJsonArray();
+    m_owner->m_identityFromCache = false;
+    m_owner->m_identityInFlight = false;
+    m_owner->m_identityState = kIdle;
+    m_owner->m_identityError.clear();
+    m_owner->notifyChanged();
+}
+
 void DayIdentityChannel::setReservation(const QString &reservation)
 {
     m_owner->m_reservation = reservation.trimmed();
@@ -80,7 +93,7 @@ void DayIdentityChannel::ensureIdentity()
         finishIdentity(kFailed, QStringLiteral("identity ops incomplete"));
         return;
     }
-    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty()) {
+    if (m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials()) {
         m_owner->m_identityState = kIdle; // K6: an idle process never reads the file
         return;
     }
@@ -97,7 +110,7 @@ void DayIdentityChannel::refresh()
         finishIdentity(kFailed, QStringLiteral("identity ops incomplete"));
         return;
     }
-    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty()) {
+    if (m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials()) {
         m_owner->m_identityState = kIdle;
         return;
     }
@@ -268,6 +281,7 @@ void DayIdentityChannel::finishIdentity(const QString &state, const QString &err
 
 
 void AssetChannel::setTripId(const QString &id) { m_dayIdentity.setTripId(id); }
+void AssetChannel::clearIdentitySnapshot() { m_dayIdentity.clearIdentitySnapshot(); }
 void AssetChannel::setReservation(const QString &reservation) { m_dayIdentity.setReservation(reservation); }
 void AssetChannel::setLiveDateOverride(const QDate &date) { m_dayIdentity.setLiveDateOverride(date); }
 void AssetChannel::ensureIdentity() { m_dayIdentity.ensureIdentity(); }

@@ -139,3 +139,15 @@ export async function connectAdmin(env = process.env, PocketBaseCtor) {
 export async function connectWorker(env = process.env, PocketBaseCtor) {
   return connect(workerEnv(env), "users", PocketBaseCtor)
 }
+
+/**
+ * Connect as superuser when TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD are set in
+ * `env`, otherwise fall back to `connectWorker`. Used by T1 queue workers
+ * (`walk-worker`, `intown-worker`) whose collections are not in T8.
+ */
+export async function connectAdminOrWorker(env = process.env, PocketBaseCtor) {
+  if (env && env.TP_ADMIN_EMAIL && env.TP_ADMIN_PASSWORD) {
+    return connectAdmin(env, PocketBaseCtor)
+  }
+  return connectWorker(env, PocketBaseCtor)
+}

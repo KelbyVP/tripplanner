@@ -13,7 +13,7 @@
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "ops-common.ps1")
 $topo = Get-TripPlannerTopology
-$src = "D:\Projects\TripPlanner\host\pb_hooks"
+$src = (Resolve-Path (Join-Path $PSScriptRoot "..\pb_hooks")).Path
 $dst = Join-TripPlannerPath (Get-TripPlannerPbDir $topo) "pb_hooks"
 if (-not (Test-Path $dst)) {
   Write-Host "FAIL missing $dst"
@@ -169,6 +169,10 @@ $files = @(
   "routes/invite_lib.js",
   "invite_words.js",
   "routes/reference_lib.js",
+  "routes/ask_lib.js",
+  "routes/ask_route_lib.js",
+  "port_climate_pack.js",
+  "port_phrases_pack.js",
   "pipeline/coalesce.js",
   "pipeline/context.js",
   "pipeline/contract.js",

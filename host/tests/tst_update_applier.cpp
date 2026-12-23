@@ -19,6 +19,7 @@ private slots:
     void desktopApplyPackageFailsClosed();
     void constructorIsReachable();
     void androidInstallerRefusesOffAndroid();
+    void innoSilentArgsAndZipSwapScriptMatchWindowsUpdateContract();
 };
 
 void TstUpdateApplier::targetDownloadPathUsesPlatformExtensionAndSanitizesVersion()
@@ -99,6 +100,35 @@ void TstUpdateApplier::androidInstallerRefusesOffAndroid()
     QCOMPARE(err, QStringLiteral("In-app automatic install is supported directly on Android."));
     QVERIFY(!installer.apply(QStringLiteral("/tmp/fake.apk"), nullptr));
 #endif
+}
+
+void TstUpdateApplier::innoSilentArgsAndZipSwapScriptMatchWindowsUpdateContract()
+{
+    const QStringList args = UpdateApplier::innoSilentInstallArgs();
+    QVERIFY(args.contains(QStringLiteral("/VERYSILENT")));
+    QVERIFY(args.contains(QStringLiteral("/SUPPRESSMSGBOXES")));
+    QVERIFY(args.contains(QStringLiteral("/NORESTART")));
+    QVERIFY(args.contains(QStringLiteral("/CLOSEAPPLICATIONS")));
+    QVERIFY(args.contains(QStringLiteral("/RESTARTAPPLICATIONS")));
+
+    const QString script = UpdateApplier::buildWindowsZipSwapScript(
+        QStringLiteral("C:/Users/kelby/AppData/Local/TripPlanner/updates/TripPlanner-1.0.0.zip"),
+        QStringLiteral("C:/Users/kelby/AppData/Local/Programs/TripPlanner"),
+        4242,
+        QStringLiteral("TripPlannerApp.exe"));
+    QVERIFY(script.contains(QStringLiteral("Get-Process -Id 4242")));
+    QVERIFY(script.contains(QStringLiteral("Expand-Archive")));
+    QVERIFY(script.contains(QStringLiteral("TripPlannerApp.exe")));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString zipPath = dir.filePath(QStringLiteral("TripPlanner-1.0.0.zip"));
+    QFile zip(zipPath);
+    QVERIFY(zip.open(QIODevice::WriteOnly));
+    zip.write("PK\x03\x04");
+    zip.close();
+    QString err;
+    QVERIFY(UpdateApplier::applyWindowsPackage(zipPath, &err, true));
 }
 
 QTEST_MAIN(TstUpdateApplier)

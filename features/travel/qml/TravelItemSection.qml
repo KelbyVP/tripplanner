@@ -23,8 +23,8 @@ Column {
 
         Rectangle {
             height: 28
-            width: filterRow.width + 12
-            radius: 4
+            width: filterRow.width + 8
+            radius: 6
             color: Skin.kraft
             border.color: Skin.rule
             border.width: 1
@@ -32,14 +32,23 @@ Column {
             Row {
                 id: filterRow
                 anchors.centerIn: parent
-                spacing: 6
+                spacing: 4
 
-                Text {
-                    text: "Mine"
-                    color: Travel.activeFilter === "mine" ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(11)
-                    font.weight: Travel.activeFilter === "mine" ? Font.Bold : Font.Normal
+                Rectangle {
+                    height: 22
+                    width: mineLabel.implicitWidth + 14
+                    radius: 4
+                    color: Travel.activeFilter === "mine" ? Skin.tabChoiceOn : Skin.tabChoiceOff
+
+                    Text {
+                        id: mineLabel
+                        anchors.centerIn: parent
+                        text: "Mine"
+                        color: Travel.activeFilter === "mine" ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                        font.weight: Travel.activeFilter === "mine" ? Font.Bold : Font.Normal
+                    }
 
                     MouseArea {
                         anchors.fill: parent
@@ -47,18 +56,21 @@ Column {
                     }
                 }
 
-                Text {
-                    text: "|"
-                    color: Skin.rule
-                    font.pixelSize: Theme.sp(11)
-                }
+                Rectangle {
+                    height: 22
+                    width: allLabel.implicitWidth + 14
+                    radius: 4
+                    color: Travel.activeFilter === "all" ? Skin.tabChoiceOn : Skin.tabChoiceOff
 
-                Text {
-                    text: "All Travelers"
-                    color: Travel.activeFilter === "all" ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(11)
-                    font.weight: Travel.activeFilter === "all" ? Font.Bold : Font.Normal
+                    Text {
+                        id: allLabel
+                        anchors.centerIn: parent
+                        text: "All Travelers"
+                        color: Travel.activeFilter === "all" ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                        font.weight: Travel.activeFilter === "all" ? Font.Bold : Font.Normal
+                    }
 
                     MouseArea {
                         anchors.fill: parent

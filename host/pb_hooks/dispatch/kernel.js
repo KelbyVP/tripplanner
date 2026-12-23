@@ -38,6 +38,14 @@ var afterWrite = require("./after_write.js")
 var requestBody = require("./request_body.js")
 var sync = require("../shared/sync_lib.js")
 var deleteOutcomes = require("../delete_outcomes.js")
+var routeCommon = require("../routes/route_common.js")
+
+function checkCallerDevice(e) {
+  if (scope.isSuperuser(e)) return
+  var uid = routeCommon.callerId(e)
+  if (!uid) return
+  routeCommon.assertActiveDevice(e.app, uid, routeCommon.deviceHeaderOf(e))
+}
 
 /** Boot-time catalog validation. A typo fails on startup, not on first write. */
 function onBoot(app) {
@@ -91,14 +99,21 @@ function onDelete(e) {
  * answers whether the Plane 1 request checks apply at all.
  */
 function onCreateRequest(e) {
+  checkCallerDevice(e)
   if (requestBody.requestGate(e, "create")) return
   scope.applyCreateRequest(e)
 }
 
 /** Request hook, update. A PATCH is another chance to send an unknown key. */
 function onUpdateRequest(e) {
+  checkCallerDevice(e)
   if (requestBody.requestGate(e, "update")) return
   scope.applyUpdateRequest(e)
+}
+
+/** Request hook, delete. Enforces active device standing for users callers. */
+function onDeleteRequest(e) {
+  checkCallerDevice(e)
 }
 
 module.exports = {
@@ -108,4 +123,5 @@ module.exports = {
   onDelete: onDelete,
   onCreateRequest: onCreateRequest,
   onUpdateRequest: onUpdateRequest,
+  onDeleteRequest: onDeleteRequest,
 }

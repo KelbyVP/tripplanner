@@ -15,6 +15,7 @@ public:
     explicit DayIdentityChannel(AssetChannel &owner) : m_owner(&owner) {}
 
     void setTripId(const QString &id);
+    void clearIdentitySnapshot();
     void setReservation(const QString &reservation);
     void setLiveDateOverride(const QDate &date);
     QString identityState() const;

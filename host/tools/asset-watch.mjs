@@ -88,6 +88,7 @@ async function main() {
     const p = plan[asset]
     await p.run(p.flags, p.got, pb, {
       argv: p.argv,
+      watcher: true,
       fail: (code, msg) => {
         const err = new Error(msg)
         err.exitCode = code

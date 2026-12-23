@@ -38,3 +38,11 @@ routerAdd("POST", "/api/tp/intown/commit", (e) => {
   return require(`${__hooks}/routes/intown_route_lib.js`).postCommit(e)
 })
 
+routerAdd("POST", "/api/tp/ask", (e) => {
+  return require(`${__hooks}/routes/routes_lib.js`).postAsk(e)
+})
+
+routerAdd("POST", "/api/tp/journal/draft", (e) => {
+  return require(`${__hooks}/routes/routes_lib.js`).postJournalDraft(e)
+})
+

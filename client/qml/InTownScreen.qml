@@ -10,6 +10,8 @@ Rectangle {
     id: root
     objectName: "inTownScreen"
     color: Skin.kraft
+    focus: true
+    Keys.onEscapePressed: root.backRequested()
 
     signal backRequested()
 
@@ -376,6 +378,57 @@ Rectangle {
                         font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(13)
                     }
+
+                    Row {
+                        spacing: 6
+                        visible: InTown.effectiveAshoreLine.length > 0
+
+                        Text {
+                            objectName: "intownEffectiveAshore"
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: InTown.effectiveAshoreLine
+                            color: Skin.navy
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(13)
+                            font.weight: Font.DemiBold
+                        }
+
+                        Rectangle {
+                            objectName: "intownBreakdownToggle"
+                            width: Math.max(22, Math.ceil(Theme.sp(20)))
+                            height: Math.max(22, Math.ceil(Theme.sp(20)))
+                            radius: height / 2
+                            color: Skin.card
+                            border.color: Skin.rule
+                            border.width: 1
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: InTown.breakdownButtonLabel
+                                color: Skin.navy
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(11)
+                                font.weight: Font.Bold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -6
+                                onClicked: InTown.toggleBreakdown()
+                            }
+                        }
+                    }
+
+                    Text {
+                        objectName: "intownBreakdownLine"
+                        visible: InTown.breakdownOpen && InTown.ashoreBreakdownLine.length > 0
+                        width: headingRow.width - retakeButton.width - 12
+                        wrapMode: Text.WordWrap
+                        text: InTown.ashoreBreakdownLine
+                        color: Skin.muted
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                    }
                 }
 
                 Rectangle {
@@ -413,11 +466,38 @@ Rectangle {
                 font.pixelSize: Theme.sp(12)
             }
 
+            Rectangle {
+                id: splitBanner
+                objectName: "intownPartySplit"
+                visible: InTown.partySplitLine.length > 0
+                width: parent.width
+                height: splitText.implicitHeight + 16
+                radius: 4
+                color: Skin.card
+                border.color: Skin.navy
+                border.width: 1
+
+                Text {
+                    id: splitText
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: 10
+                    wrapMode: Text.WordWrap
+                    text: InTown.partySplitLine
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                }
+            }
+
             ListView {
                 id: shortlist
                 objectName: "intownShortlist"
                 width: parent.width
-                height: Math.max(0, parent.height - headingRow.height - statusText.height - 2 * Theme.sp(14))
+                height: Math.max(0, parent.height - headingRow.height - statusText.height
+                                    - (splitBanner.visible ? splitBanner.height + Theme.sp(10) : 0)
+                                    - 2 * Theme.sp(14))
                 clip: true
                 spacing: Theme.sp(8)
                 boundsBehavior: Flickable.StopAtBounds

@@ -52,7 +52,11 @@ export async function runPass(flags, got, pb, opts = {}) {
     // The scope obligation, and the rule for which passes carry it, live in
     // artwork-auto-export.mjs beside the export they guard (TDD step 2.6). This
     // file stays a CLI: nothing decided here is invisible to the gate.
-    const scoped = scopeForPass(argv, result.processed)
+    const scoped = scopeForPass(
+      argv,
+      result.processed,
+      opts.watcher ? { watcherRows: rows } : undefined
+    )
     if (!scoped.ok) {
       fail(2, "FAIL artwork-worker: " + scoped.error)
       return
@@ -62,6 +66,7 @@ export async function runPass(flags, got, pb, opts = {}) {
       dryRun: scoped.dryRun,
       pb,
       scope: scoped.scope,
+      scopes: scoped.scopes,
       convertImage: convertToDeliverWebp,
     })
     if (!exported.ok) {

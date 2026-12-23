@@ -133,16 +133,28 @@ void applyPackLines(LeaveBySnapshot &out, const LeaveByInputs &in, const TravelM
                            .arg(in.taxiMin);
 }
 
+bool hasDepartureDeadlineKind(const QString &dayKind)
+{
+    // Vocabulary day_kind_flags (`has_departure_deadline: true` for "port") plus
+    // traveler-created flight/train/transit departure deadlines.
+    return dayKind == QLatin1String("port")
+        || dayKind == QLatin1String("flight")
+        || dayKind == QLatin1String("train")
+        || dayKind == QLatin1String("rail")
+        || dayKind == QLatin1String("transit")
+        || dayKind == QLatin1String("departure");
+}
+
 void applyLeaveBy(LeaveBySnapshot &out, const LeaveByInputs &in, const TravelMode &mode)
 {
     if (in.allAboardMin)
         out.allAboardText = TimeDomain::formatShip12(*in.allAboardMin);
 
-    const bool portDay = in.dayKind == QLatin1String("port");
-    out.hasLeaveBy = portDay && in.allAboardMin.has_value() && in.packHit;
-    if (portDay && !in.allAboardMin)
+    const bool deadlineDay = hasDepartureDeadlineKind(in.dayKind);
+    out.hasLeaveBy = deadlineDay && in.allAboardMin.has_value() && in.packHit;
+    if (deadlineDay && !in.allAboardMin)
         out.unavailableReason = QStringLiteral("all aboard time unknown");
-    else if (portDay && !in.packHit)
+    else if (deadlineDay && !in.packHit)
         out.unavailableReason = QStringLiteral("walk time unknown");
 
     if (!out.hasLeaveBy)

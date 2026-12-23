@@ -115,8 +115,24 @@ export const EXPORT_OF = {
     scope: "pipeline",
     why: "creates or updates one push_tokens row in place; delivery fans out by membership",
   },
+  "tryon-worker.mjs": {
+    scope: "pipeline",
+    why: "renders garment try-on images into outfits rows after likeness_consents verification; writes no client bundle",
+  },
+  "provision-travelers.mjs": {
+    scope: "pipeline",
+    why: "idempotently provisions users, Scope A, travelers and 4-word invites in place",
+  },
 
   // ---- never: no scope-bearing row is reachable ----
+  "capture-prod-manifest.mjs": {
+    scope: "never",
+    why: "read-only Phase A manifest capture: collection counts and SHA-256 id hashes only",
+  },
+  "text-fallback.mjs": {
+    scope: "never",
+    why: "sanitized public-context text fallback ladder; opens no PocketBase client and reads no scope row",
+  },
   "orphan-audit.mjs": {
     scope: "never",
     why:

@@ -13,8 +13,16 @@ if (-not $node) {
   Write-Host "FAIL  node is not on PATH"
   exit 1
 }
+$pwshCmd = Get-Command pwsh -ErrorAction SilentlyContinue
+if (-not $pwshCmd) {
+  Write-Host "FAIL  pwsh (PowerShell 7) is not on PATH for keel-check.ps1"
+  exit 1
+}
 
-& node (Join-Path $Root "tools\local-gate.mjs")
+& $pwshCmd.Source -NoProfile -File ([IO.Path]::Combine($Root, "tools", "keel-check.ps1"))
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+& node ([IO.Path]::Combine($Root, "tools", "local-gate.mjs"))
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 function Invoke-Gate([string]$Script, [string[]]$GateArgs = @()) {

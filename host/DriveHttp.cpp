@@ -57,7 +57,8 @@ DriveHttp::~DriveHttp()
 void DriveHttp::exchangeCode(const QString &code, const QString &verifier,
                              const QString &clientId,
                              const QString &redirectUri,
-                             const std::function<void(const DriveParsedToken &)> &completion)
+                             const std::function<void(const DriveParsedToken &)> &completion,
+                             const QString &clientSecret)
 {
     const QUrl url(m_tokenEndpoint);
     QNetworkRequest request(url);
@@ -65,7 +66,7 @@ void DriveHttp::exchangeCode(const QString &code, const QString &verifier,
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       QByteArrayLiteral("application/x-www-form-urlencoded"));
     const QByteArray body =
-        driveTokenRequestBody(code, verifier, clientId, redirectUri);
+        driveTokenRequestBody(code, verifier, clientId, redirectUri, clientSecret);
 
     QNetworkReply *reply = m_nam.post(request, body);
     const QString id = QStringLiteral("t%1").arg(++m_nextId);
@@ -235,13 +236,14 @@ void DriveHttp::storageQuota(const QString &accessToken,
 }
 
 void DriveHttp::refresh(const QString &refreshToken, const QString &clientId,
-                        const std::function<void(const DriveParsedToken &)> &completion)
+                        const std::function<void(const DriveParsedToken &)> &completion,
+                        const QString &clientSecret)
 {
     QNetworkRequest request{QUrl(m_tokenEndpoint)};
     request.setTransferTimeout(m_timeoutMs);
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       QByteArrayLiteral("application/x-www-form-urlencoded"));
-    const QByteArray body = driveRefreshRequestBody(refreshToken, clientId);
+    const QByteArray body = driveRefreshRequestBody(refreshToken, clientId, clientSecret);
 
     QNetworkReply *reply = m_nam.post(request, body);
     const QString id = QStringLiteral("r%1").arg(++m_nextId);

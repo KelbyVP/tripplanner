@@ -15,6 +15,9 @@
 #include "FaceProbe.h"
 #include "FixtureTrip.h"
 #include "Fonts.h"
+#include "LayoutService.h"
+#include "ProductionEndpoints.h"
+#include "ScreenModelFetcher.h"
 #include "StartupClock.h"
 #include "vision-onnx/OrtRuntime.h"
 #include "FrameViewModel.h"
@@ -23,12 +26,14 @@
 #include "LeaveByViewModel.h"
 #include "PackViewModel.h"
 #include "prepare/PrepareViewModel.h"
+#include "intown/InTownViewModel.h"
 #include "memories/MemoriesViewModel.h"
 #include "PortsViewModel.h"
 #include "SettingsModel.h"
 #include "SkinController.h"
 #include "TodayViewModel.h"
 #include "capture/AndroidLibraryScanner.h"
+#include "capture/FolderLibraryScanner.h"
 #include "capture/CaptureController.h"
 #include "faces/EyeState.h"
 #include "capture/FolderPhotoPicker.h"
@@ -41,6 +46,7 @@
 #include "faces/FaceIndex.h"
 #include "vision-onnx/OnnxFaceBackend.h"
 #include "vision-onnx/OnnxScreenBackend.h"
+#include "screening/FaceIndexScreenOracle.h"
 #include "screening/ScreeningService.h"
 #include "screening/ScreeningViewModel.h"
 #include "screening/Tier0Screen.h"
@@ -55,6 +61,9 @@
 #include <QDateTime>
 #include <QFile>
 #include <QQuickWindow>
+#include <QScreen>
+#include <QStandardPaths>
+#include <QUrl>
 #include "AppPaths.h"
 #include <QThreadPool>
 #include <QTimer>
@@ -98,19 +107,27 @@ struct AppServices::Late {
 #endif
     std::unique_ptr<OnnxFaceBackend> onnx;
     std::unique_ptr<FaceIndex> faces;
+    std::unique_ptr<FaceIndexScreenOracle> faceOracle;
     std::unique_ptr<OcecEyeBackend> ocec;
     std::unique_ptr<EyeState> eye;
     std::unique_ptr<OnnxScreenBackend> screenBackend;
     std::unique_ptr<Tier0Screen> tier0;
     std::unique_ptr<ScreeningService> screening;
-    std::unique_ptr<AndroidLibraryScanner> libraryScanner;
+    std::unique_ptr<ScreenModelFetcher> screenModelFetcher;
+    std::unique_ptr<LibraryScanner> libraryScanner;
 
     void resetServices()
     {
+        if (screenModelFetcher)
+            screenModelFetcher->cancel();
+        screenModelFetcher.reset();
         libraryScanner.reset();
         screening.reset();
         tier0.reset();
+        if (screenBackend)
+            screenBackend->setFaceOracle(nullptr);
         screenBackend.reset();
+        faceOracle.reset();
         eye.reset();
         ocec.reset();
         faces.reset();
@@ -159,6 +176,12 @@ int AppServices::run(int argc, char *argv[])
 #error TP_APP_VERSION is the one installed-version stamp
 #endif
     app.setApplicationVersion(QLatin1String(TP_APP_VERSION));
+
+    if (const QScreen *primary = QGuiApplication::primaryScreen()) {
+        const qreal dpiScale = primary->logicalDotsPerInch() / 96.0;
+        if (dpiScale > 1.01)
+            LayoutService::instance()->setTextScale(dpiScale);
+    }
 
     qRegisterMetaType<ParsedTripPayload>("ParsedTripPayload");
 
@@ -301,6 +324,20 @@ int AppServices::run(int argc, char *argv[])
 
     onboarding->processHeadlessBootstrap();
 
+    InTownViewModel::instance()->setAllowGenericFallback(true);
+    if (OnboardingService *onboardSvc = OnboardingService::instance()) {
+        const QString uid = onboardSvc->userId().trimmed();
+        if (!uid.isEmpty())
+            InTownViewModel::instance()->setCurrentTraveler(uid);
+    }
+    QObject::connect(onboarding, &OnboardingViewModel::registrationSucceeded, &app, []() {
+        if (OnboardingService *svc = OnboardingService::instance()) {
+            const QString uid = svc->userId().trimmed();
+            if (!uid.isEmpty())
+                InTownViewModel::instance()->setCurrentTraveler(uid);
+        }
+    });
+
     const LaunchOptions options = LaunchOptions::parse(app.arguments());
     if (!options.demoState.isEmpty())
         LeaveByViewModel::armDemoState(options.demoState);
@@ -437,7 +474,8 @@ int AppServices::run(int argc, char *argv[])
             if (gate->stopping.load(std::memory_order_acquire))
                 return;
             // Brief 19, the screening composition root.
-            auto screenBackend = std::make_unique<OnnxScreenBackend>();
+            auto screenBackend =
+                std::make_unique<OnnxScreenBackend>(appData + QStringLiteral("/models"));
             if (!screenBackend->ready()) {
                 qInfo("Screening unavailable: %s",
                       qUtf8Printable(screenBackend->refuseReason()));
@@ -468,16 +506,55 @@ int AppServices::run(int argc, char *argv[])
                 m_late->faces->setDetector(m_late->onnx.get());
                 m_late->faces->setEmbedder(m_late->onnx.get());
                 CaptureController::instance()->setFaceIndex(m_late->faces.get());
+                m_late->faceOracle = std::make_unique<FaceIndexScreenOracle>(m_late->faces.get());
+                m_late->screenBackend->setFaceOracle(m_late->faceOracle.get());
                 m_late->eye->setDetector(m_late->onnx.get());
                 m_late->eye->setClassifier(m_late->ocec.get());
                 CaptureController::instance()->setEye(m_late->eye.get());
                 m_late->tier0->setEyeState(m_late->eye.get());
                 m_late->screening->setTier0(m_late->tier0.get());
+#ifdef Q_OS_ANDROID
                 m_late->libraryScanner = std::make_unique<AndroidLibraryScanner>();
+#else
+                auto folderScanner = std::make_unique<FolderLibraryScanner>();
+                const QString picturesDir =
+                    QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+                if (!picturesDir.isEmpty())
+                    folderScanner->setFolder(picturesDir);
+                m_late->libraryScanner = std::move(folderScanner);
+#endif
                 CaptureController::instance()->setScanner(m_late->libraryScanner.get());
                 ScreeningViewModel::setProductionParts(m_late->screening.get(),
                                                        m_late->screenMedia.get());
                 MemoriesViewModel::setProductionScreening(m_late->screening.get());
+                if (!m_late->screenBackend->ready()) {
+                    m_late->screenModelFetcher = std::make_unique<ScreenModelFetcher>();
+                    m_late->screenModelFetcher->setAppDataDir(AppPaths::appData());
+                    m_late->screenModelFetcher->setModelUrl(
+                        QUrl(QString::fromLatin1(kDefaultScreenModelUrl)));
+                    m_late->screenModelFetcher->setExpectedSha256(
+                        QString::fromLatin1(kDefaultScreenModelSha256));
+                    QObject::connect(
+                        m_late->screenModelFetcher.get(), &ScreenModelFetcher::modelReady,
+                        m_late->screenModelFetcher.get(), [this](const QString &) {
+                            if (!m_late || !m_late->screening)
+                                return;
+                            ScreeningViewModel::setProductionParts(nullptr, nullptr);
+                            ScreeningViewModel::setProductionParts(m_late->screening.get(),
+                                                                   m_late->screenMedia.get());
+                            MemoriesViewModel::setProductionScreening(nullptr);
+                            MemoriesViewModel::setProductionScreening(m_late->screening.get());
+                        });
+                    if (OnboardingViewModel::instance()->isOnboarded())
+                        m_late->screenModelFetcher->ensureModel();
+                    QObject::connect(
+                        OnboardingViewModel::instance(),
+                        &OnboardingViewModel::registrationSucceeded,
+                        m_late->screenModelFetcher.get(), [this]() {
+                            if (m_late && m_late->screenModelFetcher)
+                                m_late->screenModelFetcher->ensureModel();
+                        });
+                }
             }, Qt::QueuedConnection);
         });
     });

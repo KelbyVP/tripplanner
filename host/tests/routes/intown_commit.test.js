@@ -63,7 +63,14 @@ function makeApp(seed) {
       if (!found) throw new Error("no window")
       return found
     },
-    save(record) {
+      deleted: [],
+      delete(record) {
+        this.deleted.push(record)
+        const list = rows.get(record.collectionName) || []
+        const at = list.indexOf(record)
+        if (at >= 0) list.splice(at, 1)
+      },
+      save(record) {
       if (!record.id) {
         record.id = "rec_" + nextId++
         record.data.id = record.id
@@ -353,6 +360,11 @@ describe("groupWindows, the option pack, and a days rebuild", () => {
     assert.equal(intownLib.mayCommit({ id: "bob" }, scope), true)
     assert.equal(intownLib.mayCommit({ id: "alice" }, scope), true)
     assert.equal(intownLib.mayCommit({ id: "charlie" }, scope), false)
+    // Goja string slice / non-Array iterable normalization via scopeLib.asIdList
+    assert.equal(
+      intownLib.mayCommit({ id: "bob" }, { get: (k) => (k === "editors" ? "bob" : []) }),
+      true
+    )
     assert.equal(
       intownLib.mayCommit({ id: "bob" }, { get: () => "not-a-list" }),
       false
@@ -367,25 +379,98 @@ describe("groupWindows, the option pack, and a days rebuild", () => {
         {
           id: "day1",
           scope: "trip1",
+          trip: "t_escape",
           date: "2026-09-28",
           place_name: "Halifax",
           country: "Canada",
-          is_moving: false,
-          spends_local_cash: true,
+          kind: "port",
+        },
+        {
+          id: "day2_sea",
+          scope: "trip1",
+          trip: "t_escape",
+          date: "2026-09-29",
+          place_name: "Atlantic",
+          country: "",
+          kind: "sea",
+        },
+        {
+          id: "day_other_trip",
+          scope: "trip1",
+          trip: "t_other",
+          date: "2026-11-01",
+          place_name: "Barcelona",
+          country: "Spain",
+          kind: "port",
         },
       ],
-      intown_windows: [],
-      intown_options: [],
+      intown_windows: [
+        {
+          id: "win_stale",
+          scope: "trip1",
+          trip: "t_escape",
+          place_name: "OldPort",
+          country: "Canada",
+          first_date: "2026-09-27",
+          last_date: "2026-09-27",
+        },
+        {
+          id: "win_committed",
+          scope: "trip1",
+          trip: "t_escape",
+          place_name: "CommittedPort",
+          country: "Canada",
+          first_date: "2026-09-26",
+          last_date: "2026-09-26",
+        },
+      ],
+      intown_votes: [
+        {
+          id: "vote_stale",
+          scope: "trip1",
+          window: "win_stale",
+          marks: {},
+        },
+      ],
+      intown_itineraries: [
+        {
+          id: "itin_committed",
+          scope: "trip1",
+          window: "win_committed",
+          status: "accepted",
+        },
+      ],
+      intown_options: [
+        {
+          id: "opt_stale",
+          scope: "trip1",
+          window: "win_stale",
+          option_id: "old",
+          title: "Old",
+          kind: "activity",
+        },
+      ],
     })
     const day = makeRecord("days", {
       id: "day1",
       scope: "trip1",
+      trip: "t_escape",
       created_by: "alice",
     })
     intownLib.rebuildInTownWindows(app, null)
     intownLib.rebuildInTownWindows(app, makeRecord("days", { id: "day1" }))
     intownLib.rebuildInTownWindows(app, day)
-    assert.equal(app.list("intown_windows").length, 1)
+    assert.equal(
+      app.list("intown_windows").length,
+      2,
+      "stale unvoted window removed, committed window preserved, other trip ignored"
+    )
+    const winNames = app.list("intown_windows").map((w) => w.get("place_name")).sort()
+    assert.deepEqual(winNames, ["CommittedPort", "Halifax"])
+    const halifaxWin = app.list("intown_windows").find((w) => w.get("place_name") === "Halifax")
+    assert.equal(halifaxWin.get("trip"), "t_escape")
+    assert.ok(app.list("intown_options").every((o) => o.get("window") !== "win_stale"))
+    assert.equal(app.list("intown_votes").length, 0)
     assert.ok(app.list("intown_options").length > 0)
     const optionsAfter = app.list("intown_options").length
     intownLib.rebuildInTownWindows(app, day)
@@ -415,8 +500,7 @@ describe("groupWindows, the option pack, and a days rebuild", () => {
           date: "2026-09-28",
           place_name: "Sydney NS",
           country: "Canada",
-          is_moving: false,
-          spends_local_cash: true,
+          kind: "port",
         },
       ],
       intown_windows: [],

@@ -160,7 +160,7 @@ void ArtworkChannel::startHero(const AssetJob &job)
     m_owner->m_core.setPortTitle(job.portTitle);
     m_owner->m_visibleDate = job.date;
 
-    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty()) {
+    if (m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials()) {
         m_owner->m_state = kIdle;
         m_owner->m_core.notifyChanged();
         m_owner->m_core.finishChain();
@@ -207,7 +207,7 @@ void ArtworkChannel::startPrefetchHero(const AssetJob &job)
     QString portName;
     QString country;
     parsePortTitle(job.portTitle, &portName, &country);
-    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty() || portName.trimmed().isEmpty()) {
+    if (m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials() || portName.trimmed().isEmpty()) {
         m_owner->m_core.finishChain();
         return;
     }
@@ -281,7 +281,7 @@ void ArtworkChannel::startOccasion(const AssetJob &job)
 
     QString occId = job.occasionId.trimmed();
     if (!occId.isEmpty()) {
-        if (!m_owner->m_baseUrl.isEmpty() && !m_owner->m_password.isEmpty() && m_owner->m_token.isEmpty()) {
+        if (!m_owner->m_baseUrl.isEmpty() && m_owner->hasCredentials() && m_owner->m_token.isEmpty()) {
             m_owner->m_core.authenticateThen(false, [this, job, occId, runEnsure](bool) {
                 runEnsure(occId, job.start, job.label, job.scope);
             });
@@ -291,7 +291,7 @@ void ArtworkChannel::startOccasion(const AssetJob &job)
         return;
     }
 
-    if (resolvedDay.trimmed().isEmpty() || m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty()) {
+    if (resolvedDay.trimmed().isEmpty() || m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials()) {
         m_owner->m_core.finishChain();
         return;
     }
@@ -465,7 +465,7 @@ void ArtworkChannel::prefetchDayOccasions()
 
 void ArtworkChannel::retryPending()
 {
-    if (m_owner->m_cacheRoot.isEmpty() || m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty())
+    if (m_owner->m_cacheRoot.isEmpty() || m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials())
         return;
     AssetJob job;
     job.kind = AssetJob::Kind::RetryPending;

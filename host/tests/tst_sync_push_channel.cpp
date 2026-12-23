@@ -12,6 +12,7 @@
 // an answer this build cannot read, and a reconnect.
 
 #include "AssetChannel.h"
+#include "PushTokenChannel.h"
 #include "SyncPushChannel.h"
 #include "TpSyncPack.h"
 #include "fake/FakeArtworkTransport.h"
@@ -96,6 +97,8 @@ private slots:
     void aSecondFlushWhileTheFirstIsInFlightSendsNothingTwice();
     void aFailureOnOneCollectionSurvivesASiblingsCleanAnswer();
     void pushPropagatesRegisteredDeviceId();
+    void addSettledHookChainsMultipleCallbacksWithoutOverwriting();
+    void pushTokenChannelRegistersAndRotatesFcmToken();
 
 private:
     QString queueWrite(WriteQueue &queue, int rev);
@@ -480,6 +483,97 @@ void TstSyncPushChannel::pushPropagatesRegisteredDeviceId()
 
     QCOMPARE(fake.deviceId(), QStringLiteral("dev-header-1"));
     QTRY_COMPARE(queue.pending().size(), 0);
+}
+
+void TstSyncPushChannel::addSettledHookChainsMultipleCallbacksWithoutOverwriting()
+{
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("POST"), kPushPath,
+                answer(m_synced, QStringLiteral("sequential"),
+                       QStringList{QStringLiteral("item_states")}));
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-hook"));
+    QVERIFY(!queueWrite(queue, 4).isEmpty());
+
+    QStringList fired;
+    SyncPushChannel push(fake, [] { return QStringLiteral("tok"); });
+    push.setBaseUrl(kHost);
+    push.setQueue(&queue);
+    push.setSettledHook([&fired](const QString &col) {
+        fired.append(QStringLiteral("first:") + col);
+    });
+    push.addSettledHook([&fired](const QString &col) {
+        fired.append(QStringLiteral("second:") + col);
+    });
+
+    push.flush();
+    QTRY_COMPARE(queue.pending().size(), 0);
+    QCOMPARE(fired, QStringList({QStringLiteral("first:packing_plans"),
+                                 QStringLiteral("second:packing_plans")}));
+}
+
+void TstSyncPushChannel::pushTokenChannelRegistersAndRotatesFcmToken()
+{
+    FakeArtworkTransport fake;
+    const QString expectedId = PushTokenChannel::recordIdForDevice(QStringLiteral("dev-fcm-1"));
+    QCOMPARE(expectedId.size(), 15);
+
+    fake.script(QStringLiteral("POST"), kPushPath,
+                answer(QStringLiteral("push_tokens"), QStringLiteral("sequential"),
+                       QStringList{QStringLiteral("token"), QStringLiteral("platform"),
+                                   QStringLiteral("device")},
+                       {}, expectedId));
+
+    PushTokenChannel channel(fake, [] { return QStringLiteral("jwt-fcm"); });
+    channel.setBaseUrl(kHost);
+    channel.setDeviceId(QStringLiteral("dev-fcm-1"));
+    channel.setScopeId(QStringLiteral("scp-fcm-1"));
+    channel.setPlatform(QStringLiteral("android"));
+
+    bool doneCalled = false;
+    bool doneOk = false;
+    channel.registerToken(QStringLiteral("fcm-token-v1"),
+                          [&](bool ok, const QString &err) {
+                              doneCalled = true;
+                              doneOk = ok;
+                              QVERIFY2(ok, qPrintable(err));
+                          });
+    QTRY_VERIFY(doneCalled);
+    QVERIFY(doneOk);
+    QCOMPARE(channel.lastRegisteredToken(), QStringLiteral("fcm-token-v1"));
+    QCOMPARE(fake.deviceId(), QStringLiteral("dev-fcm-1"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kPushPath), 1);
+
+    const QJsonObject firstEnvelope = QJsonDocument::fromJson(fake.calls().at(0).json)
+                                          .object()
+                                          .value(QStringLiteral("rows"))
+                                          .toArray()
+                                          .at(0)
+                                          .toObject();
+    QCOMPARE(firstEnvelope.value(QStringLiteral("uuid")).toString(), expectedId);
+    QCOMPARE(firstEnvelope.value(QStringLiteral("base_rev")).toInt(), 0);
+    QCOMPARE(firstEnvelope.value(QStringLiteral("scope")).toString(), QStringLiteral("scp-fcm-1"));
+
+    // Re-registering the identical token is an idempotent no-op.
+    bool noopDone = false;
+    channel.registerToken(QStringLiteral("fcm-token-v1"),
+                          [&](bool ok, const QString &) { noopDone = ok; });
+    QVERIFY(noopDone);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kPushPath), 1);
+
+    // Rotating to a new FCM token posts base_rev = 1 with the previous token as base.
+    bool rotated = false;
+    channel.registerToken(QStringLiteral("fcm-token-v2"),
+                          [&](bool ok, const QString &) { rotated = ok; });
+    QTRY_VERIFY(rotated);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kPushPath), 2);
+    const QJsonObject secondEnvelope = QJsonDocument::fromJson(fake.calls().at(1).json)
+                                           .object()
+                                           .value(QStringLiteral("rows"))
+                                           .toArray()
+                                           .at(0)
+                                           .toObject();
+    QCOMPARE(secondEnvelope.value(QStringLiteral("base_rev")).toInt(), 1);
 }
 
 QTEST_MAIN(TstSyncPushChannel)

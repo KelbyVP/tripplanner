@@ -16,6 +16,51 @@ namespace {
 
 const QChar kMiddleDot(0x00B7);
 
+QString currencyForCountry(const QString &country)
+{
+    const QString key = country.trimmed().toLower();
+    if (key.isEmpty())
+        return {};
+    if (key == QLatin1String("usa") || key == QLatin1String("us")
+        || key == QLatin1String("united states") || key == QLatin1String("puerto rico"))
+        return QStringLiteral("USD");
+    if (key == QLatin1String("canada"))
+        return QStringLiteral("CAD");
+    if (key == QLatin1String("gibraltar") || key == QLatin1String("uk")
+        || key == QLatin1String("united kingdom") || key == QLatin1String("england")
+        || key == QLatin1String("scotland"))
+        return QStringLiteral("GBP");
+    if (key == QLatin1String("portugal") || key == QLatin1String("spain")
+        || key == QLatin1String("france") || key == QLatin1String("italy")
+        || key == QLatin1String("greece") || key == QLatin1String("germany")
+        || key == QLatin1String("netherlands") || key == QLatin1String("belgium")
+        || key == QLatin1String("ireland") || key == QLatin1String("austria")
+        || key == QLatin1String("finland") || key == QLatin1String("malta")
+        || key == QLatin1String("croatia"))
+        return QStringLiteral("EUR");
+    if (key == QLatin1String("morocco"))
+        return QStringLiteral("MAD");
+    if (key == QLatin1String("norway"))
+        return QStringLiteral("NOK");
+    if (key == QLatin1String("denmark"))
+        return QStringLiteral("DKK");
+    if (key == QLatin1String("sweden"))
+        return QStringLiteral("SEK");
+    if (key == QLatin1String("iceland"))
+        return QStringLiteral("ISK");
+    if (key == QLatin1String("switzerland"))
+        return QStringLiteral("CHF");
+    if (key == QLatin1String("japan"))
+        return QStringLiteral("JPY");
+    if (key == QLatin1String("mexico"))
+        return QStringLiteral("MXN");
+    if (key == QLatin1String("australia"))
+        return QStringLiteral("AUD");
+    if (key == QLatin1String("new zealand"))
+        return QStringLiteral("NZD");
+    return {};
+}
+
 QString formatDateLine(const DayRow &d)
 {
     const QString day = QLocale::c().toString(d.date, QStringLiteral("d MMM"));
@@ -83,6 +128,10 @@ QVariant PortRowModel::data(const QModelIndex &index, int role) const
         return row.gangwayOpenMin;
     case AllAboardMinRole:
         return row.allAboardMin;
+    case CurrencyCodeRole:
+        return row.currencyCode;
+    case CurrencyTransitionLineRole:
+        return row.currencyTransitionLine;
     default:
         return QVariant();
     }
@@ -99,6 +148,8 @@ QHash<int, QByteArray> PortRowModel::roleNames() const
         {CountryRole, "country"},
         {GangwayOpenMinRole, "gangwayOpenMin"},
         {AllAboardMinRole, "allAboardMin"},
+        {CurrencyCodeRole, "currencyCode"},
+        {CurrencyTransitionLineRole, "currencyTransitionLine"},
     };
 }
 
@@ -213,6 +264,7 @@ void PortsViewModel::applyRows(const QVector<DayRow> &rows)
     const QDate live = liveDate();
     QVector<PortRowView> painted;
     painted.reserve(land.size());
+    QString lastCurrency;
     for (const DayRow &row : land) {
         PortRowView view;
         view.name = row.portName;
@@ -223,6 +275,14 @@ void PortsViewModel::applyRows(const QVector<DayRow> &rows)
         view.date = row.date;
         view.gangwayOpenMin = row.gangwayOpenMin.value_or(-1);
         view.allAboardMin = row.allAboardMin.value_or(-1);
+        view.currencyCode = currencyForCountry(view.country);
+        if (!lastCurrency.isEmpty() && !view.currencyCode.isEmpty()
+            && view.currencyCode != lastCurrency) {
+            view.currencyTransitionLine =
+                lastCurrency + QStringLiteral(" → ") + view.currencyCode;
+        }
+        if (!view.currencyCode.isEmpty())
+            lastCurrency = view.currencyCode;
         painted.append(view);
     }
 
@@ -234,7 +294,9 @@ void PortsViewModel::applyRows(const QVector<DayRow> &rows)
             const PortRowView &b = m_rows.at(i);
             if (a.name != b.name || a.country != b.country || a.dateLine != b.dateLine
                 || a.window != b.window || a.isLive != b.isLive || a.date != b.date
-                || a.gangwayOpenMin != b.gangwayOpenMin || a.allAboardMin != b.allAboardMin) {
+                || a.gangwayOpenMin != b.gangwayOpenMin || a.allAboardMin != b.allAboardMin
+                || a.currencyCode != b.currencyCode
+                || a.currencyTransitionLine != b.currencyTransitionLine) {
                 same = false;
                 break;
             }

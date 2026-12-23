@@ -12,11 +12,29 @@ public:
     explicit OnboardingService(DeviceRegisterChannel &channel);
     static OnboardingService *instance();
 
+    DeviceRegisterChannel &channel() { return m_channel; }
+    const DeviceRegisterChannel &channel() const { return m_channel; }
+
     bool hasCredentials() const;
+    bool hasToken() const;
     QString userId() const;
     QString deviceId() const;
     QString homeScopeId() const;
     QString authToken() const;
+    void updateAuthToken(const QString &newToken);
+    static void updateStoredAuthToken(const QString &newToken);
+    static QString storedAuthToken();
+    static QString storedDeviceId();
+
+    QString serverUrl() const;
+    void setServerUrl(const QString &url);
+    bool hasExplicitServerUrl() const;
+    QString effectiveServerUrl(const QString &envUrl = QString()) const;
+
+    QString backupDecision() const;
+    void setBackupDecision(const QString &decision);
+    bool needsBackupDecision() const;
+
     QString displayName() const;
     QString travelerKey() const;
     void clearCredentials();
@@ -25,6 +43,11 @@ public:
                                  const QString &deviceModel);
 
     void redeem(const QString &inviteCode, const QString &label, const QString &platform,
+                std::function<void(const Registration &, const QString &error)> done);
+
+    void redeem(const QString &travelerName, const QString &inviteCode,
+                const QString &label, const QString &platform,
+                const QString &serverUrlOverride,
                 std::function<void(const Registration &, const QString &error)> done);
 
 private:

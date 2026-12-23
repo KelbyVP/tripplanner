@@ -1,8 +1,29 @@
 #include "InTownViewModel.h"
+#include "AppPaths.h"
 #include "QmlSingleton.h"
+
+#include <QCoreApplication>
+#include <QDir>
 
 // Qt's Q_INIT_RESOURCE declares inside the calling namespace; these callers sit in an anonymous one.
 int qInitResources_intownpack();
+
+namespace {
+
+QString formatHoursMinutes(int totalMin)
+{
+    if (totalMin <= 0)
+        return QStringLiteral("0 m");
+    const int h = totalMin / 60;
+    const int m = totalMin % 60;
+    if (h > 0 && m > 0)
+        return QStringLiteral("%1 h %2 m").arg(h).arg(m);
+    if (h > 0)
+        return QStringLiteral("%1 h").arg(h);
+    return QStringLiteral("%1 m").arg(m);
+}
+
+} // namespace
 
 InTownViewModel *InTownViewModel::s_instance = nullptr;
 
@@ -13,6 +34,10 @@ InTownViewModel::InTownViewModel(const QString &profileStorageDir, QObject *pare
     , m_interview(*this)
     , m_shortlist(*this)
 {
+    if (!profileStorageDir.isEmpty()) {
+        m_votes.setStoragePath(QDir(profileStorageDir).filePath(QStringLiteral("intown_votes.json")),
+                               m_travelerId);
+    }
     s_instance = this;
 }
 
@@ -24,8 +49,12 @@ InTownViewModel::~InTownViewModel()
 
 InTownViewModel *InTownViewModel::instance()
 {
-    if (!s_instance)
-        s_instance = new InTownViewModel(QString());
+    if (!s_instance) {
+        s_instance = new InTownViewModel(AppPaths::appData());
+        s_instance->setAllowGenericFallback(
+            QCoreApplication::applicationName() == QLatin1String("Are We There Yet"));
+        s_instance->setCurrentTraveler(QStringLiteral("traveler_local"));
+    }
     return s_instance;
 }
 
@@ -110,8 +139,152 @@ void InTownViewModel::setTravelerRoster(const QStringList &roster)
 
 void InTownViewModel::setCurrentTraveler(const QString &travelerId)
 {
-    m_travelerId = travelerId;
+    const QString clean = travelerId.trimmed();
+    m_travelerId = clean.isEmpty() ? QStringLiteral("traveler_local") : clean;
+    m_votes.switchTraveler(m_travelerId);
     refresh();
+}
+
+void InTownViewModel::setShoreDeductions(int tenderOutMin, int tenderBackMin,
+                                         int queueMin, int transitEachWayMin, int bufferMin)
+{
+    m_tenderOutMin = qMax(0, tenderOutMin);
+    m_tenderBackMin = qMax(0, tenderBackMin);
+    m_queueMin = qMax(0, queueMin);
+    m_transitEachWayMin = qMax(0, transitEachWayMin);
+    m_bufferMin = qMax(0, bufferMin);
+    refresh();
+}
+
+void InTownViewModel::toggleBreakdown()
+{
+    m_breakdownOpen = !m_breakdownOpen;
+    emit breakdownOpenChanged();
+}
+
+void InTownViewModel::recordTravelerTopVote(const QString &travelerId, const QString &optionId)
+{
+    m_votes.setTravelerTopPick(travelerId, optionId);
+    refresh();
+}
+
+const InTownPlace *InTownViewModel::activePlace() const
+{
+    if (!m_placeOpen)
+        return nullptr;
+    if (const InTownPlace *found = m_pack.findPlace(m_placeName, m_country))
+        return found;
+    if (m_usingFallbackPlace && m_fallbackPlace.placeName == m_placeName)
+        return &m_fallbackPlace;
+    return nullptr;
+}
+
+int InTownViewModel::effectiveAshoreMinutes() const
+{
+    if (!m_placeOpen || m_deadlineMin <= m_earliestStartMin || m_earliestStartMin < 0)
+        return 0;
+    const int gross = m_deadlineMin - m_earliestStartMin;
+    const int deductions = m_tenderOutMin + m_tenderBackMin + m_queueMin
+        + (m_transitEachWayMin * 2) + m_bufferMin;
+    return qMax(0, gross - deductions);
+}
+
+QString InTownViewModel::effectiveAshoreLine() const
+{
+    const int mins = effectiveAshoreMinutes();
+    if (mins <= 0)
+        return QString();
+    return formatHoursMinutes(mins) + QStringLiteral(" effective ashore");
+}
+
+QString InTownViewModel::ashoreBreakdownLine() const
+{
+    if (!m_placeOpen || m_deadlineMin <= m_earliestStartMin || m_earliestStartMin < 0)
+        return QString();
+    const int gross = m_deadlineMin - m_earliestStartMin;
+    const QChar minus(0x2212);
+    QStringList parts;
+    parts.append(formatHoursMinutes(gross) + QStringLiteral(" window"));
+    const int tenderTotal = m_tenderOutMin + m_tenderBackMin;
+    if (tenderTotal > 0)
+        parts.append(QStringLiteral("%1 %2 tender").arg(minus).arg(formatHoursMinutes(tenderTotal)));
+    if (m_queueMin > 0)
+        parts.append(QStringLiteral("%1 %2 queue").arg(minus).arg(formatHoursMinutes(m_queueMin)));
+    if (m_transitEachWayMin > 0)
+        parts.append(QStringLiteral("%1 %2 transit")
+                         .arg(minus)
+                         .arg(formatHoursMinutes(m_transitEachWayMin * 2)));
+    if (m_bufferMin > 0)
+        parts.append(QStringLiteral("%1 %2 buffer").arg(minus).arg(formatHoursMinutes(m_bufferMin)));
+    return parts.join(QStringLiteral(" "));
+}
+
+QString InTownViewModel::partySplitLine() const
+{
+    const InTownPlace *place = activePlace();
+    if (!place || place->options.isEmpty())
+        return QString();
+
+    QStringList party = m_roster;
+    if (!m_travelerId.isEmpty() && !party.contains(m_travelerId))
+        party.prepend(m_travelerId);
+    if (party.size() < 2)
+        return QString();
+
+    auto titleOf = [place](const QString &optId) -> QString {
+        for (const InTownOption &o : place->options) {
+            if (o.id == optId)
+                return o.title;
+        }
+        return QString();
+    };
+
+    QVector<QPair<QString, QString>> topPicks;
+    QString firstChoiceId;
+    bool diverged = false;
+
+    for (const QString &member : party) {
+        QString bestId;
+        const QHash<QString, InTownVoteMark> marks = m_votes.marksForTraveler(member);
+        for (auto it = marks.constBegin(); it != marks.constEnd(); ++it) {
+            if (it.value().mark == QLatin1String("up") && it.value().rank == 1) {
+                if (!titleOf(it.key()).isEmpty()) {
+                    bestId = it.key();
+                    break;
+                }
+            }
+        }
+        if (bestId.isEmpty() && m_taste.hasProfile(member)) {
+            const TasteProfile prof = m_taste.loadProfile(member);
+            if (!prof.splitOk && member == m_travelerId)
+                return QString();
+            for (const QString &interest : prof.interestTags) {
+                for (const InTownOption &opt : place->options) {
+                    if (opt.tags.contains(interest) && !prof.hasHardConflict(opt.tags)) {
+                        bestId = opt.id;
+                        break;
+                    }
+                }
+                if (!bestId.isEmpty())
+                    break;
+            }
+        }
+        if (bestId.isEmpty())
+            continue;
+        if (firstChoiceId.isEmpty())
+            firstChoiceId = bestId;
+        else if (bestId != firstChoiceId)
+            diverged = true;
+        topPicks.append({member, titleOf(bestId)});
+    }
+
+    if (!diverged || topPicks.size() < 2)
+        return QString();
+
+    QStringList pairings;
+    for (const auto &pair : topPicks)
+        pairings.append(QStringLiteral("%1: %2").arg(pair.first, pair.second));
+    return QStringLiteral("Party split option · ") + pairings.join(QStringLiteral(" · "));
 }
 
 void InTownViewModel::setOffline(bool offline)

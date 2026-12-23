@@ -48,6 +48,8 @@ struct SessionGraph {
     QPointer<MoneyViewModel> money;
     QPointer<MemoriesViewModel> memories;
     QPointer<FrameViewModel> frame;
+    QMetaObject::Connection frameScopeConn;
+    QMetaObject::Connection sessionScopeConn;
     QMetaObject::Connection memoriesConn;
     QMetaObject::Connection memoriesRecentConn;
     QMetaObject::Connection memoriesFaceConn;
@@ -81,11 +83,32 @@ void pointFrameAt(ArtworkSession *session)
 {
     if (!graph().frame)
         return;
+    if (graph().frameScopeConn)
+        QObject::disconnect(graph().frameScopeConn);
+    if (graph().sessionScopeConn)
+        QObject::disconnect(graph().sessionScopeConn);
     // The frame names the trip the screens are painting, and on this build that
     // is the design fixture. Leave-by resolves the same way and for the same
     // reason; Ports does not, because its empty plate is the K8 answer.
     graph().frame->setTripRepository(session ? session->tripRepository()
                                        : FixtureRepository::instance());
+    if (!session) {
+        graph().frame->setAvailableScopes(QVariantList());
+        return;
+    }
+    graph().frame->setAvailableScopes(session->availableWriteScopes());
+    graph().sessionScopeConn = QObject::connect(
+        session, &ArtworkSession::availableScopesChanged, graph().frame, []() {
+            if (!graph().frame || !graph().session)
+                return;
+            graph().frame->setAvailableScopes(graph().session->availableWriteScopes());
+        });
+    graph().frameScopeConn = QObject::connect(
+        graph().frame, &FrameViewModel::writeScopeSelected, session,
+        [](const QString &scopeId) {
+            if (graph().session)
+                graph().session->setActiveWriteScope(scopeId);
+        });
 }
 
 // The Drive backup composition root. The references live HERE, in a .cpp the

@@ -9,7 +9,7 @@ Popup {
     id: dialog
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: Update.isDownloading ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     anchors.centerIn: Overlay.overlay
     width: Math.min(Overlay.overlay ? Overlay.overlay.width - 32 : 360, 360)
     padding: 20
@@ -124,7 +124,7 @@ Popup {
 
                 Text {
                     anchors.centerIn: parent
-                    text: "Later"
+                    text: Update.isDownloading ? "Cancel" : "Later"
                     color: Skin.ink
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(14)
@@ -133,8 +133,12 @@ Popup {
                 MouseArea {
                     anchors.fill: parent
                     onClicked: {
-                        Update.dismiss()
-                        dialog.close()
+                        if (Update.isDownloading) {
+                            Update.cancelDownload()
+                        } else {
+                            Update.dismiss()
+                            dialog.close()
+                        }
                     }
                 }
             }

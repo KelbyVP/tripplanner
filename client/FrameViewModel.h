@@ -3,29 +3,16 @@
 #include "FrameChrome.h"
 #include "ITripRepository.h"
 
+#include <QColor>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QVariantList>
+#include <QVector>
 
 /// TDD 01 6.4.13, step 3.10, gap S22. The QML singleton `Chrome`, owner of the
 /// app-spec 4.2 chrome: the trip line, the scope chip, the bell, and the status
 /// strip. Navigation is the fourth part and the shell already draws it.
-///
-/// The class is `FrameViewModel`; the QML element is `Chrome`, because
-/// QtQuick.Controls already exports a type called `Frame` and a screen that
-/// imported both would get whichever the resolver preferred.
-///
-/// Painter only. The repository answers the trip and the sync state,
-/// kit/FrameChrome composes every string, and this class holds no rule of its
-/// own - not even the one that decides an empty value paints nothing.
-///
-/// What the frame does NOT paint today, and why: the scope chip stays absent
-/// because no scope row reaches the client until the adopted store lands
-/// (steps 3.5 / 5.1), and inventing a chip would state a privacy boundary that
-/// does not exist. The bell stays silent because there is no inbox yet;
-/// `setUnreadCount` is the seam the inbox will push through, and the Memories
-/// review count keeps its own badge on the nav bar, per app-spec 4.2's rule
-/// that exactly one destination carries one.
 class FrameViewModel : public QObject
 {
     Q_OBJECT
@@ -36,6 +23,12 @@ public:
     enum SyncFault { NoSyncFault, OfflineSyncFault, FailedSyncFault };
     Q_ENUM(SyncFault)
 
+    struct WriteScopeOption {
+        QString id;
+        QString label;
+        QColor accentColor;
+    };
+
     Q_PROPERTY(QString tripLine READ tripLine NOTIFY frameChanged)
     Q_PROPERTY(bool tripIsButton READ tripIsButton NOTIFY frameChanged)
     Q_PROPERTY(QString scopeLabel READ scopeLabel NOTIFY scopeLabelChanged)
@@ -45,11 +38,18 @@ public:
     Q_PROPERTY(bool statusVisible READ statusVisible NOTIFY frameChanged)
     Q_PROPERTY(SyncFault syncFault READ syncFault NOTIFY frameChanged)
 
+    Q_PROPERTY(QVariantList scopes READ scopes NOTIFY writeScopeChanged)
+    Q_PROPERTY(QString activeWriteScopeId READ activeWriteScopeId NOTIFY writeScopeChanged)
+    Q_PROPERTY(QString scopeConfirmationLine READ scopeConfirmationLine NOTIFY writeScopeChanged)
+    Q_PROPERTY(QColor scopeAccentColor READ scopeAccentColor NOTIFY writeScopeChanged)
+    Q_PROPERTY(bool hasScopeChoice READ hasScopeChoice NOTIFY writeScopeChanged)
+
 public:
     // No default argument: Qt would pick it over create() for the singleton.
     explicit FrameViewModel(QObject *parent);
 
     static FrameViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+    static QColor defaultScopeAccent(int index);
 
     /// Non-owning. The only data seam. Null leaves an empty frame.
     void setTripRepository(ITripRepository *repo);
@@ -57,7 +57,7 @@ public:
 
     /// Kelby 2026-09-22: one trip is still a button so create/select stay reachable.
     Q_INVOKABLE void setTripCount(int count);
-    /// The inbox seam. Nothing pushes it yet, so the bell is silent.
+    /// The inbox seam.
     void setUnreadCount(int count);
 
     QString tripLine() const { return m_row.tripLine; }
@@ -69,17 +69,31 @@ public:
     bool statusVisible() const { return m_row.statusVisible; }
     SyncFault syncFault() const;
 
+    QVariantList scopes() const;
+    QString activeWriteScopeId() const { return m_activeWriteScopeId; }
+    QString scopeConfirmationLine() const;
+    QColor scopeAccentColor() const;
+    bool hasScopeChoice() const { return m_scopes.size() > 1; }
+
+    Q_INVOKABLE void setAvailableScopes(const QVariantList &scopes);
+    Q_INVOKABLE bool selectWriteScope(const QString &scopeId);
+    Q_INVOKABLE QString cycleWriteScope();
     Q_INVOKABLE void refresh();
 
 signals:
     void frameChanged();
     void scopeLabelChanged();
+    void writeScopeChanged();
+    void writeScopeSelected(const QString &scopeId);
 
 private:
     void applySnapshot();
+    int activeScopeIndex() const;
 
     ITripRepository *m_trips{nullptr};
     int m_tripCount{1};
     int m_unreadCount{0};
     FrameChromeRow m_row;
+    QVector<WriteScopeOption> m_scopes;
+    QString m_activeWriteScopeId;
 };

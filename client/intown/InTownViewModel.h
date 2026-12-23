@@ -71,6 +71,12 @@ class InTownViewModel : public QObject
     Q_PROPERTY(QString placeHeading READ placeHeading NOTIFY stateChanged)
     Q_PROPERTY(QString heroLine READ heroLine NOTIFY stateChanged)
     Q_PROPERTY(QVariantList cards READ cards NOTIFY stateChanged)
+    Q_PROPERTY(int effectiveAshoreMinutes READ effectiveAshoreMinutes NOTIFY stateChanged)
+    Q_PROPERTY(QString effectiveAshoreLine READ effectiveAshoreLine NOTIFY stateChanged)
+    Q_PROPERTY(QString ashoreBreakdownLine READ ashoreBreakdownLine NOTIFY stateChanged)
+    Q_PROPERTY(QString breakdownButtonLabel READ breakdownButtonLabel CONSTANT)
+    Q_PROPERTY(bool breakdownOpen READ breakdownOpen NOTIFY breakdownOpenChanged)
+    Q_PROPERTY(QString partySplitLine READ partySplitLine NOTIFY stateChanged)
 
 public:
     explicit InTownViewModel(const QString &profileStorageDir, QObject *parent = nullptr);
@@ -92,9 +98,9 @@ public:
                 QStringLiteral("glacier"), QStringLiteral("slate")};
     }
 
-    void setPlaceName(const QString &name);
-    void setAshore(const QString &numeral, const QString &unit);
-    void setIsEmpty(bool empty);
+    Q_INVOKABLE void setPlaceName(const QString &name);
+    Q_INVOKABLE void setAshore(const QString &numeral, const QString &unit);
+    Q_INVOKABLE void setIsEmpty(bool empty);
     void applyLookLock(const QString &skin = QStringLiteral("ocean"));
     void clearLookLock();
 
@@ -126,6 +132,15 @@ public:
     QString placeHeading() const;
     QString heroLine() const;
     QVariantList cards() const;
+    int effectiveAshoreMinutes() const;
+    QString effectiveAshoreLine() const;
+    QString ashoreBreakdownLine() const;
+    QString breakdownButtonLabel() const { return QStringLiteral("?"); }
+    bool breakdownOpen() const { return m_breakdownOpen; }
+    QString partySplitLine() const;
+
+    void setAllowGenericFallback(bool allow) { m_allowGenericFallback = allow; }
+    bool allowGenericFallback() const { return m_allowGenericFallback; }
 
     // K19/K18 through kit: budgeted duration plus return travel against that
     // day's deadline. Pure so tests pin it without a window.
@@ -136,6 +151,10 @@ public:
     Q_INVOKABLE void setCurrentTraveler(const QString &travelerId);
     Q_INVOKABLE void setOffline(bool offline);
     Q_INVOKABLE void setPackPath(const QString &path);
+    Q_INVOKABLE void setShoreDeductions(int tenderOutMin, int tenderBackMin,
+                                        int queueMin, int transitEachWayMin, int bufferMin);
+    Q_INVOKABLE void toggleBreakdown();
+    Q_INVOKABLE void recordTravelerTopVote(const QString &travelerId, const QString &optionId);
 
     Q_INVOKABLE void openPlace(const QString &placeName, const QString &country,
                                int deadlineMin = 0, int earliestStartMin = 0);
@@ -165,6 +184,7 @@ signals:
     void lookLockedChanged();
     void currentSkinChanged();
     void stateChanged();
+    void breakdownOpenChanged();
 
 private:
     friend class InTownInterviewVM;
@@ -172,6 +192,7 @@ private:
 
     void refresh();
     void ensurePackLoaded();
+    const InTownPlace *activePlace() const;
 
     static InTownViewModel *s_instance;
     QString m_placeName;
@@ -184,15 +205,24 @@ private:
     TasteProfileService m_taste;
     InTownVoteService m_votes;
     InTownPack m_pack;
+    InTownPlace m_fallbackPlace;
+    bool m_usingFallbackPlace{false};
+    bool m_allowGenericFallback{false};
     QString m_packPath{QStringLiteral(TP_INTOWN_PACK_DEFAULT)};
     bool m_packLoaded{false};
     QString m_travelerId{QStringLiteral("kelby")};
     QStringList m_roster;
     bool m_offline{false};
     bool m_placeOpen{false};
+    bool m_breakdownOpen{false};
     QString m_country;
     int m_deadlineMin{0};
     int m_earliestStartMin{0};
+    int m_tenderOutMin{0};
+    int m_tenderBackMin{0};
+    int m_queueMin{15};
+    int m_transitEachWayMin{15};
+    int m_bufferMin{15};
     InTownInterviewSession m_session;
     InTownInterviewVM m_interview;
     InTownShortlistVM m_shortlist;

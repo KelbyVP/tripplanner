@@ -7,13 +7,34 @@ import TripPlanner.Memories
 Item {
     id: detail
     visible: Memories.selectedKind.length > 0
-    // Step 5: the system back key does the same as the on-screen Back, so the
-    // detail takes focus and watches for it.
+    readonly property bool isVoiceSelected: Memories.selectedKind === Memories.voiceLabel
+        || Memories.selectedKind === "voice"
+        || Memories.selectedSource.toLowerCase().endsWith(".m4a")
+    property bool voicePlaying: false
+
+    function formatVoiceClock(ms: int): string {
+        const totalSec = Math.max(0, Math.floor(ms / 1000))
+        const mins = Math.floor(totalSec / 60)
+        const secs = totalSec % 60
+        return mins + ":" + (secs < 10 ? "0" : "") + secs
+    }
+
+    // Step 5: the system back key and Escape do the same as the on-screen Back,
+    // so the detail takes focus and watches for both.
     focus: true
 
+    onVisibleChanged: {
+        if (!detail.visible) {
+            detailVideo.stop()
+            detail.voicePlaying = false
+        }
+    }
+
     Keys.onPressed: (event) => {
-        if (event.key === Qt.Key_Back) {
+        if (event.key === Qt.Key_Back || event.key === Qt.Key_Escape) {
             event.accepted = true
+            detailVideo.stop()
+            detail.voicePlaying = false
             Memories.clearSelection()
         }
     }
@@ -170,7 +191,17 @@ Item {
                 anchors.fill: parent
                 fillMode: VideoOutput.PreserveAspectFit
                 source: Memories.selectedSource
-                onStopped: if (detailVideoHost.detailPlaying) detailVideoHost.detailPlaying = false
+                onSourceChanged: {
+                    stop()
+                    detail.voicePlaying = false
+                    detailVideoHost.detailPlaying = false
+                }
+                onStopped: {
+                    if (detailVideoHost.detailPlaying)
+                        detailVideoHost.detailPlaying = false
+                    if (detail.voicePlaying)
+                        detail.voicePlaying = false
+                }
             }
             Canvas {
                 objectName: "detailPlayMark"
@@ -208,10 +239,14 @@ Item {
 
     // Top bar floats over the photo on a scrim. Back on the left, Reset on the
     // right (Reset only while zoomed). A translucent strip keeps them readable
-    // without a band that shrinks the photo.
+    // without darkening the full photo or video surface below.
     Item {
         id: topBar
-        anchors.fill: parent
+        objectName: "memoryTopBar"
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Math.max(56, Math.ceil(Theme.sp(34)) + Theme.pageInset * 2)
         z: 3
         Rectangle {
             anchors.fill: parent
@@ -235,7 +270,11 @@ Item {
                 objectName: "memoryBackTap"
                 anchors.fill: parent
                 anchors.margins: -16
-                onClicked: Memories.clearSelection()
+                onClicked: {
+                    detailVideo.stop()
+                    detail.voicePlaying = false
+                    Memories.clearSelection()
+                }
             }
         }
         Text {
@@ -317,6 +356,116 @@ Item {
                 && Memories.selectedKind !== Memories.photoLabel
         }
 
+        Item {
+            id: voicePlaybackBar
+            objectName: "memoryVoiceBar"
+            visible: detail.isVoiceSelected && Memories.selectedSource.length > 0
+            width: parent.width
+            height: Math.max(48, Math.ceil(Theme.sp(40)))
+
+            Rectangle {
+                id: voiceTogglePill
+                objectName: "memoryVoiceToggle"
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: 44
+                height: 44
+                radius: 22
+                color: Skin.navy
+
+                Canvas {
+                    id: voiceGlyph
+                    anchors.centerIn: parent
+                    width: 20
+                    height: 20
+                    readonly property bool isPlaying: detail.voicePlaying
+                    onIsPlayingChanged: requestPaint()
+                    Connections {
+                        target: Skin
+                        function onSkinChanged() { voiceGlyph.requestPaint() }
+                    }
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        ctx.fillStyle = Skin.kraft
+                        if (voiceGlyph.isPlaying) {
+                            ctx.fillRect(4, 3, 4, 14)
+                            ctx.fillRect(12, 3, 4, 14)
+                        } else {
+                            ctx.beginPath()
+                            ctx.moveTo(5, 3)
+                            ctx.lineTo(17, 10)
+                            ctx.lineTo(5, 17)
+                            ctx.closePath()
+                            ctx.fill()
+                        }
+                    }
+                    Component.onCompleted: requestPaint()
+                }
+
+                MouseArea {
+                    objectName: "memoryVoiceToggleTap"
+                    anchors.fill: parent
+                    onClicked: {
+                        if (detail.voicePlaying) {
+                            detailVideo.pause()
+                            detail.voicePlaying = false
+                        } else {
+                            detailVideo.play()
+                            detail.voicePlaying = true
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                id: voiceTrack
+                objectName: "memoryVoiceTrack"
+                anchors.left: voiceTogglePill.right
+                anchors.leftMargin: 12
+                anchors.right: voiceClock.left
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                height: 6
+                radius: 3
+                color: Skin.muted
+
+                Rectangle {
+                    width: detailVideo.duration > 0
+                        ? Math.min(voiceTrack.width,
+                                   Math.max(0, voiceTrack.width * detailVideo.position
+                                            / detailVideo.duration))
+                        : 0
+                    height: parent.height
+                    radius: 3
+                    color: Skin.kraft
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -10
+                    onClicked: (mouse) => {
+                        if (detailVideo.duration > 0 && voiceTrack.width > 0) {
+                            const frac = Math.min(1, Math.max(0, (mouse.x - 10) / voiceTrack.width))
+                            detailVideo.position = Math.floor(frac * detailVideo.duration)
+                        }
+                    }
+                }
+            }
+
+            Text {
+                id: voiceClock
+                objectName: "memoryVoiceClock"
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: detail.formatVoiceClock(detailVideo.position)
+                    + " / " + detail.formatVoiceClock(detailVideo.duration)
+                color: Skin.kraft
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(12)
+            }
+        }
+
         Text {
             objectName: "memoryTranscript"
             width: parent.width
@@ -325,7 +474,7 @@ Item {
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(14)
             wrapMode: Text.Wrap
-            visible: Memories.selectedKind === Memories.voiceLabel
+            visible: detail.isVoiceSelected
                 && Memories.selectedTranscript.length > 0
         }
 

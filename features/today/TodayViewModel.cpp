@@ -26,7 +26,10 @@
 #include "RecordId.h"
 #include "SyncChip.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QLocale>
+#include <QUrl>
 
 namespace {
 
@@ -35,6 +38,93 @@ namespace {
 // that used to sit beside it moved to SyncChip.cpp (Brief 13 C4) - one body for
 // both screens, so a second screen cannot grow a second glyph table.
 const QChar kMiddleDot(0x00B7);
+
+struct RichEventMeta {
+    QString note;
+    QString endHhmm;
+    QString dressCode;
+    QString exposure;
+    QString activityLevel;
+    QString cost;
+    QString bookingRef;
+    bool cashRequired{false};
+};
+
+QString composeRichDetail(const RichEventMeta &m)
+{
+    QStringList lines;
+    if (!m.note.trimmed().isEmpty())
+        lines.append(m.note.trimmed());
+    QStringList meta;
+    if (!m.endHhmm.trimmed().isEmpty())
+        meta.append(QStringLiteral("End: ") + m.endHhmm.trimmed());
+    if (!m.dressCode.trimmed().isEmpty())
+        meta.append(QStringLiteral("Dress: ") + m.dressCode.trimmed());
+    if (!m.exposure.trimmed().isEmpty())
+        meta.append(QStringLiteral("Exposure: ") + m.exposure.trimmed());
+    if (!m.activityLevel.trimmed().isEmpty())
+        meta.append(QStringLiteral("Activity: ") + m.activityLevel.trimmed());
+    if (!m.cost.trimmed().isEmpty())
+        meta.append(QStringLiteral("Cost: ") + m.cost.trimmed());
+    if (!m.bookingRef.trimmed().isEmpty())
+        meta.append(QStringLiteral("Ref: ") + m.bookingRef.trimmed());
+    if (m.cashRequired)
+        meta.append(QStringLiteral("Cash required"));
+    if (!meta.isEmpty())
+        lines.append(meta.join(QStringLiteral(" ") + kMiddleDot + QStringLiteral(" ")));
+    return lines.join(QLatin1Char('\n'));
+}
+
+RichEventMeta parseRichDetail(const QString &detail, const QString &fallbackNote)
+{
+    RichEventMeta out;
+    out.note = fallbackNote.trimmed();
+    if (detail.trimmed().isEmpty())
+        return out;
+    const QString sep = QStringLiteral(" ") + kMiddleDot + QStringLiteral(" ");
+    const QStringList lines = detail.split(QLatin1Char('\n'));
+    QStringList noteLines;
+    for (const QString &line : lines) {
+        const QStringList tokens = line.split(sep);
+        bool anyStructured = false;
+        for (const QString &tok : tokens) {
+            const QString t = tok.trimmed();
+            if (t.startsWith(QStringLiteral("End: ")) || t.startsWith(QStringLiteral("Dress: "))
+                || t.startsWith(QStringLiteral("Exposure: "))
+                || t.startsWith(QStringLiteral("Activity: "))
+                || t.startsWith(QStringLiteral("Cost: "))
+                || t.startsWith(QStringLiteral("Ref: "))
+                || t == QLatin1String("Cash required")) {
+                anyStructured = true;
+            }
+        }
+        if (!anyStructured) {
+            noteLines.append(line);
+            continue;
+        }
+        for (const QString &tok : tokens) {
+            const QString t = tok.trimmed();
+            if (t.startsWith(QStringLiteral("End: ")))
+                out.endHhmm = t.mid(5).trimmed();
+            else if (t.startsWith(QStringLiteral("Dress: ")))
+                out.dressCode = t.mid(7).trimmed();
+            else if (t.startsWith(QStringLiteral("Exposure: ")))
+                out.exposure = t.mid(10).trimmed();
+            else if (t.startsWith(QStringLiteral("Activity: ")))
+                out.activityLevel = t.mid(10).trimmed();
+            else if (t.startsWith(QStringLiteral("Cost: ")))
+                out.cost = t.mid(6).trimmed();
+            else if (t.startsWith(QStringLiteral("Ref: ")))
+                out.bookingRef = t.mid(5).trimmed();
+            else if (t == QLatin1String("Cash required"))
+                out.cashRequired = true;
+        }
+    }
+    const QString joinedNotes = noteLines.join(QLatin1Char('\n')).trimmed();
+    if (!joinedNotes.isEmpty() || fallbackNote.trimmed().isEmpty())
+        out.note = joinedNotes;
+    return out;
+}
 
 } // namespace
 
@@ -145,6 +235,10 @@ TodayViewModel::TodayViewModel(QObject *parent)
     connect(&m_diary, &DiaryVM::eventsChanged, this, &TodayViewModel::paintDiary);
     connect(skinSurface(), &SkinController::skinChanged,
             &m_occasions, &OccasionModel::refreshColors);
+    connect(skinSurface(), &SkinController::skinChanged,
+            this, &TodayViewModel::skinChipChanged);
+    connect(CaptureController::instance(), &CaptureController::recentChanged,
+            this, &TodayViewModel::journalChanged);
     if (TripGateViewModel *gate = TripGateViewModel::instance()) {
         connect(gate, &TripGateViewModel::activeTripChanged, this, [this]() {
             notifyAll();
@@ -192,6 +286,22 @@ void TodayViewModel::setDayEventStore(DayEventStore *store)
 QString TodayViewModel::addEvent(const QString &startHhmm, const QString &name,
                                  const QString &note)
 {
+    return saveRichEvent(QString(), startHhmm, QString(), name, note,
+                         QString(), QString(), QString(), QString(), QString(), false);
+}
+
+QString TodayViewModel::saveRichEvent(const QString &existingId,
+                                      const QString &startHhmm,
+                                      const QString &endHhmm,
+                                      const QString &name,
+                                      const QString &note,
+                                      const QString &dressCode,
+                                      const QString &exposure,
+                                      const QString &activityLevel,
+                                      const QString &cost,
+                                      const QString &bookingRef,
+                                      bool cashRequired)
+{
     if (!m_diary.store())
         return {};
     const DayRow *day = visibleDayRow();
@@ -201,14 +311,26 @@ QString TodayViewModel::addEvent(const QString &startHhmm, const QString &name,
     if (trimmed.isEmpty())
         return {};
 
+    RichEventMeta meta;
+    meta.note = note.trimmed();
+    meta.endHhmm = endHhmm.trimmed();
+    meta.dressCode = dressCode.trimmed();
+    meta.exposure = exposure.trimmed();
+    meta.activityLevel = activityLevel.trimmed();
+    meta.cost = cost.trimmed();
+    meta.bookingRef = bookingRef.trimmed();
+    meta.cashRequired = cashRequired;
+
     DayEventEntry event;
-    event.id = newPbRecordId();
+    event.id = existingId.trimmed().isEmpty() ? newPbRecordId() : existingId.trimmed();
     event.tripId = TripGateViewModel::instance()->activeTripId();
     event.date = day->date;
     event.start = startHhmm.trimmed();
     event.name = trimmed;
-    event.note = note.trimmed();
-    event.detail = event.note;
+    event.note = meta.note;
+    event.detail = composeRichDetail(meta);
+    if (event.detail.isEmpty())
+        event.detail = event.note;
     event.scope = QStringLiteral("Trip"); // TP-16: Scope A only
     event.kind = QStringLiteral("other");
     m_diary.save(event);
@@ -218,6 +340,108 @@ QString TodayViewModel::addEvent(const QString &startHhmm, const QString &name,
 void TodayViewModel::removeEvent(const QString &id)
 {
     m_diary.remove(id);
+}
+
+bool TodayViewModel::deleteSelectedEvent()
+{
+    const QString id = selectedEventId();
+    if (id.isEmpty() || !selectedCanEdit())
+        return false;
+    m_diary.remove(id);
+    setSelectedOccasion(-1);
+    return true;
+}
+
+QString TodayViewModel::skinChipLabel() const
+{
+    return skinSurface()->skinName();
+}
+
+QStringList TodayViewModel::exposureChoices() const
+{
+    return {QStringLiteral("indoor"), QStringLiteral("outdoor"), QStringLiteral("mixed")};
+}
+
+QStringList TodayViewModel::activityLevelChoices() const
+{
+    return {QStringLiteral("low"), QStringLiteral("moderate"), QStringLiteral("high")};
+}
+
+bool TodayViewModel::selectedCanEdit() const
+{
+    const QString id = selectedEventId();
+    if (id.isEmpty() || !m_diary.store())
+        return false;
+    for (const DayEventEntry &entry : m_diary.store()->events()) {
+        if (entry.id == id)
+            return true;
+    }
+    return false;
+}
+
+QString TodayViewModel::selectedEventId() const
+{
+    const Occasion *occ = m_occasions.at(m_selectedOccasion);
+    return occ ? occ->id : QString();
+}
+
+QString TodayViewModel::selectedStartHhmm() const
+{
+    const Occasion *occ = m_occasions.at(m_selectedOccasion);
+    if (!occ)
+        return {};
+    return occ->start.isEmpty() ? occ->clock : occ->start;
+}
+
+QString TodayViewModel::selectedEndHhmm() const
+{
+    const Occasion *occ = m_occasions.at(m_selectedOccasion);
+    if (!occ)
+        return {};
+    const RichEventMeta m = parseRichDetail(occ->detail, occ->note);
+    return m.endHhmm.isEmpty() ? occ->end : m.endHhmm;
+}
+
+QString TodayViewModel::selectedRawNote() const
+{
+    const Occasion *occ = m_occasions.at(m_selectedOccasion);
+    return occ ? parseRichDetail(occ->detail, occ->note).note : QString();
+}
+
+QString TodayViewModel::selectedDressCode() const
+{
+    const Occasion *occ = m_occasions.at(m_selectedOccasion);
+    return occ ? parseRichDetail(occ->detail, occ->note).dressCode : QString();
+}
+
+QString TodayViewModel::selectedExposure() const
+{
+    const Occasion *occ = m_occasions.at(m_selectedOccasion);
+    return occ ? parseRichDetail(occ->detail, occ->note).exposure : QString();
+}
+
+QString TodayViewModel::selectedActivityLevel() const
+{
+    const Occasion *occ = m_occasions.at(m_selectedOccasion);
+    return occ ? parseRichDetail(occ->detail, occ->note).activityLevel : QString();
+}
+
+QString TodayViewModel::selectedCost() const
+{
+    const Occasion *occ = m_occasions.at(m_selectedOccasion);
+    return occ ? parseRichDetail(occ->detail, occ->note).cost : QString();
+}
+
+QString TodayViewModel::selectedBookingRef() const
+{
+    const Occasion *occ = m_occasions.at(m_selectedOccasion);
+    return occ ? parseRichDetail(occ->detail, occ->note).bookingRef : QString();
+}
+
+bool TodayViewModel::selectedCashRequired() const
+{
+    const Occasion *occ = m_occasions.at(m_selectedOccasion);
+    return occ && parseRichDetail(occ->detail, occ->note).cashRequired;
 }
 
 void TodayViewModel::setCaptionChannel(AssetChannel *channel)
@@ -461,6 +685,28 @@ QString TodayViewModel::heroSource() const
 {
     if (!m_repo)
         return QString();
+    // app-spec 2.8 / 6.1: prefer the traveler's own captured photograph from
+    // that date when one exists on disk (except under look-lock).
+    if (!AppMode::lookLock()) {
+        const DayRow *day = visibleDayRow();
+        if (day && day->date.isValid()) {
+            const CaptureIndex *idx = CaptureController::instance()->index();
+            if (idx && !idx->mediaRoot().isEmpty()) {
+                const QString wantedIso = day->date.toString(Qt::ISODate);
+                const QVector<CaptureRecord> rows = idx->listVisible();
+                for (int i = rows.size() - 1; i >= 0; --i) {
+                    const CaptureRecord &row = rows.at(i);
+                    if (row.kind != QLatin1String("photo") || row.dayDate != wantedIso
+                        || row.path.isEmpty()) {
+                        continue;
+                    }
+                    const QString abs = QDir(idx->mediaRoot()).filePath(row.path);
+                    if (QFileInfo::exists(abs))
+                        return QUrl::fromLocalFile(abs).toString();
+                }
+            }
+        }
+    }
     const TripData &trip = m_repo->snapshot().visible;
     const QString visiblePort = visiblePortName();
     QString cached;

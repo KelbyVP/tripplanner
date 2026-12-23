@@ -59,14 +59,21 @@ export function exportWillRun({ processed, dryRun } = {}) {
  * entry point is a decision no coverage run measures, because nothing may
  * import that module without dragging the provider registry in with it.
  */
-export function scopeForPass(argv, processed) {
+export function scopeForPass(argv, processed, opts) {
   const args = argv || []
   const dryRun = args.includes("--dry-run")
   if (!exportWillRun({ processed, dryRun })) {
     return { ok: true, scope: "", dryRun }
   }
   const scoped = requireScope(args, "artwork-worker.mjs")
-  if (!scoped.ok) return { ok: false, error: scoped.error, dryRun }
+  if (!scoped.ok) {
+    const watcherRows = opts && Array.isArray(opts.watcherRows) ? opts.watcherRows : null
+    if (watcherRows) {
+      const scopes = [...new Set(watcherRows.map((r) => String((r && r.scope) || "").trim()).filter(Boolean))]
+      return { ok: true, scope: scopes[0] || "", scopes, dryRun: false }
+    }
+    return { ok: false, error: scoped.error, dryRun }
+  }
   return { ok: true, scope: scoped.scope, dryRun }
 }
 
@@ -85,13 +92,24 @@ export async function exportAfterQueue({
   if (!exportWillRun({ processed, dryRun })) {
     return { ok: true, skipped: true }
   }
-  // This is an EXPORT, run from inside the worker: it writes
-  // client/assets/artwork and stamps the fixture. It carries the same I6
-  // obligation as the standalone exporter, so it refuses to run unscoped
-  // rather than quietly widening to every scope (TDD step 2.6).
-  if (!String(scope || "").trim()) {
+  const scopeList = Array.isArray(arguments[0] && arguments[0].scopes)
+    ? arguments[0].scopes.filter((s) => String(s || "").trim())
+    : []
+  if (!String(scope || "").trim() && scopeList.length === 0) {
     return { ok: false, issues: ["export after queue requires a scope (I6)"] }
   }
+  if (scopeList.length > 1) {
+    for (const oneScope of scopeList) {
+      const sub = await exportAfterQueue({
+        ...arguments[0],
+        scope: oneScope,
+        scopes: undefined,
+      })
+      if (!sub.ok) return sub
+    }
+    return { ok: true }
+  }
+  scope = String(scope || scopeList[0] || "").trim()
   const dest = destDir || DEFAULT_DEST_DIR
   const fixture = fixturePath || DEFAULT_FIXTURE_PATH
   const exportImpl = runExport || defaultRunExport

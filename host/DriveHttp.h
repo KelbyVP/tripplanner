@@ -32,7 +32,8 @@ public:
     /// (ok false) when the exchange did not earn a token.
     void exchangeCode(const QString &code, const QString &verifier,
                       const QString &clientId, const QString &redirectUri,
-                      const std::function<void(const DriveParsedToken &)> &completion);
+                      const std::function<void(const DriveParsedToken &)> &completion,
+                      const QString &clientSecret = QString());
 
     /// Finds or makes the traveler's own folder. `completion` gets the folder
     /// id, or empty when the API refused.
@@ -53,7 +54,8 @@ public:
     /// response: a missing scope is legal), or a refused record. When Google
     /// answers invalid_grant, the transport reads it and fires onGrantRevoked.
     void refresh(const QString &refreshToken, const QString &clientId,
-                 const std::function<void(const DriveParsedToken &)> &completion);
+                 const std::function<void(const DriveParsedToken &)> &completion,
+                 const QString &clientSecret = QString());
 
     /// Uploads one capture's bytes to the target folder. `multipart` is the
     /// full multipart/form-data body with the file bytes. `done` fires true

@@ -52,3 +52,8 @@ onRecordUpdateRequest((e) => {
   require(`${__hooks}/dispatch/kernel.js`).onUpdateRequest(e)
   e.next()
 })
+
+onRecordDeleteRequest((e) => {
+  require(`${__hooks}/dispatch/kernel.js`).onDeleteRequest(e)
+  e.next()
+})

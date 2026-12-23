@@ -39,6 +39,15 @@ private:
     QVector<UpcomingPortView> m_rows;
 };
 
+struct SegmentRowView {
+    SegmentCatalogEntry entry;
+    QString vehicleName;
+    int clockOffsetMin{0};
+    QString dateSpan;
+    QString clockOffsetLabel;
+    QString summaryLine;
+};
+
 class SegmentListModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -48,20 +57,27 @@ public:
         IdRole = Qt::UserRole + 1,
         KindRole,
         KindLabelRole,
-        OperatorRole
+        OperatorRole,
+        VehicleRole,
+        StartIsoRole,
+        EndIsoRole,
+        DateSpanRole,
+        ClockOffsetMinRole,
+        ClockOffsetLabelRole,
+        SummaryLineRole
     };
 
     explicit SegmentListModel(QObject *parent = nullptr);
-    void setRows(const QVector<SegmentCatalogEntry> &rows);
+    void setRows(const QVector<SegmentRowView> &rows);
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
 private:
-    QVector<SegmentCatalogEntry> m_rows;
+    QVector<SegmentRowView> m_rows;
 };
 
-/// Plan home (TP-14): trip hero, add-to-trip tiles, voyage stats, ports below in QML.
+/// Plan home (TP-14): trip hero, add-to-trip tiles, interactive segments, ports below in QML.
 class PlanViewModel : public QObject
 {
     Q_OBJECT
@@ -81,11 +97,27 @@ class PlanViewModel : public QObject
     Q_PROPERTY(int segmentCount READ segmentCount NOTIFY segmentsChanged)
     Q_PROPERTY(QAbstractItemModel *segments READ segments NOTIFY segmentsChanged)
     Q_PROPERTY(bool hasSailSegment READ hasSailSegment NOTIFY segmentsChanged)
+    Q_PROPERTY(QVariantList segmentKindOptions READ segmentKindOptions CONSTANT)
 
     Q_PROPERTY(QString cruiseTileLabel READ cruiseTileLabel CONSTANT)
     Q_PROPERTY(QString flightTileLabel READ flightTileLabel CONSTANT)
     Q_PROPERTY(QString hotelTileLabel READ hotelTileLabel CONSTANT)
     Q_PROPERTY(QString otherTileLabel READ otherTileLabel CONSTANT)
+    Q_PROPERTY(QString segmentsSectionLabel READ segmentsSectionLabel CONSTANT)
+    Q_PROPERTY(QString addSegmentLabel READ addSegmentLabel CONSTANT)
+    Q_PROPERTY(QString newSegmentTitle READ newSegmentTitle CONSTANT)
+    Q_PROPERTY(QString editSegmentTitle READ editSegmentTitle CONSTANT)
+    Q_PROPERTY(QString operatorPlaceholder READ operatorPlaceholder CONSTANT)
+    Q_PROPERTY(QString vehiclePlaceholder READ vehiclePlaceholder CONSTANT)
+    Q_PROPERTY(QString startPlaceholder READ startPlaceholder CONSTANT)
+    Q_PROPERTY(QString endPlaceholder READ endPlaceholder CONSTANT)
+    Q_PROPERTY(QString clockOffsetTitle READ clockOffsetTitle CONSTANT)
+    Q_PROPERTY(QString minusOffsetLabel READ minusOffsetLabel CONSTANT)
+    Q_PROPERTY(QString plusOffsetLabel READ plusOffsetLabel CONSTANT)
+    Q_PROPERTY(QString editActionLabel READ editActionLabel CONSTANT)
+    Q_PROPERTY(QString deleteActionLabel READ deleteActionLabel CONSTANT)
+    Q_PROPERTY(QString saveActionLabel READ saveActionLabel CONSTANT)
+    Q_PROPERTY(QString cancelActionLabel READ cancelActionLabel CONSTANT)
     Q_PROPERTY(QString portsSectionLabel READ portsSectionLabel CONSTANT)
 
 public:
@@ -114,11 +146,27 @@ public:
     int segmentCount() const;
     QAbstractItemModel *segments() const;
     bool hasSailSegment() const;
+    QVariantList segmentKindOptions() const;
 
     QString cruiseTileLabel() const { return QStringLiteral("Cruise"); }
     QString flightTileLabel() const { return QStringLiteral("Flight"); }
     QString hotelTileLabel() const { return QStringLiteral("Hotel"); }
     QString otherTileLabel() const { return QStringLiteral("Other"); }
+    QString segmentsSectionLabel() const { return QStringLiteral("Segments"); }
+    QString addSegmentLabel() const { return QStringLiteral("Add segment"); }
+    QString newSegmentTitle() const { return QStringLiteral("New segment"); }
+    QString editSegmentTitle() const { return QStringLiteral("Edit segment"); }
+    QString operatorPlaceholder() const { return QStringLiteral("Operator"); }
+    QString vehiclePlaceholder() const { return QStringLiteral("Ship / flight / vehicle"); }
+    QString startPlaceholder() const { return QStringLiteral("Start (YYYY-MM-DD)"); }
+    QString endPlaceholder() const { return QStringLiteral("End (YYYY-MM-DD)"); }
+    QString clockOffsetTitle() const { return QStringLiteral("Clock offset"); }
+    QString minusOffsetLabel() const { return QStringLiteral("-30m"); }
+    QString plusOffsetLabel() const { return QStringLiteral("+30m"); }
+    QString editActionLabel() const { return QStringLiteral("Edit"); }
+    QString deleteActionLabel() const { return QStringLiteral("Delete"); }
+    QString saveActionLabel() const { return QStringLiteral("Save"); }
+    QString cancelActionLabel() const { return QStringLiteral("Cancel"); }
     QString portsSectionLabel() const { return QStringLiteral("Ports"); }
 
     Q_INVOKABLE void refresh();
@@ -129,12 +177,23 @@ public:
 
     /// Cruise → segments.kind sail (product-spec §3.1). Idempotent per trip.
     Q_INVOKABLE QString addCruise(const QString &operatorName = QString());
-    /// Flight → segments.kind flight; QML also opens TravelItem flight sheet.
+    /// Flight → segments.kind flight; C++ tests call directly.
     Q_INVOKABLE QString addFlightSegment();
-    /// Hotel → segments.kind stay; QML also opens TravelItem hotel sheet.
+    /// Hotel → segments.kind stay; C++ tests call directly.
     Q_INVOKABLE QString addStaySegment();
+    /// Opens TravelItemSheet without pre-creating an orphan blank segment.
+    Q_INVOKABLE void requestFlightSheet();
+    Q_INVOKABLE void requestHotelSheet();
     /// Other → segments.kind drive.
     Q_INVOKABLE QString addDriveSegment();
+    Q_INVOKABLE QString saveSegmentDetails(const QString &segmentId,
+                                           const QString &kind,
+                                           const QString &operatorName,
+                                           const QString &vehicleName,
+                                           const QString &startIso,
+                                           const QString &endIso,
+                                           int clockOffsetMin);
+    Q_INVOKABLE QString formatClockOffset(int minutes) const;
     Q_INVOKABLE bool removeSegment(const QString &id);
 
     static bool isKnownSegmentKind(const QString &kind);

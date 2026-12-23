@@ -8,6 +8,7 @@
 class ITripRepository;
 class LeaveByCache;
 class LeaveByNotifier;
+class LocationSource;
 
 /// Computes one leave-by snapshot, writes the last-good cache, and asks the
 /// notifier to line the alarm up with that answer.
@@ -22,5 +23,6 @@ public:
                                    bool demoActive,
                                    const QDateTime &nowUtc,
                                    const QDateTime &nowLocal,
-                                   QString &lastWrittenHash);
+                                   QString &lastWrittenHash,
+                                   const LocationSource *location = nullptr);
 };

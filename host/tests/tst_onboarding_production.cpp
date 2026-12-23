@@ -1,6 +1,8 @@
 #include "TpNoModalDialogs.h"
 
 #include "OnboardingViewModel.h"
+#include "OnboardingService.h"
+#include "ProductionEndpoints.h"
 
 #include <QCoreApplication>
 #include <QHash>
@@ -10,6 +12,7 @@
 #include <QSettings>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
 
@@ -128,12 +131,19 @@ private slots:
     void unknownCodeBodyShowsNamedCopy();
     void usedCodeBodyShowsNamedCopy();
     void createMatchesInstance();
+    void defaultServerUrlFallsBackToShippedProductionEndpoint();
+
+private:
+    QTemporaryDir m_settingsDir;
 };
 
 void TstOnboardingProduction::initTestCase()
 {
-    QCoreApplication::setOrganizationName(QStringLiteral("TripPlanner"));
-    QCoreApplication::setApplicationName(QStringLiteral("TripPlanner"));
+    QVERIFY(m_settingsDir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+    QCoreApplication::setOrganizationName(QStringLiteral("TripPlannerTest"));
+    QCoreApplication::setApplicationName(QStringLiteral("OnboardingProductionTest"));
 }
 
 void TstOnboardingProduction::cleanup()
@@ -143,6 +153,10 @@ void TstOnboardingProduction::cleanup()
     QSettings settings;
     settings.remove(QStringLiteral("tp_device_id"));
     settings.remove(QStringLiteral("tp_user_id"));
+    settings.remove(QStringLiteral("tp_home_scope_id"));
+    settings.remove(QStringLiteral("tp_auth_token"));
+    settings.remove(QStringLiteral("tp_server_url"));
+    settings.remove(QStringLiteral("tp_backup_decision"));
     settings.sync();
 }
 
@@ -223,6 +237,22 @@ void TstOnboardingProduction::usedCodeBodyShowsNamedCopy()
 void TstOnboardingProduction::createMatchesInstance()
 {
     QCOMPARE(OnboardingViewModel::create(nullptr, nullptr), OnboardingViewModel::instance());
+}
+
+void TstOnboardingProduction::defaultServerUrlFallsBackToShippedProductionEndpoint()
+{
+    qunsetenv("TP_URL");
+    QSettings settings;
+    settings.remove(QStringLiteral("tp_server_url"));
+    settings.sync();
+
+    OnboardingService *svc = OnboardingService::instance();
+    QVERIFY(svc != nullptr);
+    QCOMPARE(svc->effectiveServerUrl(), QString::fromLatin1(kDefaultServerUrl));
+
+    OnboardingViewModel *vm = OnboardingViewModel::instance();
+    QVERIFY(vm != nullptr);
+    QCOMPARE(vm->serverUrl(), QString::fromLatin1(kDefaultServerUrl));
 }
 
 QTEST_MAIN(TstOnboardingProduction)

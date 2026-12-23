@@ -74,6 +74,75 @@ describe("provision-asset-worker.ps1 (live)", { skip: !hasPb || process.platform
     await assert.rejects(authUser(email, old), (e) => errStatus(e) === 400)
   })
 
+  it("supports password_dpapi secrets and idempotent multi-scope / auto_scopes asset_workers bindings", async () => {
+    const ops = join(repoRoot(), "host/tools/ops-common.ps1").replace(/'/g, "''")
+    const encRes = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-Command",
+        `. '${ops}'; Protect-TripPlannerText -Plain '${process.env.TP_ADMIN_PASSWORD.replace(/'/g, "''")}'`,
+      ],
+      { encoding: "utf8" }
+    )
+    assert.equal(encRes.status, 0, encRes.stderr)
+    const dpapiSecrets = join(dir, "pb-superuser-dpapi.secrets.json")
+    writeFileSync(
+      dpapiSecrets,
+      JSON.stringify({
+        email: process.env.TP_ADMIN_EMAIL,
+        password_dpapi: encRes.stdout.trim(),
+      })
+    )
+
+    const uOwner = await admin.collection("users").create({
+      email: `prov-owner-${makeStamp()}@tripplanner.local`,
+      password: pw(),
+      passwordConfirm: "",
+    }).catch(async () => {
+      const p0 = pw()
+      return admin.collection("users").create({
+        email: `prov-owner-${makeStamp()}@tripplanner.local`,
+        password: p0,
+        passwordConfirm: p0,
+      })
+    })
+    const s1 = await admin.collection("scopes").create({
+      label: "Prov Scope 1",
+      owners: [uOwner.id],
+      editors: [uOwner.id],
+      members: [uOwner.id],
+    })
+    const s2 = await admin.collection("scopes").create({
+      label: "Prov Scope 2",
+      owners: [uOwner.id],
+      editors: [uOwner.id],
+      members: [uOwner.id],
+    })
+
+    const scopedEmail = `asset-worker-scoped-${makeStamp()}@tripplanner.local`
+    const p1 = pw()
+    const r1 = provision(
+      dpapiSecrets,
+      JSON.stringify({ email: scopedEmail, password: p1, scopes: [s1.id, s2.id] })
+    )
+    assert.equal(r1.status, 0, r1.out)
+    assert.equal(r1.out.trim(), "PROVISIONED created " + scopedEmail)
+
+    // Re-running with scopes + auto_scopes succeeds idempotently when multiple scopes exist
+    const r2 = provision(
+      dpapiSecrets,
+      JSON.stringify({ email: scopedEmail, password: p1, scope: s1.id, auto_scopes: true })
+    )
+    assert.equal(r2.status, 0, r2.out)
+    assert.equal(r2.out.trim(), "PROVISIONED reset " + scopedEmail)
+
+    const scopedPb = await authUser(scopedEmail, p1)
+    const rows = await workerRows(scopedPb.authStore.record.id)
+    const boundScopes = rows.map((x) => x.scope)
+    assert.ok(boundScopes.includes(s1.id) && boundScopes.includes(s2.id))
+  })
+
   it("refuses bad input and bad admin credentials without printing the password", async () => {
     const p = pw()
     for (const req of ["", "not json", JSON.stringify({ email: "nope", password: p }), JSON.stringify({ email, password: "short" })]) {

@@ -9,6 +9,7 @@ target_include_directories(TripPlannerToday PUBLIC
 target_link_libraries(TripPlannerToday PUBLIC
     TripPlannerKit
     TripPlannerClient
+    TripPlannerPorts
     TripPlannerHost
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 tp_forbid_network(TripPlannerToday)
@@ -24,6 +25,7 @@ qt_add_qml_module(TripPlannerToday
         QtQuick
         QtQuick.Controls
         TripPlanner.Skin
+        TripPlanner.Ports
     QML_FILES
         qml/TodayScreen.qml
         qml/DiaryEntry.qml

@@ -7,6 +7,7 @@ import TripPlanner.Skin
 Popup {
     id: detailSheet
     required property Item page
+    signal editRequested()
 
     parent: page
     modal: true
@@ -158,6 +159,66 @@ Popup {
                         font.family: Skin.fontSerif
                         font.pixelSize: Theme.sp(15)
                         wrapMode: Text.WordWrap
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 8
+                        visible: Today.selectedCanEdit
+
+                        Rectangle {
+                            objectName: "occasionEditButton"
+                            width: (parent.width - 8) / 2
+                            height: Math.max(40, Math.ceil(Theme.sp(36)))
+                            radius: 4
+                            color: Skin.card
+                            border.color: Skin.navy
+                            border.width: 1
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: Today.editEventLabel
+                                color: Skin.navy
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(14)
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    detailSheet.close()
+                                    detailSheet.editRequested()
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            objectName: "occasionDeleteButton"
+                            width: (parent.width - 8) / 2
+                            height: Math.max(40, Math.ceil(Theme.sp(36)))
+                            radius: 4
+                            color: Skin.card
+                            border.color: Skin.penRed
+                            border.width: 1
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: Today.deleteEventLabel
+                                color: Skin.penRed
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(14)
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    if (Today.deleteSelectedEvent())
+                                        detailSheet.close()
+                                }
+                            }
+                        }
                     }
 
                     Item { width: 1; height: 6 }

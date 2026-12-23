@@ -2,20 +2,19 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import TripPlanner.Skin
 
-// Brief 19 PR 5. The proposed-share gallery (product-spec 10.7). Every string
-// arrives finished from Screening; this file decides nothing, sorts nothing and
-// counts nothing.
-//
-// The two groups are always both present, even when one is empty, because the
-// shape of the page is the message: the app sorted the set, and it is showing
-// the traveler both halves of what it did.
+// Brief 19 PR 5 / PR 6. The proposed-share gallery (product-spec 10.7). Every
+// string arrives finished from Screening; this file decides nothing, sorts
+// nothing and counts nothing.
 Item {
     id: screen
     objectName: "screeningScreen"
     readonly property bool showingEmpty: !Screening.hasItems
-    // Brief 19 PR 6. The gallery is opened from Memories now, so there has to be
-    // a way back to it. The shell owns where back goes; this page only says so.
+    // 0 = both sections, 1 = Proposed focus, 2 = Held back focus
+    property int activeTab: 0
     signal backRequested()
+
+    focus: true
+    Keys.onEscapePressed: screen.backRequested()
 
     Rectangle {
         anchors.fill: parent
@@ -26,17 +25,13 @@ Item {
         anchors.fill: parent
     }
 
-    // One flickable for the whole page, so nothing nests and nothing clips -
-    // the shape TodayScreen.qml states. The two groups used to be fractions of
-    // the page height with scrolling of their own, and the proposed group had
-    // that scrolling switched off on top of being clipped, so from the sixth
-    // proposed photograph on there was no gesture that could bring one into
-    // view. On the one screen whose job is to show what the app is about to
-    // share, part of the set could not be seen.
     Flickable {
         id: page
         objectName: "screeningPage"
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: approveFooter.visible ? approveFooter.top : parent.bottom
         clip: true
         contentWidth: width
         contentHeight: column.height + Theme.pageInset * 2
@@ -44,10 +39,11 @@ Item {
 
         Column {
             id: column
-            x: Theme.pageInset
+            readonly property real colWidth: Math.min(page.width, Theme.contentMaxWidth) - Theme.pageInset * 2
+            x: Math.round((page.width - colWidth) / 2)
             y: Theme.pageInset
-            width: page.width - Theme.pageInset * 2
-            spacing: 10
+            width: colWidth
+            spacing: 12
 
             Text {
                 objectName: "screeningBack"
@@ -63,17 +59,91 @@ Item {
                 }
             }
 
-            Text {
-                objectName: "screeningTitle"
+            Column {
                 width: parent.width
-                text: Screening.pageTitle
-                color: Skin.ink
-                font.family: Skin.fontSerif
-                font.pixelSize: Theme.sp(22)
+                spacing: 4
+
+                Text {
+                    objectName: "screeningTitle"
+                    width: parent.width
+                    text: Screening.pageTitle
+                    color: Skin.ink
+                    font.family: Skin.fontSerif
+                    font.pixelSize: Theme.sp(22)
+                }
+
+                Text {
+                    objectName: "screeningAudience"
+                    width: parent.width
+                    text: Screening.audienceLine
+                    color: Skin.navy
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(13)
+                    font.weight: Font.DemiBold
+                }
             }
 
-            // The one place the app says it cannot classify. Said here, once, for
-            // the whole set, so no row has to repeat it (K3, K7).
+            // One-time assurance banner ("Nothing moves until you approve").
+            Rectangle {
+                id: firstNoticeCard
+                objectName: "screeningFirstNotice"
+                visible: Screening.showFirstNotice
+                width: parent.width
+                height: noticeRow.height + 20
+                radius: 6
+                color: Skin.card
+                border.color: Skin.rule
+                border.width: 1
+
+                Item {
+                    id: noticeRow
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: 12
+                    height: Math.max(noticeText.implicitHeight, dismissChip.height)
+
+                    Text {
+                        id: noticeText
+                        anchors.left: parent.left
+                        anchors.right: dismissChip.left
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        wrapMode: Text.WordWrap
+                        text: Screening.firstNoticeLine
+                        color: Skin.ink
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(13)
+                    }
+
+                    Rectangle {
+                        id: dismissChip
+                        objectName: "screeningDismissNotice"
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: dismissText.implicitWidth + 20
+                        height: Math.max(30, Math.ceil(Theme.sp(24)))
+                        radius: 4
+                        color: Skin.navy
+
+                        Text {
+                            id: dismissText
+                            anchors.centerIn: parent
+                            text: Screening.dismissNoticeLabel
+                            color: Skin.frame
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(12)
+                            font.weight: Font.DemiBold
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: Screening.dismissNotice()
+                        }
+                    }
+                }
+            }
+
             Text {
                 objectName: "screeningNotReady"
                 width: parent.width
@@ -85,166 +155,446 @@ Item {
                 font.pixelSize: Theme.sp(13)
             }
 
-            Text {
-                objectName: "screeningProposedTitle"
+            // Count tabs: Proposed (N) / Held back (M). Tapping an active tab
+            // returns to showing both sections side by side.
+            Row {
+                objectName: "screeningTabs"
                 width: parent.width
-                text: Screening.proposedTitle
-                color: Skin.ink
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(15)
-            }
+                spacing: 8
 
-            Text {
-                objectName: "screeningProposedEmpty"
-                width: parent.width
-                visible: Screening.proposedCount === 0
-                text: Screening.proposedEmptyLine
-                color: Skin.muted
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(13)
-            }
-
-            ListView {
-                id: proposedList
-                objectName: "screeningProposedList"
-                width: parent.width
-                // As tall as its rows, and never a flickable of its own: the
-                // page above is the one scrolling surface.
-                height: contentHeight
-                interactive: false
-                model: Screening.proposed
-                boundsBehavior: Flickable.StopAtBounds
-
-                delegate: Item {
-                    id: proposedRow
-                    required property string id
-                    required property string caption
-                    required property bool overridden
-
-                    width: proposedList.width
-                    height: Theme.diaryRowHeight
+                Rectangle {
+                    objectName: "screeningTabProposed"
+                    width: proposedTabText.implicitWidth + 24
+                    height: Math.max(34, Math.ceil(Theme.sp(28)))
+                    radius: 4
+                    color: screen.activeTab === 1 ? Skin.tabChoiceOn : Skin.tabChoiceOff
+                    border.color: Skin.rule
+                    border.width: 1
 
                     Text {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - overriddenMark.width - undoAction.width - 24
-                        text: proposedRow.caption
-                        color: Skin.ink
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(15)
-                        elide: Text.ElideRight
-                    }
-
-                    // An overridden item says only that it was overridden. The
-                    // reason it carried is not restated: 10.7 gives the app one
-                    // turn, and it took it in the held-back group.
-                    Text {
-                        id: overriddenMark
-                        anchors.right: undoAction.left
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: proposedRow.overridden
-                        text: Screening.overriddenLabel
-                        color: Skin.muted
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(12)
-                    }
-
-                    Text {
-                        id: undoAction
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: proposedRow.overridden
-                        text: Screening.undoLabel
-                        color: Skin.navy
+                        id: proposedTabText
+                        anchors.centerIn: parent
+                        text: Screening.proposedTabLabel
+                        color: screen.activeTab === 1 ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
                         font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(13)
+                        font.weight: Font.DemiBold
+                    }
 
-                        MouseArea {
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: screen.activeTab = (screen.activeTab === 1 ? 0 : 1)
+                    }
+                }
+
+                Rectangle {
+                    objectName: "screeningTabHeldBack"
+                    width: heldTabText.implicitWidth + 24
+                    height: Math.max(34, Math.ceil(Theme.sp(28)))
+                    radius: 4
+                    color: screen.activeTab === 2 ? Skin.tabChoiceOn : Skin.tabChoiceOff
+                    border.color: Skin.rule
+                    border.width: 1
+
+                    Text {
+                        id: heldTabText
+                        anchors.centerIn: parent
+                        text: Screening.heldBackTabLabel
+                        color: screen.activeTab === 2 ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(13)
+                        font.weight: Font.DemiBold
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: screen.activeTab = (screen.activeTab === 2 ? 0 : 2)
+                    }
+                }
+            }
+
+            // Inline flagged video timestamp frame preview card when jumped.
+            Rectangle {
+                id: flaggedPreviewCard
+                objectName: "screeningFlaggedPreview"
+                visible: Screening.previewItemId.length > 0 && Screening.previewPoster.length > 0
+                width: parent.width
+                height: Theme.sp(160)
+                radius: 6
+                color: Skin.card
+                border.color: Skin.penRed
+                border.width: 1
+                clip: true
+
+                Image {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    source: Screening.previewPoster
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 8
+                    width: previewClockText.implicitWidth + 16
+                    height: Math.max(24, Math.ceil(Theme.sp(20)))
+                    radius: 4
+                    color: Skin.ink
+
+                    Text {
+                        id: previewClockText
+                        anchors.centerIn: parent
+                        text: Screening.previewTimeLine
+                        color: Skin.kraft
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: Screening.closeFlaggedPreview()
+                }
+            }
+
+            Column {
+                width: parent.width
+                spacing: 8
+                visible: screen.activeTab === 0 || screen.activeTab === 1
+
+                Text {
+                    objectName: "screeningProposedTitle"
+                    width: parent.width
+                    text: Screening.proposedTitle
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(15)
+                    font.weight: Font.DemiBold
+                }
+
+                Text {
+                    objectName: "screeningProposedEmpty"
+                    width: parent.width
+                    visible: Screening.proposedCount === 0
+                    text: Screening.proposedEmptyLine
+                    color: Skin.muted
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(13)
+                }
+
+                GridView {
+                    id: proposedList
+                    objectName: "screeningProposedList"
+                    readonly property int cols: Viewport.compact ? 2 : 3
+                    width: parent.width
+                    height: contentHeight
+                    interactive: false
+                    cellWidth: Math.max(128, Math.floor(width / cols))
+                    cellHeight: Math.round((cellWidth - 20) * 0.72) + Math.ceil(Theme.sp(56)) + 16
+                    model: Screening.proposed
+
+                    delegate: Item {
+                        id: proposedCell
+                        required property string id
+                        required property string kindLabel
+                        required property string caption
+                        required property string poster
+                        required property bool overridden
+                        required property bool shared
+
+                        width: proposedList.cellWidth
+                        height: proposedList.cellHeight
+
+                        Rectangle {
+                            id: proposedRow
                             anchors.fill: parent
-                            onClicked: Screening.undoOverride(proposedRow.id)
+                            anchors.margins: 4
+                            radius: 6
+                            color: Skin.card
+                            border.color: proposedCell.shared
+                                ? Skin.intownRankedEdge : Skin.intownIdleEdge
+                            border.width: 1
+
+                            Rectangle {
+                                id: thumbBox
+                                x: 6
+                                y: 6
+                                width: parent.width - 12
+                                height: Math.round((parent.width - 12) * 0.72)
+                                radius: 4
+                                color: Skin.kraft
+                                clip: true
+
+                                Image {
+                                    anchors.fill: parent
+                                    visible: proposedCell.poster.length > 0
+                                    source: proposedCell.poster
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: proposedCell.poster.length === 0
+                                    text: proposedCell.kindLabel
+                                    color: Skin.muted
+                                    font.family: Skin.fontSans
+                                    font.pixelSize: Theme.sp(12)
+                                }
+                            }
+
+                            Column {
+                                id: proposedMeta
+                                x: 8
+                                y: thumbBox.y + thumbBox.height + 6
+                                width: parent.width - 16
+                                spacing: 4
+
+                                Text {
+                                    width: parent.width
+                                    text: proposedCell.caption
+                                    color: Skin.ink
+                                    font.family: Skin.fontSans
+                                    font.pixelSize: Theme.sp(13)
+                                    elide: Text.ElideRight
+                                }
+
+                                Row {
+                                    spacing: 8
+                                    visible: proposedCell.overridden || proposedCell.shared
+
+                                    Text {
+                                        visible: proposedCell.overridden
+                                        text: Screening.overriddenLabel
+                                        color: Skin.muted
+                                        font.family: Skin.fontSans
+                                        font.pixelSize: Theme.sp(11)
+                                    }
+
+                                    Text {
+                                        visible: proposedCell.overridden
+                                        text: Screening.undoLabel
+                                        color: Skin.navy
+                                        font.family: Skin.fontSans
+                                        font.pixelSize: Theme.sp(12)
+                                        font.weight: Font.DemiBold
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            anchors.margins: -4
+                                            onClicked: Screening.undoOverride(proposedCell.id)
+                                        }
+                                    }
+
+                                    Text {
+                                        objectName: "screeningRevokeAction"
+                                        visible: proposedCell.shared
+                                        text: Screening.revokeLabel
+                                        color: Skin.penRed
+                                        font.family: Skin.fontSans
+                                        font.pixelSize: Theme.sp(12)
+                                        font.weight: Font.DemiBold
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            anchors.margins: -4
+                                            onClicked: Screening.revokeShared(proposedCell.id)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            Text {
-                objectName: "screeningHeldBackTitle"
+            Column {
                 width: parent.width
-                text: Screening.heldBackTitle
-                color: Skin.ink
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(15)
-            }
+                spacing: 8
+                visible: screen.activeTab === 0 || screen.activeTab === 2
 
-            Text {
-                objectName: "screeningHeldBackEmpty"
-                width: parent.width
-                visible: Screening.heldBackCount === 0
-                text: Screening.heldBackEmptyLine
-                color: Skin.muted
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(13)
-            }
+                Text {
+                    objectName: "screeningHeldBackTitle"
+                    width: parent.width
+                    text: Screening.heldBackTitle
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(15)
+                    font.weight: Font.DemiBold
+                }
 
-            ListView {
-                id: heldBackList
-                objectName: "screeningHeldBackList"
-                width: parent.width
-                height: contentHeight
-                interactive: false
-                model: Screening.heldBack
-                boundsBehavior: Flickable.StopAtBounds
+                Text {
+                    objectName: "screeningHeldBackEmpty"
+                    width: parent.width
+                    visible: Screening.heldBackCount === 0
+                    text: Screening.heldBackEmptyLine
+                    color: Skin.muted
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(13)
+                }
 
-                delegate: Item {
-                    id: heldRow
-                    required property string id
-                    required property string caption
-                    required property string reasonLine
+                ListView {
+                    id: heldBackList
+                    objectName: "screeningHeldBackList"
+                    width: parent.width
+                    height: contentHeight
+                    interactive: false
+                    spacing: 8
+                    model: Screening.heldBack
 
-                    width: heldBackList.width
-                    height: Theme.diaryRowHeight + 18
+                    delegate: Rectangle {
+                        id: heldRow
+                        required property string id
+                        required property string kindLabel
+                        required property string caption
+                        required property string poster
+                        required property string reasonLine
+                        required property int flaggedMs
+                        required property string flaggedTimeLabel
 
-                    Text {
-                        id: heldCaption
-                        width: parent.width - overrideAction.width - 12
-                        text: heldRow.caption
-                        color: Skin.ink
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(15)
-                        elide: Text.ElideRight
-                    }
+                        width: heldBackList.width
+                        height: Math.max(Theme.sp(72), heldInfo.implicitHeight + 16)
+                        radius: 6
+                        color: Skin.card
+                        border.color: Skin.rule
+                        border.width: 1
 
-                    // The reason, stated once, beside the item it is about.
-                    Text {
-                        anchors.top: heldCaption.bottom
-                        width: parent.width - overrideAction.width - 12
-                        visible: heldRow.reasonLine.length > 0
-                        text: heldRow.reasonLine
-                        color: Skin.muted
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(12)
-                        elide: Text.ElideRight
-                    }
+                        Rectangle {
+                            id: heldThumb
+                            x: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Theme.sp(56)
+                            height: Theme.sp(56)
+                            radius: 4
+                            color: Skin.kraft
+                            clip: true
 
-                    // One item, named, per tap. There is no control here that
-                    // overrides a group, and no confirmation step in front of this
-                    // one - the app has already said what it had to say.
-                    Text {
-                        id: overrideAction
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Screening.overrideLabel
-                        color: Skin.navy
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(13)
+                            Image {
+                                anchors.fill: parent
+                                visible: heldRow.poster.length > 0
+                                source: heldRow.poster
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: Screening.overrideHeldBack(heldRow.id)
+                            Text {
+                                anchors.centerIn: parent
+                                visible: heldRow.poster.length === 0
+                                text: heldRow.kindLabel
+                                color: Skin.muted
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(11)
+                            }
+                        }
+
+                        Column {
+                            id: heldInfo
+                            anchors.left: heldThumb.right
+                            anchors.leftMargin: 10
+                            anchors.right: overrideAction.left
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 3
+
+                            Text {
+                                width: parent.width
+                                text: heldRow.caption
+                                color: Skin.ink
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(14)
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                width: parent.width
+                                visible: heldRow.reasonLine.length > 0
+                                text: heldRow.reasonLine
+                                color: Skin.muted
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(12)
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Text {
+                                objectName: "screeningFlaggedJump"
+                                visible: heldRow.flaggedMs >= 0 && heldRow.flaggedTimeLabel.length > 0
+                                text: heldRow.flaggedTimeLabel
+                                color: Skin.penRed
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(12)
+                                font.weight: Font.DemiBold
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -4
+                                    onClicked: Screening.jumpToFlaggedFrame(heldRow.id)
+                                }
+                            }
+                        }
+
+                        Text {
+                            id: overrideAction
+                            anchors.right: parent.right
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Screening.overrideLabel
+                            color: Skin.navy
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(13)
+                            font.weight: Font.DemiBold
+
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -6
+                                onClicked: Screening.overrideHeldBack(heldRow.id)
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    Rectangle {
+        id: approveFooter
+        objectName: "screeningApproveFooter"
+        visible: Screening.proposedCount > 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: Math.max(64, Math.ceil(Theme.sp(44)) + 20)
+        color: Skin.card
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 1
+            color: Skin.rule
+        }
+
+        Rectangle {
+            id: approveButton
+            objectName: "screeningApproveButton"
+            readonly property real maxW: Math.min(parent.width, Theme.contentMaxWidth) - Theme.pageInset * 2
+            width: maxW
+            height: Math.max(44, Math.ceil(Theme.sp(40)))
+            anchors.centerIn: parent
+            radius: 6
+            color: Skin.navy
+
+            Text {
+                anchors.centerIn: parent
+                text: Screening.approveLabel
+                color: Skin.frame
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(15)
+                font.weight: Font.DemiBold
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: Screening.approveProposed()
             }
         }
     }

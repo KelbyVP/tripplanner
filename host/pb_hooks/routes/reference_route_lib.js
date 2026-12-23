@@ -7,22 +7,27 @@ var common = require("./route_common.js")
 var callerId = common.callerId
 var badRequest = common.badRequest
 var queryOf = common.queryOf
+var deviceHeaderOf = common.deviceHeaderOf
+var assertActiveDevice = common.assertActiveDevice
 
 function getReference(e) {
   var userId = callerId(e)
   if (!userId) throw new ForbiddenError("authentication required")
+  assertActiveDevice(e.app, userId, deviceHeaderOf(e))
   var asked = referenceLib.decideReferenceRequest(queryOf(e))
   if (asked.errors.length) badRequest(asked.errors)
 
-  var subject
-  try {
-    subject = e.app.findRecordById(asked.collection, asked.id)
-  } catch (err) {
-    throw new ForbiddenError("reference: no such subject in a scope you read")
-  }
-  var scopeId = scopeLib.asId(subject.get("scope"))
-  if (!scopeLib.userInMembers(e.app, scopeId, userId)) {
-    throw new ForbiddenError("reference: no such subject in a scope you read")
+  if (asked.collection !== "currency") {
+    var subject
+    try {
+      subject = e.app.findRecordById(asked.collection, asked.id)
+    } catch (err) {
+      throw new ForbiddenError("reference: no such subject in a scope you read")
+    }
+    var scopeId = scopeLib.asId(subject.get("scope"))
+    if (!scopeLib.userInMembers(e.app, scopeId, userId)) {
+      throw new ForbiddenError("reference: no such subject in a scope you read")
+    }
   }
 
   var ref = referenceLib.subjectRef(asked.collection, asked.id)
