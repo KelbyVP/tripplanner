@@ -52,6 +52,13 @@ function makeApp(seed) {
       return this.list(collection).filter((r) => !params || r.get("scope") === params.scope)
     },
     findFirstRecordByFilter(collection, _filter, params) {
+      if (collection === "invites") {
+        const inv = this.list("invites").find(
+          (r) => String(r.get("user")) === String(params && params.u) && r.get("redeemed") === true
+        )
+        if (!inv) throw new Error("sql: no rows in result set")
+        return inv
+      }
       const found = this.list(collection).find(
         (r) =>
           r.get("scope") === params.scope &&
@@ -60,7 +67,7 @@ function makeApp(seed) {
           r.get("first_date") === params.first &&
           r.get("last_date") === params.last
       )
-      if (!found) throw new Error("no window")
+      if (!found) throw new Error("sql: no rows in result set")
       return found
     },
       deleted: [],

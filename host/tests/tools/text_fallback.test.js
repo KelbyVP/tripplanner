@@ -240,10 +240,11 @@ describe("text-fallback 4-step ladder & subscription quota lock", () => {
     assert.equal(parsed.mode, "ask")
     assert.equal(parsed.context.place_name, "Halifax")
 
+    const missingSecrets = join(tmpdir(), "tp-missing-gemini-secrets.json")
     const lines = []
     const code = await runTextFallbackCli(
       ["--mode", "journal", "--place", "Halifax", "--country", "Canada", "--date", "2026-09-28"],
-      { env: {}, output: (s) => lines.push(s) }
+      { env: { TP_GEMINI_SECRETS_PATH: missingSecrets }, output: (s) => lines.push(s) }
     )
     assert.equal(code, 0)
     const payload = JSON.parse(lines.join(""))
@@ -252,11 +253,15 @@ describe("text-fallback 4-step ladder & subscription quota lock", () => {
 
     // Exercise default stdout output, default args, empty response fallbacks, and default ledger path
     const origWrite = process.stdout.write
+    const prevSecretsEnv = process.env.TP_GEMINI_SECRETS_PATH
     process.stdout.write = () => true
+    process.env.TP_GEMINI_SECRETS_PATH = missingSecrets
     try {
       assert.equal(await runTextFallbackCli(), 0)
     } finally {
       process.stdout.write = origWrite
+      if (prevSecretsEnv === undefined) delete process.env.TP_GEMINI_SECRETS_PATH
+      else process.env.TP_GEMINI_SECRETS_PATH = prevSecretsEnv
     }
     const emptyStep12 = await runTextFallback(
       { place_name: "Halifax", country: "Canada", question: "Hi" },

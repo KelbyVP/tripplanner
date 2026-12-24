@@ -24,7 +24,10 @@ export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 export function readGeminiApiKey(env = process.env, secretsPath = "") {
   const fromEnv = String(env.TP_GEMINI_API_KEY ?? "").trim()
   if (fromEnv) return fromEnv
-  const file = secretsPath || join(root, "host", "tools", "pb-gemini.secrets.json")
+  const file =
+    secretsPath ||
+    String(env.TP_GEMINI_SECRETS_PATH ?? "").trim() ||
+    join(root, "host", "tools", "pb-gemini.secrets.json")
   if (!existsSync(file)) return ""
   try {
     const raw = JSON.parse(readFileSync(file, "utf8"))
