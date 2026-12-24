@@ -107,6 +107,7 @@ function onCreateRequest(e) {
 /** Request hook, update. A PATCH is another chance to send an unknown key. */
 function onUpdateRequest(e) {
   checkCallerDevice(e)
+  routeCommon.assertRevokedOnImmutable(e)
   if (requestBody.requestGate(e, "update")) return
   scope.applyUpdateRequest(e)
 }

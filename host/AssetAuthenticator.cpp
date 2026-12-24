@@ -72,7 +72,16 @@ void AssetAuthenticator::refreshBearer(
                     done(QString(), QString(), 500, QStringLiteral("empty refreshed token"));
                 return;
             }
-            OnboardingService::updateStoredAuthToken(newToken);
+            QString storeError;
+            if (!OnboardingService::updateStoredAuthToken(newToken, &storeError)) {
+                if (done) {
+                    done(QString(), userId, 500,
+                         storeError.isEmpty()
+                             ? QStringLiteral("could not store refreshed login token")
+                             : storeError);
+                }
+                return;
+            }
             if (done)
                 done(newToken, userId, 200, QString());
         },

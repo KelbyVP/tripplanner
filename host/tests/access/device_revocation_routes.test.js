@@ -91,17 +91,17 @@ function makeTransactionalApp(seed) {
     },
     findFirstRecordByFilter(col, filter, params) {
       const list = this.list(col)
-      if (col === "invites" && filter.includes("redeemed = true")) {
+      if (col === "invites" && String(filter).includes("user = {:u}")) {
         const hit = list.find(
-          (r) => String(r.get("user")) === String(params.u) && r.get("redeemed") === true
+          (r) => String(r.get("user")) === String(params && params.u)
         )
-        if (!hit) throw new Error("no redeemed invite")
+        if (!hit) throw new Error("sql: no rows in result set")
         return hit
       }
       const key = Object.keys(params || {})[0]
       const field = filter.split(" ")[0]
       const hit = list.find((r) => String(r.get(field)) === String(params[key]))
-      if (!hit) throw new Error("not found")
+      if (!hit) throw new Error("sql: no rows in result set")
       return hit
     },
     findRecordsByFilter(col, filter, _sort, _limit, _offset, params) {
@@ -483,6 +483,158 @@ describe("X-TP-Device fail-closed enforcement across routes & kernel request hoo
       throw new Error("sql: no rows in result set")
     }
     assert.doesNotThrow(() => routeCommon.assertActiveDevice(app, "owner", ""))
+  })
+
+  it("requires an active device for an invite-provisioned user before the invite is redeemed", () => {
+    const app = makeTransactionalApp({
+      users: [{ id: "invitee", email: "invitee@test" }],
+      scopes: [{ id: "scopeA", owners: ["owner"], editors: ["owner"], members: ["owner", "invitee"] }],
+      invites: [
+        {
+          id: "inv_pending",
+          code: "acorn-amber-anchor-apple",
+          user: "invitee",
+          home_scope: "scopeA",
+          redeemed: false,
+        },
+      ],
+      devices: [],
+      days: [{ id: "day1", scope: "scopeA", date: "2026-09-28", kind: "port" }],
+    })
+
+    assert.throws(
+      () => routeCommon.assertActiveDevice(app, "invitee", ""),
+      /device revoked or unauthorized/
+    )
+    assert.throws(
+      () => routeCommon.assertActiveDevice(app, "invitee", "dev_missing"),
+      /device revoked or unauthorized/
+    )
+    assert.throws(
+      () =>
+        kernel.onReadRequest(
+          makeEvent(app, { auth: authUser("invitee"), headers: {} })
+        ),
+      /device revoked or unauthorized/
+    )
+
+    // Once the active device row exists, the same pending-invite user passes.
+    app.rows.get("devices").push(
+      makeRecord("devices", {
+        id: "dev_invitee",
+        user: "invitee",
+        scope: "scopeA",
+        revoked_on: "",
+      })
+    )
+    assert.doesNotThrow(() => routeCommon.assertActiveDevice(app, "invitee", "dev_invitee"))
+    assert.doesNotThrow(() =>
+      kernel.onReadRequest(
+        makeEvent(app, {
+          auth: authUser("invitee"),
+          headers: { "X-TP-Device": "dev_invitee" },
+        })
+      )
+    )
+
+    // A legacy password user with no invite row still passes without a device.
+    app.rows.get("users").push(makeRecord("users", { id: "legacy", email: "legacy@test" }))
+    assert.doesNotThrow(() => routeCommon.assertActiveDevice(app, "legacy", ""))
+  })
+
+  it("prevents non-admin device owners from clearing or modifying revoked_on but allows initial revoke and admin", () => {
+    const app = makeTransactionalApp({
+      users: [
+        { id: "owner", email: "owner@test" },
+        { id: "admin", email: "admin@test" },
+      ],
+      scopes: [{ id: "scopeA", owners: ["owner"], editors: ["owner"], members: ["owner"] }],
+      invites: [],
+      devices: [
+        {
+          id: "dev_active",
+          user: "owner",
+          scope: "scopeA",
+          label: "Current",
+          revoked_on: "",
+        },
+        {
+          id: "dev_revoked",
+          user: "owner",
+          scope: "scopeA",
+          label: "Old",
+          revoked_on: "2026-10-01 00:00:00.000Z",
+        },
+      ],
+    })
+    const devicesCollection = {
+      name: "devices",
+      fields: { getByName: (f) => (f === "scope" ? { name: "scope" } : null) },
+    }
+    const updateEvent = (record, body, extra = {}) =>
+      makeEvent(app, {
+        auth: extra.auth === undefined ? authUser("owner") : extra.auth,
+        collection: devicesCollection,
+        record,
+        body,
+        headers: { "X-TP-Device": "dev_active" },
+      })
+
+    const clearRecord = makeRecord("devices", {
+      id: "dev_revoked",
+      user: "owner",
+      scope: "scopeA",
+      label: "Old",
+      revoked_on: "",
+    })
+    assert.throws(
+      () => kernel.onUpdateRequest(updateEvent(clearRecord, { revoked_on: "" })),
+      (err) =>
+        err instanceof globalThis.ForbiddenError &&
+        /revoked_on/.test(err.message) &&
+        /clear|modif/i.test(err.message)
+    )
+    assert.throws(
+      () => kernel.onUpdateRequest(updateEvent(clearRecord, { revoked_on: null })),
+      /revoked_on/
+    )
+    const changedRecord = makeRecord("devices", {
+      id: "dev_revoked",
+      user: "owner",
+      scope: "scopeA",
+      label: "Old",
+      revoked_on: "2026-12-01 00:00:00.000Z",
+    })
+    assert.throws(
+      () =>
+        kernel.onUpdateRequest(
+          updateEvent(changedRecord, { revoked_on: "2026-12-01 00:00:00.000Z" })
+        ),
+      /revoked_on/
+    )
+    // A non-revocation field can still be patched while revoked.
+    assert.doesNotThrow(() =>
+      kernel.onUpdateRequest(updateEvent(clearRecord, { label: "Renamed" }))
+    )
+    // Initial revocation from empty is the normal revoke path.
+    const revokeRecord = makeRecord("devices", {
+      id: "dev_active",
+      user: "owner",
+      scope: "scopeA",
+      label: "Current",
+      revoked_on: "2026-12-01 00:00:00.000Z",
+    })
+    assert.doesNotThrow(() =>
+      kernel.onUpdateRequest(
+        updateEvent(revokeRecord, { revoked_on: "2026-12-01 00:00:00.000Z" })
+      )
+    )
+    // Superuser/admin may repair or clear revoked_on.
+    const adminEvent = {
+      ...updateEvent(clearRecord, { revoked_on: "" }),
+      hasSuperuserAuth: () => true,
+    }
+    assert.doesNotThrow(() => kernel.onUpdateRequest(adminEvent))
   })
 })
 

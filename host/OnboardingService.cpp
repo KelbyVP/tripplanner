@@ -1,78 +1,13 @@
 #include "OnboardingService.h"
 #include "ProductionEndpoints.h"
 
-#include <QByteArray>
 #include <QSettings>
 #include <QUuid>
 
-#ifdef Q_OS_WIN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <dpapi.h>
-#endif
-
-namespace {
-
-const QLatin1StringView kDpapiPrefix("dpapi:");
-
-QString protectAuthToken(const QString &plain)
-{
-    const QString trimmed = plain.trimmed();
-    if (trimmed.isEmpty())
-        return {};
-#ifdef Q_OS_WIN
-    const QByteArray utf8 = trimmed.toUtf8();
-    DATA_BLOB inBlob{};
-    inBlob.pbData = reinterpret_cast<BYTE *>(const_cast<char *>(utf8.constData()));
-    inBlob.cbData = static_cast<DWORD>(utf8.size());
-    DATA_BLOB outBlob{};
-    if (CryptProtectData(&inBlob, nullptr, nullptr, nullptr, nullptr,
-                         CRYPTPROTECT_UI_FORBIDDEN, &outBlob)) {
-        const QByteArray encrypted(reinterpret_cast<const char *>(outBlob.pbData),
-                                   static_cast<int>(outBlob.cbData));
-        LocalFree(outBlob.pbData);
-        return QString(kDpapiPrefix) + QString::fromLatin1(encrypted.toBase64());
-    }
-#endif
-    return trimmed;
-}
-
-QString unprotectAuthToken(const QString &stored)
-{
-    const QString trimmed = stored.trimmed();
-    if (trimmed.isEmpty())
-        return {};
-    if (!trimmed.startsWith(kDpapiPrefix))
-        return trimmed;
-#ifdef Q_OS_WIN
-    const QByteArray decoded = QByteArray::fromBase64(
-        trimmed.mid(kDpapiPrefix.size()).toLatin1(),
-        QByteArray::AbortOnBase64DecodingErrors);
-    if (decoded.isEmpty())
-        return {};
-    DATA_BLOB inBlob{};
-    inBlob.pbData = reinterpret_cast<BYTE *>(const_cast<char *>(decoded.constData()));
-    inBlob.cbData = static_cast<DWORD>(decoded.size());
-    DATA_BLOB outBlob{};
-    if (!CryptUnprotectData(&inBlob, nullptr, nullptr, nullptr, nullptr,
-                            CRYPTPROTECT_UI_FORBIDDEN, &outBlob)) {
-        return {};
-    }
-    const QString plain = QString::fromUtf8(reinterpret_cast<const char *>(outBlob.pbData),
-                                            static_cast<int>(outBlob.cbData));
-    LocalFree(outBlob.pbData);
-    return plain.trimmed();
-#else
-    return {};
-#endif
-}
-
-} // namespace
-
-OnboardingService::OnboardingService(DeviceRegisterChannel &channel)
+OnboardingService::OnboardingService(DeviceRegisterChannel &channel,
+                                     TokenCodec codec)
     : m_channel(channel)
+    , m_codec(std::move(codec))
 {
 }
 
@@ -111,29 +46,70 @@ QString OnboardingService::homeScopeId() const
 
 QString OnboardingService::authToken() const
 {
-    return storedAuthToken();
+    const QSettings settings;
+    const QString stored = settings.value(QStringLiteral("tp_auth_token")).toString();
+    QString plain;
+    if (!m_codec.open(stored, &plain))
+        return {};
+    return plain.trimmed();
 }
 
 QString OnboardingService::storedAuthToken()
 {
     const QSettings settings;
-    return unprotectAuthToken(settings.value(QStringLiteral("tp_auth_token")).toString());
+    const QString stored = settings.value(QStringLiteral("tp_auth_token")).toString();
+    QString plain;
+    if (!TokenCodec::platform().open(stored, &plain))
+        return {};
+    return plain.trimmed();
 }
 
-void OnboardingService::updateAuthToken(const QString &newToken)
+bool OnboardingService::updateAuthToken(const QString &newToken, QString *error)
 {
-    updateStoredAuthToken(newToken);
+    return updateStoredAuthToken(m_codec, newToken, error);
 }
 
-void OnboardingService::updateStoredAuthToken(const QString &newToken)
+bool OnboardingService::updateStoredAuthToken(const QString &newToken, QString *error)
 {
+    return updateStoredAuthToken(TokenCodec::platform(), newToken, error);
+}
+
+bool OnboardingService::updateStoredAuthToken(const TokenCodec &codec,
+                                              const QString &newToken,
+                                              QString *error)
+{
+    if (error)
+        error->clear();
     QSettings settings;
     const QString trimmed = newToken.trimmed();
-    if (trimmed.isEmpty())
+    if (trimmed.isEmpty()) {
         settings.remove(QStringLiteral("tp_auth_token"));
-    else
-        settings.setValue(QStringLiteral("tp_auth_token"), protectAuthToken(trimmed));
+        settings.sync();
+        if (settings.status() != QSettings::NoError) {
+            if (error)
+                *error = QStringLiteral("could not clear stored login token");
+            return false;
+        }
+        return true;
+    }
+    QString sealed;
+    QString sealError;
+    if (!codec.seal(trimmed, &sealed, &sealError) || sealed.trimmed().isEmpty()) {
+        if (error) {
+            *error = sealError.isEmpty()
+                ? QStringLiteral("could not protect login token before storing it")
+                : sealError;
+        }
+        return false;
+    }
+    settings.setValue(QStringLiteral("tp_auth_token"), sealed);
     settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        if (error)
+            *error = QStringLiteral("could not persist login token");
+        return false;
+    }
+    return true;
 }
 
 QString OnboardingService::serverUrl() const
@@ -237,15 +213,30 @@ void OnboardingService::rememberOfflineTraveler(const QString &userId, const QSt
     settings.sync();
 }
 
-void OnboardingService::remember(const Registration &registration)
+bool OnboardingService::remember(const Registration &registration, QString *error)
 {
+    if (error)
+        error->clear();
+    const QString token = registration.token.trimmed();
+    QString sealedToken;
+    QString sealError;
+    if (!token.isEmpty()
+        && (!m_codec.seal(token, &sealedToken, &sealError)
+            || sealedToken.trimmed().isEmpty())) {
+        if (error) {
+            *error = sealError.isEmpty()
+                ? QStringLiteral("could not protect login token before storing it")
+                : sealError;
+        }
+        return false;
+    }
     QSettings settings;
     settings.setValue(QStringLiteral("tp_device_id"), registration.deviceId);
     settings.setValue(QStringLiteral("tp_user_id"), registration.userId);
     if (!registration.homeScopeId.trimmed().isEmpty())
         settings.setValue(QStringLiteral("tp_home_scope_id"), registration.homeScopeId.trimmed());
-    if (!registration.token.trimmed().isEmpty())
-        settings.setValue(QStringLiteral("tp_auth_token"), protectAuthToken(registration.token));
+    if (!token.isEmpty())
+        settings.setValue(QStringLiteral("tp_auth_token"), sealedToken);
     if (!registration.displayName.trimmed().isEmpty()) {
         const QString name = registration.displayName.trimmed();
         settings.setValue(QStringLiteral("display_name"), name);
@@ -255,6 +246,12 @@ void OnboardingService::remember(const Registration &registration)
     if (existingDecision != QLatin1String("connected") && existingDecision != QLatin1String("declined"))
         settings.setValue(QStringLiteral("tp_backup_decision"), QStringLiteral("pending"));
     settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        if (error)
+            *error = QStringLiteral("could not persist registration credentials");
+        return false;
+    }
+    return true;
 }
 
 void OnboardingService::redeem(const QString &inviteCode, const QString &label,
@@ -277,8 +274,14 @@ void OnboardingService::redeem(const QString &travelerName, const QString &invit
     m_channel.registerDevice(travelerName, inviteCode, label, platform, trimmedOverride,
                              [this, done = std::move(done)](const Registration &registration,
                                                             const QString &error) {
-                                 if (error.isEmpty())
-                                     remember(registration);
+                                 if (error.isEmpty()) {
+                                     QString storeError;
+                                     if (!remember(registration, &storeError)) {
+                                         if (done)
+                                             done(registration, storeError);
+                                         return;
+                                     }
+                                 }
                                  if (done)
                                      done(registration, error);
                              });

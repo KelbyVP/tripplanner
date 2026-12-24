@@ -37,6 +37,7 @@
 #include "DriveConsentSignIn.h"
 #include "DriveOAuth.h"
 #include "DriveTokenVault.h"
+#include "TokenProtection.h"
 #include "DriveUploadTransport.h"
 #include "capture/DriveTransport.h"
 #include "store/FileKeyValueStore.h"
@@ -155,6 +156,40 @@ struct HttpsHandlerGuard
     }
 };
 
+TokenCodec wrappingCodec(bool failProtect = false, bool failUnprotect = false)
+{
+    auto protect = [failProtect](const QString &plain, QString *out, QString *error) {
+        if (failProtect) {
+            if (error)
+                *error = QStringLiteral("DPAPI protect failed");
+            return false;
+        }
+        if (out)
+            *out = QStringLiteral("wrap:")
+                + QString::fromLatin1(plain.toUtf8().toBase64());
+        return true;
+    };
+    auto unprotect = [failUnprotect](const QString &stored, QString *out, QString *error) {
+        if (failUnprotect) {
+            if (error)
+                *error = QStringLiteral("DPAPI unprotect failed");
+            return false;
+        }
+        const QString payload = stored.mid(5);
+        const QByteArray raw = QByteArray::fromBase64(
+            payload.toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+        if (raw.isEmpty() && !payload.isEmpty()) {
+            if (error)
+                *error = QStringLiteral("DPAPI unprotect failed");
+            return false;
+        }
+        if (out)
+            *out = QString::fromUtf8(raw);
+        return true;
+    };
+    return TokenCodec(QStringLiteral("wrap:"), protect, unprotect);
+}
+
 QString writeBytes(const QString &dir, const QString &name, const QByteArray &bytes)
 {
     const QString path = QDir(dir).filePath(name);
@@ -241,6 +276,10 @@ private slots:
     void expiredToken401RetryRefreshInvalidGrantAndAsyncQuota();
     void desktopClientIdSecretAndLoopbackRedirectUriContract();
     void windowsLoopbackServerCompletesConsentAndServesClosingHtml();
+    void driveRefreshTokenIsWrappedAndRoundTrips();
+    void legacyUnwrappedDriveRefreshTokenMigratesToWrappedOnce();
+    void failedDriveSealRefusesToStorePlaintext();
+    void corruptWrappedDriveRefreshTokenFailsClosed();
 };
 
 void TstDriveTransport::unsetEnvironmentConsentsAsTheRegisteredClient()
@@ -883,8 +922,13 @@ void TstDriveTransport::theExchangeStoresTheRecordTheWireMinted()
         QJsonDocument::fromJson(stored.value().toUtf8()).object();
     QCOMPARE(record.value(QStringLiteral("access_token")).toString(),
              QStringLiteral("scripted-token"));
-    QCOMPARE(record.value(QStringLiteral("refresh_token")).toString(),
-             QStringLiteral("1//scripted-refresh"));
+    const QString rawRefresh = record.value(QStringLiteral("refresh_token")).toString();
+    QString plainRefresh;
+    QVERIFY(TokenCodec::platform().open(rawRefresh, &plainRefresh));
+    QCOMPARE(plainRefresh, QStringLiteral("1//scripted-refresh"));
+#ifdef Q_OS_WIN
+    QVERIFY(rawRefresh.startsWith(QStringLiteral("dpapi:")));
+#endif
     QCOMPARE(record.value(QStringLiteral("expires_in")).toInt(), 3599);
     QCOMPARE(record.value(QStringLiteral("scope")).toString(),
              QStringLiteral("drive.file"));
@@ -1320,7 +1364,13 @@ void TstDriveTransport::aRefreshUploadsWithTheMintedAccessToken()
         const QJsonObject record = QJsonDocument::fromJson(stored.value().toUtf8()).object();
         QCOMPARE(record.value(QStringLiteral("access_token")).toString(),
                  QStringLiteral("ya29.refreshed"));
-        QCOMPARE(record.value(QStringLiteral("refresh_token")).toString(), expectRefresh);
+        const QString rawRefresh = record.value(QStringLiteral("refresh_token")).toString();
+        QString plainRefresh;
+        QVERIFY(TokenCodec::platform().open(rawRefresh, &plainRefresh));
+        QCOMPARE(plainRefresh, expectRefresh);
+#ifdef Q_OS_WIN
+        QVERIFY(rawRefresh.startsWith(QStringLiteral("dpapi:")));
+#endif
     };
 
     const QByteArray kept = QByteArrayLiteral(
@@ -2068,6 +2118,167 @@ void TstDriveTransport::windowsLoopbackServerCompletesConsentAndServesClosingHtm
     QCOMPARE(gotAccount, QStringLiteral("Kelby"));
     QCOMPARE(gotFolder, QStringLiteral("folder-win"));
 #endif
+}
+
+
+void TstDriveTransport::driveRefreshTokenIsWrappedAndRoundTrips()
+{
+    const TokenCodec codec = wrappingCodec();
+    const QString direct = DriveTokenVault::encodeTokenRecord(
+        QStringLiteral("ya29.direct"), QStringLiteral("1//direct-refresh"), 3600,
+        QStringLiteral("drive.file"), codec);
+    QVERIFY(!direct.isEmpty());
+    const QJsonObject directRecord =
+        QJsonDocument::fromJson(direct.toUtf8()).object();
+    const QString directStored =
+        directRecord.value(QStringLiteral("refresh_token")).toString();
+    QVERIFY(directStored.startsWith(QStringLiteral("wrap:")));
+    QVERIFY(!directStored.contains(QStringLiteral("1//direct-refresh")));
+    QJsonObject decoded;
+    bool needsMigration = true;
+    QVERIFY(DriveTokenVault::decodeTokenRecord(direct, codec, &decoded, &needsMigration));
+    QVERIFY(!needsMigration);
+    QCOMPARE(decoded.value(QStringLiteral("refresh_token")).toString(),
+             QStringLiteral("1//direct-refresh"));
+
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    QJsonObject tokenBody{
+        {QStringLiteral("access_token"), QStringLiteral("scripted-token")},
+        {QStringLiteral("refresh_token"), QStringLiteral("refresh-wrapped")},
+        {QStringLiteral("expires_in"), 3599},
+        {QStringLiteral("scope"), QStringLiteral("drive.file")},
+        {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+    };
+    http.script(QStringLiteral("POST"), QStringLiteral("/token"), 200,
+                QJsonDocument(tokenBody).toJson(QJsonDocument::Compact));
+
+    QTemporaryDir tmp;
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+    DriveUploadTransport transport(secrets, codec);
+    transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                 http.baseUrl().toString() + QStringLiteral("/files"),
+                                 http.baseUrl().toString() + QStringLiteral("/about"));
+    transport.consentUrl(QStringLiteral("scope_wrapped"));
+    QString gotToken;
+    transport.exchangeCode(QStringLiteral("4/0AdQ_scripted"),
+                           [&](const QString &token) { gotToken = token; });
+    QTRY_VERIFY_WITH_TIMEOUT(!gotToken.isEmpty(), 5000);
+    QCOMPARE(gotToken, QStringLiteral("scripted-token"));
+
+    const QString ref = QStringLiteral("tripplanner.drive.token.scope_wrapped");
+    const auto stored = secrets.secret(ref);
+    QVERIFY(stored.ok());
+    const QJsonObject record =
+        QJsonDocument::fromJson(stored.value().toUtf8()).object();
+    const QString storedRefresh =
+        record.value(QStringLiteral("refresh_token")).toString();
+    QVERIFY(storedRefresh.startsWith(QStringLiteral("wrap:")));
+    QVERIFY(!storedRefresh.contains(QStringLiteral("refresh-wrapped")));
+    QCOMPARE(record.value(QStringLiteral("scope")).toString(),
+             QStringLiteral("drive.file"));
+    QCOMPARE(transport.refreshTokenFor(QStringLiteral("scope_wrapped")),
+             QStringLiteral("refresh-wrapped"));
+    // Reading the record does not alter an already wrapped token.
+    QCOMPARE(secrets.secret(ref).value(), stored.value());
+}
+
+void TstDriveTransport::legacyUnwrappedDriveRefreshTokenMigratesToWrappedOnce()
+{
+    QTemporaryDir tmp;
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+    const QString ref = QStringLiteral("tripplanner.drive.token.scope_legacy");
+    QVERIFY(secrets.setSecret(
+        ref, QStringLiteral("{\"access_token\":\"ya29.old\","
+                            "\"refresh_token\":\"legacy-refresh\","
+                            "\"expires_in\":3600,\"expires_at\":9999999999,"
+                            "\"scope\":\"drive.file\"}")).ok());
+
+    const TokenCodec codec = wrappingCodec();
+    DriveUploadTransport transport(secrets, codec);
+    QCOMPARE(transport.refreshTokenFor(QStringLiteral("scope_legacy")),
+             QStringLiteral("legacy-refresh"));
+
+    const auto migrated = secrets.secret(ref);
+    QVERIFY(migrated.ok());
+    const QJsonObject record =
+        QJsonDocument::fromJson(migrated.value().toUtf8()).object();
+    const QString storedRefresh =
+        record.value(QStringLiteral("refresh_token")).toString();
+    QVERIFY(storedRefresh.startsWith(QStringLiteral("wrap:")));
+    QVERIFY(!storedRefresh.contains(QStringLiteral("legacy-refresh")));
+    QCOMPARE(record.value(QStringLiteral("access_token")).toString(),
+             QStringLiteral("ya29.old"));
+    QCOMPARE(record.value(QStringLiteral("scope")).toString(),
+             QStringLiteral("drive.file"));
+    QCOMPARE(record.value(QStringLiteral("expires_at")).toVariant().toLongLong(),
+             Q_INT64_C(9999999999));
+    QString plain;
+    QVERIFY(codec.open(storedRefresh, &plain));
+    QCOMPARE(plain, QStringLiteral("legacy-refresh"));
+
+    // Second read uses the wrapped record and does not wrap it twice.
+    QCOMPARE(transport.refreshTokenFor(QStringLiteral("scope_legacy")),
+             QStringLiteral("legacy-refresh"));
+    QCOMPARE(secrets.secret(ref).value(), migrated.value());
+}
+
+void TstDriveTransport::failedDriveSealRefusesToStorePlaintext()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    QJsonObject tokenBody{
+        {QStringLiteral("access_token"), QStringLiteral("scripted-token")},
+        {QStringLiteral("refresh_token"), QStringLiteral("refresh-plain")},
+        {QStringLiteral("expires_in"), 3599},
+        {QStringLiteral("scope"), QStringLiteral("drive.file")},
+        {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+    };
+    http.script(QStringLiteral("POST"), QStringLiteral("/token"), 200,
+                QJsonDocument(tokenBody).toJson(QJsonDocument::Compact));
+
+    QTemporaryDir tmp;
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+    const TokenCodec failing = wrappingCodec(true);
+    DriveUploadTransport transport(secrets, failing);
+    transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                 http.baseUrl().toString() + QStringLiteral("/files"),
+                                 http.baseUrl().toString() + QStringLiteral("/about"));
+    transport.consentUrl(QStringLiteral("scope_fail"));
+    bool done = false;
+    QString gotToken = QStringLiteral("unset");
+    transport.exchangeCode(QStringLiteral("4/0AdQ_scripted"),
+                           [&](const QString &token) {
+                               gotToken = token;
+                               done = true;
+                           });
+    QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
+    QVERIFY(gotToken.isEmpty());
+    QCOMPARE(transport.lastState(), QStringLiteral("token_storage_failed"));
+    const QString ref = QStringLiteral("tripplanner.drive.token.scope_fail");
+    QVERIFY(!secrets.secret(ref).ok());
+}
+
+void TstDriveTransport::corruptWrappedDriveRefreshTokenFailsClosed()
+{
+    QTemporaryDir tmp;
+    FileKeyValueStore kv(QDir(tmp.path()).filePath(QStringLiteral("secrets.json")));
+    kvp::auth::KeyValueSecretStore secrets(kv);
+    const QString ref = QStringLiteral("tripplanner.drive.token.scope_corrupt");
+    QVERIFY(secrets.setSecret(
+        ref, QStringLiteral("{\"access_token\":\"ya29.ok\","
+                            "\"refresh_token\":\"wrap:%%%\","
+                            "\"expires_in\":3600}")).ok());
+
+    DriveUploadTransport transport(secrets, wrappingCodec());
+    QVERIFY(transport.refreshTokenFor(QStringLiteral("scope_corrupt")).isEmpty());
+    // An unreadable wrapped token fails closed and is not rewritten.
+    const auto stored = secrets.secret(ref);
+    QVERIFY(stored.ok());
+    QVERIFY(stored.value().contains(QStringLiteral("wrap:%%%")));
 }
 
 QTEST_MAIN(TstDriveTransport)

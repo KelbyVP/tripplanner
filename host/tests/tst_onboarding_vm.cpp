@@ -4,6 +4,7 @@
 #include "OnboardingService.h"
 #include "DeviceRegisterChannel.h"
 #include "ProductionEndpoints.h"
+#include "TokenProtection.h"
 #include "fake/FakeArtworkTransport.h"
 
 #include <QJsonDocument>
@@ -33,6 +34,35 @@ ArtworkReply answer(int status, const QString &device, const QString &user,
         reply.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
     }
     return reply;
+}
+
+TokenCodec wrappingCodec(bool failProtect = false)
+{
+    auto protect = [failProtect](const QString &plain, QString *out, QString *error) {
+        if (failProtect) {
+            if (error)
+                *error = QStringLiteral("DPAPI protect failed");
+            return false;
+        }
+        if (out)
+            *out = QStringLiteral("wrap:")
+                + QString::fromLatin1(plain.toUtf8().toBase64());
+        return true;
+    };
+    auto unprotect = [](const QString &stored, QString *out, QString *error) {
+        const QString payload = stored.mid(5);
+        const QByteArray raw = QByteArray::fromBase64(
+            payload.toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+        if (raw.isEmpty() && !payload.isEmpty()) {
+            if (error)
+                *error = QStringLiteral("DPAPI unprotect failed");
+            return false;
+        }
+        if (out)
+            *out = QString::fromUtf8(raw);
+        return true;
+    };
+    return TokenCodec(QStringLiteral("wrap:"), protect, unprotect);
 }
 
 struct OnboardingRig
@@ -83,6 +113,9 @@ private slots:
     void testEffectiveServerUrlPrecedenceAndTokenProtection();
     void testStep2BackupOfferAndUniqueOfflineSampleUuid();
     void testMintInviteListDevicesAndRevokeDevice();
+    void testInjectedCodecWrapsAuthTokenRoundTrip();
+    void testFailedTokenSealFailsClosedWithoutPlaintext();
+    void testRedeemReportsTokenStorageFailureAndKeepsSettingsClean();
 };
 
 void TstOnboardingVm::initTestCase()
@@ -610,6 +643,98 @@ void TstOnboardingVm::testMintInviteListDevicesAndRevokeDevice()
                             QStringLiteral("/api/collections/devices/records/dev-old")), 1);
     QCOMPARE(rig.fake.count(QStringLiteral("DELETE"),
                             QStringLiteral("/api/collections/devices/records/dev-old")), 1);
+}
+
+
+void TstOnboardingVm::testInjectedCodecWrapsAuthTokenRoundTrip()
+{
+    FakeArtworkTransport fake;
+    DeviceRegisterChannel channel(fake);
+    const TokenCodec codec = wrappingCodec(false);
+    OnboardingService service(channel, codec);
+
+    QString error;
+    QVERIFY(service.updateAuthToken(QStringLiteral("secret-jwt-token"), &error));
+    QVERIFY(error.isEmpty());
+
+    QSettings raw;
+    const QString stored = raw.value(QStringLiteral("tp_auth_token")).toString();
+    QVERIFY(stored.startsWith(QStringLiteral("wrap:")));
+    QVERIFY(!stored.contains(QStringLiteral("secret-jwt-token")));
+    QCOMPARE(service.tokenCodec().prefix(), QStringLiteral("wrap:"));
+    QCOMPARE(service.authToken(), QStringLiteral("secret-jwt-token"));
+
+    QString plain;
+    QVERIFY(codec.open(stored, &plain));
+    QCOMPARE(plain, QStringLiteral("secret-jwt-token"));
+
+    // Legacy plaintext written by older builds still loads transparently.
+    QSettings legacy;
+    legacy.setValue(QStringLiteral("tp_auth_token"), QStringLiteral("legacy-plain-jwt"));
+    legacy.sync();
+    QCOMPARE(service.authToken(), QStringLiteral("legacy-plain-jwt"));
+}
+
+void TstOnboardingVm::testFailedTokenSealFailsClosedWithoutPlaintext()
+{
+    FakeArtworkTransport fake;
+    DeviceRegisterChannel channel(fake);
+    OnboardingService working(channel, wrappingCodec(false));
+    QVERIFY(working.updateAuthToken(QStringLiteral("old-token")));
+
+    OnboardingService failing(channel, wrappingCodec(true));
+    QString error;
+    QVERIFY(!failing.updateAuthToken(QStringLiteral("new-token"), &error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(error.contains(QStringLiteral("DPAPI"), Qt::CaseInsensitive));
+
+    QSettings raw;
+    const QString stored = raw.value(QStringLiteral("tp_auth_token")).toString();
+    QVERIFY(stored.startsWith(QStringLiteral("wrap:")));
+    QVERIFY(!stored.contains(QStringLiteral("new-token")));
+    QVERIFY(!stored.contains(QStringLiteral("old-token")));
+    // The old protected value is still intact and readable.
+    QCOMPARE(failing.authToken(), QStringLiteral("old-token"));
+
+    raw.remove(QStringLiteral("tp_auth_token"));
+    raw.sync();
+    QVERIFY(!failing.updateAuthToken(QStringLiteral("fresh-token"), &error));
+    QVERIFY(!raw.contains(QStringLiteral("tp_auth_token")));
+}
+
+void TstOnboardingVm::testRedeemReportsTokenStorageFailureAndKeepsSettingsClean()
+{
+    FakeArtworkTransport fake;
+    DeviceRegisterChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    ArtworkReply reply;
+    reply.status = 200;
+    QJsonObject body;
+    body.insert(QStringLiteral("device"), QStringLiteral("dev-fail"));
+    body.insert(QStringLiteral("user"), QStringLiteral("usr-fail"));
+    body.insert(QStringLiteral("home_scope"), QStringLiteral("scope-fail"));
+    body.insert(QStringLiteral("token"), QStringLiteral("jwt-fail"));
+    reply.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    fake.script(QStringLiteral("POST"), kRegisterPath, reply);
+
+    OnboardingService service(channel, wrappingCodec(true));
+    OnboardingViewModel vm(service);
+    bool succeeded = false;
+    QObject::connect(&vm, &OnboardingViewModel::registrationSucceeded,
+                     [&succeeded] { succeeded = true; });
+
+    vm.redeemCode(QStringLiteral("river nacho gulp plywood"));
+    QTRY_VERIFY(!vm.inFlight());
+    QVERIFY(!succeeded);
+    QVERIFY(!vm.isOnboarded());
+    QVERIFY(!vm.errorMessage().isEmpty());
+    QVERIFY(vm.errorMessage().contains(QStringLiteral("DPAPI"), Qt::CaseInsensitive));
+
+    QSettings raw;
+    QVERIFY(!raw.contains(QStringLiteral("tp_auth_token")));
+    QVERIFY(!raw.contains(QStringLiteral("tp_device_id")));
+    QVERIFY(!raw.contains(QStringLiteral("tp_user_id")));
+    QVERIFY(!raw.value(QStringLiteral("tp_auth_token")).toString().contains(QStringLiteral("jwt-fail")));
 }
 
 QTEST_MAIN(TstOnboardingVm)

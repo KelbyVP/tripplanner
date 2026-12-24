@@ -31,6 +31,7 @@ set(TP_SOURCES
     DeviceRegisterChannel.cpp
     InviteCode.cpp
     OnboardingService.cpp
+    TokenProtection.cpp
     OnboardingViewModel.cpp
     PushTokenChannel.cpp
     ChannelIdentityPolicy.cpp

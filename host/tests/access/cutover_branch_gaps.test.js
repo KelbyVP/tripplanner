@@ -71,7 +71,7 @@ function makeApp(seed) {
       const found = this.list(collection).find(
         (r) => String(r.get(field)) === String(wanted)
       )
-      if (!found) throw new Error("none")
+      if (!found) throw new Error("sql: no rows in result set")
       return found
     },
     findRecordsByFilter(collection, filter) {

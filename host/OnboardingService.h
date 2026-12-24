@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DeviceRegisterChannel.h"
+#include "TokenProtection.h"
 
 #include <functional>
 
@@ -9,7 +10,10 @@
 class OnboardingService
 {
 public:
-    explicit OnboardingService(DeviceRegisterChannel &channel);
+    explicit OnboardingService(DeviceRegisterChannel &channel,
+                              TokenCodec codec = TokenCodec::platform());
+    void setTokenCodec(const TokenCodec &codec) { m_codec = codec; }
+    const TokenCodec &tokenCodec() const { return m_codec; }
     static OnboardingService *instance();
 
     DeviceRegisterChannel &channel() { return m_channel; }
@@ -21,8 +25,10 @@ public:
     QString deviceId() const;
     QString homeScopeId() const;
     QString authToken() const;
-    void updateAuthToken(const QString &newToken);
-    static void updateStoredAuthToken(const QString &newToken);
+    bool updateAuthToken(const QString &newToken, QString *error = nullptr);
+    static bool updateStoredAuthToken(const QString &newToken, QString *error = nullptr);
+    static bool updateStoredAuthToken(const TokenCodec &codec, const QString &newToken,
+                                      QString *error = nullptr);
     static QString storedAuthToken();
     static QString storedDeviceId();
 
@@ -51,7 +57,8 @@ public:
                 std::function<void(const Registration &, const QString &error)> done);
 
 private:
-    void remember(const Registration &registration);
+    bool remember(const Registration &registration, QString *error = nullptr);
 
     DeviceRegisterChannel &m_channel;
+    TokenCodec m_codec;
 };

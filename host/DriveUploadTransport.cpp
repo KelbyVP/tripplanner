@@ -43,7 +43,15 @@ const char kPendingVerifierKey[] = "tripplanner.drive.pending.verifier";
 
 DriveUploadTransport::DriveUploadTransport(kvp::auth::ISecretStore &secrets,
                                            int timeoutMs)
+    : DriveUploadTransport(secrets, TokenCodec::platform(), timeoutMs)
+{
+}
+
+DriveUploadTransport::DriveUploadTransport(kvp::auth::ISecretStore &secrets,
+                                           const TokenCodec &codec,
+                                           int timeoutMs)
     : m_secrets(secrets)
+    , m_codec(codec)
     , m_http(timeoutMs)
     , m_timeoutMs(timeoutMs)
     , m_reads(std::make_unique<DriveReadWorker>(
@@ -150,13 +158,24 @@ void DriveUploadTransport::exchangeCode(
                                     completion(QString());
                                 return;
                             }
-                            if (!m_pendingScopeId.isEmpty())
+                            if (!m_pendingScopeId.isEmpty()) {
+                                QString storageError;
+                                const QString record = DriveTokenVault::encodeTokenRecord(
+                                    parsed.accessToken, parsed.refreshToken,
+                                    parsed.expiresIn, parsed.scope, m_codec,
+                                    &storageError);
+                                if (record.isEmpty()) {
+                                    if (m_lastState.isEmpty())
+                                        m_lastState = QStringLiteral("token_storage_failed");
+                                    if (completion)
+                                        completion(QString());
+                                    return;
+                                }
                                 m_secrets.setSecret(
                                     QStringLiteral("tripplanner.drive.token.%1")
                                         .arg(m_pendingScopeId),
-                                    DriveTokenVault::encodeTokenRecord(
-                                        parsed.accessToken, parsed.refreshToken,
-                                        parsed.expiresIn, parsed.scope));
+                                    record);
+                            }
                             if (completion)
                                 completion(parsed.accessToken);
                         },
@@ -187,13 +206,23 @@ void DriveUploadTransport::refresh(
                                completion(QString());
                            return;
                        }
+                       const QString retainedRefresh = parsed.refreshToken.isEmpty()
+                           ? refreshTokenFor(scopeId)
+                           : parsed.refreshToken;
+                       QString storageError;
+                       const QString record = DriveTokenVault::encodeTokenRecord(
+                           parsed.accessToken, retainedRefresh, parsed.expiresIn,
+                           parsed.scope, m_codec, &storageError);
+                       if (record.isEmpty()) {
+                           if (m_lastState.isEmpty())
+                               m_lastState = QStringLiteral("token_storage_failed");
+                           if (completion)
+                               completion(QString());
+                           return;
+                       }
                        m_secrets.setSecret(
                            QStringLiteral("tripplanner.drive.token.%1").arg(scopeId),
-                           DriveTokenVault::encodeTokenRecord(parsed.accessToken,
-                                             parsed.refreshToken.isEmpty()
-                                                 ? refreshTokenFor(scopeId)
-                                                 : parsed.refreshToken,
-                                             parsed.expiresIn, parsed.scope));
+                           record);
                        if (completion)
                            completion(parsed.accessToken);
                    },
@@ -226,6 +255,37 @@ QString DriveUploadTransport::lastState() const
     return m_lastState;
 }
 
+bool DriveUploadTransport::decodeStoredRecord(const QString &key,
+                                               const QString &encoded,
+                                               QJsonObject *record) const
+{
+    struct Decoded {
+        QJsonObject record;
+        bool needsMigration{false};
+    };
+    Decoded decoded;
+    if (!DriveTokenVault::decodeTokenRecord(encoded, m_codec, &decoded.record,
+                                            &decoded.needsMigration))
+        return false;
+    if (decoded.needsMigration) {
+        const QString plainRefresh =
+            decoded.record.value(QStringLiteral("refresh_token")).toString();
+        QString sealedRefresh;
+        QString error;
+        if (!plainRefresh.isEmpty()
+            && m_codec.seal(plainRefresh, &sealedRefresh, &error)
+            && !sealedRefresh.isEmpty()) {
+            QJsonObject wrapped = decoded.record;
+            wrapped.insert(QStringLiteral("refresh_token"), sealedRefresh);
+            m_secrets.setSecret(
+                key, QString::fromUtf8(QJsonDocument(wrapped).toJson(QJsonDocument::Compact)));
+        }
+    }
+    if (record)
+        *record = decoded.record;
+    return true;
+}
+
 QString DriveUploadTransport::refreshTokenFor(const QString &scopeId) const
 {
     const QString ref =
@@ -235,7 +295,9 @@ QString DriveUploadTransport::refreshTokenFor(const QString &scopeId) const
         return {};
     // The stored value is a token record; its refresh_token is what a refresh
     // posts. A value that is not a record has nothing to refresh.
-    const QJsonObject record = QJsonDocument::fromJson(got.value().toUtf8()).object();
+    QJsonObject record;
+    if (!decodeStoredRecord(ref, got.value(), &record))
+        return {};
     return record.value(QStringLiteral("refresh_token")).toString();
 }
 
@@ -244,10 +306,15 @@ void DriveUploadTransport::storeGrantedAccess(const QString &accessToken,
 {
     if (m_pendingScopeId.isEmpty() || accessToken.isEmpty() || expiresIn <= 0)
         return;
+    QString error;
+    const QString record = DriveTokenVault::encodeTokenRecord(
+        accessToken, QString(), expiresIn, QStringLiteral("drive.file"),
+        m_codec, &error);
+    if (record.isEmpty())
+        return;
     m_secrets.setSecret(
         QStringLiteral("tripplanner.drive.token.%1").arg(m_pendingScopeId),
-        DriveTokenVault::encodeTokenRecord(accessToken, QString(), expiresIn,
-                          QStringLiteral("drive.file")));
+        record);
 }
 
 void DriveUploadTransport::setAccessRefresher(
@@ -277,8 +344,9 @@ QString DriveUploadTransport::resolveToken(const DriveBackupTarget &target)
         return {};
     // Reject a non-record string: only a token record this build minted is a
     // token. A stray raw string is refused, and never refreshed against.
-    const QJsonObject record =
-        QJsonDocument::fromJson(got.value().toUtf8()).object();
+    QJsonObject record;
+    if (!decodeStoredRecord(target.tokenRef, got.value(), &record))
+        return {};
     if (!record.contains(QStringLiteral("access_token")))
         return {};
     if (record.contains(QStringLiteral("expires_at"))) {

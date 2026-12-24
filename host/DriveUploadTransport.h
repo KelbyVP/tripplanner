@@ -2,10 +2,12 @@
 
 #include "capture/DriveTransport.h"
 #include "DriveHttp.h"
+#include "TokenProtection.h"
 
 #include <kvp/auth/secretstore.h>
 
 #include <QByteArray>
+#include <QJsonObject>
 #include <QString>
 
 #include <functional>
@@ -35,6 +37,9 @@ public:
     /// into it, and a refresh writes the token record back out.
     explicit DriveUploadTransport(kvp::auth::ISecretStore &secrets,
                                   int timeoutMs = 30000);
+    DriveUploadTransport(kvp::auth::ISecretStore &secrets,
+                         const TokenCodec &codec,
+                         int timeoutMs = 30000);
     ~DriveUploadTransport() override;
 
     /// The PR 1 sync stub: false, no HTTP. Real uploads go through
@@ -139,6 +144,8 @@ public:
                             const QString &aboutUrl);
 
 private:
+    bool decodeStoredRecord(const QString &key, const QString &encoded,
+                            QJsonObject *record) const;
     QString resolveToken(const DriveBackupTarget &target);
     void refresh(const QString &scopeId,
                  const std::function<void(const QString &accessToken)> &completion);
@@ -148,6 +155,7 @@ private:
                      const std::function<void(bool)> &done);
 
     kvp::auth::ISecretStore &m_secrets;
+    TokenCodec m_codec;
     DriveHttp m_http;
     std::unique_ptr<DriveReadWorker> m_reads;
     int m_timeoutMs;

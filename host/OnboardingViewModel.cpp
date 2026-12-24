@@ -48,6 +48,11 @@ QString translateError(const QString &error)
         || e.contains(QLatin1String("carries that code"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("invalid code"), Qt::CaseInsensitive))
         return QStringLiteral("We do not know that code. Check each word.");
+    if (e.contains(QLatin1String("login token"), Qt::CaseInsensitive)
+        || e.contains(QLatin1String("DPAPI"), Qt::CaseInsensitive)
+        || e.contains(QLatin1String("protect"), Qt::CaseInsensitive)
+        || e.contains(QLatin1String("persist"), Qt::CaseInsensitive))
+        return e;
     return QStringLiteral("No connection. Check Wi-Fi or cellular.");
 }
 
