@@ -3,6 +3,7 @@
 # Structural checks, then the server suite, then the client suite when Qt is installed.
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$env:VSCMD_SKIP_SENDTELEMETRY = "1"
 
 # Git runs .githooks/pre-push under MSYS2 sh.exe, which prepends Git\mingw64\bin
 # and Git\usr\bin to PATH and hands Cygwin pseudo-pipe handles to child processes.
@@ -55,7 +56,11 @@ function Invoke-Gate([string]$Script, [string[]]$GateArgs = @()) {
   try {
     $proc = Start-Process -FilePath $Ps -ArgumentList $argList -WorkingDirectory $Root `
       -RedirectStandardOutput $gateOut -RedirectStandardError $gateErr `
-      -WindowStyle Hidden -Wait -PassThru
+      -WindowStyle Hidden -PassThru
+    while (-not $proc.HasExited) {
+      Start-Sleep -Milliseconds 250
+    }
+    $proc.WaitForExit()
     if (Test-Path -LiteralPath $gateOut) {
       $outTail = Get-Content -LiteralPath $gateOut -Tail 30 -ErrorAction SilentlyContinue
       if ($outTail) { Write-Host ($outTail -join [Environment]::NewLine) }

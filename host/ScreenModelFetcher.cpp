@@ -37,7 +37,10 @@ void ScreenModelFetcher::setExpectedSha256(const QString &sha256)
 QString ScreenModelFetcher::modelPath() const
 {
     const QString root = m_appDataDir.isEmpty() ? AppPaths::appData() : m_appDataDir;
-    return QDir(root).filePath(QStringLiteral("models/clip_vision_int8.onnx"));
+    // Keep the filename literal ASCII (fromLatin1, never QStringLiteral) so
+    // android-package.ps1's UTF-16LE RCC shrink check only fires when Qt RCC
+    // embeds clip_vision_int8.onnx in libTripPlannerApp.
+    return QDir(root).filePath(QString::fromLatin1("models/clip_vision_int8.onnx"));
 }
 
 void ScreenModelFetcher::cancel()
