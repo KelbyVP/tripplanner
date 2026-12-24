@@ -3,6 +3,7 @@
 #include "OnboardingViewModel.h"
 #include "OnboardingService.h"
 #include "DeviceRegisterChannel.h"
+#include "ProductionEndpoints.h"
 #include "fake/FakeArtworkTransport.h"
 
 #include <QJsonDocument>
@@ -79,6 +80,9 @@ private slots:
     void anIdleWatchSettlesImmediately();
     void pollWhileTheChannelIsBusyDoesNothing();
     void testPersistsTokenAndHomeScope();
+    void testEffectiveServerUrlPrecedenceAndTokenProtection();
+    void testStep2BackupOfferAndUniqueOfflineSampleUuid();
+    void testMintInviteListDevicesAndRevokeDevice();
 };
 
 void TstOnboardingVm::initTestCase()
@@ -96,6 +100,10 @@ void TstOnboardingVm::init()
     settings.remove(QStringLiteral("tp_user_id"));
     settings.remove(QStringLiteral("tp_home_scope_id"));
     settings.remove(QStringLiteral("tp_auth_token"));
+    settings.remove(QStringLiteral("tp_server_url"));
+    settings.remove(QStringLiteral("tp_backup_decision"));
+    settings.remove(QStringLiteral("display_name"));
+    settings.remove(QStringLiteral("tp_traveler_key"));
     settings.sync();
     qputenv("TP_INVITE_CODE", "");
 }
@@ -107,6 +115,10 @@ void TstOnboardingVm::cleanup()
     settings.remove(QStringLiteral("tp_user_id"));
     settings.remove(QStringLiteral("tp_home_scope_id"));
     settings.remove(QStringLiteral("tp_auth_token"));
+    settings.remove(QStringLiteral("tp_server_url"));
+    settings.remove(QStringLiteral("tp_backup_decision"));
+    settings.remove(QStringLiteral("display_name"));
+    settings.remove(QStringLiteral("tp_traveler_key"));
     settings.sync();
     qputenv("TP_INVITE_CODE", "");
 }
@@ -454,6 +466,150 @@ void TstOnboardingVm::testPersistsTokenAndHomeScope()
     QVERIFY(!rig.service.hasCredentials());
     QVERIFY(rig.service.authToken().isEmpty());
     QVERIFY(rig.service.homeScopeId().isEmpty());
+}
+
+void TstOnboardingVm::testEffectiveServerUrlPrecedenceAndTokenProtection()
+{
+    OnboardingRig rig(false);
+    QVERIFY(!rig.service.hasExplicitServerUrl());
+    QVERIFY(!rig.service.hasToken());
+    QCOMPARE(rig.service.effectiveServerUrl(), QString::fromLatin1(kDefaultServerUrl));
+    QCOMPARE(rig.service.effectiveServerUrl(QStringLiteral("https://env.tp.test/")),
+             QStringLiteral("https://env.tp.test"));
+
+    rig.service.setServerUrl(QStringLiteral("https://persisted.tp.test/"));
+    QVERIFY(rig.service.hasExplicitServerUrl());
+    QCOMPARE(rig.service.effectiveServerUrl(), QStringLiteral("https://persisted.tp.test"));
+    QCOMPARE(rig.service.effectiveServerUrl(QStringLiteral("https://env.tp.test")),
+             QStringLiteral("https://env.tp.test"));
+
+    rig.service.updateAuthToken(QStringLiteral("secret-jwt-token"));
+    QVERIFY(rig.service.hasToken());
+    QCOMPARE(rig.service.authToken(), QStringLiteral("secret-jwt-token"));
+    QCOMPARE(OnboardingService::storedAuthToken(), QStringLiteral("secret-jwt-token"));
+#ifdef Q_OS_WIN
+    QSettings rawSettings;
+    const QString storedRaw = rawSettings.value(QStringLiteral("tp_auth_token")).toString();
+    QVERIFY2(storedRaw.startsWith(QStringLiteral("dpapi:")),
+             "Windows auth token must be DPAPI-protected in QSettings");
+#endif
+
+    // Legacy plain tokens written by older builds still load transparently.
+    QSettings legacy;
+    legacy.setValue(QStringLiteral("tp_auth_token"), QStringLiteral("legacy-plain-jwt"));
+    legacy.sync();
+    QCOMPARE(rig.service.authToken(), QStringLiteral("legacy-plain-jwt"));
+}
+
+void TstOnboardingVm::testStep2BackupOfferAndUniqueOfflineSampleUuid()
+{
+    OnboardingRig rig;
+    ArtworkReply reply;
+    reply.status = 200;
+    QJsonObject body;
+    body.insert(QStringLiteral("device"), QStringLiteral("dev-step2"));
+    body.insert(QStringLiteral("user"), QStringLiteral("usr-step2"));
+    body.insert(QStringLiteral("home_scope"), QStringLiteral("scp-step2"));
+    body.insert(QStringLiteral("token"), QStringLiteral("jwt-step2"));
+    reply.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath, reply);
+
+    QString declinedScope;
+    rig.vm.setDriveBackupActions(
+        [](const QString &, std::function<void(bool, const QString &)> done) {
+            done(true, QString());
+        },
+        [&declinedScope](const QString &scopeId) { declinedScope = scopeId; });
+
+    rig.vm.redeemCode(QStringLiteral("Dawnell"),
+                      QStringLiteral("River Nacho Gulp Plywood"),
+                      QStringLiteral("http://custom.tp.test"));
+    QTRY_VERIFY(rig.vm.isOnboarded());
+    QVERIFY(rig.vm.needsBackupDecision());
+    QCOMPARE(rig.vm.currentTraveler(), QStringLiteral("Dawnell"));
+
+    const QJsonObject sent = QJsonDocument::fromJson(rig.fake.calls().first().json).object();
+    QCOMPARE(sent.value(QStringLiteral("name")).toString(), QStringLiteral("Dawnell"));
+    QCOMPARE(rig.fake.calls().first().url.toString(),
+             QStringLiteral("http://custom.tp.test/api/tp/register"));
+
+    rig.vm.declineGoogleDrive();
+    QVERIFY(!rig.vm.needsBackupDecision());
+    QCOMPARE(declinedScope, QStringLiteral("scp-step2"));
+    QCOMPARE(rig.service.backupDecision(), QStringLiteral("declined"));
+
+    // Secondary offline sample mode mints a unique dev_<uuid>, never colliding dev_kelby_phone.
+    OnboardingRig sampleA;
+    sampleA.vm.exploreOfflineSampleTrip(QStringLiteral("Alex"));
+    const QString devA = sampleA.service.deviceId();
+    QVERIFY(sampleA.vm.isOnboarded());
+    QVERIFY(!sampleA.vm.needsBackupDecision());
+    QVERIFY(devA.startsWith(QStringLiteral("dev_")));
+    QVERIFY(devA != QStringLiteral("dev_kelby_phone"));
+
+    rig.service.clearCredentials();
+    OnboardingRig sampleB;
+    sampleB.vm.exploreOfflineSampleTrip(QStringLiteral("Alex"));
+    const QString devB = sampleB.service.deviceId();
+    QVERIFY(devB.startsWith(QStringLiteral("dev_")));
+    QVERIFY(devA != devB);
+}
+
+void TstOnboardingVm::testMintInviteListDevicesAndRevokeDevice()
+{
+    OnboardingRig rig;
+    ArtworkReply regReply;
+    regReply.status = 200;
+    regReply.body = QByteArrayLiteral(
+        "{\"device\":\"dev-owner\",\"user\":\"usr-owner\","
+        "\"home_scope\":\"scp-owner\",\"token\":\"jwt-owner\"}");
+    rig.fake.script(QStringLiteral("POST"), kRegisterPath, regReply);
+
+    ArtworkReply inviteReply;
+    inviteReply.status = 200;
+    inviteReply.body = QByteArrayLiteral("{\"code\":\"maple-harbor-lantern-spruce\"}");
+    rig.fake.script(QStringLiteral("POST"), QStringLiteral("/api/tp/invite"), inviteReply);
+
+    ArtworkReply listReply;
+    listReply.status = 200;
+    listReply.body = QByteArrayLiteral(
+        "{\"items\":["
+        "{\"id\":\"dev-owner\",\"label\":\"Owner PC\",\"platform\":\"desktop\",\"revoked_on\":\"\"},"
+        "{\"id\":\"dev-old\",\"label\":\"Old Phone\",\"platform\":\"android\",\"revoked_on\":\"\"}"
+        "]}");
+    rig.fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/devices/records"),
+                    listReply);
+
+    ArtworkReply patchReply;
+    patchReply.status = 200;
+    patchReply.body = QByteArrayLiteral("{\"id\":\"dev-old\"}");
+    rig.fake.script(QStringLiteral("PATCH"),
+                    QStringLiteral("/api/collections/devices/records/dev-old"), patchReply);
+
+    ArtworkReply delReply;
+    delReply.status = 204;
+    rig.fake.script(QStringLiteral("DELETE"),
+                    QStringLiteral("/api/collections/devices/records/dev-old"), delReply);
+
+    rig.vm.redeemCode(QStringLiteral("Kelby"), QStringLiteral("river nacho gulp plywood"));
+    QTRY_VERIFY(rig.vm.isOnboarded());
+
+    rig.vm.mintInvite(QStringLiteral("Clint"), QString(),
+                      QStringList{QStringLiteral("Alaska 2026")}, true);
+    QTRY_COMPARE(rig.vm.lastMintedCode(), QStringLiteral("maple-harbor-lantern-spruce"));
+    QCOMPARE(rig.vm.lastInviteGrantSummary(),
+             QStringLiteral("This code sets up Clint. Clint will see: Alaska 2026. Nothing else."));
+    QCOMPARE(rig.fake.deviceId(), QStringLiteral("dev-owner"));
+
+    rig.vm.listDevices();
+    QTRY_COMPARE(rig.vm.registeredDevices().size(), 2);
+
+    rig.vm.revokeDevice(QStringLiteral("dev-old"));
+    QTRY_COMPARE(rig.vm.registeredDevices().size(), 1);
+    QCOMPARE(rig.fake.count(QStringLiteral("PATCH"),
+                            QStringLiteral("/api/collections/devices/records/dev-old")), 1);
+    QCOMPARE(rig.fake.count(QStringLiteral("DELETE"),
+                            QStringLiteral("/api/collections/devices/records/dev-old")), 1);
 }
 
 QTEST_MAIN(TstOnboardingVm)

@@ -31,7 +31,7 @@ QVariantList InTownShortlistVM::cards() const
     QVariantList out;
     if (!m_owner.m_placeOpen)
         return out;
-    const InTownPlace *place = m_owner.m_pack.findPlace(m_owner.m_placeName, m_owner.m_country);
+    const InTownPlace *place = m_owner.activePlace();
     if (!place)
         return out;
 
@@ -68,10 +68,15 @@ void InTownShortlistVM::openPlace(const QString &placeName, const QString &count
                                   int deadlineMin, int earliestStartMin)
 {
     m_owner.ensurePackLoaded();
+    m_owner.m_usingFallbackPlace = false;
     const InTownPlace *place = m_owner.m_pack.findPlace(placeName, country);
+    if (!place && m_owner.m_allowGenericFallback && !placeName.trimmed().isEmpty()) {
+        m_owner.m_fallbackPlace = InTownPack::buildGenericFallbackPlace(placeName, country);
+        m_owner.m_usingFallbackPlace = true;
+        place = &m_owner.m_fallbackPlace;
+    }
     if (!place) {
-        // K15: a miss never invents. The plate stays empty unless the
-        // look-lock holds a window of its own.
+        // K15: a miss never invents when fallback is disabled.
         m_owner.m_placeOpen = false;
         if (!m_owner.m_isLookLocked)
             m_owner.setIsEmpty(true);
@@ -80,7 +85,7 @@ void InTownShortlistVM::openPlace(const QString &placeName, const QString &count
     }
 
     m_owner.m_placeOpen = true;
-    m_owner.m_country = country;
+    m_owner.m_country = country.trimmed().isEmpty() ? place->country : country;
     m_owner.m_deadlineMin = deadlineMin;
     m_owner.m_earliestStartMin = earliestStartMin;
     m_owner.setPlaceName(placeName);

@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/sync/include/kvp/sync/queue.h
  * Regenerate:      node host/tools/sync-vendored.mjs sync --write
- * sha256:          c96dde7e5268fa0f09ee703183cc3675678edcbcb41e19ed64a64a57b190fe45
+ * sha256:          b66115d594beb1903fe5e2ef7b036383f5463129f0160c517dfd06b20f866e4b
  */
 #pragma once
 
@@ -13,6 +13,7 @@
 #include <kvp/store/recordstore.h>
 #include <kvp/store/schema.h>
 
+#include <QHash>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QMap>
@@ -49,6 +50,10 @@ struct PushEnvelope
     /// Sorted by field name on the wire, so two devices that changed the same
     /// fields produce the same bytes.
     QMap<QString, FieldChange> changed;
+    /// Not a wire field. `pending()` and `held()` copy the queue row's gen
+    /// here so an ack can name the edit that was sent. `ToJson` does not write
+    /// it, and `FromJson` leaves it at 0.
+    qint64 generation = 0;
 };
 
 /// The seven wire keys, in the order section 6.9 lists them.
@@ -134,7 +139,21 @@ public:
     /// is to know which fields to show side by side. Anything else - missing,
     /// forbidden, or a word a newer server invented - is HELD with its reason,
     /// never dropped: dropping it loses the write with nothing to point at.
+    ///
+    /// This call names no generation. It applies to the row `pending()` last
+    /// listed for that key, and a newer replacement of that row stays. A key
+    /// `pending()` has not listed yet is applied as the row stands now.
     Result<void> applyResult(const QString &collection, const PushResult &result);
+
+    /// The same answer, naming the generation that was sent.
+    ///
+    /// Zero applies to the row stored now, which is what a caller does when it
+    /// has no generation to name. Any other generation that is not the one on
+    /// that row is a success that changes nothing: the ack is for an edit this
+    /// queue has already replaced, so the newer row is not removed, held, or
+    /// marked contested.
+    Result<void> applyResult(const QString &collection, const PushResult &result,
+                             qint64 generation);
 
     /// The fields this device is still contesting on one row.
     Result<QStringList> contestedFields(const QString &collection, const QString &uuid) const;
@@ -150,6 +169,9 @@ private:
 
     store::IRecordStore &m_store;
     const CollectionRegistry &m_registry;
+    /// The generation `pending()` last handed out for a row. The one-argument
+    /// `applyResult` applies to that listing, and leaves a newer gen in place.
+    mutable QHash<QString, qint64> m_listedGeneration;
 };
 
 } // namespace sync

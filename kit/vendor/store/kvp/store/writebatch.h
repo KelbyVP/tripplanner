@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/store/include/kvp/store/writebatch.h
  * Regenerate:      node host/tools/sync-vendored.mjs store --write
- * sha256:          98d1ffd9ada7617f551216fe744cb8c383952706962a1bd74bc4e61d04e1fdec
+ * sha256:          5e4e7368aa0084aac510ed7efcc6032ed916f33e34bd4f6b012fcb92ce00e464
  */
 #pragma once
 
@@ -40,7 +40,7 @@ public:
     virtual void rollback() = 0;
 };
 
-/// RAII transaction over an IWriteBatch: rolls back unless commit() ran.
+/// RAII transaction over an IWriteBatch: rolls back unless commit() succeeded.
 ///
 /// A null batch makes every operation a silent no-op, so call sites need no
 /// branching - an unbatched caller (tests, fakes, a store constructed without
@@ -78,13 +78,19 @@ public:
     bool active() const { return m_Active; }
 
     /// Commits and disarms the rollback. Returns false when the commit failed
-    /// or no transaction was open; a failed commit leaves nothing to roll back.
+    /// or no transaction was open. A failed commit rolls the transaction back;
+    /// rollback is safe when the engine has already closed it.
     bool commit()
     {
         if (!m_Active || !m_Batch)
             return false;
+        if (!m_Batch->commit()) {
+            m_Batch->rollback();
+            m_Active = false;
+            return false;
+        }
         m_Active = false;
-        return m_Batch->commit();
+        return true;
     }
 
     /// Rolls back early and disarms the destructor.

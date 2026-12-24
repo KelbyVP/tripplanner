@@ -75,6 +75,11 @@ void AssetChannelCore::setPassword(const QString &password)
     m_owner->m_password = password;
 }
 
+bool AssetChannelCore::hasCredentials() const
+{
+    return !m_owner->m_password.isEmpty() || m_owner->m_seededBearer;
+}
+
 void AssetChannelCore::setLoginPool(AssetLoginPool *pool)
 {
     m_owner->m_logins = pool ? pool : &m_owner->m_ownLogins;
@@ -92,7 +97,10 @@ QString AssetChannelCore::loginEmail() const
 
 AssetLogin &AssetChannelCore::loginState()
 {
-    return m_owner->m_logins->loginFor(m_owner->m_baseUrl, loginEmail(), m_owner->m_password);
+    const QString secretKey = (!m_owner->m_seededBearer || !m_owner->m_password.isEmpty())
+        ? m_owner->m_password
+        : (QStringLiteral("invite-jwt:") + m_owner->m_userId);
+    return m_owner->m_logins->loginFor(m_owner->m_baseUrl, loginEmail(), secretKey);
 }
 
 void AssetChannelCore::setClock(const IClock &clock)
@@ -186,6 +194,7 @@ void AssetChannelCore::authenticateThen(bool affectHero, std::function<void(bool
     request.baseUrl = m_owner->m_baseUrl;
     request.email = loginEmail();
     request.password = m_owner->m_password;
+    request.bearerSession = m_owner->m_seededBearer && m_owner->m_password.isEmpty();
     request.generation = m_owner->m_pipelineGeneration;
     request.generationNow = [this] { return m_owner->m_pipelineGeneration; };
     request.alive = m_owner->m_alive;
@@ -338,6 +347,10 @@ void AssetChannel::setEmail(const QString &email)
 void AssetChannel::setPassword(const QString &password)
 {
     m_core.setPassword(password);
+}
+bool AssetChannel::hasCredentials() const
+{
+    return m_core.hasCredentials();
 }
 void AssetChannel::setLoginPool(AssetLoginPool *pool)
 {

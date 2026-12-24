@@ -23,6 +23,13 @@ Rectangle {
 
     function setBaseAmount(val) {
         Money.setExchangeAmount(val)
+        amountInput.text = String(val)
+    }
+
+    function commitCustomAmount() {
+        const parsed = parseFloat(amountInput.text)
+        if (!isNaN(parsed) && parsed > 0)
+            Money.setExchangeAmount(parsed)
     }
 
     Column {
@@ -35,10 +42,9 @@ Rectangle {
         }
         spacing: 12
 
-        // Header Row
         Item {
             width: parent.width
-            height: 24
+            height: Math.max(24, Math.ceil(Theme.sp(22)))
 
             Text {
                 text: "EXCHANGE RATE"
@@ -52,8 +58,8 @@ Rectangle {
 
             Rectangle {
                 id: whyButton
-                width: 24
-                height: 24
+                width: Math.max(24, Math.ceil(Theme.sp(22)))
+                height: Math.max(24, Math.ceil(Theme.sp(22)))
                 radius: 12
                 color: Skin.kraft
                 border.color: Skin.rule
@@ -73,14 +79,11 @@ Rectangle {
                 MouseArea {
                     id: whyMouseArea
                     anchors.fill: parent
-                    onClicked: {
-                        root.showWhy = !root.showWhy
-                    }
+                    onClicked: root.showWhy = !root.showWhy
                 }
             }
         }
 
-        // Hero Conversion Display
         Rectangle {
             width: parent.width
             implicitHeight: heroCol.implicitHeight + 16
@@ -108,6 +111,7 @@ Rectangle {
                     font.bold: true
                     color: Skin.ink
                     horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
                 }
 
                 Text {
@@ -117,6 +121,137 @@ Rectangle {
                     font.pixelSize: Theme.sp(11)
                     color: Skin.muted
                     horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        // Free-form custom numeric amount entry
+        Row {
+            width: parent.width
+            spacing: 8
+
+            Text {
+                id: amtTag
+                text: "Amount"
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(12)
+                color: Skin.muted
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Rectangle {
+                width: contentCol.width - amtTag.implicitWidth - 8
+                height: Math.max(32, Math.ceil(Theme.sp(28)))
+                radius: 4
+                color: Skin.kraft
+                border.color: Skin.rule
+                border.width: 1
+
+                TextInput {
+                    id: amountInput
+                    objectName: "exchangeAmountInput"
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    verticalAlignment: TextInput.AlignVCenter
+                    text: String(Money.exchangeAmount)
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(13)
+                    color: Skin.ink
+                    onTextEdited: root.commitCustomAmount()
+                    onEditingFinished: root.commitCustomAmount()
+                }
+            }
+        }
+
+        // Base Currency Selector Chips
+        Flow {
+            objectName: "baseCurrencyFlow"
+            width: parent.width
+            spacing: 6
+
+            Text {
+                text: "From"
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(11)
+                color: Skin.muted
+                height: Math.max(28, Math.ceil(Theme.sp(24)))
+                verticalAlignment: Text.AlignVCenter
+            }
+
+            Repeater {
+                model: Money.supportedCurrencies
+                delegate: Rectangle {
+                    id: baseChip
+                    required property string modelData
+                    width: baseChipText.implicitWidth + 16
+                    height: Math.max(28, Math.ceil(Theme.sp(24)))
+                    radius: 4
+                    color: root.baseCurrency === baseChip.modelData ? Skin.tabChoiceOn : Skin.tabChoiceOff
+                    border.color: Skin.rule
+                    border.width: 1
+
+                    Text {
+                        id: baseChipText
+                        anchors.centerIn: parent
+                        text: baseChip.modelData
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                        font.bold: root.baseCurrency === baseChip.modelData
+                        color: root.baseCurrency === baseChip.modelData ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: Money.setBaseCurrency(baseChip.modelData)
+                    }
+                }
+            }
+        }
+
+        // Target Currency Selector Chips
+        Flow {
+            objectName: "targetCurrencyFlow"
+            width: parent.width
+            spacing: 6
+
+            Text {
+                text: "To"
+                font.family: Skin.fontSans
+                font.pixelSize: Theme.sp(11)
+                color: Skin.muted
+                height: Math.max(28, Math.ceil(Theme.sp(24)))
+                verticalAlignment: Text.AlignVCenter
+            }
+
+            Repeater {
+                model: Money.supportedCurrencies
+                delegate: Rectangle {
+                    id: targetChip
+                    required property string modelData
+                    width: targetChipText.implicitWidth + 16
+                    height: Math.max(28, Math.ceil(Theme.sp(24)))
+                    radius: 4
+                    color: root.targetCurrency === targetChip.modelData ? Skin.tabChoiceOn : Skin.tabChoiceOff
+                    border.color: Skin.rule
+                    border.width: 1
+
+                    Text {
+                        id: targetChipText
+                        anchors.centerIn: parent
+                        text: targetChip.modelData
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                        font.bold: root.targetCurrency === targetChip.modelData
+                        color: root.targetCurrency === targetChip.modelData ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: Money.setTargetCurrency(targetChip.modelData)
+                    }
                 }
             }
         }
@@ -131,8 +266,8 @@ Rectangle {
                 delegate: Rectangle {
                     id: presetBtn
                     required property int modelData
-                    width: (contentCol.width - 68 - 32) / 4
-                    height: 32
+                    width: (contentCol.width - 72 - 32) / 4
+                    height: Math.max(32, Math.ceil(Theme.sp(28)))
                     radius: 4
                     color: root.amount === presetBtn.modelData ? Skin.tabChoiceOn : Skin.tabChoiceOff
                     border.color: Skin.rule
@@ -149,17 +284,15 @@ Rectangle {
 
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: {
-                            root.setBaseAmount(presetBtn.modelData)
-                        }
+                        onClicked: root.setBaseAmount(presetBtn.modelData)
                     }
                 }
             }
 
             Rectangle {
                 id: swapBtn
-                width: 68
-                height: 32
+                width: 72
+                height: Math.max(32, Math.ceil(Theme.sp(28)))
                 radius: 4
                 color: Skin.kraft
                 border.color: Skin.rule
@@ -188,14 +321,11 @@ Rectangle {
                 MouseArea {
                     id: swapMouseArea
                     anchors.fill: parent
-                    onClicked: {
-                        root.swapCurrencies()
-                    }
+                    onClicked: root.swapCurrencies()
                 }
             }
         }
 
-        // Offline Baseline Why Callout
         Rectangle {
             id: whyCallout
             width: parent.width
@@ -214,7 +344,7 @@ Rectangle {
                     verticalCenter: parent.verticalCenter
                     margins: 10
                 }
-                text: "Offline baseline rates for planning. Verify live quotes before commercial exchanges."
+                text: Money.exchangeWhyLine
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(11)
                 color: Skin.muted

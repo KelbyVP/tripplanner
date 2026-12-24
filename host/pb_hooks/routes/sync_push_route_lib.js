@@ -13,7 +13,8 @@ var assertActiveDevice = common.assertActiveDevice
 function postSyncPush(e) {
   var userId = callerId(e)
   if (!userId) throw new ForbiddenError("authentication required")
-  assertActiveDevice(e.app, userId, deviceHeaderOf(e))
+  var headerDevice = deviceHeaderOf(e)
+  assertActiveDevice(e.app, userId, headerDevice)
   var body = bodyOf(e)
   var collection = String(body.collection || "").trim()
   if (!collection) badRequest(["push: collection is required"])
@@ -31,7 +32,7 @@ function postSyncPush(e) {
   var rows = Array.isArray(body.rows) ? body.rows : []
   var results = []
   for (var i = 0; i < rows.length; i++) {
-    results.push(pushOne(e.app, userId, collection, rows[i] || {}))
+    results.push(pushOne(e.app, userId, collection, rows[i] || {}, headerDevice))
   }
   return e.json(200, { collection: collection, results: results })
 }
@@ -198,8 +199,8 @@ function writeDeleteTombstone(app, userId, collection, id, scopeId, record, devi
 }
 
 /** One envelope. Returns the line the caller gets back for it. */
-function pushOne(app, userId, collection, envelope) {
-  assertActiveDevice(app, userId, String(envelope.device_id || ""))
+function pushOne(app, userId, collection, envelope, headerDevice) {
+  assertActiveDevice(app, userId, String(envelope.device_id || headerDevice || ""))
   var id = String(envelope.uuid || "")
   var changed = envelope.changed && typeof envelope.changed === "object"
     ? envelope.changed

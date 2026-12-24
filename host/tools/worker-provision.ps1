@@ -58,7 +58,7 @@ exit $child.ExitCode
   return [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($text))
 }
 
-function Invoke-WorkerProvision([string]$account, [string]$secret, [string]$pbUrl) {
+function Invoke-WorkerProvision([string]$account, [string]$secret, [string]$pbUrl, [string]$scope = "", [string[]]$scopes = @(), [switch]$autoScopes) {
   $toolsDir = $WorkerToolsDir
   if (-not $toolsDir) { $toolsDir = $PSScriptRoot }
   $provPath = Join-Path $toolsDir "provision-asset-worker.ps1"
@@ -66,7 +66,11 @@ function Invoke-WorkerProvision([string]$account, [string]$secret, [string]$pbUr
   # the other side hashes against the file.
   $scriptB64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($provPath))
   if (-not $pbUrl) { return @{ ok = $false; detail = "TP_URL required" } }
-  $request = (@{ email = $account; password = $secret; url = $pbUrl } | ConvertTo-Json -Compress)
+  $reqMap = [ordered]@{ email = $account; password = $secret; url = $pbUrl }
+  if ($scope) { $reqMap["scope"] = $scope }
+  if (@($scopes).Count -gt 0) { $reqMap["scopes"] = @($scopes) }
+  if ($autoScopes) { $reqMap["auto_scopes"] = $true }
+  $request = ($reqMap | ConvertTo-Json -Compress)
   $cmd = @($ProvisionCommand)
   if ($cmd.Count -eq 0) {
     $cmd = @("ssh", "-o", "BatchMode=yes", $ProvisionHost, "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", "{BOOTSTRAP}")

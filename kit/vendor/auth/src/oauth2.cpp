@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/auth/src/oauth2.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs auth --write
- * sha256:          e58150d4384517dc21ec144996b77e51d0ce599cd86b63bfcfea4a6d5708b85f
+ * sha256:          a3439cfb52b9c4e75d2a79e5399664d81cfe49892ec2c72305d5dc0f2f267f76
  */
 #include "kvp/auth/oauth2.h"
 
@@ -26,16 +26,35 @@ QByteArray fieldValue(const QByteArray &line, int colon)
 }
 
 /// Index just past the end of the first blank line in `buffer`, or -1 when no
-/// complete frame is buffered yet. Accepts LF and CRLF line endings.
+/// complete frame is buffered yet. A line may end in LF or CRLF, including
+/// when the field line and the blank line use different endings.
 int frameEnd(const QByteArray &buffer)
 {
-    const int lf = buffer.indexOf("\n\n");
-    const int crlf = buffer.indexOf("\r\n\r\n");
-    if (lf < 0 && crlf < 0)
+    struct Mark
+    {
+        const char *token;
+        int length;
+    };
+    const Mark marks[] = {
+        {"\n\n", 2},
+        {"\r\n\r\n", 4},
+        {"\n\r\n", 3},
+        {"\r\n\n", 3},
+    };
+    int start = -1;
+    int length = 0;
+    for (const Mark &mark : marks) {
+        const int at = buffer.indexOf(mark.token);
+        if (at < 0)
+            continue;
+        if (start < 0 || at < start) {
+            start = at;
+            length = mark.length;
+        }
+    }
+    if (start < 0)
         return -1;
-    if (crlf >= 0 && (lf < 0 || crlf < lf))
-        return crlf + 4;
-    return lf + 2;
+    return start + length;
 }
 
 QString percentEncoded(const QString &value)
@@ -91,9 +110,15 @@ QString BuildProviderAuthUrl(const QString &authUrl, const QString &redirectUrl,
     if (authUrl.isEmpty())
         return QString();
 
-    const int mark = authUrl.indexOf(QLatin1Char('?'));
-    const QString base = mark < 0 ? authUrl : authUrl.left(mark);
-    const QString query = mark < 0 ? QString() : authUrl.mid(mark + 1);
+    // A fragment starts at '#'. Query keys appended after it never leave the
+    // browser. Keep the fragment, and put it back after the query.
+    const int hash = authUrl.indexOf(QLatin1Char('#'));
+    const QString fragment = hash < 0 ? QString() : authUrl.mid(hash);
+    const QString working = hash < 0 ? authUrl : authUrl.left(hash);
+
+    const int mark = working.indexOf(QLatin1Char('?'));
+    const QString base = mark < 0 ? working : working.left(mark);
+    const QString query = mark < 0 ? QString() : working.mid(mark + 1);
 
     // Deliberate string surgery rather than QUrlQuery: PocketBase's authURL is
     // already percent-encoded (scope, code_challenge), and round-tripping it
@@ -120,7 +145,7 @@ QString BuildProviderAuthUrl(const QString &authUrl, const QString &redirectUrl,
     if (!sawRedirect)
         items << QStringLiteral("redirect_uri=") + percentEncoded(redirectUrl);
 
-    return base + QLatin1Char('?') + items.join(QLatin1Char('&'));
+    return base + QLatin1Char('?') + items.join(QLatin1Char('&')) + fragment;
 }
 
 } // namespace auth

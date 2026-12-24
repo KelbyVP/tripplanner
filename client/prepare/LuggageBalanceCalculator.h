@@ -1,9 +1,9 @@
 #pragma once
 
+#include <QMap>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
-#include <QMap>
 
 namespace TripPlanner {
 
@@ -36,17 +36,27 @@ public:
 
     Q_INVOKABLE void addBag(const QString &bagId, const QString &label, double limitKg, double tareWeightKg);
     Q_INVOKABLE void addItemWeight(const QString &bagId, double itemWeightKg, int quantity);
+    Q_INVOKABLE void setContentsWeightKg(const QString &bagId, double contentsKg);
+    Q_INVOKABLE void setBagLimitKg(const QString &bagId, double limitKg);
+    Q_INVOKABLE void setCheckedLimitKg(double limitKg);
+    Q_INVOKABLE void setCarryOnLimitKg(double limitKg);
+    Q_INVOKABLE void resetBagsToDefaults();
 
-    /// Brief 22 K5. The bar row paints the bag's own label; QML never
-    /// invents a bag name. Empty for an unknown bag id.
     Q_INVOKABLE QString bagLabel(const QString &bagId) const;
-    
     Q_INVOKABLE double totalWeightKg(const QString &bagId) const;
     Q_INVOKABLE bool isOverweight(const QString &bagId) const;
     Q_INVOKABLE double remainingAllowanceKg(const QString &bagId) const;
 
     Q_INVOKABLE static double kgToLbs(double kg);
     Q_INVOKABLE static double lbsToKg(double lbs);
+
+    static double estimateItemWeightKg(const QString &category, double explicitWeightKg = 0.0);
+    static bool isCarryOnCategory(const QString &category);
+
+    void recordPackEstimateKg(double checkedContentsKg, double carryOnContentsKg);
+    double recordedPackCheckedKg() const { return m_recordedPackCheckedKg; }
+    double recordedPackCarryOnKg() const { return m_recordedPackCarryOnKg; }
+    bool hasRecordedPackEstimate() const { return m_hasRecordedPackEstimate; }
 
     double checkedWeight() const { return totalWeightKg(QStringLiteral("checked")); }
     double carryOnWeight() const { return totalWeightKg(QStringLiteral("carryon")); }
@@ -63,6 +73,9 @@ signals:
 private:
     QMap<QString, Bag> m_bags;
     QMap<QString, double> m_contentsWeightKg;
+    double m_recordedPackCheckedKg{0.0};
+    double m_recordedPackCarryOnKg{0.0};
+    bool m_hasRecordedPackEstimate{false};
 };
 
 } // namespace TripPlanner

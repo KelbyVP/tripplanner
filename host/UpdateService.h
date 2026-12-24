@@ -67,6 +67,7 @@ public:
 
     void checkForUpdate();
     void downloadUpdate(const UpdateArtifact &artifact, const QString &targetPath);
+    void cancelDownload();
 
     static UpdatePlatform currentPlatform();
     static bool isNewerVersion(const QString &remoteVer, const QString &currentVer);

@@ -1,7 +1,7 @@
 {
   "name": "tripplanner",
   "private": true,
-  "version": "0.6.41",
+  "version": "1.0.2",
   "type": "module",
   "description": "TripPlanner server & schema verification suite",
   "engines": {

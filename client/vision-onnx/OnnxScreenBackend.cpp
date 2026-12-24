@@ -5,11 +5,12 @@
 #include "screening/ScreenImagePrep.h"
 
 #include <QDir>
+#include <QFileInfo>
 
 #include <mutex>
 #include <vector>
 
-#if defined(TP_HAS_ORT) && defined(TP_HAS_SCREEN_MODEL)
+#if defined(TP_HAS_ORT)
 #include <onnxruntime_cxx_api.h>
 #endif
 
@@ -22,6 +23,26 @@ const char kPrompts[] = "screen_prompts.json";
 // weights, and ScreenPrompts::parse refuses a table whose embedding_dim
 // disagrees with what the model actually returned.
 constexpr int kSide = 224;
+
+#if defined(TP_HAS_ORT)
+std::shared_ptr<Ort::Session> openValidatedScreenSession(
+    const QString &modelPath, const std::optional<ScreenPrompts> &prompts)
+{
+    return OrtRuntime::instance().sessionFor(
+        modelPath,
+        [&prompts](const QByteArray &bytes, QString &reason) {
+            if (!prompts) {
+                reason = QStringLiteral("the screening prompt table is not on this device");
+                return false;
+            }
+            if (!prompts->matchesModel(bytes)) {
+                reason = QStringLiteral("the screening model does not match the prompt table");
+                return false;
+            }
+            return true;
+        });
+}
+#endif
 
 } // namespace
 
@@ -73,6 +94,17 @@ void OnnxScreenBackend::logRefusalOnce() const
 bool OnnxScreenBackend::ready() const
 {
 #if defined(TP_HAS_ORT) && defined(TP_HAS_SCREEN_MODEL)
+    constexpr bool hasModelSource = true;
+#elif defined(TP_HAS_ORT)
+    const bool hasModelSource = !m_modelPath.isEmpty() && QFileInfo::exists(m_modelPath);
+#endif
+#if defined(TP_HAS_ORT)
+    if (!hasModelSource) {
+        const_cast<OnnxScreenBackend *>(this)->m_why =
+            QStringLiteral("this build carries no screening model");
+        logRefusalOnce();
+        return false;
+    }
     if (!m_prompts) {
         logRefusalOnce();
         return false;
@@ -82,19 +114,7 @@ bool OnnxScreenBackend::ready() const
         logRefusalOnce();
         return false;
     }
-    auto session = OrtRuntime::instance().sessionFor(
-        m_modelPath,
-        [this](const QByteArray& bytes, QString& reason) {
-            if (!m_prompts) {
-                reason = QStringLiteral("the screening prompt table is not on this device");
-                return false;
-            }
-            if (!m_prompts->matchesModel(bytes)) {
-                reason = QStringLiteral("the screening model does not match the prompt table");
-                return false;
-            }
-            return true;
-        });
+    auto session = openValidatedScreenSession(m_modelPath, m_prompts);
     if (!session) {
         const_cast<OnnxScreenBackend *>(this)->m_why = OrtRuntime::instance().failureReason(m_modelPath);
         logRefusalOnce();
@@ -102,14 +122,9 @@ bool OnnxScreenBackend::ready() const
     }
     const_cast<OnnxScreenBackend *>(this)->m_why = QString();
     return true;
-#elif !defined(TP_HAS_ORT)
-    const_cast<OnnxScreenBackend *>(this)->m_why =
-        QStringLiteral("this build has no on-device model runtime");
-    logRefusalOnce();
-    return false;
 #else
     const_cast<OnnxScreenBackend *>(this)->m_why =
-        QStringLiteral("this build carries no screening model");
+        QStringLiteral("this build has no on-device model runtime");
     logRefusalOnce();
     return false;
 #endif
@@ -130,22 +145,15 @@ ScreenReading OnnxScreenBackend::classify(const QByteArray &image)
 {
     ScreenReading reading;
 #if defined(TP_HAS_ORT) && defined(TP_HAS_SCREEN_MODEL)
-    if (!m_prompts)
+    constexpr bool hasModelSource = true;
+#elif defined(TP_HAS_ORT)
+    const bool hasModelSource = !m_modelPath.isEmpty() && QFileInfo::exists(m_modelPath);
+#endif
+#if defined(TP_HAS_ORT)
+    if (!hasModelSource || !m_prompts)
         return reading;
 
-    auto session = OrtRuntime::instance().sessionFor(
-        m_modelPath,
-        [this](const QByteArray& bytes, QString& reason) {
-            if (!m_prompts) {
-                reason = QStringLiteral("the screening prompt table is not on this device");
-                return false;
-            }
-            if (!m_prompts->matchesModel(bytes)) {
-                reason = QStringLiteral("the screening model does not match the prompt table");
-                return false;
-            }
-            return true;
-        });
+    auto session = openValidatedScreenSession(m_modelPath, m_prompts);
     if (!session) {
         const_cast<OnnxScreenBackend *>(this)->m_why = OrtRuntime::instance().failureReason(m_modelPath);
         return reading;

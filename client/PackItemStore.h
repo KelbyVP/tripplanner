@@ -4,6 +4,7 @@
 
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QVector>
 
@@ -13,6 +14,11 @@ struct CustomPackItem {
     QString name;
     QString category{QStringLiteral("essential")};
     bool packed{false};
+    bool locked{false};
+    bool generated{false};
+    double weightKg{0.0};
+    QString reason;
+    int coverCount{1};
 
     QJsonObject toJson() const;
     static CustomPackItem fromJson(const QJsonObject &obj);
@@ -39,6 +45,9 @@ public:
 
     void saveItem(const CustomPackItem &item);
     bool setPacked(const QString &id, bool packed);
+    bool setLocked(const QString &id, bool locked);
+    bool isLocked(const QString &id) const;
+    void removeUnlockedGeneratedForTrip(const QString &tripId);
     void removeItem(const QString &id);
     void clear();
 
@@ -48,8 +57,10 @@ signals:
 private:
     void load();
     QString defaultStoragePath() const;
+    static QString lockRecordId(const QString &itemId);
 
     QVector<CustomPackItem> m_items;
+    QSet<QString> m_externalLocks;
     QString m_storagePath;
     QString m_scopeId{QStringLiteral("default")};
     mutable ScopedCatalogStore m_backend;

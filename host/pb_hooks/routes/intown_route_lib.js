@@ -8,6 +8,7 @@ var intown = require("../intown/intown_lib.js")
 var vocab = require("../vocabulary_pack.js")
 var packLib = require("../shared/pack_lib.js")
 var ids = require("../shared/ids_lib.js")
+var common = require("./route_common.js")
 
 var OCCASION_KINDS = vocab.occasion_kinds
 var DEFAULT_OCCASION_KIND = "excursion"
@@ -165,6 +166,7 @@ function postCommit(e) {
   if (colName !== "users") {
     throw new ForbiddenError("service accounts cannot commit itineraries")
   }
+  common.assertActiveDevice(e.app, String(auth.id), common.deviceHeaderOf(e))
 
   var body = intown.requestBody(e)
   var windowId = body.window

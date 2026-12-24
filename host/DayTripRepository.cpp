@@ -17,10 +17,9 @@
 
 namespace {
 
-/// Brief 11 K23. One Escape sailing is 17 days, so a calendar longer than that
-/// is a defect or another trip - either way it must not become a request storm
-/// behind one paint.
-const int kPrefetchDayCap = 17;
+/// Multi-week and multi-month trips prefetch up to a full leap year of day
+/// diaries behind the visible day.
+const int kPrefetchDayCap = 366;
 
 /// Server fields only, and the live path's ONE parse site (Brief 12).
 ///

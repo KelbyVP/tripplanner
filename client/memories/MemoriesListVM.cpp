@@ -188,6 +188,8 @@ void MemoriesListVM::rebuild()
     // A capture that lands changes what is still to send, so the space line
     // re-answers with the rows the index now holds.
     emit m_owner.driveChanged();
+    m_owner.m_people.rebuildCandidates();
+    m_owner.m_studio.syncAll();
     if (trashCount() == 0 && m_owner.m_trashOpen) {
         m_owner.m_trashOpen = false;
         emit m_owner.trashOpenChanged();

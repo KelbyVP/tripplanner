@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Window
 import QtTest
 import TripPlanner.Pack
 import TripPlanner.Skin
@@ -15,6 +16,18 @@ TestCase {
         PackScreen {
             width: 400
             height: 700
+        }
+    }
+
+    Component {
+        id: hosted
+        Window {
+            width: 400
+            height: 700
+            visible: true
+            PackScreen {
+                anchors.fill: parent
+            }
         }
     }
 
@@ -51,5 +64,39 @@ TestCase {
         var list = findNamed(item, "packList")
         verify(list)
         compare(list.model, Pack.lines)
+    }
+
+    function test_offline_plan_and_why_tap_when_editable() {
+        var w = createTemporaryObject(hosted, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        var item = w.contentItem.children[0]
+        verify(item)
+
+        var genBtn = findNamed(item, "packGenerateEmptyBtn")
+        verify(genBtn)
+        mouseClick(genBtn, genBtn.width / 2, genBtn.height / 2)
+        waitForRendering(w.contentItem)
+
+        compare(Pack.isEmpty, false)
+        compare(Pack.canEdit, true)
+
+        var whyTap = findNamed(item, "packWhyTap0")
+        verify(whyTap)
+        mouseClick(whyTap, whyTap.width / 2, whyTap.height / 2)
+        verify(Pack.whyLead.length > 0)
+        Pack.closeWhy()
+        compare(Pack.whyLead, "")
+
+        // Clean up generated items so singleton returns to empty at rest
+        var ids = []
+        var count = Pack.lines.rowCount()
+        for (var i = 0; i < count; ++i) {
+            var idx = Pack.lines.index(i, 0)
+            ids.push(Pack.lines.data(idx, 257))
+        }
+        for (var j = 0; j < ids.length; ++j)
+            Pack.removeCustomItem(String(ids[j]))
+        compare(Pack.isEmpty, true)
     }
 }

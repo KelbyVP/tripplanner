@@ -12,6 +12,7 @@
 #include "money/MoneyViewModel.h"
 #include "TodayViewModel.h"
 #include "capture/CaptureController.h"
+#include "capture/CaptureIndex.h"
 #include "backup/DriveBackupController.h"
 #include "memories/MemoriesViewModel.h"
 #include "store/FileKeyValueStore.h"
@@ -48,6 +49,8 @@ struct SessionGraph {
     QPointer<MoneyViewModel> money;
     QPointer<MemoriesViewModel> memories;
     QPointer<FrameViewModel> frame;
+    QMetaObject::Connection frameScopeConn;
+    QMetaObject::Connection sessionScopeConn;
     QMetaObject::Connection memoriesConn;
     QMetaObject::Connection memoriesRecentConn;
     QMetaObject::Connection memoriesFaceConn;
@@ -81,11 +84,32 @@ void pointFrameAt(ArtworkSession *session)
 {
     if (!graph().frame)
         return;
+    if (graph().frameScopeConn)
+        QObject::disconnect(graph().frameScopeConn);
+    if (graph().sessionScopeConn)
+        QObject::disconnect(graph().sessionScopeConn);
     // The frame names the trip the screens are painting, and on this build that
     // is the design fixture. Leave-by resolves the same way and for the same
     // reason; Ports does not, because its empty plate is the K8 answer.
     graph().frame->setTripRepository(session ? session->tripRepository()
                                        : FixtureRepository::instance());
+    if (!session) {
+        graph().frame->setAvailableScopes(QVariantList());
+        return;
+    }
+    graph().frame->setAvailableScopes(session->availableWriteScopes());
+    graph().sessionScopeConn = QObject::connect(
+        session, &ArtworkSession::availableScopesChanged, graph().frame, []() {
+            if (!graph().frame || !graph().session)
+                return;
+            graph().frame->setAvailableScopes(graph().session->availableWriteScopes());
+        });
+    graph().frameScopeConn = QObject::connect(
+        graph().frame, &FrameViewModel::writeScopeSelected, session,
+        [](const QString &scopeId) {
+            if (graph().session)
+                graph().session->setActiveWriteScope(scopeId);
+        });
 }
 
 // The Drive backup composition root. The references live HERE, in a .cpp the
@@ -474,10 +498,17 @@ void ArtworkSession::attachTo(ScreeningViewModel *viewModel)
 {
     if (!viewModel)
         return;
-    // Brief 19 K10 and K11. Screening is a device-local read of the device's
-    // own capture index: no channel, no repository, nothing that arrives over
-    // the wire and nothing that goes back. There is therefore no session state
-    // to re-point when a session is destroyed, and this holds no pointer.
+    // Brief 19 K10 and K11. Screening reads this device's capture index. It
+    // opens no channel and no repository. Approve still has to write the share
+    // onto that ledger, or the click lives only in memory and clear() drops it.
+    ScreeningViewModel::setSharePersistHook(
+        [](ICaptureCatalog *catalog, const QString &id, const QString &targetScope, bool shared) {
+            auto *index = dynamic_cast<CaptureIndex *>(catalog);
+            if (!index)
+                return false;
+            return shared ? index->promoteShared(id, targetScope)
+                          : index->revokeShared(id);
+        });
     auto *cap = CaptureController::instance();
     cap->ensureProduction();
     viewModel->setIndex(cap->index());

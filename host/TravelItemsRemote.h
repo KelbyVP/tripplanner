@@ -24,17 +24,15 @@ public:
     void setTransport(IAssetTransport *transport);
     void setLoginPool(AssetLoginPool *pool);
     void setBaseUrl(const QString &baseUrl);
+    QString baseUrl() const { return m_baseUrl; }
+    void setDeviceId(const QString &deviceId);
+    QString deviceId() const;
     void setIdentity(const QString &email, const QString &password);
     void setBearerFallback(std::function<QString()> fn);
     void setScopeId(const QString &scopeId);
-    /// Scope for a create when the item and the override are both empty.
-    /// `date` is the item date, YYYY-MM-DD. An empty result fails the create
-    /// before any request.
     void setIdentityScope(std::function<QString(const QString &date)> source);
     void setTripId(const QString &tripId);
     QString tripId() const { return m_tripId; }
-    /// Full records URL. Tests point this at a local server; an empty value
-    /// means the base URL's trip_items collection.
     void setRecordsUrlOverride(const QString &recordsUrl);
 
     bool hasEndpoint() const;
@@ -52,9 +50,11 @@ private:
     AssetLoginPool *m_pool{nullptr};
     std::unique_ptr<AssetReplyRouter> m_router;
     QString m_baseUrl;
+    QString m_deviceId;
     QString m_email;
     QString m_password;
     QString m_scopeId;
+    QString m_refreshedBearer;
     std::function<QString()> m_bearerFallback;
     std::function<QString(const QString &date)> m_identityScope;
     QString m_tripId{QStringLiteral("escape-2026")};

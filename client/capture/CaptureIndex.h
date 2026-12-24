@@ -12,6 +12,7 @@
 #include <QString>
 #include <QVector>
 
+#include <mutex>
 #include <optional>
 
 constexpr int kCaptionMaxChars = 500;
@@ -88,6 +89,17 @@ public:
     virtual int purgeExpired() = 0;
     virtual bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) = 0;
     virtual bool canPromote(const QString &id) const = 0;
+    virtual bool promoteShared(const QString &id, const QString &targetScope)
+    {
+        Q_UNUSED(id);
+        Q_UNUSED(targetScope);
+        return false;
+    }
+    virtual bool revokeShared(const QString &id)
+    {
+        Q_UNUSED(id);
+        return false;
+    }
     QString mediaRoot() const override { return {}; }
     virtual bool isProtected(const QString &) const { return false; }
     virtual QVector<QJsonObject> tombstones() const { return {}; }
@@ -129,6 +141,8 @@ public:
     int purgeExpired() override;
     bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) override;
     bool canPromote(const QString &id) const override;
+    bool promoteShared(const QString &id, const QString &targetScope) override;
+    bool revokeShared(const QString &id) override;
     QString mediaRoot() const override;
     bool isProtected(const QString &id) const override;
     QVector<QJsonObject> tombstones() const override;
@@ -143,6 +157,7 @@ private:
     void recoverUnmatched() const;
     QString mediaAbsolute(const QString &relative) const;
 
+    mutable std::recursive_mutex m_mutex;
     QString m_root;
     IPlatformServices &m_platform;
     QDateTime m_nowOverride;

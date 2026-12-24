@@ -162,7 +162,7 @@ void PackChannel::ensurePack()
 {
     if (!m_owner->m_descriptor.pack.plansUrl)
         return;
-    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_tripId.isEmpty() || m_owner->m_password.isEmpty()
+    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_tripId.isEmpty() || !m_owner->hasCredentials()
         || !m_owner->m_descriptor.pack.emailAllowed || !m_owner->m_descriptor.pack.emailAllowed(m_owner->m_email)) {
         m_owner->m_packPlans = QJsonArray();
         m_owner->m_packTravelerId.clear();

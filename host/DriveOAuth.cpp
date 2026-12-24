@@ -13,9 +13,6 @@
 
 namespace {
 
-// Google's installed-app convention: the redirect scheme is the client id
-// reversed, and the path is the one the Android manifest's VIEW intent-filter
-// answers. One spelling, shared by the consent URL and by the redirect parse.
 const char kRedirectPath[] = ":/oauth2redirect";
 
 } // namespace
@@ -42,17 +39,23 @@ QString driveRedirectUri(const QString &clientId)
     return labels.join(QLatin1Char('.')) + QLatin1String(kRedirectPath);
 }
 
+QString driveLoopbackRedirectUri(quint16 port)
+{
+    QUrl loopback;
+    loopback.setScheme(QStringLiteral("http"));
+    loopback.setHost(QStringLiteral("127.0.0.1"));
+    if (port > 0)
+        loopback.setPort(static_cast<int>(port));
+    loopback.setPath(QStringLiteral("/oauth2redirect"));
+    return loopback.toString();
+}
+
 DriveRedirectDecision driveParseRedirect(const QString &url,
                                          const QString &expectedState)
 {
     DriveRedirectDecision decision;
     const QUrlQuery query{QUrl(url)};
 
-    // The state check comes first: an answer that is not the answer to this
-    // consent is refused with its code unread, whoever sent it. Only then is
-    // an error answer the traveler's own no, named as Google named it.
-    // FullyDecoded: Google returns the code percent-encoded - 4%2F... - and
-    // the exchange posts the code itself, not its encoding.
     if (query.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded)
         != expectedState) {
         decision.refusal = QStringLiteral("state_mismatch");
@@ -78,12 +81,15 @@ DriveRedirectDecision driveParseRedirect(const QString &url,
 QByteArray driveTokenRequestBody(const QString &code,
                                  const QString &codeVerifier,
                                  const QString &clientId,
-                                 const QString &redirectUri)
+                                 const QString &redirectUri,
+                                 const QString &clientSecret)
 {
     QUrlQuery form;
     form.addQueryItem(QStringLiteral("grant_type"),
                       QStringLiteral("authorization_code"));
     form.addQueryItem(QStringLiteral("client_id"), clientId);
+    if (!clientSecret.trimmed().isEmpty())
+        form.addQueryItem(QStringLiteral("client_secret"), clientSecret.trimmed());
     form.addQueryItem(QStringLiteral("redirect_uri"), redirectUri);
     form.addQueryItem(QStringLiteral("code"), code);
     form.addQueryItem(QStringLiteral("code_verifier"), codeVerifier);
@@ -91,12 +97,15 @@ QByteArray driveTokenRequestBody(const QString &code,
 }
 
 QByteArray driveRefreshRequestBody(const QString &refreshToken,
-                                   const QString &clientId)
+                                   const QString &clientId,
+                                   const QString &clientSecret)
 {
     QUrlQuery form;
     form.addQueryItem(QStringLiteral("grant_type"),
                       QStringLiteral("refresh_token"));
     form.addQueryItem(QStringLiteral("client_id"), clientId);
+    if (!clientSecret.trimmed().isEmpty())
+        form.addQueryItem(QStringLiteral("client_secret"), clientSecret.trimmed());
     form.addQueryItem(QStringLiteral("refresh_token"), refreshToken);
     return form.query(QUrl::FullyEncoded).toUtf8();
 }
@@ -158,8 +167,6 @@ DriveParsedToken driveParseTokenResponse(const QByteArray &json, bool refresh)
             parsed.refusal = QStringLiteral("bad_scope");
             return parsed;
         }
-        // Missing scope is accepted only on a refresh, which kept the
-        // consent's drive.file scope.
     }
 
     parsed.ok = true;

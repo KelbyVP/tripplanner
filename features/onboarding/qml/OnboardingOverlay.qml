@@ -8,20 +8,19 @@ Rectangle {
     id: root
     color: Skin.frameGround
     visible: opacity > 0
-    opacity: Onboarding.isOnboarded ? 0.0 : 1.0
+    opacity: (Onboarding.isOnboarded && !Onboarding.needsBackupDecision) ? 0.0 : 1.0
 
     Behavior on opacity {
         NumberAnimation { duration: 350; easing.type: Easing.InOutQuad }
     }
 
-    // Capture all clicks so user cannot interact with shell behind
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
         preventStealing: true
     }
 
-    property bool showCodeInput: false
+    property bool showServerField: false
 
     Flickable {
         anchors.fill: parent
@@ -33,13 +32,12 @@ Rectangle {
             id: contentColumn
             width: Math.min(parent.width - 40, 420)
             anchors.centerIn: parent
-            spacing: 20
+            spacing: 18
 
             Item {
-                Layout.preferredHeight: 16
+                Layout.preferredHeight: 12
             }
 
-            // App Brand Header
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 6
@@ -55,9 +53,11 @@ Rectangle {
                 }
 
                 Text {
-                    text: "Norwegian Escape & Journey"
+                    text: Onboarding.needsBackupDecision
+                          ? "Step 2: Offsite Media Backup"
+                          : "Private Trip Companion"
                     font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(15)
+                    font.pixelSize: Theme.sp(14)
                     color: Skin.frameStatusInk
                     horizontalAlignment: Text.AlignHCenter
                     Layout.fillWidth: true
@@ -71,161 +71,140 @@ Rectangle {
                 opacity: 0.6
             }
 
-            // Prompt
+            // Step 1: First-Run Invite Redemption
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 4
+                spacing: 12
+                visible: !Onboarding.needsBackupDecision
 
                 Text {
-                    text: "Who is using this phone?"
+                    text: "Enter your name and 4-word invite code"
                     font.family: Skin.fontSerif
-                    font.pixelSize: Theme.sp(22)
+                    font.pixelSize: Theme.sp(20)
                     font.weight: Font.DemiBold
                     color: Skin.frameInk
-                    horizontalAlignment: Text.AlignHCenter
-                    Layout.fillWidth: true
-                }
-
-                Text {
-                    text: "Tap your name to load your personalized itinerary and wardrobe"
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(13)
-                    color: Skin.frameStatusInk
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
                 }
-            }
 
-            // 4 Traveler Cards Grid
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                rowSpacing: 12
-                columnSpacing: 12
-
-                Repeater {
-                    model: Onboarding.availableTravelers
-
-                    delegate: Rectangle {
-                        id: card
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 90
-                        radius: 14
-                        color: cardMouse.pressed ? Skin.shellSurround : Skin.shellSurroundPhone
-                        border.color: cardMouse.containsMouse ? Skin.frameInk : Skin.shellEdge
-                        border.width: cardMouse.containsMouse ? 2 : 1
-
-                        Behavior on border.color {
-                            ColorAnimation { duration: 150 }
-                        }
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: 12
-                            spacing: 4
-
-                            Text {
-                                text: card.modelData.name
-                                font.family: Skin.fontSerif
-                                font.pixelSize: Theme.sp(20)
-                                font.weight: Font.Bold
-                                color: Skin.frameInk
-                                horizontalAlignment: Text.AlignHCenter
-                                Layout.fillWidth: true
-                            }
-
-                            Text {
-                                text: card.modelData.device
-                                font.family: Skin.fontSans
-                                font.pixelSize: Theme.sp(12)
-                                color: Skin.frameStatusInk
-                                horizontalAlignment: Text.AlignHCenter
-                                Layout.fillWidth: true
-                            }
-                        }
-
-                        MouseArea {
-                            id: cardMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                Onboarding.selectTraveler(card.modelData.key)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Or Manual Invite Code Option
-            Item {
-                Layout.preferredHeight: 8
-            }
-
-            Text {
-                text: root.showCodeInput ? "▲ Hide invite code" : "▼ Have a 4-word invite code?"
-                font.family: Skin.fontSans
-                font.pixelSize: Theme.sp(13)
-                font.weight: Font.Medium
-                color: Skin.frameInk
-                horizontalAlignment: Text.AlignHCenter
-                Layout.fillWidth: true
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.showCodeInput = !root.showCodeInput
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 10
-                visible: root.showCodeInput
-
-                Rectangle {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 48
-                    radius: 8
-                    color: Skin.shellSurround
-                    border.color: codeInput.activeFocus ? Skin.frameInk : Skin.shellEdge
-                    border.width: 1
+                    spacing: 4
 
-                    TextInput {
-                        id: codeInput
-                        anchors.fill: parent
-                        anchors.margins: 10
+                    Text {
+                        text: "Traveler Name"
                         font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(14)
-                        color: Skin.frameInk
-                        verticalAlignment: TextInput.AlignVCenter
-                        selectByMouse: true
+                        font.pixelSize: Theme.sp(12)
+                        font.weight: Font.Medium
+                        color: Skin.frameStatusInk
+                    }
 
-                        Text {
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 46
+                        radius: 8
+                        color: Skin.shellSurround
+                        border.color: nameInput.activeFocus ? Skin.frameInk : Skin.shellEdge
+                        border.width: 1
+
+                        TextInput {
+                            id: nameInput
                             anchors.fill: parent
-                            verticalAlignment: Text.AlignVCenter
-                            text: "word1-word2-word3-word4"
+                            anchors.margins: 10
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(14)
-                            color: Skin.frameStatusInk
-                            opacity: 0.5
-                            visible: !codeInput.text && !codeInput.activeFocus
+                            color: Skin.frameInk
+                            verticalAlignment: TextInput.AlignVCenter
+                            selectByMouse: true
+                            onTextChanged: Onboarding.pendingName = text
+
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                text: "Your first name"
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(14)
+                                color: Skin.frameStatusInk
+                                opacity: 0.5
+                                visible: !nameInput.text && !nameInput.activeFocus
+                            }
                         }
                     }
                 }
 
-                Button {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 44
-                    text: Onboarding.inFlight ? "Connecting..." : "Redeem Invite Code"
-                    enabled: !Onboarding.inFlight && codeInput.text.trim().length > 0
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(14)
-                    font.weight: Font.SemiBold
-                    onClicked: {
-                        Onboarding.redeemCode(codeInput.text)
+                    spacing: 4
+
+                    Text {
+                        text: "4-Word Invite Code"
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(12)
+                        font.weight: Font.Medium
+                        color: Skin.frameStatusInk
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 46
+                        radius: 8
+                        color: Skin.shellSurround
+                        border.color: codeInput.activeFocus ? Skin.frameInk : Skin.shellEdge
+                        border.width: 1
+
+                        TextInput {
+                            id: codeInput
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(14)
+                            color: Skin.frameInk
+                            verticalAlignment: TextInput.AlignVCenter
+                            selectByMouse: true
+
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                text: "word1-word2-word3-word4"
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(14)
+                                color: Skin.frameStatusInk
+                                opacity: 0.5
+                                visible: !codeInput.text && !codeInput.activeFocus
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: redeemButton
+                    readonly property bool ready: !Onboarding.inFlight && codeInput.text.trim().length > 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 46
+                    radius: 8
+                    color: ready ? Skin.actionButtonOn : Skin.actionButtonOff
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: Onboarding.inFlight ? "Connecting..." : "Redeem Invite Code"
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(14)
+                        font.weight: Font.DemiBold
+                        color: redeemButton.ready ? Skin.actionButtonOnText : Skin.actionButtonOffText
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: redeemButton.ready
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            Onboarding.redeemCode(
+                                nameInput.text,
+                                codeInput.text,
+                                root.showServerField ? serverInput.text : ""
+                            )
+                        }
                     }
                 }
 
@@ -238,6 +217,165 @@ Rectangle {
                     wrapMode: Text.WordWrap
                     horizontalAlignment: Text.AlignHCenter
                     Layout.fillWidth: true
+                }
+
+                Text {
+                    text: root.showServerField ? "Hide server address" : "Server address"
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                    font.weight: Font.Medium
+                    color: Skin.frameStatusInk
+                    horizontalAlignment: Text.AlignHCenter
+                    Layout.fillWidth: true
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.showServerField = !root.showServerField
+                    }
+                }
+
+                Rectangle {
+                    visible: root.showServerField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 42
+                    radius: 8
+                    color: Skin.shellSurround
+                    border.color: serverInput.activeFocus ? Skin.frameInk : Skin.shellEdge
+                    border.width: 1
+
+                    TextInput {
+                        id: serverInput
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        text: Onboarding.serverUrl
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(13)
+                        color: Skin.frameInk
+                        verticalAlignment: TextInput.AlignVCenter
+                        selectByMouse: true
+                        onEditingFinished: Onboarding.serverUrl = text
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 1
+                    Layout.topMargin: 4
+                    color: Skin.shellEdge
+                    opacity: 0.4
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 40
+                    radius: 8
+                    color: Skin.shellSurroundPhone
+                    border.color: Skin.shellEdge
+                    border.width: 1
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Explore offline sample trip"
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(13)
+                        font.weight: Font.Medium
+                        color: Skin.frameInk
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !Onboarding.inFlight
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Onboarding.exploreOfflineSampleTrip(nameInput.text)
+                    }
+                }
+            }
+
+            // Step 2: Post-Redemption Google Drive Backup Offer (app-spec 3.5)
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 14
+                visible: Onboarding.needsBackupDecision
+
+                Text {
+                    text: "Back up photos, videos, and voice notes from this trip to your own Google Drive."
+                    font.family: Skin.fontSerif
+                    font.pixelSize: Theme.sp(18)
+                    font.weight: Font.Medium
+                    color: Skin.frameInk
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+
+                Text {
+                    text: "Declining leaves no offsite copy; your media stays on this device."
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(13)
+                    color: Skin.frameStatusInk
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+
+                Text {
+                    text: Onboarding.backupStatusMessage
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(12)
+                    color: Skin.penRed
+                    visible: text.length > 0
+                    wrapMode: Text.WordWrap
+                    horizontalAlignment: Text.AlignHCenter
+                    Layout.fillWidth: true
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 46
+                    radius: 8
+                    color: Onboarding.backupInFlight ? Skin.actionButtonOff : Skin.actionButtonOn
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: Onboarding.backupInFlight ? "Opening Google Drive..." : "Connect Google Drive"
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(14)
+                        font.weight: Font.DemiBold
+                        color: Onboarding.backupInFlight ? Skin.actionButtonOffText : Skin.actionButtonOnText
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !Onboarding.backupInFlight
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Onboarding.connectGoogleDrive()
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 42
+                    radius: 8
+                    color: Skin.shellSurroundPhone
+                    border.color: Skin.shellEdge
+                    border.width: 1
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Not now"
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(14)
+                        font.weight: Font.Medium
+                        color: Skin.frameInk
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !Onboarding.backupInFlight
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Onboarding.declineGoogleDrive()
+                    }
                 }
             }
 

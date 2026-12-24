@@ -7,6 +7,9 @@ import TripPlanner.LeaveBy
 Item {
     id: leave
     objectName: "leaveByScreen"
+    property bool subtractionExpanded: true
+    focus: true
+    Keys.onEscapePressed: leave.backRequested()
     signal backRequested()
 
     Rectangle {
@@ -287,7 +290,127 @@ Item {
                         color: Skin.rule
                     }
 
-                    // Step-by-step Subtraction Breakdown
+                    // Mode (Walk / Taxi) and Personal Buffer (-5m / +5m) controls
+                    Row {
+                        objectName: "leaveByControlsRow"
+                        width: parent.width
+                        spacing: 8
+                        visible: LeaveBy.hasLeaveBy
+
+                        Rectangle {
+                            objectName: "leaveByWalkMode"
+                            width: walkText.implicitWidth + 20
+                            height: Math.max(32, Math.ceil(Theme.sp(26)))
+                            radius: 6
+                            color: LeaveBy.currentMode !== "taxi"
+                                ? Skin.tabChoiceOn : Skin.tabChoiceOff
+                            border.color: Skin.rule
+                            border.width: 1
+
+                            Text {
+                                id: walkText
+                                anchors.centerIn: parent
+                                text: LeaveBy.walkModeLabel
+                                color: LeaveBy.currentMode !== "taxi"
+                                    ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(12)
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: LeaveBy.chooseMode("walk")
+                            }
+                        }
+
+                        Rectangle {
+                            objectName: "leaveByTaxiMode"
+                            width: taxiText.implicitWidth + 20
+                            height: Math.max(32, Math.ceil(Theme.sp(26)))
+                            radius: 6
+                            color: LeaveBy.currentMode === "taxi"
+                                ? Skin.tabChoiceOn : Skin.tabChoiceOff
+                            border.color: Skin.rule
+                            border.width: 1
+
+                            Text {
+                                id: taxiText
+                                anchors.centerIn: parent
+                                text: LeaveBy.taxiModeLabel
+                                color: LeaveBy.currentMode === "taxi"
+                                    ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(12)
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: LeaveBy.chooseMode("taxi")
+                            }
+                        }
+
+                        Rectangle {
+                            objectName: "leaveByBufferMinus"
+                            width: minusText.implicitWidth + 16
+                            height: Math.max(32, Math.ceil(Theme.sp(26)))
+                            radius: 6
+                            color: Skin.tabChoiceOff
+                            border.color: Skin.rule
+                            border.width: 1
+
+                            Text {
+                                id: minusText
+                                anchors.centerIn: parent
+                                text: LeaveBy.bufferMinusLabel
+                                color: Skin.ink
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(12)
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: LeaveBy.adjustBuffer(-5)
+                            }
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: LeaveBy.bufferValueLine
+                            color: Skin.muted
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(12)
+                        }
+
+                        Rectangle {
+                            objectName: "leaveByBufferPlus"
+                            width: plusText.implicitWidth + 16
+                            height: Math.max(32, Math.ceil(Theme.sp(26)))
+                            radius: 6
+                            color: Skin.tabChoiceOff
+                            border.color: Skin.rule
+                            border.width: 1
+
+                            Text {
+                                id: plusText
+                                anchors.centerIn: parent
+                                text: LeaveBy.bufferPlusLabel
+                                color: Skin.ink
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(12)
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: LeaveBy.adjustBuffer(5)
+                            }
+                        }
+                    }
+
+                    // Step-by-step Subtraction Breakdown (? toggle)
                     Column {
                         width: parent.width
                         spacing: 6
@@ -296,45 +419,68 @@ Item {
                             width: parent.width
                             spacing: 6
 
-                            Text {
-                                text: LeaveBy.subtractionLabel
-                                color: Skin.penRed
-                                font.family: Skin.fontSans
-                                font.pixelSize: Theme.sp(12)
-                                font.weight: Font.Bold
+                            Rectangle {
+                                objectName: "leaveBySubtractionToggle"
+                                width: Math.max(24, Math.ceil(Theme.sp(22)))
+                                height: Math.max(24, Math.ceil(Theme.sp(22)))
+                                radius: height / 2
+                                color: Skin.tabChoiceOff
+                                border.color: Skin.penRed
+                                border.width: 1
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: LeaveBy.subtractionLabel
+                                    color: Skin.penRed
+                                    font.family: Skin.fontSans
+                                    font.pixelSize: Theme.sp(12)
+                                    font.weight: Font.Bold
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -6
+                                    onClicked: leave.subtractionExpanded = !leave.subtractionExpanded
+                                }
                             }
                         }
 
-                        Repeater {
-                            id: subRepeater
-                            objectName: "subtractionRows"
-                            model: LeaveBy.subtractionRows
-                            delegate: Item {
-                                id: subRow
-                                required property string label
-                                required property string text
-                                required property int index
+                        Column {
+                            width: parent.width
+                            spacing: 4
+                            visible: leave.subtractionExpanded
 
-                                width: cardCol.width - 36
-                                height: 20
+                            Repeater {
+                                id: subRepeater
+                                objectName: "subtractionRows"
+                                model: LeaveBy.subtractionRows
+                                delegate: Item {
+                                    id: subRow
+                                    required property string label
+                                    required property string text
+                                    required property int index
 
-                                Text {
-                                    anchors.left: parent.left
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: subRow.label
-                                    color: Skin.muted
-                                    font.family: Skin.fontSans
-                                    font.pixelSize: Theme.sp(12)
-                                    font.weight: subRow.index === 3 ? Font.Bold : Font.Normal
-                                }
-                                Text {
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: subRow.text
-                                    color: Skin.ink
-                                    font.family: Skin.fontSans
-                                    font.pixelSize: Theme.sp(12)
-                                    font.weight: subRow.index === 3 ? Font.Bold : Font.DemiBold
+                                    width: cardCol.width - 36
+                                    height: Math.max(20, Math.ceil(Theme.sp(18)))
+
+                                    Text {
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: subRow.label
+                                        color: Skin.muted
+                                        font.family: Skin.fontSans
+                                        font.pixelSize: Theme.sp(12)
+                                        font.weight: subRow.index === 3 ? Font.Bold : Font.Normal
+                                    }
+                                    Text {
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: subRow.text
+                                        color: Skin.ink
+                                        font.family: Skin.fontSans
+                                        font.pixelSize: Theme.sp(12)
+                                        font.weight: subRow.index === 3 ? Font.Bold : Font.DemiBold
+                                    }
                                 }
                             }
                         }
@@ -370,15 +516,18 @@ Item {
                         }
                         Rectangle {
                             id: track
+                            objectName: "leaveBySlackBar"
                             width: parent.width
-                            height: 6
-                            radius: 3
+                            height: 8
+                            radius: 4
                             color: Skin.rule
                             Rectangle {
-                                width: track.width * LeaveBy.journeyProgress
+                                width: track.width * (LeaveBy.journeyProgress > 0
+                                    ? LeaveBy.journeyProgress
+                                    : LeaveBy.slackDrainFraction)
                                 height: parent.height
-                                radius: 3
-                                color: Skin.ink
+                                radius: 4
+                                color: LeaveBy.borderColor
                             }
                         }
                         Text {
@@ -393,7 +542,7 @@ Item {
                     Rectangle {
                         objectName: "leaveByPrimaryAction"
                         width: parent.width
-                        height: 42
+                        height: Math.max(42, Math.ceil(Theme.sp(38)))
                         radius: Skin.radiusCard
                         color: LeaveBy.borderColor
 
@@ -404,6 +553,11 @@ Item {
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(14)
                             font.weight: Font.Bold
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: LeaveBy.triggerPrimaryAction()
                         }
                     }
                 }
@@ -467,12 +621,12 @@ Item {
                 }
             }
 
-            // Group Share Action Row
+            // Group Share Action Row (hidden on read-only desktop without camera or demo override)
             Column {
                 id: shareCol
                 x: Theme.leaveByCardInset
                 width: parent.width - 2 * Theme.leaveByCardInset
-                visible: LeaveBy.hasLeaveBy
+                visible: LeaveBy.hasLeaveBy && (Platform.hasCamera || LeaveBy.hasDemoOverride)
                 spacing: 6
 
                 component ShareSlot: Rectangle {

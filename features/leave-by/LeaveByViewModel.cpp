@@ -220,7 +220,8 @@ QDateTime LeaveByViewModel::nowLocal() const
 LeaveBySnapshot LeaveByViewModel::compute()
 {
     return LeaveByService::compute(m_repo, m_cache, m_notifier, m_bufferMin, m_mode,
-                                   m_demoActive, nowUtc(), nowLocal(), m_lastWrittenHash);
+                                   m_demoActive, nowUtc(), nowLocal(), m_lastWrittenHash,
+                                   m_location);
 }
 
 void LeaveByViewModel::recompute()
@@ -618,6 +619,70 @@ void LeaveByViewModel::setMode(const QString &mode)
 {
     m_mode = mode;
     recompute();
+}
+
+QString LeaveByViewModel::walkModeLabel() const
+{
+    return QStringLiteral("Walk");
+}
+
+QString LeaveByViewModel::taxiModeLabel() const
+{
+    return QStringLiteral("Taxi");
+}
+
+QString LeaveByViewModel::bufferMinusLabel() const
+{
+    return QString(QChar(0x2212)) + QStringLiteral("5m");
+}
+
+QString LeaveByViewModel::bufferPlusLabel() const
+{
+    return QStringLiteral("+5m");
+}
+
+QString LeaveByViewModel::bufferValueLine() const
+{
+    return QStringLiteral("%1m buffer").arg(m_bufferMin);
+}
+
+double LeaveByViewModel::slackDrainFraction() const
+{
+    if (!m_snapshot.hasLeaveBy)
+        return 0.0;
+    if (!m_snapshot.slackLive && !m_demoActive)
+        return 1.0;
+    const int span = kCalmFromMin * 2;
+    if (span <= 0)
+        return 0.0;
+    return qBound(0.0, double(effectiveSlack()) / double(span), 1.0);
+}
+
+void LeaveByViewModel::chooseMode(const QString &mode)
+{
+    if (mode != QLatin1String("walk") && mode != QLatin1String("taxi"))
+        return;
+    if (m_mode == mode)
+        return;
+    setMode(mode);
+    emit fixtureChanged();
+}
+
+void LeaveByViewModel::adjustBuffer(int deltaMinutes)
+{
+    const int next = qBound(0, m_bufferMin + deltaMinutes, 120);
+    if (next == m_bufferMin)
+        return;
+    setBufferMinutes(next);
+    emit fixtureChanged();
+}
+
+void LeaveByViewModel::triggerPrimaryAction()
+{
+    if (borderState() == QLatin1String("alert") && m_mode != QLatin1String("taxi"))
+        chooseMode(QStringLiteral("taxi"));
+    if (m_repo && (configuredForAServer() || m_demoActive))
+        shareStatus(QStringLiteral("heading_back"));
 }
 
 void LeaveByViewModel::setClock(const IClock &clock)

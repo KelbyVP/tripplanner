@@ -8,21 +8,40 @@
  */
 import { getProvider } from "./intown-providers/index.mjs"
 import {
+  eligibleOptionRows,
+  hydrateOptionTravelerTags,
+  needsInterestHydration,
   parseIntownWorkerFlags,
   processQueue,
   readReasonRule,
   shouldContinueLoop,
 } from "./intown-worker-lib.mjs"
-import { logQueueResult, runCli, runWorkerMain } from "./artwork-cli-bootstrap.mjs"
+import {
+  connectAdminOrWorker,
+  logQueueResult,
+  runCli,
+  runWorkerMain,
+} from "./artwork-cli-bootstrap.mjs"
 
 export async function runPass(flags, got, pb, opts = {}) {
-  const rows = await pb.collection("intown_options").getFullList()
+  const allRows = await pb.collection("intown_options").getFullList()
+  let rows = eligibleOptionRows(allRows, Boolean(flags && flags.force))
+  if (needsInterestHydration(rows)) {
+    let interests = []
+    try {
+      interests = await pb.collection("intown_interests").getFullList()
+    } catch {
+      interests = []
+    }
+    rows = hydrateOptionTravelerTags(rows, interests)
+  }
   const rule = opts.rule || readReasonRule(opts.packPath)
   const result = await processQueue({
     rows,
     provider: { id: got.id, generate: got.generate },
     maxOptions: flags.maxOptions,
     hold: flags.hold,
+    force: Boolean(flags && flags.force),
     rule,
     updateRow: async (id, patch) => {
       await pb.collection("intown_options").update(id, patch)
@@ -40,6 +59,7 @@ export function startIntownWorker(argv, seams) {
     getProvider,
     shouldContinueLoop,
     runPass,
+    connect: connectAdminOrWorker,
     ...(seams || {}),
   })
 }

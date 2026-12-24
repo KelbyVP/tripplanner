@@ -1,4 +1,5 @@
 #include "memories/MemoryOverlayState.h"
+#include "memories/MediaPurgeService.h"
 #include "memories/MemoriesViewModel.h"
 
 void MemoryOverlayState::confirmTrashSelected()
@@ -10,6 +11,7 @@ void MemoryOverlayState::confirmTrashSelected()
     m_owner.m_index->confirmTrash(m_owner.m_selectedId);
     m_owner.m_confirmOpen = false;
     emit m_owner.confirmOpenChanged();
+    emit m_owner.purgeChanged();
     m_owner.m_detail.clearSelection();
     m_owner.m_list.rebuild();
 }
@@ -41,18 +43,21 @@ void MemoryOverlayState::openConfirm()
 {
     m_owner.m_confirmOpen = true;
     emit m_owner.confirmOpenChanged();
+    emit m_owner.purgeChanged();
 }
 
 void MemoryOverlayState::closeConfirm()
 {
     m_owner.m_confirmOpen = false;
     emit m_owner.confirmOpenChanged();
+    emit m_owner.purgeChanged();
 }
 
 void MemoryOverlayState::openSearch()
 {
     if (m_owner.m_trayOpen)
         m_owner.m_review.closeTray();
+    m_owner.m_people.rebuildCandidates();
     m_owner.m_searchOpen = true;
     emit m_owner.searchOpenChanged();
 }
@@ -63,4 +68,13 @@ void MemoryOverlayState::closeSearch()
         return;
     m_owner.m_searchOpen = false;
     emit m_owner.searchOpenChanged();
+}
+
+QString MemoryOverlayState::trashWarningLine() const
+{
+    if (m_owner.m_selectedId.isEmpty() || !m_owner.m_trashLeaveLine.isEmpty())
+        return {};
+    if (MediaPurgeService::isScopeBackedUp(m_owner.m_drive, m_owner.m_scopeName))
+        return {};
+    return MediaPurgeService::manualTrashWarningText();
 }

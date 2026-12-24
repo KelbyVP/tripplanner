@@ -1,5 +1,85 @@
 #include "InTownVoteService.h"
+#include "JsonFileStore.h"
 #include "TasteProfileService.h"
+
+void InTownVoteService::setStoragePath(const QString &filePath, const QString &travelerId)
+{
+    m_storagePath = filePath;
+    if (!travelerId.trimmed().isEmpty())
+        m_activeTraveler = travelerId.trimmed();
+    loadFromDisk();
+}
+
+void InTownVoteService::switchTraveler(const QString &travelerId)
+{
+    const QString clean = travelerId.trimmed();
+    if (clean.isEmpty() || clean == m_activeTraveler)
+        return;
+    if (!m_activeTraveler.isEmpty())
+        m_byTraveler.insert(m_activeTraveler, toJson());
+    m_activeTraveler = clean;
+    fromJson(m_byTraveler.value(m_activeTraveler));
+}
+
+QHash<QString, InTownVoteMark> InTownVoteService::marksForTraveler(const QString &travelerId) const
+{
+    const QString clean = travelerId.trimmed();
+    if (clean.isEmpty() || clean == m_activeTraveler)
+        return m_marks;
+    InTownVoteService temp;
+    temp.fromJson(m_byTraveler.value(clean));
+    return temp.m_marks;
+}
+
+void InTownVoteService::setTravelerTopPick(const QString &travelerId, const QString &optionId)
+{
+    const QString clean = travelerId.trimmed();
+    if (clean.isEmpty() || optionId.trimmed().isEmpty())
+        return;
+    if (clean == m_activeTraveler) {
+        ensureUniqueRank(1, optionId);
+        setMark(optionId, QStringLiteral("up"), 1);
+        return;
+    }
+    InTownVoteService temp;
+    temp.fromJson(m_byTraveler.value(clean));
+    temp.ensureUniqueRank(1, optionId);
+    temp.setMark(optionId, QStringLiteral("up"), 1);
+    m_byTraveler.insert(clean, temp.toJson());
+    saveToDisk();
+}
+
+void InTownVoteService::loadFromDisk()
+{
+    m_byTraveler.clear();
+    if (m_storagePath.isEmpty())
+        return;
+    QJsonObject root;
+    if (!JsonFileStore::read(m_storagePath, &root))
+        return;
+    const QJsonObject travelers = root.value(QStringLiteral("travelers")).toObject();
+    for (auto it = travelers.constBegin(); it != travelers.constEnd(); ++it) {
+        if (it.value().isObject())
+            m_byTraveler.insert(it.key(), it.value().toObject());
+    }
+    if (!m_activeTraveler.isEmpty() && m_byTraveler.contains(m_activeTraveler))
+        fromJson(m_byTraveler.value(m_activeTraveler));
+}
+
+void InTownVoteService::saveToDisk()
+{
+    if (!m_activeTraveler.isEmpty())
+        m_byTraveler.insert(m_activeTraveler, toJson());
+    if (m_storagePath.isEmpty())
+        return;
+    QJsonObject travelers;
+    for (auto it = m_byTraveler.constBegin(); it != m_byTraveler.constEnd(); ++it)
+        travelers.insert(it.key(), it.value());
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), 1);
+    root.insert(QStringLiteral("travelers"), travelers);
+    JsonFileStore::write(m_storagePath, root);
+}
 
 void InTownVoteService::ensureUniqueRank(int rank, const QString &exemptOptionId)
 {
@@ -53,6 +133,7 @@ void InTownVoteService::setMark(const QString &optionId, const QString &mark, in
     m.mark = mark;
     m.rank = rank;
     m_marks.insert(optionId, m);
+    saveToDisk();
 }
 
 InTownVoteMark InTownVoteService::getMark(const QString &optionId) const

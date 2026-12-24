@@ -4,13 +4,39 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import TripPlanner.Skin
 
-// TP-13. Kind first (vocabulary pack), then name and dates.
+// TP-13. Kind first (vocabulary pack), then name and start/end dates.
 Rectangle {
     id: root
     objectName: "tripCreateSheet"
     color: Skin.frameGround
+    focus: true
+    Keys.onEscapePressed: TripGate.closeSheets()
 
     property string chosenKind: "cruise"
+
+    function syncFromGate() {
+        if (TripGate.isEditing) {
+            root.chosenKind = TripGate.editingTripKind
+            nameField.text = TripGate.editingTripName
+            startField.text = TripGate.editingTripStart
+            endField.text = TripGate.editingTripEnd
+        } else {
+            root.chosenKind = "cruise"
+            nameField.text = ""
+            startField.text = ""
+            endField.text = ""
+        }
+    }
+
+    Component.onCompleted: root.syncFromGate()
+
+    Connections {
+        target: TripGate
+        function onGateChanged() {
+            if (TripGate.createOpen)
+                root.syncFromGate()
+        }
+    }
 
     MouseArea {
         anchors.fill: parent
@@ -21,7 +47,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: Math.min(parent.height * 0.85, form.implicitHeight + Theme.sp(48))
+        height: Math.min(parent.height * 0.88, form.implicitHeight + Theme.sp(48))
         color: Skin.kraft
         radius: 12
 
@@ -34,7 +60,7 @@ Rectangle {
             spacing: Theme.sp(12)
 
             Text {
-                text: TripGate.newTripTitle
+                text: TripGate.isEditing ? TripGate.editTripTitle : TripGate.newTripTitle
                 font.family: Skin.fontSerif
                 font.pixelSize: Theme.sp(22)
                 color: Skin.ink
@@ -45,20 +71,23 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: Theme.sp(8)
                 Repeater {
-                    model: TripGate.kindOptions
+                    model: TripGate.createKindOptions
                     delegate: Rectangle {
                         required property var modelData
-                        width: Theme.sp(96)
+                        width: Math.max(Theme.sp(92), kindChipText.implicitWidth + 20)
                         height: Theme.sp(40)
                         radius: 4
-                        color: root.chosenKind === modelData.kind ? Skin.actionButtonOn : Skin.captureButton
+                        color: root.chosenKind === modelData.kind
+                            ? Skin.actionButtonOn : Skin.captureButton
                         border.color: Skin.rule
                         border.width: 1
 
                         Text {
+                            id: kindChipText
                             anchors.centerIn: parent
                             text: modelData.label
-                            color: root.chosenKind === modelData.kind ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
+                            color: root.chosenKind === modelData.kind
+                                ? Skin.actionButtonOnText : Skin.actionButtonOffText
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(13)
                         }
@@ -78,6 +107,29 @@ Rectangle {
                 placeholderText: TripGate.namePlaceholder
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(15)
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.sp(8)
+
+                TextField {
+                    id: startField
+                    objectName: "tripCreateStart"
+                    Layout.fillWidth: true
+                    placeholderText: TripGate.startPlaceholder
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(14)
+                }
+
+                TextField {
+                    id: endField
+                    objectName: "tripCreateEnd"
+                    Layout.fillWidth: true
+                    placeholderText: TripGate.endPlaceholder
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(14)
+                }
             }
 
             RowLayout {
@@ -116,7 +168,7 @@ Rectangle {
 
                     Text {
                         anchors.centerIn: parent
-                        text: TripGate.saveLabel
+                        text: TripGate.isEditing ? TripGate.saveChangesLabel : TripGate.saveLabel
                         color: Skin.kraft
                         font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(15)
@@ -126,7 +178,18 @@ Rectangle {
                         anchors.fill: parent
                         enabled: nameField.text.trim().length > 0
                         onClicked: {
-                            TripGate.createTrip(nameField.text, root.chosenKind, "", "")
+                            if (TripGate.isEditing) {
+                                TripGate.updateTrip(TripGate.editingTripId,
+                                                    nameField.text,
+                                                    root.chosenKind,
+                                                    startField.text,
+                                                    endField.text)
+                            } else {
+                                TripGate.createTrip(nameField.text,
+                                                    root.chosenKind,
+                                                    startField.text,
+                                                    endField.text)
+                            }
                         }
                     }
                 }

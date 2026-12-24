@@ -1,24 +1,26 @@
 #include "TravelItemStore.h"
 
 #include "AppConfig.h"
+#include "AppPaths.h"
 #include "AssetChannel.h"
 #include "AssetLoginPool.h"
 #include "DayIdentityCache.h"
 #include "OnboardingService.h"
 #include "QNetworkArtworkTransport.h"
 #include "TripGateViewModel.h"
-#include <QSet>
+#include "conflict/ContestedSheetModel.h"
 
 #include <QDate>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QPointer>
 #include <QRandomGenerator>
-#include "AppPaths.h"
+#include <QSaveFile>
 #include <QUrl>
 
 namespace {
@@ -27,9 +29,29 @@ AssetChannel *g_identity = nullptr;
 
 QString defaultDayIdentityRoot()
 {
-    // Same directory ArtworkSession gives the day-identity channel.
-    return AppPaths::appData()
-        + QStringLiteral("/days/");
+    return AppPaths::appData() + QStringLiteral("/days/");
+}
+
+QString sanitizeScopeToken(const QString &raw)
+{
+    const QString trimmed = raw.trimmed();
+    QString out;
+    out.reserve(trimmed.size());
+    bool lastUnderscore = false;
+    for (const QChar ch : trimmed) {
+        const ushort u = ch.unicode();
+        const bool safe = (u >= 'A' && u <= 'Z') || (u >= 'a' && u <= 'z')
+            || (u >= '0' && u <= '9') || ch == QLatin1Char('.')
+            || ch == QLatin1Char('_') || ch == QLatin1Char('-');
+        if (safe) {
+            out.append(ch);
+            lastUnderscore = (ch == QLatin1Char('_'));
+        } else if (!lastUnderscore) {
+            out.append(QLatin1Char('_'));
+            lastUnderscore = true;
+        }
+    }
+    return out.isEmpty() ? QStringLiteral("default") : out;
 }
 
 QString scopeOnDay(const DayIdentitySnapshot &snapshot, const QString &itemDate)
@@ -76,17 +98,35 @@ QString generateRandomId()
     QString result;
     result.reserve(15);
     for (int i = 0; i < 15; ++i) {
-        int idx = QRandomGenerator::global()->bounded(static_cast<int>(sizeof(chars) - 1));
+        const int idx = QRandomGenerator::global()->bounded(static_cast<int>(sizeof(chars) - 1));
         result.append(QLatin1Char(chars[idx]));
     }
     return result;
+}
+
+QJsonArray setToJsonArray(const QSet<QString> &set)
+{
+    QStringList sorted = set.values();
+    sorted.sort();
+    return QJsonArray::fromStringList(sorted);
+}
+
+QSet<QString> jsonArrayToSet(const QJsonArray &arr)
+{
+    QSet<QString> out;
+    for (const QJsonValue &v : arr) {
+        const QString s = v.toString().trimmed();
+        if (!s.isEmpty())
+            out.insert(s);
+    }
+    return out;
 }
 
 } // namespace
 
 QJsonObject TravelItem::data() const
 {
-    QJsonDocument doc = QJsonDocument::fromJson(dataJson.toUtf8());
+    const QJsonDocument doc = QJsonDocument::fromJson(dataJson.toUtf8());
     return doc.isObject() ? doc.object() : QJsonObject();
 }
 
@@ -133,7 +173,7 @@ TravelItem TravelItem::fromJson(const QJsonObject &obj)
     item.title = obj.value(QStringLiteral("title")).toString();
     item.details = obj.value(QStringLiteral("details")).toString();
     item.dataJson = obj.value(QStringLiteral("data_json")).toString();
-    QString updatedStr = obj.value(QStringLiteral("updated")).toString();
+    const QString updatedStr = obj.value(QStringLiteral("updated")).toString();
     if (!updatedStr.isEmpty())
         item.updated = QDateTime::fromString(updatedStr, Qt::ISODateWithMs);
     return item;
@@ -142,9 +182,8 @@ TravelItem TravelItem::fromJson(const QJsonObject &obj)
 TravelItemStore *TravelItemStore::instance()
 {
     static TravelItemStore *s_instance = nullptr;
-    if (!s_instance) {
+    if (!s_instance)
         s_instance = new TravelItemStore();
-    }
     return s_instance;
 }
 
@@ -164,6 +203,29 @@ void TravelItemStore::setIdentityCacheRoot(const QString &root)
     m_identityCacheRoot = root.trimmed();
 }
 
+void TravelItemStore::setScopeId(const QString &scopeId)
+{
+    const QString normalized = sanitizeScopeToken(scopeId);
+    if (m_scopeId == normalized)
+        return;
+    m_scopeId = normalized;
+    loadLocal();
+    emit itemsChanged();
+}
+
+void TravelItemStore::configureEndpoint(const QString &baseUrl, const QString &deviceId)
+{
+    const QString trimmedUrl = baseUrl.trimmed();
+    const QString trimmedDev = deviceId.trimmed();
+    if (!trimmedDev.isEmpty()) {
+        if (m_transport)
+            m_transport->setDeviceId(trimmedDev);
+        m_remote.setDeviceId(trimmedDev);
+    }
+    if (!trimmedUrl.isEmpty() && m_remote.baseUrl() != trimmedUrl)
+        m_remote.setBaseUrl(trimmedUrl);
+}
+
 void TravelItemStore::setActiveTripId(const QString &tripId)
 {
     const QString trimmed = tripId.trimmed();
@@ -180,7 +242,12 @@ TravelItemStore::TravelItemStore(QObject *parent)
 {
     m_transport = std::make_unique<QNetworkArtworkTransport>();
     m_logins = std::make_unique<AssetLoginPool>();
+    const QString storedDev = OnboardingService::storedDeviceId();
+    if (!storedDev.isEmpty())
+        m_transport->setDeviceId(storedDev);
     m_remote.setTransport(m_transport.get());
+    if (!storedDev.isEmpty())
+        m_remote.setDeviceId(storedDev);
     m_remote.setLoginPool(m_logins.get());
     m_remote.setBearerFallback([] {
         if (OnboardingService *svc = OnboardingService::instance())
@@ -198,7 +265,16 @@ TravelItemStore::TravelItemStore(QObject *parent)
     const AppConfig config = AppConfig::fromEnvironment();
     if (!config.travelSyncUrl.isEmpty())
         m_remote.setRecordsUrlOverride(config.travelSyncUrl);
-    m_remote.setBaseUrl(config.url);
+
+    QString resolvedUrl = config.url;
+    if (resolvedUrl.isEmpty() && config.travelSyncUrl.isEmpty()) {
+        if (OnboardingService *svc = OnboardingService::instance()) {
+            if (svc->hasToken() || svc->hasExplicitServerUrl())
+                resolvedUrl = svc->effectiveServerUrl(config.url);
+        }
+    }
+    m_remote.setBaseUrl(resolvedUrl);
+
     QString email = config.artworkEmail;
     if (email.isEmpty())
         email = QStringLiteral("artwork-client@tripplanner.local");
@@ -229,55 +305,192 @@ void TravelItemStore::setClock(IClock &clock)
 
 QString TravelItemStore::storagePath() const
 {
-    if (!m_storagePath.isEmpty())
-        return m_storagePath;
+    const bool customScope = !m_scopeId.isEmpty() && m_scopeId != QLatin1String("default");
+    if (!m_storagePath.isEmpty()) {
+        if (!customScope)
+            return m_storagePath;
+        const QFileInfo fi(m_storagePath);
+        if (fi.isDir())
+            return m_storagePath;
+        const QString suffix = fi.suffix();
+        const QString baseName = fi.completeBaseName();
+        const QString fileName = suffix.isEmpty()
+            ? (baseName + QLatin1Char('_') + m_scopeId)
+            : (baseName + QLatin1Char('_') + m_scopeId + QLatin1Char('.') + suffix);
+        return fi.dir().filePath(fileName);
+    }
     QString dir = AppPaths::appData();
     if (dir.isEmpty())
         dir = QStringLiteral(".");
     QDir().mkpath(dir);
-    return QDir(dir).filePath(QStringLiteral("travel_items.json"));
+    const QString fileName = customScope
+        ? QStringLiteral("travel_items_%1.json").arg(m_scopeId)
+        : QStringLiteral("travel_items.json");
+    return QDir(dir).filePath(fileName);
 }
+
+namespace {
+
+QJsonObject travelComparable(const TravelItem &item)
+{
+    return QJsonObject{
+        {QStringLiteral("title"), item.title},
+        {QStringLiteral("details"), item.details},
+        {QStringLiteral("date"), item.date},
+        {QStringLiteral("end_date"), item.endDate},
+        {QStringLiteral("item_type"), item.itemType},
+        {QStringLiteral("traveler_id"), item.travelerId},
+        {QStringLiteral("author_id"), item.authorId},
+        {QStringLiteral("data_json"), item.dataJson},
+        {QStringLiteral("trip"), item.tripId},
+        {QStringLiteral("scope"), item.scope},
+    };
+}
+
+bool travelContentDiffers(const TravelItem &local, const TravelItem &remote)
+{
+    return travelComparable(local) != travelComparable(remote);
+}
+
+void reportTravelConflict(const TravelItem &local, const TravelItem &remote,
+                          const QJsonObject &rawRemote)
+{
+    ContestedSheetModel *sheet = ContestedSheetModel::installed();
+    if (!sheet)
+        return;
+
+    const QJsonObject localComp = travelComparable(local);
+    const QJsonObject remoteComp = travelComparable(remote);
+    QSet<QString> keys;
+    for (auto it = localComp.constBegin(); it != localComp.constEnd(); ++it)
+        keys.insert(it.key());
+    for (auto it = remoteComp.constBegin(); it != remoteComp.constEnd(); ++it)
+        keys.insert(it.key());
+
+    QStringList contested;
+    QJsonArray conflicts;
+    const QString entityRef = QStringLiteral("trip_items/") + local.id;
+    QString remoteBy = rawRemote.value(QStringLiteral("updated_by")).toString().trimmed();
+    if (remoteBy.isEmpty())
+        remoteBy = QStringLiteral("co-traveler");
+    const QString localAt = local.updated.isValid()
+        ? local.updated.toUTC().toString(Qt::ISODateWithMs)
+        : QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    const QString remoteAt = rawRemote.value(QStringLiteral("updated")).toString();
+
+    for (const QString &field : keys) {
+        const QJsonValue localVal = localComp.value(field);
+        const QJsonValue remoteVal = remoteComp.value(field);
+        if (localVal == remoteVal)
+            continue;
+        contested.append(field);
+        QJsonObject vLocal;
+        vLocal.insert(QStringLiteral("field"), field);
+        vLocal.insert(QStringLiteral("by"), QStringLiteral("this device"));
+        vLocal.insert(QStringLiteral("at"), localAt);
+        vLocal.insert(QStringLiteral("value"), localVal);
+        QJsonObject vRemote;
+        vRemote.insert(QStringLiteral("field"), field);
+        vRemote.insert(QStringLiteral("by"), remoteBy);
+        vRemote.insert(QStringLiteral("at"), remoteAt);
+        vRemote.insert(QStringLiteral("value"), remoteVal);
+        QJsonObject row;
+        row.insert(QStringLiteral("entity_ref"), entityRef);
+        row.insert(QStringLiteral("field"), field);
+        row.insert(QStringLiteral("resolution"), QString());
+        row.insert(QStringLiteral("versions"), QJsonArray{vLocal, vRemote});
+        conflicts.append(row);
+    }
+    if (contested.isEmpty())
+        return;
+    contested.sort();
+    QJsonObject sheetRow = localComp;
+    sheetRow.insert(QStringLiteral("id"), local.id);
+    sheetRow.insert(QStringLiteral("contested_fields"), QJsonArray::fromStringList(contested));
+    sheet->load(QStringLiteral("trip_items"), sheetRow, conflicts);
+}
+
+} // namespace
 
 void TravelItemStore::clear()
 {
     m_items.clear();
+    m_ackedIds.clear();
+    m_dirtyIds.clear();
+    m_tombstones.clear();
+    m_contestedIds.clear();
     saveLocal();
     emit itemsChanged();
 }
 
 void TravelItemStore::loadLocal()
 {
+    m_items.clear();
+    m_ackedIds.clear();
+    m_dirtyIds.clear();
+    m_tombstones.clear();
+    m_contestedIds.clear();
+
     QFile file(storagePath());
     if (!file.open(QIODevice::ReadOnly))
         return;
 
-    QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-    if (!doc.isArray())
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    if (doc.isArray()) {
+        const QJsonArray arr = doc.array();
+        for (const QJsonValue &val : arr) {
+            if (val.isObject())
+                m_items.append(TravelItem::fromJson(val.toObject()));
+        }
+        return;
+    }
+    if (!doc.isObject())
         return;
 
-    m_items.clear();
-    const QJsonArray arr = doc.array();
+    const QJsonObject root = doc.object();
+    const QJsonArray arr = root.value(QStringLiteral("items")).toArray();
     for (const QJsonValue &val : arr) {
-        if (val.isObject()) {
+        if (val.isObject())
             m_items.append(TravelItem::fromJson(val.toObject()));
-        }
     }
+    m_ackedIds = jsonArrayToSet(root.value(QStringLiteral("acked")).toArray());
+    m_dirtyIds = jsonArrayToSet(root.value(QStringLiteral("dirty")).toArray());
+    m_tombstones = jsonArrayToSet(root.value(QStringLiteral("tombstones")).toArray());
 }
 
 void TravelItemStore::saveLocal()
 {
-    QFile file(storagePath());
+    const QString path = storagePath();
+    const QFileInfo fi(path);
+    if (fi.exists() && fi.isDir())
+        return;
+    QDir().mkpath(fi.dir().absolutePath());
+
+    QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return;
 
     QJsonArray arr;
-    for (const TravelItem &item : m_items) {
+    for (const TravelItem &item : m_items)
         arr.append(item.toJson());
+
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), 2);
+    root.insert(QStringLiteral("items"), arr);
+    root.insert(QStringLiteral("acked"), setToJsonArray(m_ackedIds));
+    root.insert(QStringLiteral("dirty"), setToJsonArray(m_dirtyIds));
+    root.insert(QStringLiteral("tombstones"), setToJsonArray(m_tombstones));
+
+    const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    if (file.write(bytes) != bytes.size()) {
+        file.cancelWriting();
+        return;
     }
-    file.write(QJsonDocument(arr).toJson(QJsonDocument::Indented));
+    file.commit();
 }
 
-QVector<TravelItem> TravelItemStore::itemsForDate(const QString &date, const QString &travelerId, bool includeAll) const
+QVector<TravelItem> TravelItemStore::itemsForDate(const QString &date, const QString &travelerId,
+                                                  bool includeAll) const
 {
     QVector<TravelItem> result;
     for (const TravelItem &item : m_items) {
@@ -321,11 +534,8 @@ void TravelItemStore::saveItem(const TravelItem &newItem)
         && (item.tripId.isEmpty() || item.tripId == QLatin1String("escape-2026"))) {
         item.tripId = m_activeTripId;
     }
-    bool isNew = false;
-    if (item.id.isEmpty()) {
+    if (item.id.isEmpty())
         item.id = generateRandomId();
-        isNew = true;
-    }
     item.updated = m_clock->utcNow();
 
     int foundIdx = -1;
@@ -336,12 +546,14 @@ void TravelItemStore::saveItem(const TravelItem &newItem)
         }
     }
 
-    if (foundIdx >= 0) {
+    if (foundIdx >= 0)
         m_items[foundIdx] = item;
-    } else {
+    else
         m_items.append(item);
-        isNew = true;
-    }
+
+    m_dirtyIds.insert(item.id);
+    m_tombstones.remove(item.id);
+    const bool isNew = !m_ackedIds.contains(item.id);
 
     saveLocal();
     emit itemsChanged();
@@ -359,9 +571,30 @@ void TravelItemStore::removeItem(const QString &id)
     }
     if (foundIdx >= 0) {
         m_items.removeAt(foundIdx);
+        m_dirtyIds.remove(id);
+        m_tombstones.insert(id);
         saveLocal();
         emit itemsChanged();
         deleteRemote(id);
+    }
+}
+
+void TravelItemStore::flushPending()
+{
+    if (!m_remote.hasEndpoint())
+        return;
+
+    const QStringList tombs = m_tombstones.values();
+    for (const QString &id : tombs) {
+        if (!m_deleteInFlight.contains(id))
+            deleteRemote(id);
+    }
+
+    const QVector<TravelItem> snapshot = m_items;
+    for (const TravelItem &item : snapshot) {
+        if (!m_dirtyIds.contains(item.id) || m_pushInFlight.contains(item.id))
+            continue;
+        pushRemote(item, !m_ackedIds.contains(item.id));
     }
 }
 
@@ -369,25 +602,71 @@ void TravelItemStore::pushRemote(const TravelItem &item, bool isNew)
 {
     if (!m_remote.hasEndpoint())
         return;
+    if (m_pushInFlight.contains(item.id))
+        return;
+
+    if (m_contestedIds.contains(item.id))
+        return;
+
+    m_pushInFlight.insert(item.id);
+    const QString itemId = item.id;
+    const QDateTime sentUpdated = item.updated;
     const QPointer<TravelItemStore> self(this);
-    m_remote.push(item.toJson(), item.id, isNew, [self](bool ok, const QString &error) {
-        if (!self || ok)
-            return;
-        self->m_lastError = QStringLiteral("Remote save failed: %1").arg(error);
-        qWarning() << "[TravelItemStore]" << self->m_lastError;
-        emit self->syncFailed(self->m_lastError);
-        emit self->lastErrorChanged();
-    });
+    m_remote.push(item.toJson(), itemId, isNew,
+                  [self, itemId, isNew, sentUpdated](bool ok, const QString &error) {
+                      if (!self)
+                          return;
+                      self->m_pushInFlight.remove(itemId);
+                      if (ok) {
+                          self->m_ackedIds.insert(itemId);
+                          const TravelItem current = self->findItem(itemId);
+                          if (!current.id.isEmpty() && current.updated == sentUpdated)
+                              self->m_dirtyIds.remove(itemId);
+                          self->saveLocal();
+                          if (!current.id.isEmpty() && self->m_dirtyIds.contains(itemId))
+                              self->pushRemote(current, false);
+                          return;
+                      }
+                      if (isNew && error == QLatin1String("HTTP 400")) {
+                          self->m_ackedIds.insert(itemId);
+                          self->saveLocal();
+                          const TravelItem current = self->findItem(itemId);
+                          if (!current.id.isEmpty()) {
+                              self->pushRemote(current, false);
+                              return;
+                          }
+                      }
+                      self->m_lastError = QStringLiteral("Remote save failed: %1").arg(error);
+                      qWarning() << "[TravelItemStore]" << self->m_lastError;
+                      emit self->syncFailed(self->m_lastError);
+                      emit self->lastErrorChanged();
+                      const TravelItem current = self->findItem(itemId);
+                      if (!current.id.isEmpty() && current.updated != sentUpdated
+                          && self->m_dirtyIds.contains(itemId)) {
+                          self->pushRemote(current, !self->m_ackedIds.contains(itemId));
+                      }
+                  });
 }
 
 void TravelItemStore::deleteRemote(const QString &id)
 {
     if (!m_remote.hasEndpoint())
         return;
+    if (m_deleteInFlight.contains(id))
+        return;
+
+    m_deleteInFlight.insert(id);
     const QPointer<TravelItemStore> self(this);
-    m_remote.remove(id, [self](bool ok, const QString &error) {
-        if (!self || ok)
+    m_remote.remove(id, [self, id](bool ok, const QString &error) {
+        if (!self)
             return;
+        self->m_deleteInFlight.remove(id);
+        if (ok || error == QLatin1String("HTTP 404")) {
+            self->m_tombstones.remove(id);
+            self->m_ackedIds.remove(id);
+            self->saveLocal();
+            return;
+        }
         self->m_lastError = QStringLiteral("Remote delete failed: %1").arg(error);
         qWarning() << "[TravelItemStore]" << self->m_lastError;
         emit self->syncFailed(self->m_lastError);
@@ -403,8 +682,19 @@ void TravelItemStore::refreshRemote()
     m_isSyncing = true;
     emit syncStatusChanged(true);
 
+    QSet<QString> preRefreshCleanAcked;
+    const QString refreshedTrip = m_remote.tripId();
+    for (const TravelItem &item : m_items) {
+        if (!item.id.isEmpty() && m_ackedIds.contains(item.id)
+            && !m_dirtyIds.contains(item.id) && !m_tombstones.contains(item.id)) {
+            if (refreshedTrip.isEmpty() || item.tripId.isEmpty() || item.tripId == refreshedTrip)
+                preRefreshCleanAcked.insert(item.id);
+        }
+    }
+
     const QPointer<TravelItemStore> self(this);
-    m_remote.refresh([self](bool ok, const QString &error, const QJsonArray &remoteItems) {
+    m_remote.refresh([self, preRefreshCleanAcked, refreshedTrip](
+                         bool ok, const QString &error, const QJsonArray &remoteItems) {
         if (!self)
             return;
         self->m_isSyncing = false;
@@ -422,12 +712,20 @@ void TravelItemStore::refreshRemote()
         }
 
         bool changed = false;
+        bool marksChanged = false;
+        QSet<QString> seenRemoteIds;
         for (const QJsonValue &val : remoteItems) {
             if (!val.isObject())
                 continue;
-            TravelItem remote = TravelItem::fromJson(val.toObject());
+            const TravelItem remote = TravelItem::fromJson(val.toObject());
             if (remote.id.isEmpty())
                 continue;
+            seenRemoteIds.insert(remote.id);
+
+            if (self->m_tombstones.contains(remote.id)) {
+                self->deleteRemote(remote.id);
+                continue;
+            }
 
             int localIdx = -1;
             for (int i = 0; i < self->m_items.size(); ++i) {
@@ -438,21 +736,53 @@ void TravelItemStore::refreshRemote()
             }
 
             if (localIdx >= 0) {
+                const TravelItem &local = self->m_items.at(localIdx);
+                // A dirty local booking and a different remote copy are both
+                // kept. Replacing the local row here was silent last-write-wins.
+                if (self->m_dirtyIds.contains(remote.id) && travelContentDiffers(local, remote)) {
+                    self->m_contestedIds.insert(remote.id);
+                    reportTravelConflict(local, remote, val.toObject());
+                    continue;
+                }
+                self->m_contestedIds.remove(remote.id);
+                if (!self->m_ackedIds.contains(remote.id)) {
+                    self->m_ackedIds.insert(remote.id);
+                    marksChanged = true;
+                }
                 if (remote.updated.isValid()
-                    && (!self->m_items[localIdx].updated.isValid()
-                        || remote.updated > self->m_items[localIdx].updated)) {
+                    && (!local.updated.isValid()
+                        || remote.updated > local.updated)) {
                     self->m_items[localIdx] = remote;
+                    if (self->m_dirtyIds.remove(remote.id))
+                        marksChanged = true;
                     changed = true;
                 }
             } else {
                 self->m_items.append(remote);
+                self->m_ackedIds.insert(remote.id);
                 changed = true;
             }
         }
 
-        if (changed) {
-            self->saveLocal();
-            emit self->itemsChanged();
+        for (int i = self->m_items.size() - 1; i >= 0; --i) {
+            const QString id = self->m_items.at(i).id;
+            if (!preRefreshCleanAcked.contains(id) || seenRemoteIds.contains(id))
+                continue;
+            if (self->m_dirtyIds.contains(id) || self->m_tombstones.contains(id))
+                continue;
+            if (!refreshedTrip.isEmpty() && !self->m_items.at(i).tripId.isEmpty()
+                && self->m_items.at(i).tripId != refreshedTrip) {
+                continue;
+            }
+            self->m_items.removeAt(i);
+            self->m_ackedIds.remove(id);
+            changed = true;
         }
+
+        if (changed || marksChanged)
+            self->saveLocal();
+        if (changed)
+            emit self->itemsChanged();
+        self->flushPending();
     });
 }

@@ -74,6 +74,12 @@ globalThis.onRecordDelete = collect(registered.delete)
 globalThis.onRecordCreateRequest = collect(registered.createRequest)
 globalThis.onRecordUpdateRequest = collect(registered.updateRequest)
 globalThis.onRecordDeleteRequest = collect([])
+globalThis.onRecordsListRequest = () => {}
+globalThis.onRecordViewRequest = () => {}
+globalThis.onFileDownloadRequest = () => {}
+globalThis.onFileTokenRequest = () => {}
+globalThis.onRecordAuthRefreshRequest = () => {}
+globalThis.onRealtimeSubscribeRequest = () => {}
 
 require(join(hooksDir, "denorm.pb.js"))
 
@@ -266,7 +272,7 @@ describe("the kernel runs once per write, not once per hook level", () => {
           record,
           collection: collectionOf("expenses"),
           auth: { id: "u1" },
-          requestInfo: () => ({ body: o.body || {} }),
+          requestInfo: () => ({ body: {} }),
           next: () => {},
         })
       }

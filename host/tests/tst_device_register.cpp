@@ -47,6 +47,7 @@ private slots:
     void inFlightRequestSkipping();
     void emptyCodeDoesNotReadEnvironment();
     void testEdgeCases();
+    void registrationSendsTravelerNameAndServerOverride();
 };
 
 void TstDeviceRegister::initTestCase()
@@ -242,6 +243,46 @@ void TstDeviceRegister::successfulRegistrationWithTokenAndHomeScope()
     QCOMPARE(got.userId, QStringLiteral("user-jwt"));
     QCOMPARE(got.homeScopeId, QStringLiteral("scope-personal"));
     QCOMPARE(got.token, QStringLiteral("jwt.token.value"));
+}
+
+void TstDeviceRegister::registrationSendsTravelerNameAndServerOverride()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply reply;
+    reply.status = 200;
+    QJsonObject body;
+    body.insert(QStringLiteral("device"), QStringLiteral("dev-override"));
+    body.insert(QStringLiteral("user"), QStringLiteral("usr-override"));
+    body.insert(QStringLiteral("home_scope"), QStringLiteral("scp-override"));
+    body.insert(QStringLiteral("token"), QStringLiteral("jwt-override"));
+    reply.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    fake.script(QStringLiteral("POST"), kRegisterPath, reply);
+
+    DeviceRegisterChannel channel(fake);
+    channel.setBaseUrl(kHost);
+
+    bool finished = false;
+    Registration reg;
+    channel.registerDevice(QStringLiteral("  Jill  "),
+                           QStringLiteral("river-nacho-gulp-plywood"),
+                           QStringLiteral("Jill Phone"),
+                           QStringLiteral("android"),
+                           QStringLiteral("https://override.tp.test/"),
+                           [&](const Registration &got, const QString &err) {
+                               finished = true;
+                               reg = got;
+                               QVERIFY(err.isEmpty());
+                           });
+    QTRY_VERIFY(finished);
+    QCOMPARE(channel.baseUrl(), kHost);
+    QCOMPARE(fake.calls().size(), 1);
+    const ArtworkCall &call = fake.calls().at(0);
+    QCOMPARE(call.url.toString(), QStringLiteral("https://override.tp.test/api/tp/register"));
+    const QJsonObject sent = QJsonDocument::fromJson(call.json).object();
+    QCOMPARE(sent.value(QStringLiteral("name")).toString(), QStringLiteral("Jill"));
+    QCOMPARE(sent.value(QStringLiteral("code")).toString(), QStringLiteral("river-nacho-gulp-plywood"));
+    QCOMPARE(reg.displayName, QStringLiteral("Jill"));
+    QCOMPARE(reg.token, QStringLiteral("jwt-override"));
 }
 
 QTEST_MAIN(TstDeviceRegister)

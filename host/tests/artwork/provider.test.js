@@ -440,11 +440,11 @@ describe("sdxl generate with injected io", () => {
     const vp8 = new Uint8Array(30)
     vp8.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])
     vp8.set([0x56, 0x50, 0x38, 0x20], 12)
-    vp8[20] = 0x9d
-    vp8[21] = 0x01
-    vp8[22] = 0x2a
-    vp8[23] = 3
-    vp8[25] = 2
+    vp8[23] = 0x9d
+    vp8[24] = 0x01
+    vp8[25] = 0x2a
+    vp8[26] = 3
+    vp8[28] = 2
     assert.deepEqual(readImageSize(vp8), { width: 3, height: 2 })
     const vp8l = new Uint8Array(25)
     vp8l.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])

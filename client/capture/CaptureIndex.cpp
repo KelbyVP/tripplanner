@@ -252,6 +252,7 @@ FileCaptureIndex::FileCaptureIndex(const QString &root, IPlatformServices &platf
 
 void FileCaptureIndex::setClock(const IClock &clock)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     m_nowOverride = clock.utcNow();
 }
 
@@ -406,6 +407,7 @@ void FileCaptureIndex::ensureLoaded() const
 
 bool FileCaptureIndex::append(const CaptureRecord &row)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return false;
@@ -423,6 +425,7 @@ bool FileCaptureIndex::append(const CaptureRecord &row)
 
 bool FileCaptureIndex::appendClock(const ClockObservation &obs)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return false;
@@ -441,6 +444,7 @@ bool FileCaptureIndex::commitFile(CaptureRecord row,
                                   const QString &srcPath,
                                   const ClockObservation &clock)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty()) {
         qWarning("commitFile refused: index blocked or root empty");
@@ -518,6 +522,7 @@ bool FileCaptureIndex::commitFile(CaptureRecord row,
 
 QVector<ClockObservation> FileCaptureIndex::listClocks() const
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     QVector<ClockObservation> out;
     out.reserve(m_clocks.size());
@@ -528,6 +533,7 @@ QVector<ClockObservation> FileCaptureIndex::listClocks() const
 
 QVector<CaptureRecord> FileCaptureIndex::listVisible() const
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     QVector<CaptureRecord> out;
     for (const CaptureRecord &row : m_entries) {
@@ -539,6 +545,7 @@ QVector<CaptureRecord> FileCaptureIndex::listVisible() const
 
 QVector<CaptureRecord> FileCaptureIndex::listTrash() const
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     QVector<CaptureRecord> out;
     for (const CaptureRecord &row : m_entries) {
@@ -550,6 +557,7 @@ QVector<CaptureRecord> FileCaptureIndex::listTrash() const
 
 CaptureRecord FileCaptureIndex::get(const QString &id) const
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     const int at = indexOfId(m_entries, id);
     if (at < 0)
@@ -559,6 +567,7 @@ CaptureRecord FileCaptureIndex::get(const QString &id) const
 
 int FileCaptureIndex::repairSidewaysLandscapes()
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return 0;
@@ -610,6 +619,7 @@ int FileCaptureIndex::repairSidewaysLandscapes()
 
 int FileCaptureIndex::fillEmptyPlaces(double lat, double lon, const QString &place)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return 0;
@@ -635,6 +645,7 @@ int FileCaptureIndex::fillEmptyPlaces(double lat, double lon, const QString &pla
 
 bool FileCaptureIndex::setCaption(const QString &id, const QString &text)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return false;
@@ -670,6 +681,7 @@ int CaptureIndex::setBackupStates(const QVector<QPair<QString, QString>> &states
 
 bool FileCaptureIndex::setScreenVerdict(const QString &id, const ScreenVerdict &verdict)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return false;
@@ -682,6 +694,7 @@ bool FileCaptureIndex::setScreenVerdict(const QString &id, const ScreenVerdict &
 
 int FileCaptureIndex::setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return 0;
@@ -704,6 +717,7 @@ int FileCaptureIndex::setScreenVerdicts(const QVector<QPair<QString, ScreenVerdi
 
 bool FileCaptureIndex::setBackupState(const QString &id, const QString &state)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return false;
@@ -722,6 +736,7 @@ bool FileCaptureIndex::setBackupState(const QString &id, const QString &state)
 
 int FileCaptureIndex::setBackupStates(const QVector<QPair<QString, QString>> &states)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return 0;
@@ -748,6 +763,7 @@ int FileCaptureIndex::setBackupStates(const QVector<QPair<QString, QString>> &st
 
 bool FileCaptureIndex::setTranscript(const QString &id, const QString &text)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return false;
@@ -760,6 +776,7 @@ bool FileCaptureIndex::setTranscript(const QString &id, const QString &text)
 
 bool FileCaptureIndex::confirmTrash(const QString &id)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return false;
@@ -773,6 +790,7 @@ bool FileCaptureIndex::confirmTrash(const QString &id)
 
 bool FileCaptureIndex::restore(const QString &id)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return false;
@@ -788,6 +806,7 @@ bool FileCaptureIndex::restore(const QString &id)
 
 int FileCaptureIndex::purgeExpired()
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return 0;
@@ -818,14 +837,46 @@ int FileCaptureIndex::purgeExpired()
 
 bool FileCaptureIndex::canPromote(const QString &id) const
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     const CaptureRecord row = get(id);
     if (row.id.isEmpty())
         return false;
     return row.screenState == QLatin1String("screened");
 }
 
+bool FileCaptureIndex::promoteShared(const QString &id, const QString &targetScope)
+{
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    const int at = indexOfId(m_entries, id);
+    if (at < 0 || m_entries.at(at).reviewState == kTrash)
+        return false;
+    m_entries[at].scopeKind = QStringLiteral("trip");
+    m_entries[at].scopeId = targetScope.trimmed().isEmpty()
+        ? QStringLiteral("Trip")
+        : targetScope.trimmed();
+    return save();
+}
+
+bool FileCaptureIndex::revokeShared(const QString &id)
+{
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    const int at = indexOfId(m_entries, id);
+    if (at < 0)
+        return false;
+    m_entries[at].scopeKind = kPersonal;
+    m_entries[at].scopeId.clear();
+    return save();
+}
+
 bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &bytes)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return false;
@@ -912,27 +963,32 @@ bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &
 
 QString FileCaptureIndex::mediaRoot() const
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     return m_root;
 }
 
 bool FileCaptureIndex::isProtected(const QString &) const
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     return false;
 }
 
 QVector<QJsonObject> FileCaptureIndex::tombstones() const
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     return m_tombstones;
 }
 
 QVector<QJsonObject> FileCaptureIndex::conflicts() const
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     ensureLoaded();
     return m_conflicts;
 }
 
 void FileCaptureIndex::setAuthedUserId(const QString &userId)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     m_authedUserId = userId;
 }

@@ -401,21 +401,34 @@ describe("entry rules pack + library", () => {
     )
   })
 
-  it("empty Gibraltar URL does not throw and detail is set", () => {
+  it("Gibraltar source carries official URL, empty URL override does not throw, and all 29 Schengen countries resolve", () => {
+    const src = pack.sources.find((s) => s.id === "gibraltar_border")
+    assert.equal(src.url, "https://www.gibraltarborder.gi/")
+
+    for (const country of [
+      "Austria", "Belgium", "Bulgaria", "Croatia", "Czechia", "Czech Republic",
+      "Denmark", "Estonia", "Finland", "France", "Germany", "Greece", "Hungary",
+      "Iceland", "Italy", "Latvia", "Liechtenstein", "Lithuania", "Luxembourg",
+      "Malta", "Netherlands", "Norway", "Poland", "Portugal", "Romania",
+      "Slovakia", "Slovenia", "Spain", "Sweden", "Switzerland",
+    ]) {
+      assert.equal(normalizeCountry(country, pack), "schengen", `${country} must map to schengen`)
+    }
+
+    const emptyUrlPack = JSON.parse(JSON.stringify(pack))
+    emptyUrlPack.sources.find((s) => s.id === "gibraltar_border").url = ""
     const prompts = buildEntryPrompts(
       trip,
       DAY_DEFS,
       [travelersUS[0]],
       docsUS,
-      pack
+      emptyUrlPack
     )
     const gib = prompts.find((p) =>
       p.concern_key.includes(":gibraltar:entry_rules:travKelby")
     )
     assert.ok(gib)
     assert.ok(gib.detail && gib.detail.length > 0)
-    const src = pack.sources.find((s) => s.id === "gibraltar_border")
-    assert.equal(src.url, "")
   })
 
   it("loadPack throws when pack_version or regimes missing", () => {
@@ -479,7 +492,7 @@ describe("entry rules pack + library", () => {
 
     assert.throws(
       () =>
-        resolveRegimeVisits([{ date: "2026-10-04", country: "France" }], pack),
+        resolveRegimeVisits([{ date: "2026-10-04", country: "Japan" }], pack),
       /unmapped country/
     )
 

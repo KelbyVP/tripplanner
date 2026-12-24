@@ -80,12 +80,20 @@ void FixtureTrip::applyCatalogTrip(const QString &id, const QString &name, const
     Q_UNUSED(id);
     const QString key = fixtureKey.trimmed();
     if (!key.isEmpty()) {
-        if (!m_synthesized && !m_days.isEmpty())
-            return;
-        if (!m_lastFixturePath.isEmpty() && QFile::exists(m_lastFixturePath) && load(m_lastFixturePath))
-            return;
         const QString exact = QStringLiteral(":/qt/qml/TripPlanner/fixtures/") + key + QStringLiteral(".json");
+        const QString fileSuffix = QLatin1Char('/') + key + QStringLiteral(".json");
+        const QString winSuffix = QLatin1Char('\\') + key + QStringLiteral(".json");
+        const bool alreadyThisFile = !m_synthesized && !m_days.isEmpty()
+            && (m_lastFixturePath == exact
+                || m_lastFixturePath.endsWith(fileSuffix)
+                || m_lastFixturePath.endsWith(winSuffix));
+        if (alreadyThisFile)
+            return;
         if (QFile::exists(exact) && load(exact))
+            return;
+        if (!m_lastFixturePath.isEmpty()
+            && (m_lastFixturePath.endsWith(fileSuffix) || m_lastFixturePath.endsWith(winSuffix))
+            && QFile::exists(m_lastFixturePath) && load(m_lastFixturePath))
             return;
         load(QString::fromLatin1(kFixturePath));
         return;
@@ -96,15 +104,19 @@ void FixtureTrip::applyCatalogTrip(const QString &id, const QString &name, const
     const QDate today = m_clock->utcNow().date();
     const QDate first = start.isValid() ? start : today;
     QDate last = (end.isValid() && end >= first) ? end : first;
-    if (first.daysTo(last) > 89)
-        last = first.addDays(89);
+    if (first.daysTo(last) > 364)
+        last = first.addDays(364);
     const int count = int(first.daysTo(last)) + 1;
 
-    QString dayKind = QStringLiteral("rest");
+    QString baseDayKind = QStringLiteral("rest");
     if (kind == QLatin1String("cruise"))
-        dayKind = QStringLiteral("sea");
+        baseDayKind = QStringLiteral("sea");
     else if (kind == QLatin1String("road"))
-        dayKind = QStringLiteral("drive");
+        baseDayKind = QStringLiteral("drive");
+    else if (kind == QLatin1String("rail"))
+        baseDayKind = QStringLiteral("rail");
+    else if (kind == QLatin1String("flight_hotel"))
+        baseDayKind = QStringLiteral("stay");
 
     ParsedTripPayload payload;
     payload.valid = true;
@@ -122,7 +134,10 @@ void FixtureTrip::applyCatalogTrip(const QString &id, const QString &name, const
         day.dayCount = count;
         day.label = displayName;
         day.shipShortName = shortVehicle;
-        day.dayKind = dayKind;
+        if (kind == QLatin1String("flight_hotel") && count > 1 && (i == 0 || i == count - 1))
+            day.dayKind = QStringLiteral("travel");
+        else
+            day.dayKind = baseDayKind;
         day.portTitle = displayName;
         day.locationTitle = displayName;
         day.segmentTimeOffsetMin = 0;

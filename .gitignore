@@ -9,6 +9,7 @@ host/pocketbase.exe
 
 # Nested git repos / local agent state
 docs/brochure-share/
+docs/reviews/
 .claude/*
 !.claude/settings.json
 

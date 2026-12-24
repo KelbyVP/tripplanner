@@ -73,6 +73,17 @@ Item {
     }
 
     function openInTownForPlace(portName, country, allAboardMin, gangwayOpenMin) {
+        var mins = (allAboardMin > gangwayOpenMin && gangwayOpenMin >= 0)
+                   ? (allAboardMin - gangwayOpenMin)
+                   : 0
+        if (mins >= 60) {
+            var hrs = mins / 60
+            InTown.setAshore((mins % 60 === 0) ? hrs.toFixed(0) : hrs.toFixed(1), "hr")
+        } else if (mins > 0) {
+            InTown.setAshore("" + mins, "min")
+        } else {
+            InTown.setAshore("", "")
+        }
         InTown.openPlace(portName, country, allAboardMin, gangwayOpenMin)
         frame.openInTown()
     }
@@ -128,6 +139,32 @@ Item {
             required property var modelData
             sequence: modelData.sequence
             onActivated: Actions.trigger(modelData.id)
+        }
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: Platform.hasKeyboard
+        onActivated: {
+            if (Contested.sheetVisible) {
+                Contested.dismiss()
+            } else if (TripGate.aboutOpen) {
+                TripGate.closeAbout()
+            } else if (TripGate.createOpen) {
+                TripGate.closeCreate()
+            } else if (TripGate.selectOpen) {
+                TripGate.closeSelect()
+            } else if (frame.settingsOpen) {
+                frame.dismiss("settings")
+            } else if (frame.inTownOpen) {
+                frame.closeInTown()
+            } else if (frame.screeningOpen) {
+                frame.dismiss("screening")
+            } else if (frame.captureOpen) {
+                frame.dismiss("capture")
+            } else if (frame.leaveByOpen) {
+                frame.dismiss("leaveby")
+            }
         }
     }
 
@@ -232,7 +269,7 @@ Item {
                 id: contestedLoader
                 anchors.fill: parent
                 z: 16
-                active: Contested.hasContest
+                active: Contested.sheetVisible
                 onActiveChanged: contestedLoader.openContested()
                 Component.onCompleted: contestedLoader.openContested()
                 function openContested() {

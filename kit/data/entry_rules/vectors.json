@@ -35,7 +35,7 @@
       "nationality": "GB",
       "passport_expiry": "2026-12-01",
       "trip_end": "2026-10-12",
-      "countries": ["Canada", "Gibraltar", "France"],
+      "countries": ["Canada", "Gibraltar", "France", "Morocco"],
       "rows": [
         {
           "country": "Multiple",
@@ -60,6 +60,13 @@
         },
         {
           "country": "France",
+          "requirement_type": "Visa/ETA",
+          "status": "action_needed",
+          "chip_label": "90/180 rule",
+          "details": "Schengen area. Check 90/180 rule and ETIAS (if applicable)."
+        },
+        {
+          "country": "Morocco",
           "requirement_type": "Visa/ETA",
           "status": "action_needed",
           "chip_label": "Check entry",

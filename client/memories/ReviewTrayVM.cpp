@@ -37,6 +37,7 @@ void ReviewTrayVM::setToday(const QDate &today)
 {
     m_owner.m_today = today;
     rebuildTray();
+    m_owner.m_studio.syncRetro();
 }
 
 QAbstractItemModel *ReviewTrayVM::tray() const

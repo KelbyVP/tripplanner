@@ -99,13 +99,121 @@ InTownPlace readPlace(const QJsonObject &obj)
 
 } // namespace
 
+namespace {
+
+QString canonicalPlaceKey(const QString &name)
+{
+    const QString n = name.trimmed().toLower();
+    if (n == QLatin1String("sydney"))
+        return QStringLiteral("sydney ns");
+    if (n == QLatin1String("funchal"))
+        return QStringLiteral("madeira");
+    if (n == QLatin1String("palma"))
+        return QStringLiteral("palma de mallorca");
+    return n;
+}
+
+bool countryMatches(const QString &packCountry, const QString &askedCountry)
+{
+    const QString a = packCountry.trimmed().toLower();
+    const QString b = askedCountry.trimmed().toLower();
+    if (b.isEmpty() || a == b)
+        return true;
+    if ((a == QLatin1String("uk territory") || a == QLatin1String("gibraltar")
+         || a == QLatin1String("united kingdom"))
+        && (b == QLatin1String("uk territory") || b == QLatin1String("gibraltar")
+            || b == QLatin1String("united kingdom"))) {
+        return true;
+    }
+    if ((a == QLatin1String("usa") || a == QLatin1String("united states"))
+        && (b == QLatin1String("usa") || b == QLatin1String("united states"))) {
+        return true;
+    }
+    return false;
+}
+
+QString currencyForCountry(const QString &country)
+{
+    const QString c = country.trimmed().toLower();
+    if (c == QLatin1String("canada"))
+        return QStringLiteral("CAD");
+    if (c == QLatin1String("uk territory") || c == QLatin1String("gibraltar")
+        || c == QLatin1String("united kingdom"))
+        return QStringLiteral("GBP");
+    if (c == QLatin1String("spain") || c == QLatin1String("portugal")
+        || c == QLatin1String("france") || c == QLatin1String("italy"))
+        return QStringLiteral("EUR");
+    return QStringLiteral("USD");
+}
+
+} // namespace
+
 const InTownPlace *InTownPack::findPlace(const QString &placeName, const QString &country) const
 {
     for (const InTownPlace &place : places) {
         if (place.placeName == placeName && place.country == country)
             return &place;
     }
+    const QString wanted = canonicalPlaceKey(placeName);
+    if (wanted.isEmpty())
+        return nullptr;
+    for (const InTownPlace &place : places) {
+        if (canonicalPlaceKey(place.placeName) == wanted
+            && countryMatches(place.country, country)) {
+            return &place;
+        }
+    }
     return nullptr;
+}
+
+InTownPlace InTownPack::buildGenericFallbackPlace(const QString &placeName,
+                                                  const QString &country)
+{
+    InTownPlace place;
+    place.placeName = placeName.trimmed();
+    place.country = country.trimmed();
+    place.townLat = 0.0;
+    place.townLon = 0.0;
+    const QString slug = place.placeName.toLower().simplified().replace(QLatin1Char(' '), QLatin1Char('-'));
+    const QString ccy = currencyForCountry(country);
+
+    auto makeOpt = [&](const QString &suffix, const QString &title, const QString &kind,
+                       int durMin, double cost, const QString &level, const QStringList &tags) {
+        InTownOption opt;
+        opt.id = slug + QLatin1Char('-') + suffix;
+        opt.title = title;
+        opt.kind = kind;
+        opt.durationMin = durMin;
+        opt.costAmount = cost;
+        opt.costCurrency = ccy;
+        opt.activityLevel = level;
+        opt.lat = 0.0;
+        opt.lon = 0.0;
+        opt.tags = tags;
+        return opt;
+    };
+
+    place.options.append(makeOpt(QStringLiteral("historic-walk"),
+                                 place.placeName + QStringLiteral(" Historic Quarter Walk"),
+                                 QStringLiteral("activity"), 75, 0.0, QStringLiteral("moderate"),
+                                 {QStringLiteral("town"), QStringLiteral("outdoor"), QStringLiteral("lively")}));
+    place.options.append(makeOpt(QStringLiteral("city-museum"),
+                                 place.placeName + QStringLiteral(" Local Heritage Museum"),
+                                 QStringLiteral("activity"), 75, 14.0, QStringLiteral("low"),
+                                 {QStringLiteral("museum"), QStringLiteral("indoor"), QStringLiteral("quiet")}));
+    place.options.append(makeOpt(QStringLiteral("central-market"),
+                                 place.placeName + QStringLiteral(" Central Market"),
+                                 QStringLiteral("activity"), 60, 0.0, QStringLiteral("low"),
+                                 {QStringLiteral("market"), QStringLiteral("town"), QStringLiteral("lively")}));
+    place.options.append(makeOpt(QStringLiteral("local-bistro"),
+                                 place.placeName + QStringLiteral(" Regional Table"),
+                                 QStringLiteral("dining"), 60, 28.0, QStringLiteral("low"),
+                                 {QStringLiteral("sitdown_lunch"), QStringLiteral("fish"), QStringLiteral("meat")}));
+    place.options.append(makeOpt(QStringLiteral("corner-cafe"),
+                                 place.placeName + QStringLiteral(" Corner Cafe"),
+                                 QStringLiteral("dining"), 35, 12.0, QStringLiteral("low"),
+                                 {QStringLiteral("quick_lunch"), QStringLiteral("cafe"), QStringLiteral("vegetarian")}));
+    return place;
 }
 
 InTownPack InTownPack::load(const QString &path)

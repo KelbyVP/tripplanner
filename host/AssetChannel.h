@@ -61,6 +61,7 @@ public:
     void setBaseUrl(const QString &url);
     void setEmail(const QString &email);
     void setPassword(const QString &password);
+    bool hasCredentials() const;
     /// Seeds a pre-authenticated JWT bearer token (for example, from invite
     /// onboarding) when no password login is configured.
     void setBearerToken(const QString &token, const QString &userId = QString());
@@ -87,6 +88,7 @@ public:
 
     // Brief 10 day identity. Inert unless the descriptor carries calendar ops.
     void setTripId(const QString &id);
+    void clearIdentitySnapshot();
     void setReservation(const QString &reservation);
     void setLiveDateOverride(const QDate &date);
     /// K25: first configured read. Ready with rows in hand makes no request.

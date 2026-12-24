@@ -7,6 +7,7 @@
 
 #include <QDir>
 #include <QPair>
+#include <QSettings>
 #include <QUrl>
 
 namespace {
@@ -14,8 +15,10 @@ namespace {
 ScreeningService *g_productionService = nullptr;
 const IScreenMediaSource *g_productionMedia = nullptr;
 ScreeningViewModel *g_screeningSingleton = nullptr;
+ScreeningViewModel::SharePersistHook g_sharePersistHook;
 
 const QLatin1String kVideoKind("video");
+const QString kNoticeSettingKey = QStringLiteral("screening/noticeDismissed");
 
 } // namespace
 
@@ -56,6 +59,14 @@ QVariant ProposedListModel::data(const QModelIndex &index, int role) const
         return row.reasonLine;
     case OverriddenRole:
         return row.overridden;
+    case FlaggedMsRole:
+        return row.flaggedMs;
+    case FlaggedTimeLabelRole:
+        return row.flaggedTimeLabel;
+    case FlaggedPosterRole:
+        return row.flaggedPoster;
+    case SharedRole:
+        return row.shared;
     default:
         return {};
     }
@@ -69,7 +80,11 @@ QHash<int, QByteArray> ProposedListModel::roleNames() const
             {PosterRole, "poster"},
             {DayDateRole, "dayDate"},
             {ReasonLineRole, "reasonLine"},
-            {OverriddenRole, "overridden"}};
+            {OverriddenRole, "overridden"},
+            {FlaggedMsRole, "flaggedMs"},
+            {FlaggedTimeLabelRole, "flaggedTimeLabel"},
+            {FlaggedPosterRole, "flaggedPoster"},
+            {SharedRole, "shared"}};
 }
 
 ScreeningViewModel::ScreeningViewModel(QObject *parent)
@@ -105,6 +120,11 @@ void ScreeningViewModel::setProductionParts(ScreeningService *service,
         g_screeningSingleton->setMedia(media);
         g_screeningSingleton->setService(service);
     }
+}
+
+void ScreeningViewModel::setSharePersistHook(SharePersistHook hook)
+{
+    g_sharePersistHook = std::move(hook);
 }
 
 void ScreeningViewModel::setIndex(ICaptureCatalog *index)
@@ -250,6 +270,139 @@ QString ScreeningViewModel::unreadableLine() const
     return QStringLiteral("This could not be screened.");
 }
 
+QString ScreeningViewModel::proposedTabLabel() const
+{
+    return QStringLiteral("%1 (%2)").arg(proposedTitle()).arg(proposedCount());
+}
+
+QString ScreeningViewModel::heldBackTabLabel() const
+{
+    return QStringLiteral("%1 (%2)").arg(heldBackTitle()).arg(heldBackCount());
+}
+
+void ScreeningViewModel::setTargetScope(const QString &scope)
+{
+    const QString clean = scope.trimmed().isEmpty() ? QStringLiteral("Trip") : scope.trimmed();
+    if (m_targetScope == clean)
+        return;
+    m_targetScope = clean;
+    emit targetScopeChanged();
+}
+
+QString ScreeningViewModel::audienceLine() const
+{
+    return QStringLiteral("Sharing with %1").arg(m_targetScope);
+}
+
+bool ScreeningViewModel::showFirstNotice() const
+{
+    QSettings settings;
+    return !settings.value(kNoticeSettingKey, false).toBool();
+}
+
+QString ScreeningViewModel::firstNoticeLine() const
+{
+    return QStringLiteral("Nothing moves until you approve");
+}
+
+QString ScreeningViewModel::dismissNoticeLabel() const
+{
+    return QStringLiteral("Got it");
+}
+
+QString ScreeningViewModel::approveLabel() const
+{
+    return QStringLiteral("Approve %1").arg(proposedCount());
+}
+
+QString ScreeningViewModel::revokeLabel() const
+{
+    return QStringLiteral("Unshare");
+}
+
+void ScreeningViewModel::dismissNotice()
+{
+    QSettings settings;
+    if (!settings.value(kNoticeSettingKey, false).toBool()) {
+        settings.setValue(kNoticeSettingKey, true);
+        emit noticeChanged();
+    }
+}
+
+QString ScreeningViewModel::formatFlaggedMs(int ms)
+{
+    if (ms < 0)
+        return {};
+    const int totalSec = ms / 1000;
+    const int mins = totalSec / 60;
+    const int secs = totalSec % 60;
+    return QStringLiteral("Flagged at %1:%2")
+        .arg(mins)
+        .arg(secs, 2, 10, QLatin1Char('0'));
+}
+
+void ScreeningViewModel::jumpToFlaggedFrame(const QString &id)
+{
+    for (const ScreenedItem &item : m_items) {
+        if (item.row.id != id || item.flaggedMs < 0)
+            continue;
+        m_previewItemId = id;
+        m_previewPoster = item.flaggedPoster.isEmpty() ? posterUrlOf(item.row) : item.flaggedPoster;
+        m_previewTimeLine = formatFlaggedMs(item.flaggedMs);
+        emit previewChanged();
+        emit videoJumpRequested(id, item.flaggedMs);
+        return;
+    }
+}
+
+void ScreeningViewModel::closeFlaggedPreview()
+{
+    if (m_previewItemId.isEmpty() && m_previewPoster.isEmpty())
+        return;
+    m_previewItemId.clear();
+    m_previewPoster.clear();
+    m_previewTimeLine.clear();
+    emit previewChanged();
+}
+
+int ScreeningViewModel::approveProposed()
+{
+    QStringList ids;
+    for (const ScreenedItem &item : m_items) {
+        const bool passed = item.verdict.outcome == ScreenOutcome::Proposed;
+        const bool overridden = m_overridden.contains(item.row.id);
+        if (!passed && !overridden)
+            continue;
+        ids.append(item.row.id);
+        m_approvedIds.insert(item.row.id);
+        if (g_sharePersistHook && m_index)
+            g_sharePersistHook(m_index, item.row.id, m_targetScope, true);
+    }
+    dismissNotice();
+    if (ids.isEmpty())
+        return 0;
+    m_lastApprovedIds = ids;
+    rebuild();
+    emit shareApproved(QVariant(ids), m_targetScope);
+    return ids.size();
+}
+
+bool ScreeningViewModel::revokeShared(const QString &memoryId)
+{
+    if (memoryId.trimmed().isEmpty())
+        return false;
+    const bool hadLocal = m_approvedIds.remove(memoryId);
+    bool persisted = false;
+    if (g_sharePersistHook && m_index)
+        persisted = g_sharePersistHook(m_index, memoryId, m_targetScope, false);
+    if (!hadLocal && !persisted)
+        return false;
+    m_lastApprovedIds.removeAll(memoryId);
+    rebuild();
+    emit sharedRevoked(memoryId);
+    return true;
+}
+
 void ScreeningViewModel::screenAll()
 {
     screenSet(QString(), true);
@@ -264,6 +417,9 @@ void ScreeningViewModel::clear()
 {
     m_items.clear();
     m_overridden.clear();
+    m_approvedIds.clear();
+    m_lastApprovedIds.clear();
+    closeFlaggedPreview();
     rebuild();
 }
 
@@ -303,6 +459,7 @@ void ScreeningViewModel::screenSet(const QString &dayDate, bool everyDay)
     // disk is reused and nothing is written. That is exactly PR 5's behaviour,
     // which is what a build with no model still gets.
     m_items.clear();
+    closeFlaggedPreview();
     if (m_index && m_service && m_media) {
         const ScreenModelKey live = m_service->modelKey();
         const bool keyed = live.isComplete();
@@ -310,15 +467,27 @@ void ScreeningViewModel::screenSet(const QString &dayDate, bool everyDay)
         for (const CaptureRecord &row : m_index->listVisible()) {
             if (!everyDay && row.dayDate != dayDate)
                 continue;
+            if (row.scopeKind == QLatin1String("trip"))
+                m_approvedIds.insert(row.id);
             if (keyed && row.screen.has_value() && row.screen->model == live) {
-                m_items.append(ScreenedItem{row, *row.screen});
+                ScreenedItem cached;
+                cached.row = row;
+                cached.verdict = *row.screen;
+                if (row.kind == kVideoKind && cached.verdict.outcome != ScreenOutcome::Proposed) {
+                    const QString path = absolutePathOf(row.path);
+                    const QVector<int> times =
+                        VideoSampler::sampleTimesMs(row.durationMs, m_media->sceneChangesMs(path));
+                    if (!times.isEmpty())
+                        cached.flaggedMs = times.first();
+                }
+                m_items.append(cached);
                 continue;
             }
-            ScreenVerdict verdict = screenRow(row);
-            verdict.model = live;
+            ScreenedItem evaluated = evaluateRow(row);
+            evaluated.verdict.model = live;
             if (keyed)
-                fresh.append({row.id, verdict});
-            m_items.append(ScreenedItem{row, verdict});
+                fresh.append({row.id, evaluated.verdict});
+            m_items.append(evaluated);
         }
         // One write for the pass, not one per item: the ledger is a single file
         // and rewriting it per item is quadratic in the size of the library.
@@ -328,30 +497,42 @@ void ScreeningViewModel::screenSet(const QString &dayDate, bool everyDay)
     rebuild();
 }
 
-ScreenVerdict ScreeningViewModel::screenRow(const CaptureRecord &row) const
+ScreeningViewModel::ScreenedItem ScreeningViewModel::evaluateRow(const CaptureRecord &row) const
 {
+    ScreenedItem out;
+    out.row = row;
     const QString path = absolutePathOf(row.path);
     const QByteArray bytes = path.isEmpty() ? QByteArray() : m_media->bytes(path);
-    // One metadata read per item, off the item's own bytes. A clip's container
-    // answers no size and carries no EXIF, so a video contributes nothing here
-    // and is judged by its frames - which is the conservative direction.
     const ScreenMetadata meta = screenMetadataFrom(row.mime, row.source, bytes);
     if (row.kind == kVideoKind) {
-        // K9, through PR 4: name the times, decode exactly those, and let the
-        // worst frame decide the clip.
         const QVector<int> times =
             VideoSampler::sampleTimesMs(row.durationMs, m_media->sceneChangesMs(path));
-        return m_service->screenClip(m_media->frames(path, times), meta);
+        const QVector<QByteArray> frames = m_media->frames(path, times);
+        out.verdict = m_service->screenClip(frames, meta);
+        if (out.verdict.outcome != ScreenOutcome::Proposed && !frames.isEmpty()) {
+            for (int i = 0; i < frames.size() && i < times.size(); ++i) {
+                const ScreenVerdict one = m_service->screen(frames.at(i), meta);
+                if (one.outcome != ScreenOutcome::Proposed) {
+                    out.flaggedMs = times.at(i);
+                    out.flaggedPoster = QStringLiteral("data:image/jpeg;base64,")
+                        + QString::fromLatin1(frames.at(i).toBase64());
+                    break;
+                }
+            }
+        }
+        return out;
     }
-    // A still nobody could read is a still with no frame to screen, and that is
-    // the question screenClip already answers: nothing was classified, so the
-    // item is held back, and what the metadata said still names a reason. The
-    // alternative - handing the backend an empty QByteArray and trusting its
-    // answer - makes every backend responsible for failing closed, which is
-    // exactly the responsibility K3 puts here instead.
-    if (bytes.isEmpty())
-        return m_service->screenClip({}, meta);
-    return m_service->screen(bytes, meta);
+    if (bytes.isEmpty()) {
+        out.verdict = m_service->screenClip({}, meta);
+        return out;
+    }
+    out.verdict = m_service->screen(bytes, meta);
+    return out;
+}
+
+ScreenVerdict ScreeningViewModel::screenRow(const CaptureRecord &row) const
+{
+    return evaluateRow(row).verdict;
 }
 
 void ScreeningViewModel::rebuild()
@@ -367,6 +548,8 @@ void ScreeningViewModel::rebuild()
         view.caption = item.row.caption.isEmpty() ? view.kindLabel : item.row.caption;
         view.poster = posterUrlOf(item.row);
         view.dayDate = item.row.dayDate;
+        view.shared = m_approvedIds.contains(item.row.id)
+            || item.row.scopeKind == QLatin1String("trip");
         if (passed || overridden) {
             view.overridden = overridden && !passed;
             // No reason line here, ever. 10.7: the app states its reason and
@@ -374,6 +557,9 @@ void ScreeningViewModel::rebuild()
             proposedRows.append(view);
         } else {
             view.reasonLine = reasonLineOf(item.verdict);
+            view.flaggedMs = item.flaggedMs;
+            view.flaggedTimeLabel = formatFlaggedMs(item.flaggedMs);
+            view.flaggedPoster = item.flaggedPoster;
             heldRows.append(view);
         }
     }

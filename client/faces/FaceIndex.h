@@ -57,6 +57,15 @@ public:
     float bestCosine(const QVector<float> &probe, const FaceSignature &signature,
                      const QString &userId, const QString &probeModel) const;
 
+    /// Detects every face in `image` and checks whether each face matches an
+    /// enrolled person in `m_gallery` or `signatures`. Returns:
+    ///   -1 when detector/embedder is absent or no faces were detected (fail-closed)
+    ///    0 when >= 1 face was detected and EVERY detected face matched an enrolled person
+    ///  > 0 count of detected faces that matched no enrolled person
+    int countUnmatchedDetectedFaces(const QByteArray &image,
+                                    const QVector<FaceSignature> &signatures = {},
+                                    const QString &probeModel = {}) const;
+
     bool knowsCapture(const QString &captureId) const;
 
 protected:

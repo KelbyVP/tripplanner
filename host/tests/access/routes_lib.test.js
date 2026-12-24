@@ -87,7 +87,7 @@ function makeApp(seed, options) {
       const found = this.list(collection).find(
         (r) => String(r.get(field)) === String(wanted)
       )
-      if (!found) throw new Error("none")
+      if (!found) throw new Error("sql: no rows in result set")
       // Simulates two redeemers that both read the invite before either
       // commits: every lookup answers the same pre-redemption snapshot.
       if (opts.staleInvites && collection === "invites") {

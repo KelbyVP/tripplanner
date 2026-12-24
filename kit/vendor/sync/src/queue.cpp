@@ -3,12 +3,15 @@
  *
  * Source of truth: kvp-shared/sync/src/queue.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs sync --write
- * sha256:          ea97ab686af6e91ca7c68212b40d62f638a85bb3d06382712c6944e37c6d125a
+ * sha256:          39cf98bb79787d95718dd92693c8dd7c0b179f94a52a5b31e05f7e32d10acc9c
  */
 #include "kvp/sync/queue.h"
 
 #include <QJsonArray>
 #include <QSet>
+
+#include <cmath>
+#include <limits>
 
 namespace kvp {
 namespace sync {
@@ -29,12 +32,26 @@ const QLatin1String kUuid("uuid");
 const QLatin1String kEnvelope("envelope");
 const QLatin1String kState("state");
 const QLatin1String kReason("reason");
+const QLatin1String kGen("gen");
 const QLatin1String kFields("fields");
 const QLatin1String kDeletedAt("deleted_at");
 const QLatin1String kDeviceId("device_id");
 
 const QLatin1String kPending("pending");
 const QLatin1String kHeld("held");
+/// The edit was accepted and is no longer offered. The row stays so the next
+/// edit of this key gets a later generation, and a replay of this ack does
+/// not match that edit.
+const QLatin1String kApplied("applied");
+
+/// A row from before gen existed stores no field. That edit is generation 1,
+/// the same number pending() reports, so an ack of the listing matches it.
+/// Generation 0 stays reserved for "the row stored now" on the call itself.
+qint64 storedGeneration(const QJsonObject &row)
+{
+    const qint64 generation = row.value(kGen).toInteger(0);
+    return generation <= 0 ? qint64(1) : generation;
+}
 
 /// The outcomes that mean the server took the write. Anything else is held.
 bool isMerged(const QString &outcome)
@@ -61,6 +78,28 @@ FieldSpec text(QLatin1String name, bool required)
 Result<void> refuse(const QString &message)
 {
     return Result<void>::failure(ErrorCode::NotFound, message);
+}
+
+/// Reads a list of names. Missing or null is an empty list; anything that
+/// is present must be an array of non-empty strings, because silently
+/// dropping a malformed entry would turn a conflict into an applied row.
+bool readStringArray(const QJsonValue &value, QStringList *out)
+{
+    out->clear();
+    if (value.isUndefined() || value.isNull())
+        return true;
+    if (!value.isArray())
+        return false;
+    const QJsonArray array = value.toArray();
+    for (const QJsonValue &item : array) {
+        if (!item.isString())
+            return false;
+        const QString text = item.toString();
+        if (text.isEmpty())
+            return false;
+        out->append(text);
+    }
+    return true;
 }
 
 QStringList stringsOf(const QJsonValue &value)
@@ -124,7 +163,18 @@ std::optional<PushEnvelope> FromJson(const QJsonObject &json)
     envelope.updatedAt = json.value(QStringLiteral("updated_at")).toString();
     envelope.deviceId = json.value(QStringLiteral("device_id")).toString();
     envelope.deleted = json.value(QStringLiteral("deleted")).toBool();
-    envelope.baseRev = json.value(QStringLiteral("base_rev")).toInt();
+    if (json.contains(QStringLiteral("base_rev"))) {
+        const QJsonValue rev = json.value(QStringLiteral("base_rev"));
+        const double wide = rev.toDouble();
+        // A number the int field cannot hold must not become zero. A missing
+        // key stays the default, which is what an older envelope did.
+        if (!rev.isDouble() || wide != std::floor(wide)
+            || wide < static_cast<double>(std::numeric_limits<int>::min())
+            || wide > static_cast<double>(std::numeric_limits<int>::max())) {
+            return std::nullopt;
+        }
+        envelope.baseRev = static_cast<int>(wide);
+    }
 
     const QJsonValue changed = json.value(QStringLiteral("changed"));
     if (!changed.isObject())
@@ -154,8 +204,10 @@ QVector<PushResult> ParsePushResponse(const QJsonObject &body)
         PushResult result;
         result.uuid = line.value(QStringLiteral("uuid")).toString();
         result.outcome = line.value(QStringLiteral("outcome")).toString();
-        result.applied = stringsOf(line.value(QStringLiteral("applied")));
-        result.contested = stringsOf(line.value(QStringLiteral("contested")));
+        if (!readStringArray(line.value(QStringLiteral("applied")), &result.applied)
+            || !readStringArray(line.value(QStringLiteral("contested")), &result.contested)) {
+            return {}; // a malformed list makes the whole body untrustworthy
+        }
         results.append(result);
     }
     return results;
@@ -173,6 +225,7 @@ QVector<CollectionSchema> OfflineQueue::schemas()
         FieldSpec{QString(kEnvelope), FieldKind::Object, true},
         text(kState, true),
         text(kReason, false),
+        FieldSpec{QString(kGen), FieldKind::Int, false},
     };
 
     CollectionSchema contested;
@@ -222,13 +275,31 @@ Result<void> OfflineQueue::enqueue(const QString &collection, const PushEnvelope
         return refuse(QStringLiteral("an envelope with no uuid names no row"));
     }
 
+    // gen sits beside the envelope, not inside it: it is not a wire field.
+    // The first row for a key is 1. Replacing a row that already has one
+    // uses that value plus one, so an ack for the edit that was sent can be
+    // told apart from the edit waiting now.
+    const QString key = rowKey(collection, envelope.uuid);
+    // A row written before gen existed has no field. That edit is generation
+    // 1, the same number a new row gets, so replacing it must become 2.
+    // Generation 0 is reserved: applyResult treats 0 as "the row stored now".
+    qint64 nextGeneration = 1;
+    const Result<QJsonObject> existing = m_store.get(QString(kQueue), key);
+    if (!existing.ok()) {
+        if (existing.error().code != ErrorCode::NotFound)
+            return Result<void>::failure(existing.error());
+    } else {
+        nextGeneration = storedGeneration(existing.value()) + 1;
+    }
+
     QJsonObject row;
-    row.insert(kId, rowKey(collection, envelope.uuid));
+    row.insert(kId, key);
     row.insert(kCollection, collection);
     row.insert(kUuid, envelope.uuid);
     row.insert(kEnvelope, ToJson(envelope));
     row.insert(kState, QString(kPending));
     row.insert(kReason, QString());
+    row.insert(kGen, QJsonValue(nextGeneration));
     return m_store.upsert(QString(kQueue), row);
 }
 
@@ -243,21 +314,26 @@ Result<QVector<PushEnvelope>> OfflineQueue::pending(const QString &collection) c
         return Result<QVector<PushEnvelope>>::failure(rows.error());
 
     QVector<PushEnvelope> out;
+    QHash<QString, qint64> listed;
     for (const QJsonObject &row : rows.value()) {
         if (row.value(kCollection).toString() != collection)
             continue;
         if (row.value(kState).toString() != QLatin1String(kPending))
             continue;
-        const std::optional<PushEnvelope> envelope =
+        const std::optional<PushEnvelope> parsed =
             FromJson(row.value(kEnvelope).toObject());
-        if (!envelope.has_value()) {
+        if (!parsed.has_value()) {
             return Result<QVector<PushEnvelope>>::failure(
                 ErrorCode::Parse,
                 QStringLiteral("the queued row for %1 is not an envelope")
                     .arg(row.value(kUuid).toString()));
         }
-        out.append(*envelope);
+        PushEnvelope envelope = *parsed;
+        envelope.generation = storedGeneration(row);
+        listed.insert(rowKey(collection, envelope.uuid), envelope.generation);
+        out.append(envelope);
     }
+    m_listedGeneration.insert(listed);
     return Result<QVector<PushEnvelope>>::success(out);
 }
 
@@ -277,15 +353,17 @@ Result<QVector<HeldEnvelope>> OfflineQueue::held(const QString &collection) cons
             continue;
         if (row.value(kState).toString() != QLatin1String(kHeld))
             continue;
-        const std::optional<PushEnvelope> envelope =
+        const std::optional<PushEnvelope> parsed =
             FromJson(row.value(kEnvelope).toObject());
-        if (!envelope.has_value()) {
+        if (!parsed.has_value()) {
             return Result<QVector<HeldEnvelope>>::failure(
                 ErrorCode::Parse,
                 QStringLiteral("the held row for %1 is not an envelope")
                     .arg(row.value(kUuid).toString()));
         }
-        out.append(HeldEnvelope{*envelope, row.value(kReason).toString()});
+        PushEnvelope envelope = *parsed;
+        envelope.generation = storedGeneration(row);
+        out.append(HeldEnvelope{envelope, row.value(kReason).toString()});
     }
     return Result<QVector<HeldEnvelope>>::success(out);
 }
@@ -295,10 +373,52 @@ Result<void> OfflineQueue::applyResult(const QString &collection, const PushResu
     const Result<void> synced = requireSynced(collection);
     if (!synced.ok())
         return synced;
+    if (!result.uuid.isEmpty()) {
+        const QString key = rowKey(collection, result.uuid);
+        // pending() listed this key. If the row's gen has moved on, the
+        // listed edit was replaced and this ack must not touch the new one.
+        if (m_listedGeneration.contains(key)) {
+            const Result<QJsonObject> queued = m_store.get(QString(kQueue), key);
+            if (queued.ok() &&
+                storedGeneration(queued.value()) != m_listedGeneration.value(key)) {
+                return Result<void>::success();
+            }
+        }
+    }
+    return applyResult(collection, result, 0);
+}
+
+Result<void> OfflineQueue::applyResult(const QString &collection, const PushResult &result,
+                                       qint64 generation)
+{
+    const Result<void> synced = requireSynced(collection);
+    if (!synced.ok())
+        return synced;
     if (result.uuid.isEmpty())
         return refuse(QStringLiteral("a result with no uuid names no row"));
 
     const QString key = rowKey(collection, result.uuid);
+
+    const Result<QJsonObject> queuedNow = m_store.get(QString(kQueue), key);
+    if (generation != 0) {
+        if (!queuedNow.ok()) {
+            if (queuedNow.error().code == ErrorCode::NotFound) {
+                // The ack names an edit that is not on the queue. Success,
+                // and nothing is held or marked.
+                return Result<void>::success();
+            }
+            return Result<void>::failure(queuedNow.error());
+        }
+        if (storedGeneration(queuedNow.value()) != generation) {
+            // The ack names an edit this queue has already replaced. Success,
+            // and the newer row is not removed, held, or marked.
+            return Result<void>::success();
+        }
+    }
+    if (queuedNow.ok()
+        && queuedNow.value().value(kState).toString() == QLatin1String(kApplied)) {
+        return Result<void>::success();
+    }
 
     if (!isMerged(result.outcome) && result.outcome != QLatin1String("conflict")) {
         // missing, forbidden, or a word a newer server invented. Holding it
@@ -322,15 +442,36 @@ Result<void> OfflineQueue::applyResult(const QString &collection, const PushResu
         mark.insert(kCollection, collection);
         mark.insert(kUuid, result.uuid);
         mark.insert(kFields, fields);
-        const Result<void> marked = m_store.upsert(QString(kContested), mark);
-        if (!marked.ok())
-            return marked;
+        // The mark and the applied row are one outcome. Two separate upserts
+        // leave the mark behind when the queue file cannot be replaced, and
+        // the edit is still pending.
+        if (!queuedNow.ok()) {
+            const Result<void> marked = m_store.upsert(QString(kContested), mark);
+            if (!marked.ok())
+                return marked;
+            if (queuedNow.error().code == ErrorCode::NotFound)
+                return Result<void>::success();
+            return Result<void>::failure(queuedNow.error());
+        }
+        QJsonObject done = queuedNow.value();
+        done.insert(kState, QString(kApplied));
+        done.insert(kReason, QString());
+        const QVector<store::RecordWrite> both = {
+            store::RecordWrite{QString(kContested), mark},
+            store::RecordWrite{QString(kQueue), done},
+        };
+        return m_store.upsertAll(both);
     }
 
-    const Result<void> dropped = m_store.remove(QString(kQueue), key);
-    if (!dropped.ok() && dropped.error().code != ErrorCode::NotFound)
-        return dropped;
-    return Result<void>::success();
+    if (!queuedNow.ok()) {
+        if (queuedNow.error().code == ErrorCode::NotFound)
+            return Result<void>::success();
+        return Result<void>::failure(queuedNow.error());
+    }
+    QJsonObject done = queuedNow.value();
+    done.insert(kState, QString(kApplied));
+    done.insert(kReason, QString());
+    return m_store.upsert(QString(kQueue), done);
 }
 
 Result<QStringList> OfflineQueue::contestedFields(const QString &collection,

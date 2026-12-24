@@ -3,12 +3,16 @@
 #include "backup/DriveUploadEngine.h"
 #include "capture/DriveTransport.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QIODevice>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMessageAuthenticationCode>
 #include <QPointer>
+#include <QRandomGenerator>
 
 namespace {
 
@@ -19,6 +23,50 @@ namespace {
 QString tokenRefFor(const QString &scopeId)
 {
     return QStringLiteral("tripplanner.drive.token.%1").arg(scopeId);
+}
+
+QString keyRefFor(const QString &scopeId)
+{
+    return QStringLiteral("tripplanner.drive.key.%1").arg(scopeId);
+}
+
+const QByteArray kEncMagic = QByteArrayLiteral("TPENC1");
+constexpr int kNonceLen = 16;
+constexpr int kTagLen = 32;
+
+QByteArray deriveSubkey(const QByteArray &masterKey, const QByteArray &label)
+{
+    return QMessageAuthenticationCode::hash(label, masterKey, QCryptographicHash::Sha256);
+}
+
+QByteArray xorKeystream(const QByteArray &encKey, const QByteArray &nonce, const QByteArray &input)
+{
+    QByteArray out(input.size(), Qt::Uninitialized);
+    int offset = 0;
+    quint64 counter = 0;
+    while (offset < input.size()) {
+        QByteArray blockIn = nonce;
+        for (int b = 0; b < 8; ++b)
+            blockIn.append(char((counter >> (b * 8)) & 0xFF));
+        const QByteArray stream =
+            QMessageAuthenticationCode::hash(blockIn, encKey, QCryptographicHash::Sha256);
+        const int chunk = qMin(int(stream.size()), int(input.size()) - offset);
+        for (int i = 0; i < chunk; ++i)
+            out[offset + i] = char(uchar(input.at(offset + i)) ^ uchar(stream.at(i)));
+        offset += chunk;
+        ++counter;
+    }
+    return out;
+}
+
+bool constantTimeEquals(const QByteArray &a, const QByteArray &b)
+{
+    if (a.size() != b.size())
+        return false;
+    uchar diff = 0;
+    for (int i = 0; i < a.size(); ++i)
+        diff |= uchar(a.at(i)) ^ uchar(b.at(i));
+    return diff == 0;
 }
 
 } // namespace
@@ -51,6 +99,20 @@ void DriveTransport::putFileLater(const DriveBackupTarget &target,
     const bool ok = !bytes.isEmpty() && putFile(target, row, bytes);
     if (done)
         done(ok);
+}
+
+void DriveTransport::putManifestLater(const DriveBackupTarget &target,
+                                      const QByteArray &manifestBytes,
+                                      const std::function<void(bool)> &done)
+{
+    const bool ok = !target.folderId.trimmed().isEmpty() && !manifestBytes.isEmpty();
+    if (done)
+        done(ok);
+}
+
+bool DriveTransport::listRemoteItems(const DriveBackupTarget &, QSet<QString> *)
+{
+    return false;
 }
 
 QJsonObject DriveBackupTarget::toJson() const
@@ -273,6 +335,11 @@ void DriveBackupController::startPass(const QString &scopeId)
         return;
 
     const DriveBackupTarget target = m_targets.value(resolved);
+    // Refuse to upload if folderId is empty so captures never spill into the
+    // user's Google Drive root directory.
+    if (target.folderId.trimmed().isEmpty() || !m_transport)
+        return;
+
     // One pass per scope, using the cached free answer - never freeBytes, which
     // the production wire keeps as the PR 1 stub. Unknown space blocks nothing.
     const qint64 free = queryFreeBytes(resolved);
@@ -288,12 +355,39 @@ void DriveBackupController::startPass(const QString &scopeId)
             m_index->setBackupState(row.id, QStringLiteral("pending_too_large"));
             continue;
         }
-        const QString absolutePath = QDir(m_index->mediaRoot()).filePath(row.path);
+        QString uploadPath = QDir(m_index->mediaRoot()).filePath(row.path);
+        QString stagedEncPath;
+        if (target.encrypt) {
+            QFile plainFile(uploadPath);
+            if (!plainFile.open(QIODevice::ReadOnly)) {
+                m_index->setBackupState(row.id, QStringLiteral("failed"));
+                continue;
+            }
+            const QByteArray cipher = encryptPayload(resolved, plainFile.readAll());
+            plainFile.close();
+            if (cipher.isEmpty()) {
+                m_index->setBackupState(row.id, QStringLiteral("failed"));
+                continue;
+            }
+            const QString stageDir = QDir(m_index->mediaRoot()).filePath(QStringLiteral(".backup_enc"));
+            QDir().mkpath(stageDir);
+            stagedEncPath = QDir(stageDir).filePath(row.id + QStringLiteral(".tpenc"));
+            QFile encFile(stagedEncPath);
+            if (!encFile.open(QIODevice::WriteOnly | QIODevice::Truncate)
+                || encFile.write(cipher) != cipher.size()) {
+                m_index->setBackupState(row.id, QStringLiteral("failed"));
+                continue;
+            }
+            encFile.close();
+            uploadPath = stagedEncPath;
+        }
         QPointer<DriveBackupController> self(this);
         const QString recordId = row.id;
         m_transport->putFileLater(
-            target, row, absolutePath,
-            [self, recordId](bool ok) {
+            target, row, uploadPath,
+            [self, recordId, stagedEncPath](bool ok) {
+                if (!stagedEncPath.isEmpty())
+                    QFile::remove(stagedEncPath);
                 if (!self || !self->m_index)
                     return;
                 self->m_index->setBackupState(recordId,
@@ -302,6 +396,7 @@ void DriveBackupController::startPass(const QString &scopeId)
                 emit self->backupChanged();
             });
     }
+    enqueueManifestForScope(resolved, target);
     emit backupChanged();
 }
 
@@ -317,6 +412,8 @@ QVector<CaptureRecord> DriveBackupController::drain(const QString &scopeId)
         return rows;
 
     const DriveBackupTarget target = m_targets.value(scopeId);
+    if (target.folderId.trimmed().isEmpty())
+        return rows;
     const qint64 free = m_transport ? m_transport->freeBytes(target) : -1;
 
     QVector<QPair<QString, QString>> decided;
@@ -347,6 +444,8 @@ QVector<CaptureRecord> DriveBackupController::drain(const QString &scopeId)
         QByteArray bytes;
         if (file.open(QIODevice::ReadOnly))
             bytes = file.readAll();
+        if (!bytes.isEmpty() && target.encrypt)
+            bytes = encryptPayload(scopeId, bytes);
         const bool sent = !bytes.isEmpty() && m_transport->putFile(target, row, bytes);
         row.backup = sent ? QStringLiteral("uploaded") : QStringLiteral("failed");
         decided.append({row.id, row.backup});
@@ -365,6 +464,223 @@ QVector<CaptureRecord> DriveBackupController::drain(const QString &scopeId)
                 }
             }
         }
+    } else if (m_transport) {
+        enqueueManifestForScope(scopeId, target);
     }
     return rows;
+}
+
+bool DriveBackupController::setEncryptionEnabled(const QString &scopeId, bool enabled)
+{
+    const QString resolved = resolveScope(scopeId);
+    if (resolved.isEmpty() || !m_targets.contains(resolved))
+        return false;
+
+    DriveBackupTarget target = m_targets.value(resolved);
+    if (!enabled) {
+        target.encrypt = false;
+        target.keyRef.clear();
+        m_targets.insert(resolved, target);
+        save();
+        emit backupChanged();
+        return true;
+    }
+
+    const QString ref = target.keyRef.isEmpty() ? keyRefFor(resolved) : target.keyRef;
+    const auto existing = m_secrets.secret(ref);
+    if (!existing.ok() || existing.value().isEmpty()) {
+        QByteArray rawKey(32, Qt::Uninitialized);
+        for (int i = 0; i < 32; ++i)
+            rawKey[i] = char(QRandomGenerator::system()->generate() & 0xFF);
+        const QString hexKey = QString::fromLatin1(rawKey.toHex());
+        if (!m_secrets.setSecret(ref, hexKey).ok())
+            return false;
+    }
+    target.encrypt = true;
+    target.keyRef = ref;
+    m_targets.insert(resolved, target);
+    save();
+    emit backupChanged();
+    return true;
+}
+
+bool DriveBackupController::encryptionEnabled(const QString &scopeId) const
+{
+    return targetFor(scopeId).encrypt;
+}
+
+QByteArray DriveBackupController::encryptPayload(const QString &scopeId,
+                                                 const QByteArray &plaintext) const
+{
+    const QString resolved = resolveScope(scopeId);
+    if (resolved.isEmpty() || !m_targets.contains(resolved))
+        return {};
+    const DriveBackupTarget target = m_targets.value(resolved);
+    if (!target.encrypt || target.keyRef.isEmpty())
+        return plaintext;
+    const auto secretRes = m_secrets.secret(target.keyRef);
+    if (!secretRes.ok())
+        return {};
+    const QByteArray masterKey = QByteArray::fromHex(secretRes.value().toLatin1());
+    if (masterKey.size() != 32)
+        return {};
+
+    QByteArray nonce(kNonceLen, Qt::Uninitialized);
+    for (int i = 0; i < kNonceLen; ++i)
+        nonce[i] = char(QRandomGenerator::system()->generate() & 0xFF);
+
+    const QByteArray encKey = deriveSubkey(masterKey, QByteArrayLiteral("enc"));
+    const QByteArray macKey = deriveSubkey(masterKey, QByteArrayLiteral("mac"));
+    const QByteArray body = xorKeystream(encKey, nonce, plaintext);
+
+    QByteArray headerAndBody = kEncMagic;
+    headerAndBody += nonce;
+    headerAndBody += body;
+    const QByteArray tag =
+        QMessageAuthenticationCode::hash(headerAndBody, macKey, QCryptographicHash::Sha256);
+    return headerAndBody + tag;
+}
+
+QByteArray DriveBackupController::decryptPayload(const QString &scopeId,
+                                                 const QByteArray &ciphertext,
+                                                 bool *ok) const
+{
+    if (ok)
+        *ok = false;
+    const QString resolved = resolveScope(scopeId);
+    if (resolved.isEmpty() || !m_targets.contains(resolved))
+        return {};
+    const DriveBackupTarget target = m_targets.value(resolved);
+    if (target.keyRef.isEmpty())
+        return {};
+    const int minSize = int(kEncMagic.size()) + kNonceLen + kTagLen;
+    if (ciphertext.size() < minSize || !ciphertext.startsWith(kEncMagic))
+        return {};
+
+    const auto secretRes = m_secrets.secret(target.keyRef);
+    if (!secretRes.ok())
+        return {};
+    const QByteArray masterKey = QByteArray::fromHex(secretRes.value().toLatin1());
+    if (masterKey.size() != 32)
+        return {};
+
+    const QByteArray headerAndBody = ciphertext.left(ciphertext.size() - kTagLen);
+    const QByteArray actualTag = ciphertext.right(kTagLen);
+    const QByteArray macKey = deriveSubkey(masterKey, QByteArrayLiteral("mac"));
+    const QByteArray expectedTag =
+        QMessageAuthenticationCode::hash(headerAndBody, macKey, QCryptographicHash::Sha256);
+    if (!constantTimeEquals(actualTag, expectedTag))
+        return {};
+
+    const QByteArray nonce = ciphertext.mid(kEncMagic.size(), kNonceLen);
+    const QByteArray body = ciphertext.mid(kEncMagic.size() + kNonceLen,
+                                           ciphertext.size() - minSize);
+    const QByteArray encKey = deriveSubkey(masterKey, QByteArrayLiteral("enc"));
+    if (ok)
+        *ok = true;
+    return xorKeystream(encKey, nonce, body);
+}
+
+QByteArray DriveBackupController::buildSanitizedManifest(const QString &scopeId) const
+{
+    const QString resolved = resolveScope(scopeId);
+    QJsonObject doc;
+    doc.insert(QStringLiteral("version"), 1);
+    doc.insert(QStringLiteral("scope_id"), resolved);
+    QJsonArray entries;
+    if (m_index && !resolved.isEmpty()) {
+        for (const CaptureRecord &row : scopeRows(resolved)) {
+            if (row.reviewState == QLatin1String("trash"))
+                continue;
+            QJsonObject item;
+            item.insert(QStringLiteral("id"), row.id);
+            item.insert(QStringLiteral("kind"), row.kind);
+            item.insert(QStringLiteral("path"), row.path);
+            if (!row.poster.isEmpty())
+                item.insert(QStringLiteral("poster"), row.poster);
+            item.insert(QStringLiteral("duration_ms"), row.durationMs);
+            item.insert(QStringLiteral("sha256"), row.sha256);
+            item.insert(QStringLiteral("bytes"), row.bytes);
+            item.insert(QStringLiteral("mime"), row.mime);
+            item.insert(QStringLiteral("wall_at"), row.wallAt);
+            item.insert(QStringLiteral("ship_at"), row.shipAt);
+            item.insert(QStringLiteral("day_date"), row.dayDate);
+            item.insert(QStringLiteral("caption"), row.caption);
+            item.insert(QStringLiteral("transcript"), row.transcript);
+            item.insert(QStringLiteral("place_name"), row.placeName);
+            if (row.coords.has_value()) {
+                QJsonObject c;
+                c.insert(QStringLiteral("lat"), row.coords->lat);
+                c.insert(QStringLiteral("lon"), row.coords->lon);
+                item.insert(QStringLiteral("coords"), c);
+            }
+            entries.append(item);
+        }
+    }
+    doc.insert(QStringLiteral("entries"), entries);
+    return QJsonDocument(doc).toJson(QJsonDocument::Compact);
+}
+
+QByteArray DriveBackupController::lastManifestBytes(const QString &scopeId) const
+{
+    return m_lastManifests.value(resolveScope(scopeId));
+}
+
+void DriveBackupController::enqueueManifestForScope(const QString &resolvedScope,
+                                                    const DriveBackupTarget &target)
+{
+    if (!m_transport || resolvedScope.isEmpty() || target.folderId.trimmed().isEmpty())
+        return;
+    QByteArray manifest = buildSanitizedManifest(resolvedScope);
+    if (manifest.isEmpty())
+        return;
+    if (target.encrypt)
+        manifest = encryptPayload(resolvedScope, manifest);
+    if (manifest.isEmpty())
+        return;
+    m_lastManifests.insert(resolvedScope, manifest);
+    m_transport->putManifestLater(target, manifest, [](bool) {});
+}
+
+DriveRestoreReport DriveBackupController::verifyRestore(const QString &scopeId) const
+{
+    DriveRestoreReport report;
+    const QString resolved = resolveScope(scopeId);
+    if (resolved.isEmpty() || m_declined.contains(resolved) || !m_targets.contains(resolved))
+        return report;
+
+    const DriveBackupTarget target = m_targets.value(resolved);
+    if (target.folderId.trimmed().isEmpty())
+        return report;
+
+    const QVector<CaptureRecord> rows = scopeRows(resolved);
+    report.expectedFiles = rows.size();
+
+    QSet<QString> remoteIds;
+    if (m_transport && m_transport->listRemoteItems(target, &remoteIds)) {
+        report.manifestPresent = remoteIds.contains(QStringLiteral("index.json"));
+        for (const CaptureRecord &row : rows) {
+            if (remoteIds.contains(row.id) || remoteIds.contains(row.path))
+                ++report.verifiedFiles;
+            else
+                report.missingIds.append(row.id);
+        }
+        report.ok = report.manifestPresent && report.missingIds.isEmpty();
+        return report;
+    }
+
+    report.manifestPresent = m_lastManifests.contains(resolved) || rows.isEmpty();
+    for (const CaptureRecord &row : rows) {
+        if (row.backup == QLatin1String("uploaded"))
+            ++report.verifiedFiles;
+        else
+            report.missingIds.append(row.id);
+    }
+    report.ok = report.manifestPresent && report.missingIds.isEmpty();
+    return report;
+}
+
+bool DriveBackupController::verifyRestoreOk(const QString &scopeId) const
+{
+    return verifyRestore(scopeId).ok;
 }

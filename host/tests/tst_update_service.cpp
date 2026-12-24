@@ -13,6 +13,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 
+#include "../ScreenModelFetcher.h"
 #include "../UpdateService.h"
 
 namespace {
@@ -21,6 +22,9 @@ struct LocalHttpServer
 {
     QTcpServer server;
     QHash<QString, QPair<int, QByteArray>> scripts;
+    QByteArray lastRawRequest;
+    QString lastTarget;
+    int getCount{0};
 
     bool start()
     {
@@ -28,13 +32,20 @@ struct LocalHttpServer
             QTcpSocket *sock = server.nextPendingConnection();
             QObject::connect(sock, &QTcpSocket::readyRead, [this, sock]() {
                 const QByteArray req = sock->readAll();
+                lastRawRequest = req;
                 const int lineEnd = req.indexOf("\r\n");
                 const QString line = QString::fromLatin1(req.left(lineEnd));
                 const int space = line.indexOf(QLatin1Char(' '));
                 const QString method = line.left(space);
                 const int pathStart = space + 1;
                 const int pathEnd = line.indexOf(QLatin1Char(' '), pathStart);
-                const QString path = line.mid(pathStart, pathEnd - pathStart);
+                lastTarget = line.mid(pathStart, pathEnd - pathStart);
+                QString path = lastTarget;
+                const int qMark = path.indexOf(QLatin1Char('?'));
+                if (qMark >= 0)
+                    path.truncate(qMark);
+                if (method == QLatin1String("GET"))
+                    ++getCount;
                 const auto hit = scripts.value(method + QLatin1Char(' ') + path);
                 const int status = hit.first ? hit.first : 404;
                 const QByteArray body = hit.second;
@@ -120,6 +131,11 @@ private slots:
     void downloadUpdateRejectsUnwritablePart();
     void downloadUpdateRejectsRenameOntoDirectory();
     void manifestParsesWindowsAndAndroidPlatformArtifacts();
+    void checkForUpdateSendsCacheBustQueryAndNoCacheHeaders();
+    void downloadUpdateFailsClosedOnEmptySha256();
+    void downloadUpdateRejectsShortBodyEvenWhenShaMatches();
+    void cancelDownloadAbortsInFlightTransfer();
+    void screenModelFetcherVerifiesSha256AndCachesModel();
 };
 
 void TstUpdateService::testVersionCompare()
@@ -417,6 +433,7 @@ void TstUpdateService::downloadUpdateNetworkFailure()
     UpdateService service;
     UpdateArtifact artifact;
     artifact.url = QUrl(QStringLiteral("http://127.0.0.1:1/missing.apk"));
+    artifact.sha256 = QStringLiteral("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 
     QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
     service.downloadUpdate(artifact, QStringLiteral("/tmp/tp-missing.apk"));
@@ -493,6 +510,8 @@ void TstUpdateService::downloadUpdateRejectsUnwritablePart()
     UpdateService service;
     UpdateArtifact artifact;
     artifact.url = http.baseUrl().resolved(QUrl(QStringLiteral("/pkg.apk")));
+    artifact.sha256 = QString::fromLatin1(
+        QCryptographicHash::hash(QByteArrayLiteral("apk"), QCryptographicHash::Sha256).toHex());
 
     QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
     service.downloadUpdate(artifact, target);
@@ -519,6 +538,8 @@ void TstUpdateService::downloadUpdateRejectsRenameOntoDirectory()
     UpdateService service;
     UpdateArtifact artifact;
     artifact.url = http.baseUrl().resolved(QUrl(QStringLiteral("/pkg.apk")));
+    artifact.sha256 = QString::fromLatin1(
+        QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex());
 
     QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
     service.downloadUpdate(artifact, target);
@@ -574,6 +595,151 @@ void TstUpdateService::manifestParsesWindowsAndAndroidPlatformArtifacts()
     androidOnly.androidArtifact = captured.androidArtifact;
     QVERIFY(UpdateService::isUpdateAvailableForPlatform(androidOnly, QStringLiteral("0.6.41"), 641, UpdatePlatform::AndroidArm64));
     QVERIFY(!UpdateService::isUpdateAvailableForPlatform(androidOnly, QStringLiteral("0.6.41"), 641, UpdatePlatform::WindowsX64));
+}
+
+void TstUpdateService::checkForUpdateSendsCacheBustQueryAndNoCacheHeaders()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    const QJsonObject root = withWindowsMirror(
+        sampleManifest(QStringLiteral("0.7.1"), 701, http.baseUrl(), QStringLiteral("abcd")));
+    http.script(QStringLiteral("GET"), QStringLiteral("/latest.json"), 200,
+                QJsonDocument(root).toJson(QJsonDocument::Compact));
+
+    UpdateService svc;
+    svc.setUpdateBaseUrl(http.baseUrl().toString());
+    QSignalSpy spy(&svc, &UpdateService::updateChecked);
+    svc.checkForUpdate();
+    QVERIFY(spy.wait(5000));
+    QVERIFY(http.lastTarget.startsWith(QStringLiteral("/latest.json?t=")));
+    QVERIFY(http.lastRawRequest.toLower().contains("cache-control: no-cache"));
+}
+
+void TstUpdateService::downloadUpdateFailsClosedOnEmptySha256()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"), QStringLiteral("/unverified.apk"), 200,
+                QByteArrayLiteral("payload"));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString target = dir.filePath(QStringLiteral("unverified.apk"));
+
+    UpdateService service;
+    UpdateArtifact artifact;
+    artifact.url = http.baseUrl().resolved(QUrl(QStringLiteral("/unverified.apk")));
+    artifact.sha256.clear();
+
+    QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
+    service.downloadUpdate(artifact, target);
+    QCOMPARE(failSpy.count(), 1);
+    QVERIFY(failSpy.at(0).at(0).toString().contains(QStringLiteral("SHA-256")));
+    QCOMPARE(http.getCount, 0);
+    QVERIFY(!QFile::exists(target));
+}
+
+void TstUpdateService::downloadUpdateRejectsShortBodyEvenWhenShaMatches()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    const QByteArray shortBody = QByteArrayLiteral("part");
+    const QString shortSha = QString::fromLatin1(
+        QCryptographicHash::hash(shortBody, QCryptographicHash::Sha256).toHex()).toLower();
+    http.script(QStringLiteral("GET"), QStringLiteral("/pkg.exe"), 200, shortBody);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString target = dir.filePath(QStringLiteral("TripPlanner-Setup.exe"));
+
+    UpdateService service;
+    UpdateArtifact artifact;
+    artifact.url = http.baseUrl().resolved(QUrl(QStringLiteral("/pkg.exe")));
+    artifact.sha256 = shortSha;
+    artifact.size = 1048576;
+
+    QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
+    QSignalSpy okSpy(&service, &UpdateService::downloadFinished);
+    service.downloadUpdate(artifact, target);
+    QVERIFY(failSpy.wait(5000));
+    QCOMPARE(okSpy.count(), 0);
+    QVERIFY(!QFile::exists(target));
+    QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
+}
+
+void TstUpdateService::cancelDownloadAbortsInFlightTransfer()
+{
+    QTcpServer slowServer;
+    QVERIFY(slowServer.listen(QHostAddress::LocalHost, 0));
+    QList<QTcpSocket *> heldSockets;
+    QObject::connect(&slowServer, &QTcpServer::newConnection, [&]() {
+        QTcpSocket *sock = slowServer.nextPendingConnection();
+        heldSockets.append(sock);
+        QObject::connect(sock, &QTcpSocket::readyRead, [sock]() {
+            sock->readAll();
+            sock->write("HTTP/1.1 200 OK\r\nContent-Length: 1048576\r\n\r\npart");
+            sock->flush();
+        });
+    });
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString target = dir.filePath(QStringLiteral("cancelled.exe"));
+
+    UpdateService service;
+    UpdateArtifact artifact;
+    artifact.url = QUrl(QStringLiteral("http://127.0.0.1:%1/pkg.exe").arg(slowServer.serverPort()));
+    artifact.sha256 = QStringLiteral("aaaa");
+
+    QSignalSpy failSpy(&service, &UpdateService::downloadFailed);
+    service.downloadUpdate(artifact, target);
+    QTRY_VERIFY(!heldSockets.isEmpty());
+    service.cancelDownload();
+    QTRY_VERIFY(failSpy.count() >= 1);
+    QVERIFY(!QFile::exists(target));
+}
+
+void TstUpdateService::screenModelFetcherVerifiesSha256AndCachesModel()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+
+    const QByteArray onnxBytes = QByteArrayLiteral("fake-int8-clip-vision-onnx-bytes");
+    const QString validSha = QString::fromLatin1(
+        QCryptographicHash::hash(onnxBytes, QCryptographicHash::Sha256).toHex());
+    http.script(QStringLiteral("GET"), QStringLiteral("/clip_vision_int8.onnx"), 200, onnxBytes);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    // 1. Wrong expected SHA-256 fails closed and leaves no model file on disk.
+    ScreenModelFetcher badFetcher;
+    badFetcher.setAppDataDir(dir.path());
+    badFetcher.setModelUrl(http.baseUrl().resolved(QUrl(QStringLiteral("/clip_vision_int8.onnx"))));
+    badFetcher.setExpectedSha256(QStringLiteral("deadbeef"));
+    QSignalSpy badSpy(&badFetcher, &ScreenModelFetcher::modelFailed);
+    badFetcher.ensureModel();
+    QVERIFY(badSpy.wait(5000));
+    QVERIFY(!QFile::exists(badFetcher.modelPath()));
+    QVERIFY(!QFile::exists(badFetcher.modelPath() + QStringLiteral(".part")));
+
+    // 2. Valid SHA-256 downloads to .part, verifies, renames atomically, and emits modelReady.
+    const int beforeValidGets = http.getCount;
+    ScreenModelFetcher goodFetcher;
+    goodFetcher.setAppDataDir(dir.path());
+    goodFetcher.setModelUrl(http.baseUrl().resolved(QUrl(QStringLiteral("/clip_vision_int8.onnx"))));
+    goodFetcher.setExpectedSha256(validSha);
+    QSignalSpy readySpy(&goodFetcher, &ScreenModelFetcher::modelReady);
+    goodFetcher.ensureModel();
+    QVERIFY(readySpy.wait(5000));
+    QVERIFY(QFile::exists(goodFetcher.modelPath()));
+    QCOMPARE(http.getCount, beforeValidGets + 1);
+
+    // 3. Subsequent ensureModel() re-verifies cached file and emits modelReady with 0 network GETs.
+    QSignalSpy cachedSpy(&goodFetcher, &ScreenModelFetcher::modelReady);
+    goodFetcher.ensureModel();
+    QCOMPARE(cachedSpy.count(), 1);
+    QCOMPARE(http.getCount, beforeValidGets + 1);
 }
 
 QTEST_MAIN(TstUpdateService)

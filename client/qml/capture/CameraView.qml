@@ -10,6 +10,8 @@ import TripPlanner.Skin
 Item {
     id: cameraView
     objectName: "cameraView"
+    focus: true
+    Keys.onEscapePressed: Capture.closeCamera()
 
     // Step 3: the last-shot thumbnail opens that picture. This camera lives
     // under its own module and cannot reach Memories, so it asks the shell; the
@@ -107,7 +109,8 @@ Item {
             objectName: "cameraClose"
             anchors.left: parent.left
             anchors.leftMargin: Theme.pageInset
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 6
             width: 72
             height: 40
             radius: 4

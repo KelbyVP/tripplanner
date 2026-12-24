@@ -27,7 +27,41 @@ describe("prepare display vectors", () => {
   }
 
   it("names country codes on every prepare regime (expected)", () => {
-    const codes = { canada: ["CA"], schengen: ["PT", "ES"], gibraltar: ["GI"] }
+    const codes = {
+      canada: ["CA"],
+      schengen: [
+        "AT",
+        "BE",
+        "BG",
+        "HR",
+        "CZ",
+        "DK",
+        "EE",
+        "FI",
+        "FR",
+        "DE",
+        "GR",
+        "HU",
+        "IS",
+        "IT",
+        "LV",
+        "LI",
+        "LT",
+        "LU",
+        "MT",
+        "NL",
+        "NO",
+        "PL",
+        "PT",
+        "RO",
+        "SK",
+        "SI",
+        "ES",
+        "SE",
+        "CH",
+      ],
+      gibraltar: ["GI"],
+    }
     for (const regime of jsonPack.prepare_display.regimes) {
       assert.deepEqual(regime.country_codes, codes[regime.id], regime.id)
     }

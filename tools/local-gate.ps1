@@ -3,6 +3,29 @@
 # Structural checks, then the server suite, then the client suite when Qt is installed.
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$env:VSCMD_SKIP_SENDTELEMETRY = "1"
+
+# Git runs .githooks/pre-push under MSYS2 sh.exe, which prepends Git\mingw64\bin
+# and Git\usr\bin to PATH and hands Cygwin pseudo-pipe handles to child processes.
+# Strip MSYS2 DLL directories and env vars so CMake and OpenCppCoverage run in the
+# same native Win32 environment as direct PowerShell invocations.
+if ($env:OS -eq "Windows_NT" -and $env:PATH) {
+  $cleanParts = @()
+  foreach ($part in ($env:PATH -split ';')) {
+    if (-not $part) { continue }
+    if ($part -match '(?i)[\\/]Git[\\/](usr|mingw64)[\\/]bin([\\/])?$') { continue }
+    $cleanParts += $part
+  }
+  $gitCmd = Join-Path ${env:ProgramFiles} "Git\cmd"
+  if ((Test-Path -LiteralPath $gitCmd) -and -not ($cleanParts -contains $gitCmd)) {
+    $cleanParts += $gitCmd
+  }
+  $env:PATH = ($cleanParts -join ';')
+  foreach ($msysVar in @("MSYSTEM", "MSYS", "SHLVL", "ORIGINAL_PATH", "EXECIGNORE")) {
+    Remove-Item ("Env:" + $msysVar) -ErrorAction SilentlyContinue
+  }
+}
+
 $Ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 if (-not (Test-Path -LiteralPath $Ps)) {
   Write-Host "FAIL  System32 PowerShell missing at $Ps"
@@ -13,17 +36,54 @@ if (-not $node) {
   Write-Host "FAIL  node is not on PATH"
   exit 1
 }
+$pwshCmd = Get-Command pwsh -ErrorAction SilentlyContinue
+if (-not $pwshCmd) {
+  Write-Host "FAIL  pwsh (PowerShell 7) is not on PATH for keel-check.ps1"
+  exit 1
+}
 
-& node (Join-Path $Root "tools\local-gate.mjs")
+& $pwshCmd.Source -NoProfile -File ([IO.Path]::Combine($Root, "tools", "keel-check.ps1"))
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+& node ([IO.Path]::Combine($Root, "tools", "local-gate.mjs"))
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 function Invoke-Gate([string]$Script, [string[]]$GateArgs = @()) {
-  $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $Script) + @($GateArgs)
-  $proc = Start-Process -FilePath $Ps -ArgumentList $argList -WorkingDirectory $Root -Wait -PassThru -NoNewWindow
-  if ($null -eq $proc.ExitCode -or $proc.ExitCode -ne 0) {
-    $code = $proc.ExitCode
-    if ($null -eq $code) { $code = 1 }
-    exit $code
+  $quotedArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $Script + '"'))
+  foreach ($ga in @($GateArgs)) {
+    if ($ga -match '\s') { $quotedArgs += ('"' + $ga + '"') }
+    else { $quotedArgs += $ga }
+  }
+  $gateId = [guid]::NewGuid().ToString("N").Substring(0, 8)
+  $gateOut = Join-Path $env:TEMP ("tp-local-gate-out-" + $gateId + ".log")
+  $gateErr = Join-Path $env:TEMP ("tp-local-gate-err-" + $gateId + ".log")
+  try {
+    $cmdBody = ('""' + $Ps + '" ' + ($quotedArgs -join ' ') + ' > "' + $gateOut + '" 2> "' + $gateErr + '""')
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = (Join-Path $env:SystemRoot "System32\cmd.exe")
+    $psi.Arguments = ("/d /s /c " + $cmdBody)
+    $psi.WorkingDirectory = $Root
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    while (-not $proc.HasExited) {
+      Start-Sleep -Milliseconds 250
+    }
+    $proc.WaitForExit()
+    $exitCode = [int]$proc.ExitCode
+    if (Test-Path -LiteralPath $gateOut) {
+      $outTail = Get-Content -LiteralPath $gateOut -Tail 30 -ErrorAction SilentlyContinue
+      if ($outTail) { Write-Host ($outTail -join [Environment]::NewLine) }
+    }
+    if (Test-Path -LiteralPath $gateErr) {
+      $errTail = Get-Content -LiteralPath $gateErr -Tail 30 -ErrorAction SilentlyContinue
+      if ($errTail) { Write-Host ($errTail -join [Environment]::NewLine) }
+    }
+    if ($exitCode -ne 0) {
+      exit $exitCode
+    }
+  } finally {
+    Remove-Item -LiteralPath $gateOut, $gateErr -Force -ErrorAction SilentlyContinue
   }
 }
 

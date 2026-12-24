@@ -85,10 +85,18 @@ if ($req.url) {
 }
 
 $secrets = Get-Content -Raw -LiteralPath $secretsPath | ConvertFrom-Json
-if (-not $secrets.email -or -not $secrets.password) { Fail "secrets file missing email or password" }
+$adminPassword = [string]$secrets.password
+if (-not $adminPassword -and $secrets.password_dpapi) {
+  try {
+    $adminPassword = Unprotect-TripPlannerText ([string]$secrets.password_dpapi)
+  } catch {
+    Fail "could not decrypt secrets password_dpapi"
+  }
+}
+if (-not $secrets.email -or -not $adminPassword) { Fail "secrets file missing email or password" }
 $auth = Invoke-Pb Post "/api/collections/_superusers/auth-with-password" @{
   identity = [string]$secrets.email
-  password = [string]$secrets.password
+  password = $adminPassword
 } ""
 $token = [string]$auth.token
 if (-not $token) { Fail "superuser auth returned no token" }
@@ -119,12 +127,58 @@ if ($items.Count -eq 0) {
   Fail "more than one users row for that email"
 }
 
+$requestedScopes = @()
+$hasScopeRequest = $false
+if ($null -ne $req.scope -and ([string]$req.scope).Trim() -ne "") {
+  $hasScopeRequest = $true
+  $requestedScopes += ([string]$req.scope).Trim()
+}
+if ($null -ne $req.scopes) {
+  $hasScopeRequest = $true
+  foreach ($s in @($req.scopes)) {
+    $sid = ([string]$s).Trim()
+    if ($sid -and ($requestedScopes -notcontains $sid)) { $requestedScopes += $sid }
+  }
+}
+if ($req.auto_scopes -eq $true) {
+  $hasScopeRequest = $true
+  $allScopes = Invoke-Pb Get "/api/collections/scopes/records?perPage=500" $null $token
+  foreach ($sRow in @($allScopes.items)) {
+    $sid = ([string]$sRow.id).Trim()
+    if ($sid -and ($requestedScopes -notcontains $sid)) { $requestedScopes += $sid }
+  }
+}
+
 $wfilter = [uri]::EscapeDataString('user="' + $userId + '"')
-$listed = Invoke-Pb Get ("/api/collections/asset_workers/records?perPage=2&filter=" + $wfilter) $null $token
-if (@($listed.items).Count -eq 0) {
-  Invoke-Pb Post "/api/collections/asset_workers/records" @{ user = $userId } $token | Out-Null
-} elseif (@($listed.items).Count -gt 1) {
-  Fail "more than one asset_workers row for that user"
+if (-not $hasScopeRequest) {
+  $listed = Invoke-Pb Get ("/api/collections/asset_workers/records?perPage=2&filter=" + $wfilter) $null $token
+  if (@($listed.items).Count -eq 0) {
+    Invoke-Pb Post "/api/collections/asset_workers/records" @{ user = $userId } $token | Out-Null
+  } elseif (@($listed.items).Count -gt 1) {
+    Fail "more than one asset_workers row for that user"
+  }
+} else {
+  $listed = Invoke-Pb Get ("/api/collections/asset_workers/records?perPage=500&filter=" + $wfilter) $null $token
+  $existingScopes = @()
+  $unscopedId = ""
+  foreach ($wRow in @($listed.items)) {
+    $ws = ([string]$wRow.scope).Trim()
+    if ($ws) {
+      if ($existingScopes -notcontains $ws) { $existingScopes += $ws }
+    } elseif (-not $unscopedId) {
+      $unscopedId = [string]$wRow.id
+    }
+  }
+  foreach ($sid in $requestedScopes) {
+    if ($existingScopes -contains $sid) { continue }
+    if ($unscopedId) {
+      Invoke-Pb Patch ("/api/collections/asset_workers/records/" + $unscopedId) @{ scope = $sid } $token | Out-Null
+      $unscopedId = ""
+    } else {
+      Invoke-Pb Post "/api/collections/asset_workers/records" @{ user = $userId; scope = $sid } $token | Out-Null
+    }
+    $existingScopes += $sid
+  }
 }
 
 Write-Host "PROVISIONED $action $email"

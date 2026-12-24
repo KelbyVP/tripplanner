@@ -2,8 +2,11 @@
 #include "QmlSingleton.h"
 
 #include "UpdateApplier.h"
+#include "UpdateDownloader.h"
+
 #include <QCoreApplication>
 #include <QDesktopServices>
+#include <QFileInfo>
 #include <QUrl>
 
 UpdateViewModel::UpdateViewModel(QObject *parent)
@@ -31,6 +34,7 @@ UpdateViewModel::UpdateViewModel(QObject *parent)
 
         connect(m_service, &UpdateService::downloadFinished, this, [this](const QString &filePath) {
             m_isDownloading = false;
+            m_cancelledByUser = false;
             emit downloadingChanged();
             QString err;
             if (!UpdateApplier::applyPackage(filePath, &err)) {
@@ -42,8 +46,12 @@ UpdateViewModel::UpdateViewModel(QObject *parent)
         });
 
         connect(m_service, &UpdateService::downloadFailed, this, [this](const QString &err) {
+            const bool wasCancelled = m_cancelledByUser;
+            m_cancelledByUser = false;
             m_isDownloading = false;
-            m_statusMessage = err;
+            m_statusMessage = wasCancelled
+                ? QStringLiteral("Download cancelled.")
+                : err;
             emit downloadingChanged();
             emit statusChanged();
         });
@@ -85,7 +93,7 @@ void UpdateViewModel::checkForUpdate()
 
 void UpdateViewModel::downloadAndInstall()
 {
-    if (!m_service || !m_hasUpdate)
+    if (!m_service || !m_hasUpdate || m_isDownloading)
         return;
 
     const UpdateArtifact artifact = activeArtifact();
@@ -95,6 +103,25 @@ void UpdateViewModel::downloadAndInstall()
         return;
     }
 
+    const QString targetPath = UpdateApplier::targetDownloadPath(m_info.version, artifact.url);
+    if (!artifact.sha256.trimmed().isEmpty()
+        && QFileInfo::exists(targetPath)
+        && UpdateDownloader::verifyFileSha256(targetPath, artifact.sha256)) {
+        m_progress = 1.0;
+        m_statusMessage.clear();
+        emit progressChanged();
+        emit statusChanged();
+        QString err;
+        if (!UpdateApplier::applyPackage(targetPath, &err)) {
+            m_statusMessage = err;
+            emit statusChanged();
+        } else {
+            dismiss();
+        }
+        return;
+    }
+
+    m_cancelledByUser = false;
     m_isDownloading = true;
     m_progress = 0.0;
     m_statusMessage.clear();
@@ -102,8 +129,22 @@ void UpdateViewModel::downloadAndInstall()
     emit progressChanged();
     emit statusChanged();
 
-    const QString targetPath = UpdateApplier::targetDownloadPath(m_info.version, artifact.url);
     m_service->downloadUpdate(artifact, targetPath);
+}
+
+void UpdateViewModel::cancelDownload()
+{
+    if (!m_isDownloading)
+        return;
+    m_cancelledByUser = true;
+    if (m_service)
+        m_service->cancelDownload();
+    m_isDownloading = false;
+    m_progress = 0.0;
+    m_statusMessage = QStringLiteral("Download cancelled.");
+    emit downloadingChanged();
+    emit progressChanged();
+    emit statusChanged();
 }
 
 void UpdateViewModel::dismiss()

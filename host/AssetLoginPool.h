@@ -29,10 +29,13 @@ struct AssetLogin {
     /// a second copy here: a failed login clears the session, and a duplicate
     /// beside it would have to be remembered separately - which is how a stale
     /// `created_by` outlives the login that earned it.
-    kvp::auth::AuthSession session{{kvp::auth::AuthMethod::Password}};
+    kvp::auth::AuthSession session{{kvp::auth::AuthMethod::Password,
+                                    kvp::auth::AuthMethod::InviteRedemption}};
     kvp::core::SingleFlight gate;
     QString outcome;
     QString error;
+    QString refreshableBearer;
+    QString bearerUserId;
 };
 
 /// The logins an application holds, ONE PER IDENTITY.

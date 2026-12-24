@@ -15,7 +15,7 @@ $ErrorActionPreference = "Stop"
   -TaskName "TripPlannerAssetWatch" `
   -WorkerScript "host\tools\asset-watch.mjs" `
   -RunnerName "run-asset-watch.ps1" `
-  -WorkerArgs @("--artwork", "--max-images 20 --provider sdxl-comfyui --dry-run", "--caption", "--max-captions 20 --provider ollama-local") `
+  -WorkerArgs @("--artwork", "--max-images 20 --provider sdxl-comfyui", "--caption", "--max-captions 20 --provider ollama-local") `
   -ExtraEnv @("TP_COMFY_URL=http://127.0.0.1:8188") `
   -AtLogon `
   -Restart:$Restart

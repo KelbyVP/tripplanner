@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/core-kernel/include/kvp/core/atomicfile.h
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          d10377562d8a5c3ffa7db4a2db16a402a34614d6500b3c6f8f30070d302910ad
+ * sha256:          8451388475e39537d3abd6ce105e38b409e43508f69511cf43e98c7283511bf3
  */
 #pragma once
 
@@ -43,6 +43,16 @@ QString AtomicScratchPath(const QString &path);
 /// with nothing.
 bool WriteFileAtomic(const QString &path, const QByteArray &bytes);
 
+/// Same atomic write, but `bytes` may be empty.
+///
+/// Used when restoring a previous file that was genuinely zero bytes: the
+/// no-blank guard on WriteFileAtomic is about not overwriting a last-good
+/// answer with nothing, and an explicit restore of an empty file is not
+/// that. Still stages through the scratch file, checks open/write/flush/close
+/// errors, and moves it onto `path` in one step, cleaning the scratch file on
+/// any failure and leaving `path` untouched.
+bool WriteFileAllowEmptyAtomic(const QString &path, const QByteArray &bytes);
+
 /// The first half of `WriteFileAtomic`: fills the scratch file, and does not
 /// touch `path`.
 ///
@@ -75,11 +85,12 @@ void DiscardStagedFile(const QString &path);
 /// Reads `path`, falling back to its scratch file when - and only when -
 /// nothing at all occupies `path`.
 ///
-/// That one case is the instant a rename cannot cover on its own: a process
-/// killed between removing the old destination and moving the new file onto its
-/// name has a complete scratch file and no destination. Recovering it is the
-/// difference between last-good surviving and last-good blanking, and for the
-/// device id it is the difference between one identity and two.
+/// The commit replaces `path` in one step, so a failed commit leaves the
+/// previous file where it is and this read does not serve the scratch beside
+/// it. The fallback is the other case: the destination name is empty and a
+/// finished scratch file is sitting next to it. Serving that scratch is
+/// last-good rather than a blank, and for the device id it is one identity
+/// rather than two.
 ///
 /// Something unreadable sitting on the destination name is a miss, never a
 /// licence to serve the stale scratch file underneath it. False on a null

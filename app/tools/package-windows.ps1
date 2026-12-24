@@ -1,14 +1,12 @@
 # ASCII only. Windows PowerShell 5.1.
-# Build and package the Windows x64 Release portable bundle into _work/dist.
-# Runs standalone. It used to call tools/build.ps1, which is dot-sourced by
-# tools/verify-ui.ps1 and needs that script's scope ($VsDev, $NinjaDir,
-# Invoke-Native), so a standalone run failed with "Invoke-Native is not
-# recognized". The build now runs here: VsDevCmd, cmake configure, cmake build.
+# Build and package the Windows x64 Release portable bundle AND per-user Inno Setup
+# installer into _work/dist.
 param(
     [string]$Version = "",
     [string]$QtPrefix = "",
     [string]$BuildDir = "",
-    [string]$Ninja = ""
+    [string]$Ninja = "",
+    [string]$Iscc = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,6 +29,22 @@ if (-not $Version) {
 
 if (-not $BuildDir) { $BuildDir = Join-Path $repoRoot "_work\build-release" }
 
+# Ensure ONNX Runtime and clip_vision_int8.onnx are fetched before CMake configures.
+$ortCacheRoot = if ($env:TP_ORT_WIN_ROOT) { $env:TP_ORT_WIN_ROOT } else { Join-Path $env:LOCALAPPDATA "TripPlanner\ort-cache\win-x64-1.21.0" }
+$ortCachedDll = Join-Path $ortCacheRoot "lib\onnxruntime.dll"
+$clipAssetPath = Join-Path $repoRoot "app\assets\models\clip_vision_int8.onnx"
+if ((-not (Test-Path -LiteralPath $ortCachedDll)) -or (-not (Test-Path -LiteralPath $clipAssetPath))) {
+    $fetchScript = Join-Path $PSScriptRoot "fetch-models.ps1"
+    if (-not (Test-Path -LiteralPath $fetchScript)) {
+        throw "Missing fetch-models.ps1 at $fetchScript"
+    }
+    Write-Host "Fetching pinned ONNX Runtime and screening model..."
+    & $fetchScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "fetch-models.ps1 failed ($LASTEXITCODE)"
+    }
+}
+
 # VsDevCmd: same candidate order as tools/toolchain.ps1.
 $vsDev = $null
 $vsCandidates = @(
@@ -44,7 +58,7 @@ foreach ($cand in $vsCandidates) {
     if (Test-Path -LiteralPath $cand) { $vsDev = $cand; break }
 }
 if (-not $vsDev) {
-    $vswhere = Join-Path \${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
     if (Test-Path -LiteralPath $vswhere) {
         $installPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
         if ($installPath) {
@@ -116,8 +130,6 @@ if ($buildCode -ne 0) {
 }
 Write-Host "PASS build Release"
 
-# The app lands at the build root (qt_add_executable in app/ with no output
-# directory change). Older layouts put it under app\ or app\Release\.
 $exeCandidates = @(
     (Join-Path $BuildDir "TripPlannerApp.exe"),
     (Join-Path $BuildDir "app\TripPlannerApp.exe"),
@@ -133,9 +145,24 @@ New-Item -ItemType Directory -Path $stageDir | Out-Null
 
 $exeDir = Split-Path -Parent $exePath
 Copy-Item -LiteralPath $exePath -Destination (Join-Path $stageDir "TripPlannerApp.exe") -Force
-$ortDll = Join-Path $exeDir "onnxruntime.dll"
-if (Test-Path -LiteralPath $ortDll) {
-    Copy-Item -LiteralPath $ortDll -Destination (Join-Path $stageDir "onnxruntime.dll") -Force
+
+$ortCandidates = @(
+    (Join-Path $exeDir "onnxruntime.dll"),
+    $ortCachedDll
+)
+$resolvedOrtDll = $ortCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+if ($resolvedOrtDll) {
+    Copy-Item -LiteralPath $resolvedOrtDll -Destination (Join-Path $stageDir "onnxruntime.dll") -Force
+}
+$stagedOrtDll = Join-Path $stageDir "onnxruntime.dll"
+if (-not (Test-Path -LiteralPath $stagedOrtDll)) {
+    throw "FAIL-CLOSED: onnxruntime.dll is missing after Release build ($stagedOrtDll)"
+}
+
+if (Test-Path -LiteralPath $clipAssetPath) {
+    $stageModelsDir = Join-Path $stageDir "models"
+    New-Item -ItemType Directory -Force -Path $stageModelsDir | Out-Null
+    Copy-Item -LiteralPath $clipAssetPath -Destination (Join-Path $stageModelsDir "clip_vision_int8.onnx") -Force
 }
 
 $windeploy = Join-Path $QtPrefix "bin\windeployqt.exe"
@@ -145,10 +172,41 @@ if ($LASTEXITCODE -ne 0) { throw "windeployqt failed ($LASTEXITCODE)" }
 
 $distDir = Join-Path $repoRoot "_work\dist"
 if (-not (Test-Path -LiteralPath $distDir)) { New-Item -ItemType Directory -Path $distDir | Out-Null }
+
+# 1. Portable archive: TripPlanner-<Version>-windows-x64.zip
 $zipName = "TripPlanner-$Version-windows-x64.zip"
 $zipPath = Join-Path $distDir $zipName
 if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
 Compress-Archive -Path (Join-Path $stageDir "*") -DestinationPath $zipPath -Force
-$sha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLower()
-$size = (Get-Item -LiteralPath $zipPath).Length
-Write-Host ("PASS  windows-x64 package: {0} ({1} bytes, sha256={2})" -f $zipPath, $size, $sha256)
+$zipSha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLower()
+$zipSize = (Get-Item -LiteralPath $zipPath).Length
+Write-Host ("PASS  windows-x64 zip:   {0} ({1} bytes, sha256={2})" -f $zipPath, $zipSize, $zipSha256)
+
+# 2. Per-user Inno Setup installer: TripPlanner-<Version>-Setup.exe
+$isccCandidates = @()
+if ($Iscc) { $isccCandidates += $Iscc }
+$isccCandidates += @(
+    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+    "C:\Program Files\Inno Setup 6\ISCC.exe",
+    (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe")
+)
+$isccExe = $isccCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+if (-not $isccExe) {
+    throw "Missing Inno Setup 6 compiler (ISCC.exe). Install Inno Setup 6 or pass -Iscc."
+}
+$issPath = Join-Path $repoRoot "app\installer\TripPlannerSetup.iss"
+if (-not (Test-Path -LiteralPath $issPath)) {
+    throw "Missing Inno Setup script at $issPath"
+}
+$setupName = "TripPlanner-$Version-Setup.exe"
+$setupPath = Join-Path $distDir $setupName
+if (Test-Path -LiteralPath $setupPath) { Remove-Item -LiteralPath $setupPath -Force }
+
+& $isccExe "/Q" ("/DMyAppVersion=" + $Version) ("/DStageDir=" + $stageDir) ("/DDistDir=" + $distDir) $issPath
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $setupPath)) {
+    throw "ISCC.exe failed to produce $setupPath (exit $LASTEXITCODE)"
+}
+Copy-Item -LiteralPath $setupPath -Destination (Join-Path $distDir "TripPlanner-Setup.exe") -Force
+$setupSha256 = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLower()
+$setupSize = (Get-Item -LiteralPath $setupPath).Length
+Write-Host ("PASS  windows-x64 setup: {0} ({1} bytes, sha256={2})" -f $setupPath, $setupSize, $setupSha256)

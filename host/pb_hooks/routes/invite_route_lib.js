@@ -8,6 +8,8 @@ var randomInt = common.randomInt
 var callerId = common.callerId
 var bodyOf = common.bodyOf
 var badRequest = common.badRequest
+var deviceHeaderOf = common.deviceHeaderOf
+var assertActiveDevice = common.assertActiveDevice
 
 function ownedScopeIds(app, userId) {
   var rows = app.findRecordsByFilter(
@@ -41,44 +43,53 @@ function createPersonalScope(app, inviteeId, labelHint) {
 function postInvite(e) {
   var userId = callerId(e)
   if (!userId) throw new ForbiddenError("authentication required")
+  assertActiveDevice(e.app, userId, deviceHeaderOf(e))
   var body = bodyOf(e)
   var errors = inviteLib.decideInvite(body, ownedScopeIds(e.app, userId))
   if (errors.length) badRequest(errors)
 
   var email = String(body.email).trim()
-  var invitee = findUserByEmail(e.app, email)
-  var conflict = inviteLib.bindConflict(invitee ? invitee.id : "", userId)
+  var existingInvitee = findUserByEmail(e.app, email)
+  var conflict = inviteLib.bindConflict(existingInvitee ? existingInvitee.id : "", userId)
   if (conflict) badRequest([conflict])
-  if (!invitee) invitee = createUser(e.app, email, String(body.name || ""))
-  var inviteeId = String(invitee.id)
 
+  var mintedCode = ""
+  var inviteeId = ""
   var homeScope = String(body.home_scope || "").trim()
-  if (inviteLib.wantsAutoHomeScope(body)) {
-    var hint = String(body.home_scope_label || body.name || email.split("@")[0] || "Personal")
-    homeScope = String(createPersonalScope(e.app, inviteeId, hint).id)
-  }
 
-  var granted = inviteLib.cleanScopeIds(body.granted_scopes)
-  var scopes = inviteLib.cleanScopeIds([homeScope].concat(granted))
-  for (var i = 0; i < scopes.length; i++) {
-    addMember(e.app, scopes[i], inviteeId)
-  }
-  var editorScopes = inviteLib.editorScopesFor(body)
-  for (var j = 0; j < editorScopes.length; j++) {
-    addEditor(e.app, editorScopes[j], inviteeId)
-  }
+  e.app.runInTransaction(function (txApp) {
+    var invitee = findUserByEmail(txApp, email)
+    if (!invitee) invitee = createUser(txApp, email, String(body.name || ""))
+    inviteeId = String(invitee.id)
 
-  var invite = new Record(e.app.findCollectionByNameOrId("invites"))
-  invite.set("code", mintUniqueCode(e.app))
-  invite.set("user", invitee.id)
-  invite.set("home_scope", homeScope)
-  invite.set("granted_scopes", granted)
-  invite.set("redeemed", false)
-  invite.set("created_by", userId)
-  e.app.save(invite)
+    if (inviteLib.wantsAutoHomeScope(body)) {
+      var hint = String(body.home_scope_label || body.name || email.split("@")[0] || "Personal")
+      homeScope = String(createPersonalScope(txApp, inviteeId, hint).id)
+    }
+
+    var granted = inviteLib.cleanScopeIds(body.granted_scopes)
+    var scopes = inviteLib.cleanScopeIds([homeScope].concat(granted))
+    for (var i = 0; i < scopes.length; i++) {
+      addMember(txApp, scopes[i], inviteeId)
+    }
+    var editorScopes = inviteLib.editorScopesFor(body)
+    for (var j = 0; j < editorScopes.length; j++) {
+      addEditor(txApp, editorScopes[j], inviteeId)
+    }
+
+    var invite = new Record(txApp.findCollectionByNameOrId("invites"))
+    mintedCode = mintUniqueCode(txApp)
+    invite.set("code", mintedCode)
+    invite.set("user", invitee.id)
+    invite.set("home_scope", homeScope)
+    invite.set("granted_scopes", granted)
+    invite.set("redeemed", false)
+    invite.set("created_by", userId)
+    txApp.save(invite)
+  })
 
   return e.json(200, {
-    code: invite.get("code"),
+    code: mintedCode,
     user: inviteeId,
     home_scope: homeScope,
   })
@@ -104,6 +115,14 @@ function findInviteByCode(app, code) {
 function findUserByEmail(app, email) {
   try {
     return app.findFirstRecordByFilter("users", "email = {:e}", { e: email })
+  } catch (err) {
+    return null
+  }
+}
+
+function findUserByIdOrNull(app, userId) {
+  try {
+    return app.findRecordById("users", userId)
   } catch (err) {
     return null
   }
@@ -148,11 +167,6 @@ function addEditor(app, scopeId, userId) {
 
 /**
  * Flip an unredeemed invite to redeemed as one compare-and-set.
- *
- * `decideRegister` is a read, and a read followed by a separate save lets two
- * requests that both saw `redeemed: false` both succeed. The UPDATE names the
- * precondition in its WHERE clause, so SQLite decides the winner: exactly one
- * caller gets `rowsAffected() === 1`.
  */
 function claimInvite(app, inviteId, redeemedOn) {
   var result = app
@@ -167,8 +181,9 @@ function claimInvite(app, inviteId, redeemedOn) {
 }
 
 /**
- * POST /api/tp/register - redeem a code, create the device, and issue a live
- * PocketBase user auth JWT so passwordless invitees can immediately sync.
+ * POST /api/tp/register - redeem a code, verify optional traveler display_name,
+ * create the device, and mint a live PocketBase user auth JWT inside the same
+ * transaction so a token-mint failure never burns the single-use invite.
  */
 function postRegister(e) {
   var body = bodyOf(e)
@@ -181,6 +196,13 @@ function postRegister(e) {
   if (errors.length) badRequest(errors)
 
   var userId = scopeLib.asId(invite.get("user"))
+  var userRec = findUserByIdOrNull(e.app, userId)
+  var mismatch = inviteLib.nameMismatch(
+    body,
+    userRec ? userRec.get("display_name") : ""
+  )
+  if (mismatch) badRequest([mismatch])
+
   var homeScope = scopeLib.asId(invite.get("home_scope"))
   var values = inviteLib.deviceBodyFor(body, {
     user: userId,
@@ -189,7 +211,15 @@ function postRegister(e) {
 
   var claimed = false
   var deviceId = ""
+  var token = ""
   e.app.runInTransaction(function (txApp) {
+    var txUser = findUserByIdOrNull(txApp, userId) || userRec
+    if (txUser && typeof txUser.newAuthToken === "function") {
+      token = String(txUser.newAuthToken() || "")
+      if (!token) {
+        throw new Error("register: failed to mint auth token")
+      }
+    }
     claimed = claimInvite(txApp, String(invite.id), new Date().toISOString())
     if (!claimed) return
     var device = new Record(txApp.findCollectionByNameOrId("devices"))
@@ -198,16 +228,6 @@ function postRegister(e) {
     deviceId = String(device.id)
   })
   if (!claimed) badRequest(["register: that code has already been redeemed"])
-
-  var token = ""
-  try {
-    var userRec = e.app.findRecordById("users", userId)
-    if (userRec && typeof userRec.newAuthToken === "function") {
-      token = String(userRec.newAuthToken() || "")
-    }
-  } catch (err) {
-    token = ""
-  }
 
   return e.json(200, {
     device: deviceId,

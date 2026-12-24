@@ -214,26 +214,27 @@ token yet, so no rule can admit its create request. Every rule form fails closed
 with no identity. A server route creates the row with server privilege instead. See §7.5.
 
 **T8 — Asset rows.** Members read `artworks` and `captions`. Editors create, update, and
-delete, the same as T1. The asset worker, named in `asset_workers`, may update a row that
-already exists. It may not create one and it may not delete one. The phone creates the
-request; the worker fills it in.
+delete, the same as T1. A scoped asset worker named in `asset_workers` (`aw_s`, binding both
+`user` and `scope` on the same row per migration `026`) may read and update a row that
+already exists in an assigned scope. It may not create one and it may not delete one. The
+phone creates the request; the worker fills it in.
 
 ```
-listRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id)
-viewRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id)
+listRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.scope ?= scope)
+viewRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.scope ?= scope)
 createRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
-updateRule = @request.auth.id != "" && (scope.editors.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id)
+updateRule = @request.auth.id != "" && (scope.editors.id ?= @request.auth.id || @collection.asset_workers:aw_s.user ?= @request.auth.id) && (scope.editors.id ?= @request.auth.id || @collection.asset_workers:aw_s.scope ?= scope)
 deleteRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
 ```
 
 **T8R — Asset context.** `trips`, `days`, and `occasions`. Members still read every row,
-because membership is an alternative in both conjuncts. Editors still write, the same as T1.
-The worker reads a row only when its scope already holds an artwork or a caption, and it
-cannot write the trip.
+because membership is an alternative in every conjunct. Editors still write, the same as T1.
+The worker reads a row only when `asset_workers` (`aw_s`) assigns it to that scope AND that
+scope already holds an artwork or a caption, and it cannot write the trip.
 
 ```
-listRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
-viewRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
+listRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.scope ?= scope) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
+viewRule   = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.scope ?= scope) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
 createRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
 updateRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
 deleteRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
@@ -259,7 +260,7 @@ schema change, so a row that names a collection nobody built fails the gate.
 | `scopes` | special | See §5.1 |
 | `devices` | T7 | Keys on `user`. Migration `020` moved the row off T4, which keyed `created_by`. See §5.0 and §7.5 |
 | `invites` | T5 | Server-only, unscoped. Fields `code`, `user`, `home_scope`, `granted_scopes`, `redeemed`, `redeemed_on`, `created_by`. A code never expires and is single use. No client ever lists it. See §7.5 |
-| `asset_workers` | T5 | Server-only list of the asset worker account. One row, `user`. Migration `024`. T8 and T8R name this collection. No client lists it |
+| `asset_workers` | T5 | Server-only list of scoped asset worker bindings (`user` plus optional `scope`, uniquely indexed on `(user, scope)`). Migrations `024` and `026`. T8 and T8R correlate on alias `aw_s`; unassigned rows fail closed. No client lists it |
 
 #### 5.0 Why `devices` moved from T4 to T7
 
@@ -306,15 +307,15 @@ personal scopes and reference the trip by id.
 correct and it must be handled in the UI, not by loosening the rule. Scope A membership is
 what makes a trip visible.
 
-**Ruling, 2026-08-15, narrowed 2026-11-03.** Scope A membership is the trip gate. No
-traveler reads the itinerary without it. Migration `024` moves `trips` to T8R. A member
-still reads every trip in their scopes, because membership satisfies both conjuncts. The
-asset worker is the extra reader, and only in a scope that already holds an artwork or a
-caption. The worker cannot create, update, or delete a trip.
+**Ruling, 2026-08-15, narrowed 2026-11-03 and 2026-12-23.** Scope A membership is the trip gate. No
+traveler reads the itinerary without it. Migrations `024` and `026` move `trips` to T8R. A member
+still reads every trip in their scopes, because membership satisfies every conjunct. The
+asset worker is the extra reader, and only in an assigned scope (`aw_s`) that already holds an
+artwork or a caption. The worker cannot create, update, or delete a trip.
 
 ```
-listRule = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
-viewRule = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
+listRule = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.scope ?= scope) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
+viewRule = @request.auth.id != "" && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.user ?= @request.auth.id) && (scope.members.id ?= @request.auth.id || @collection.asset_workers:aw_s.scope ?= scope) && (scope.members.id ?= @request.auth.id || @collection.artworks.scope ?= scope || @collection.captions.scope ?= scope)
 ```
 
 Three facts settle it. `product-spec.md` §2.1 puts all four travelers in Scope A. §2.2 states
@@ -436,18 +437,18 @@ sent. Templates T2 and T4 depend on it entirely.
 A user must resolve the names of people they share a scope with. A user must not enumerate
 every account on the server.
 
-**Ruled and shipped, 2026-08-15.** `users` carries a `visible_peers` relation. The rules read
-that field and traverse nothing:
+**Ruled and shipped, 2026-08-15 (hardened by migration `026`).** `users` carries a `visible_peers` relation. The rules read
+that field and traverse nothing, while `updateRule` blocks self-PATCH of `visible_peers`, `email`, and `verified` (`manageRule` is `null`):
 
 ```
 listRule   = @request.auth.id != "" && (id = @request.auth.id || @request.auth.visible_peers.id ?= id)
 viewRule   = @request.auth.id != "" && (id = @request.auth.id || @request.auth.visible_peers.id ?= id)
 createRule = null
-updateRule = id = @request.auth.id
+updateRule = @request.auth.id != "" && id = @request.auth.id && @request.body.visible_peers:isset = false && @request.body.email:isset = false && @request.body.verified:isset = false
 deleteRule = null
 ```
 
-These are the live rules in `D:\projects\tripplanner\host\pb_migrations\001_access_spine.js:26-32`.
+These are the live `SPINE_RULES.users` rules enforced by `D:\projects\tripplanner\host\pb_migrations\001_access_spine.js` and `D:\projects\tripplanner\host\pb_migrations\026_tripplanner_security_hardening.js`.
 
 **Rejected draft rule.** An earlier draft tested two `?=` conditions on `@collection.scopes`:
 
@@ -487,8 +488,9 @@ Person search puts three fields on the `users` row. The design is settled.
 **`visible_peers` is the correct audience for a face signature**, because those are the people
 who may already know that the person exists, and the rules above give them nothing more.
 
-**Each traveler's own device writes their own signature.** `users.updateRule` is
-`id = @request.auth.id`, so no new rule is needed and no other traveler can write the field.
+**Each traveler's own device writes their own signature.** `users.updateRule` permits self-updates
+(`@request.auth.id != "" && id = @request.auth.id`) while blocking `visible_peers`, `email`, and
+`verified` mutations, so no new rule is needed and no other traveler can write the field.
 
 **A signature is a person attribute. A face match is a derived artifact.** The two obey
 different rules, and the difference decides what may cross a scope boundary.
@@ -579,7 +581,7 @@ templates in §4 answer one question: how does this row reach a scope the caller
 caller who holds no token has no scope, so no template can answer it. The route answers it
 instead. Every such bypass is named here, and nowhere else.
 
-There are five, all registered in `host/pb_hooks/routes.pb.js`. That list and this section are
+There are eight, all registered in `host/pb_hooks/routes.pb.js`. That list and this section are
 held to each other by `host/tests/schema/hook_entry_shape.test.js`, in both directions: a route
 this section does not name fails the gate, and so does a route this section names that nothing
 registers. The section said "every such bypass is named here" for two weeks while three of the
@@ -599,10 +601,12 @@ does not own creates no user, no membership and no invite. This is the "owner gr
 at mint" path of §7.5 above and §3; there is no second path.
 
 **`GET /api/tp/reference` is the only client read of T5.** T5 publishes no read rule at all
-(§5), so a client reaches reference data through this route or not at all. The route reads the
-named subject FIRST, refuses unless the caller is a member of that subject's scope, and only
-then answers with the `facts` whose `subject_ref` matches. The ordering is the point: an open
-list on `facts` leaks scoped subjects through `subject_ref`.
+(§5), so a client reaches reference data through this route or not at all. For scoped subjects
+(`days`, `occasions`, `activities`, `trips`), the route reads the named subject FIRST, refuses
+unless the caller is a member of that subject's scope, and only then answers with the `facts`
+whose `subject_ref` matches. For global `currency` subjects (`subject_ref = "currency/USD"`),
+any authenticated caller with an active device reads the projected reference rates directly. The
+ordering is the point: an open list on `facts` leaks scoped subjects through `subject_ref`.
 
 **`POST /api/tp/sync/push` writes an ordinary row, so it is held to that row's own rule.** The
 merge needs the value the writer started from, which a model hook has no request body to read,
@@ -637,9 +641,19 @@ caller may read, and the client keeps only the rows it knows.
 
 **`POST /api/tp/intown/commit` commits an accepted window itinerary into occasions and activities.**
 A contributor can vote on options, but only a trip-scope editor may commit an itinerary to the trip
-diary (§7.5, K10, K38). The route authenticates the caller, checks that the traveler is an editor of
-the window's trip scope, verifies and records the receipt in `intown_itineraries`, and creates the
-`occasions` and `activities` rows with server privilege.
+diary (§7.5, K10, K38). The route authenticates the caller, checks active device standing and that the
+traveler is an editor of the window's trip scope, verifies and records the receipt in `intown_itineraries`,
+and creates the `occasions` and `activities` rows with server privilege.
+
+**`POST /api/tp/ask` answers a port or transit question from sanitized public context and cached facts.**
+The route authenticates the caller and active device, refuses any personal media, medical, or private
+wardrobe fields, verifies scope membership when a `day` id is supplied, and returns grounded
+Simplified-Technical-English guidance from curated packs and `facts` (`source: "cached_facts"`).
+
+**`POST /api/tp/journal/draft` drafts a journal paragraph from sanitized public itinerary context.**
+The route authenticates the caller and active device, refuses any personal media, medical, or private
+wardrobe fields, verifies scope membership when a `day` id is supplied, and returns a grounded
+Simplified-Technical-English draft from day occasions, climate/cash packs, and `facts` (`source: "cached_facts"`).
 
 **A redeemed invite never changes scope membership.** The invite carries `home_scope` and
 `granted_scopes` as a record of what the owner already granted. The route does not act on
@@ -702,7 +716,7 @@ credential. This section rules where each credential lives.
 | Credential | Identity | Holder | Writes |
 |---|---|---|---|
 | `TP_ADMIN_EMAIL` + `TP_ADMIN_PASSWORD` | a `_superusers` row | Kelby's machine and `SERVER-2019` | seed, migration repair, T5 reference data, export |
-| `TP_WORKER_EMAIL` + `TP_WORKER_PASSWORD` | an ordinary `users` row named in `asset_workers` | the render host `dad2023` | update `artworks` and `captions` (T8). Read `trips`, `days`, and `occasions` only where an asset row already exists (T8R). No creates, no deletes, no trip edits, no user admin |
+| `TP_WORKER_EMAIL` + `TP_WORKER_PASSWORD` | an ordinary `users` row bound to assigned scopes in `asset_workers` | the render host `dad2023` | update `artworks` and `captions` in assigned scopes (T8). Read `trips`, `days`, and `occasions` only in assigned scopes where an asset row already exists (T8R). No creates, no deletes, no trip edits, no user admin |
 
 Three properties follow, and each one is already true in the tree.
 

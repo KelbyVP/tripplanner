@@ -3,13 +3,29 @@
  *
  * Source of truth: kvp-shared/core-kernel/src/atomicfile.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          2f3ca8fa86aab63aee01090e815682be4e94b7e1bd7ac52b695963461048328e
+ * sha256:          41154c0a3915217d8cbbcfddcdfafceee06bbbdbffcebe9192180e0a3d0032ca
  */
 #include "kvp/core/atomicfile.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QUuid>
+
+#ifdef Q_OS_WIN
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#ifdef interface
+#undef interface
+#endif
+#else
+#include <cstdio>
+#endif
 
 namespace kvp {
 
@@ -26,15 +42,26 @@ bool slurp(const QString &path, QByteArray *out)
     return true;
 }
 
-/// Moves a completed scratch file onto its destination. QFile::rename refuses
-/// an existing destination, so the old file goes first. A move that still
-/// cannot land takes the scratch file with it, so a caller never inherits a
-/// stray file under a name it did not ask for.
+/// Moves a completed scratch file onto its destination in one step. The bytes
+/// already at `path` stay until that step lands, so a failure leaves them
+/// byte for byte. A move that cannot land then takes the scratch file with
+/// it, so a caller never inherits a stray file under a name it did not ask for.
 bool commit(const QString &scratch, const QString &path)
 {
-    QFile::remove(path);
-    if (QFile::rename(scratch, path))
+#ifdef Q_OS_WIN
+    const QString from = QDir::toNativeSeparators(scratch);
+    const QString to = QDir::toNativeSeparators(path);
+    if (MoveFileExW(reinterpret_cast<const wchar_t *>(from.utf16()),
+                    reinterpret_cast<const wchar_t *>(to.utf16()),
+                    MOVEFILE_REPLACE_EXISTING) != 0) {
         return true;
+    }
+#else
+    const QByteArray from = QFile::encodeName(scratch);
+    const QByteArray to = QFile::encodeName(path);
+    if (std::rename(from.constData(), to.constData()) == 0)
+        return true;
+#endif
     QFile::remove(scratch);
     return false;
 }
@@ -46,9 +73,10 @@ QString AtomicScratchPath(const QString &path)
     return path + QStringLiteral(".tmp");
 }
 
-bool StageFileAtomic(const QString &path, const QByteArray &bytes)
+static bool stageFileAtomic(const QString &path, const QByteArray &bytes,
+                            bool allowEmpty)
 {
-    if (path.isEmpty() || bytes.isEmpty())
+    if (path.isEmpty() || (!allowEmpty && bytes.isEmpty()))
         return false;
 
     const QString parent = QFileInfo(path).absolutePath();
@@ -56,21 +84,38 @@ bool StageFileAtomic(const QString &path, const QByteArray &bytes)
         return false;
 
     const QString scratch = AtomicScratchPath(path);
-    // A scratch file left by a killed run is stale by definition and must not
-    // make this write fail. A directory standing on that name cannot be removed
-    // here, and the open below then fails, which is the intended answer.
-    QFile::remove(scratch);
+    // Write to a unique per-call staging file first and move it onto `scratch`
+    // only after all bytes are flushed and closed. That prevents readers from
+    // observing a truncated/in-progress `.tmp` file and keeps any prior
+    // recovery scratch intact if staging itself fails (e.g., disk full or a
+    // directory blocking `scratch`).
+    const QString staging =
+        scratch + QStringLiteral(".stage.") + QUuid::createUuid().toString(QUuid::Id128);
 
-    QFile out(scratch);
+    QFile out(staging);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
-    const bool written = out.write(bytes) == bytes.size();
+    bool ok = out.write(bytes) == bytes.size();
+    if (ok)
+        ok = out.flush();
     out.close();
-    if (!written) {
-        QFile::remove(scratch);
+    if (out.error() != QFileDevice::NoError)
+        ok = false;
+    if (!ok) {
+        QFile::remove(staging);
         return false;
     }
-    return true;
+    return commit(staging, scratch);
+}
+
+bool StageFileAtomic(const QString &path, const QByteArray &bytes)
+{
+    return stageFileAtomic(path, bytes, false);
+}
+
+bool WriteFileAllowEmptyAtomic(const QString &path, const QByteArray &bytes)
+{
+    return stageFileAtomic(path, bytes, true) && CommitStagedFile(path);
 }
 
 bool CommitStagedFile(const QString &path)

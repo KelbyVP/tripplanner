@@ -25,6 +25,10 @@ private slots:
     void gradleRequiresTpOnnxRuntimeVersionProperty();
     void gradleContainsNoVersionLiteral();
     void gradleLegacyPackagingIsARealBoolean();
+    void manifestDeclaresForegroundMicrophoneService();
+    void voiceCaptureForegroundServiceEnforcesMicPermissionAndType();
+    void mediaPermissionHelperBatchesApi34VisualPermissions();
+    void pushTokenBridgePersistsAndDeliversFcmTokensToNative();
 
 private:
     static QString clientRoot();
@@ -183,6 +187,72 @@ void TstAndroidManifest::gradleLegacyPackagingIsARealBoolean()
     QVERIFY(text.contains("toBoolean()"));
     QVERIFY(!text.contains("useLegacyPackaging = legacyPackaging\n"));
     QVERIFY(!text.contains("useLegacyPackaging = legacyPackaging\r\n"));
+}
+
+void TstAndroidManifest::manifestDeclaresForegroundMicrophoneService()
+{
+    const QByteArray text = readManifest();
+    QVERIFY(text.contains("android:name=\"android.permission.FOREGROUND_SERVICE\""));
+    QVERIFY(text.contains("android:name=\"android.permission.FOREGROUND_SERVICE_MICROPHONE\""));
+    QVERIFY(text.contains("android:name=\"com.kelbyvp.tripplanner.VoiceCaptureForegroundService\""));
+    QVERIFY(text.contains("android:foregroundServiceType=\"microphone\""));
+    QVERIFY(text.contains("android:exported=\"false\""));
+    // Keep the custom-scheme Android Drive OAuth intent-filter intact.
+    QVERIFY(text.contains("com.googleusercontent.apps.947896979289-nj6bifp5iv3lv3bobrpq5ikm535g8ma0"));
+}
+
+void TstAndroidManifest::voiceCaptureForegroundServiceEnforcesMicPermissionAndType()
+{
+    const QString servicePath = QDir(androidDir()).filePath(
+        QStringLiteral("src/com/kelbyvp/tripplanner/VoiceCaptureForegroundService.java"));
+    QVERIFY2(QFileInfo(servicePath).isFile(),
+             "VoiceCaptureForegroundService.java must sit under android/src/com/kelbyvp/tripplanner/");
+    QFile serviceFile(servicePath);
+    QVERIFY(serviceFile.open(QIODevice::ReadOnly));
+    const QByteArray src = serviceFile.readAll();
+    QVERIFY(src.contains("package com.kelbyvp.tripplanner;"));
+    QVERIFY(src.contains("extends Service"));
+    QVERIFY(src.contains("android.permission.RECORD_AUDIO"));
+    QVERIFY(src.contains("FOREGROUND_SERVICE_TYPE_MICROPHONE"));
+    QVERIFY(src.contains("startForeground"));
+    QVERIFY(src.contains("STOP_FOREGROUND_REMOVE"));
+}
+
+void TstAndroidManifest::mediaPermissionHelperBatchesApi34VisualPermissions()
+{
+    const QString helperPath = QDir(androidDir()).filePath(
+        QStringLiteral("src/com/kelbyvp/tripplanner/MediaPermissionHelper.java"));
+    QVERIFY2(QFileInfo(helperPath).isFile(),
+             "MediaPermissionHelper.java must sit under android/src/com/kelbyvp/tripplanner/");
+    QFile helperFile(helperPath);
+    QVERIFY(helperFile.open(QIODevice::ReadOnly));
+    const QByteArray src = helperFile.readAll();
+    QVERIFY(src.contains("package com.kelbyvp.tripplanner;"));
+    QVERIFY(src.contains("android.permission.READ_MEDIA_IMAGES"));
+    QVERIFY(src.contains("android.permission.READ_MEDIA_VIDEO"));
+    QVERIFY(src.contains("android.permission.READ_MEDIA_VISUAL_USER_SELECTED"));
+    QVERIFY(src.contains("Build.VERSION.SDK_INT"));
+    QVERIFY(src.contains("34"));
+    QVERIFY(src.contains("checkSelfPermission"));
+    QVERIFY(src.contains("requestPermissions"));
+    QVERIFY(src.contains("Looper.getMainLooper()"));
+}
+
+void TstAndroidManifest::pushTokenBridgePersistsAndDeliversFcmTokensToNative()
+{
+    const QString bridgePath = QDir(androidDir()).filePath(
+        QStringLiteral("src/com/kelbyvp/tripplanner/PushTokenBridge.java"));
+    QVERIFY2(QFileInfo(bridgePath).isFile(),
+             "PushTokenBridge.java must sit under android/src/com/kelbyvp/tripplanner/");
+    QFile bridgeFile(bridgePath);
+    QVERIFY(bridgeFile.open(QIODevice::ReadOnly));
+    const QByteArray src = bridgeFile.readAll();
+    QVERIFY(src.contains("package com.kelbyvp.tripplanner;"));
+    QVERIFY(src.contains("native void nativeOnPushToken(String token)"));
+    QVERIFY(src.contains("SharedPreferences"));
+    QVERIFY(src.contains("fcm_registration_token"));
+    QVERIFY(src.contains("markNativeReady"));
+    QVERIFY(src.contains("Looper.getMainLooper()"));
 }
 
 QTEST_MAIN(TstAndroidManifest)

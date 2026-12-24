@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import TripPlanner.Skin
+import TripPlanner.Ports
 
 // Every string arrives finished from the ViewModel.
 Item {
@@ -83,6 +84,70 @@ Item {
                 color: Skin.navy
                 font.family: Skin.fontSerif
                 font.pixelSize: Theme.sp(17)
+            }
+
+            Row {
+                id: headerChips
+                anchors.left: journalHead.right
+                anchors.leftMargin: 8
+                anchors.verticalCenter: journalHead.verticalCenter
+                spacing: 6
+                visible: !Today.lookLock
+
+                Rectangle {
+                    id: skinCycleChip
+                    objectName: "todaySkinChip"
+                    width: skinChipText.implicitWidth + 14
+                    height: Math.max(24, Math.ceil(Theme.sp(20)))
+                    radius: 4
+                    color: Skin.card
+                    border.color: Skin.rule
+                    border.width: 1
+
+                    Text {
+                        id: skinChipText
+                        anchors.centerIn: parent
+                        text: Today.skinChipLabel
+                        color: Skin.muted
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: Skin.cycle()
+                    }
+                }
+
+                Rectangle {
+                    id: ashoreEmergencyChip
+                    objectName: "todayEmergencyChip"
+                    visible: Today.isLandDay
+                    width: emergencyChipText.implicitWidth + 14
+                    height: Math.max(24, Math.ceil(Theme.sp(20)))
+                    radius: 4
+                    color: Skin.card
+                    border.color: Skin.penRed
+                    border.width: 1
+
+                    Text {
+                        id: emergencyChipText
+                        anchors.centerIn: parent
+                        text: Today.emergencyLabel
+                        color: Skin.penRed
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                        font.weight: Font.DemiBold
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            PortEmergency.selectPort(Today.portName)
+                            todayEmergencySheet.open()
+                        }
+                    }
+                }
             }
 
             Text {
@@ -175,8 +240,9 @@ Item {
                     x: 16
                     y: 14
                     width: diary.width - 32
-                    height: Today.hasAshoreRange ? Theme.diaryHeadWithAshore
-                                                : Theme.diaryHeadDateOnly
+                    height: Today.hasAshoreRange
+                        ? Math.max(Theme.diaryHeadWithAshore, Math.ceil(Theme.sp(48)))
+                        : Math.max(34, Math.ceil(Theme.sp(24)))
 
                     MouseArea {
                         id: prevDayCue
@@ -263,12 +329,13 @@ Item {
                     x: 16
                     y: diaryHead.y + diaryHead.height + (visible ? 8 : 0)
                     width: diary.width - 32
-                    height: visible ? 28 : 0
+                    height: visible ? Math.max(28, Math.ceil(Theme.sp(24))) : 0
 
                     Row {
                         id: filterChips
                         spacing: 8
-                        height: categoryFilters.label.length === 0 ? 0 : 28
+                        height: categoryFilters.label.length === 0
+                            ? 0 : Math.max(28, Math.ceil(Theme.sp(24)))
 
                         Repeater {
                             objectName: "categoryChoiceRepeater"
@@ -279,7 +346,7 @@ Item {
                                 required property int index
                                 required property string modelData
                                 width: chipText.implicitWidth + 16
-                                height: 28
+                                height: Math.max(28, Math.ceil(Theme.sp(24)))
 
                                 Rectangle {
                                     anchors.fill: parent
@@ -364,10 +431,15 @@ Item {
     OccasionSheet {
         id: detailSheet
         page: screen
+        onEditRequested: dayEventSheet.openEdit()
     }
 
     DayEventSheet {
         id: dayEventSheet
+    }
+
+    PortEmergencySheet {
+        id: todayEmergencySheet
     }
 
     component DayChevron: Item {

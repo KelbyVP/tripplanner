@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 struct ExpenseEntry {
@@ -17,6 +18,11 @@ struct ExpenseEntry {
     QString currency{QStringLiteral("EUR")};
     QString note;
     QString splitRule;
+    QString category;
+    QString paidBy;
+    QStringList participants;
+    bool isCash{false};
+    QString receiptPath;
 
     QJsonObject toJson() const;
     static ExpenseEntry fromJson(const QJsonObject &obj);

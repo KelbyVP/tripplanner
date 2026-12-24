@@ -9,6 +9,7 @@ $netAllow = @(
     @{ Rel = "host\DriveHttp.cpp"; Reason = "Drive token, about, and files endpoints"; Token = "https://" },
     @{ Rel = "host\DriveOAuth.cpp"; Reason = "Drive scope URL"; Token = "https://" },
     @{ Rel = "host\DriveOAuth.h"; Reason = "Drive scope URL"; Token = "https://" },
+    @{ Rel = "host\ProductionEndpoints.h"; Reason = "shipped PocketBase and screening model endpoints"; Token = "https://" },
     @{ Rel = "host\UpdateService.h"; Reason = "update feed"; Token = "https://" },
     @{ Rel = "CMakeLists.txt"; Reason = "FetchContent pin _ANDROID_OPENSSL_URL"; Token = "_ANDROID_OPENSSL_URL" }
 )

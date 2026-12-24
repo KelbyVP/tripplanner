@@ -68,9 +68,11 @@ private slots:
         QCOMPARE(service.languageForPort("Ibiza"), QString("es"));
         QCOMPARE(service.languageForPort("Palma de Mallorca"), QString("es"));
         QCOMPARE(service.languageForPort("Barcelona"), QString("es"));
-        QCOMPARE(service.languageForPort("Halifax"), QString("fr"));
-        QCOMPARE(service.languageForPort("Sydney NS"), QString("fr"));
+        QCOMPARE(service.languageForPort("Halifax"), QString("en"));
+        QCOMPARE(service.languageForPort("Sydney NS"), QString("en"));
         QCOMPARE(service.languageForPort("Gibraltar"), QString("en"));
+        QCOMPARE(service.languageForPort("Quebec City"), QString("fr"));
+        QCOMPARE(service.languageForPort("Nice"), QString("fr"));
 
         const QStringList portuguese = {"Ponta Delgada", "Madeira"};
         for (const QString &port : portuguese) {
@@ -89,7 +91,7 @@ private slots:
             QVERIFY2(hasThankYou(phrases, "Gracias"), qPrintable(
                 QStringLiteral("%1 did not resolve to Spanish").arg(port)));
         }
-        const QStringList french = {"Halifax", "Sydney NS"};
+        const QStringList french = {"Quebec City", "Nice", "Marseille"};
         for (const QString &port : french) {
             const auto phrases = service.phrasesForPort(port);
             QVERIFY2(!phrases.isEmpty(), qPrintable(
@@ -97,9 +99,11 @@ private slots:
             QVERIFY2(hasThankYou(phrases, "Merci"), qPrintable(
                 QStringLiteral("%1 did not resolve to the French table").arg(port)));
         }
-        // Gibraltar resolves to English (en). No English table ships, so the
-        // answer is an empty list rather than a borrowed Spanish one.
+        // English-speaking ports resolve to English (en). No English table ships,
+        // so the answer is an empty list.
         QVERIFY(service.phrasesForPort("Gibraltar").isEmpty());
+        QVERIFY(service.phrasesForPort("Halifax").isEmpty());
+        QVERIFY(service.phrasesForPort("Sydney NS").isEmpty());
     }
 
     void testCategoryFiltering() {
@@ -146,12 +150,13 @@ private slots:
 
     void testSydneyNsLoadsFrenchLikeHalifax() {
         PortPhrasebookService service;
-        auto phrases = service.phrasesForPort("Sydney NS");
-        QVERIFY(!phrases.isEmpty());
-        QVERIFY(containsTranslation(phrases, "Merci"));
-        // The existing Halifax/Quebec French path stays green (K11).
-        QVERIFY(!service.phrasesForPort("Halifax").isEmpty());
-        QVERIFY(containsTranslation(service.phrasesForPort("Halifax"), "Merci"));
+        QCOMPARE(service.languageForPort("Halifax"), QString("en"));
+        QCOMPARE(service.languageForPort("Sydney NS"), QString("en"));
+        QVERIFY(service.phrasesForPort("Halifax").isEmpty());
+        QVERIFY(service.phrasesForPort("Sydney NS").isEmpty());
+        auto frenchPhrases = service.phrasesForPort("Quebec");
+        QVERIFY(!frenchPhrases.isEmpty());
+        QVERIFY(containsTranslation(frenchPhrases, "Merci"));
     }
 
     void testGibraltarResolvesEnglishWithNoForeignTable() {

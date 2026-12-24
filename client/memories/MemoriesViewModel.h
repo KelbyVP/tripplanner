@@ -17,6 +17,7 @@
 #include "memories/MemoriesBackupVM.h"
 #include "memories/ShareGate.h"
 #include "memories/MemoriesCopy.h"
+#include "memories/MemoriesStudioVM.h"
 
 #include <QAbstractListModel>
 #include <QDate>
@@ -24,6 +25,7 @@
 #include <QQmlEngine>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
 #include <QVector>
 
@@ -112,6 +114,7 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QAbstractItemModel *items READ items NOTIFY itemsChanged)
     Q_PROPERTY(QAbstractItemModel *trashItems READ trashItems NOTIFY trashChanged)
     Q_PROPERTY(QAbstractItemModel *matches READ matches NOTIFY matchesChanged)
+    Q_PROPERTY(QAbstractItemModel *enrollCandidates READ enrollCandidates NOTIFY enrollCandidatesChanged)
     Q_PROPERTY(QAbstractItemModel *tray READ tray NOTIFY trayChanged)
     Q_PROPERTY(bool hasItems READ hasItems NOTIFY itemsChanged)
     Q_PROPERTY(int count READ count NOTIFY itemsChanged)
@@ -129,24 +132,15 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString addPhotosLabel READ addPhotosLabel CONSTANT)
     Q_PROPERTY(QString videoLabel READ videoLabel CONSTANT)
     Q_PROPERTY(QString voiceLabel READ voiceLabel CONSTANT)
-    // Take verbs are not the filter words. "Take photo" opens the camera;
-    // "Photo" only narrows the library.
     Q_PROPERTY(QString takePhotoLabel READ takePhotoLabel CONSTANT)
     Q_PROPERTY(QString takeVideoLabel READ takeVideoLabel CONSTANT)
     Q_PROPERTY(QString takeVoiceLabel READ takeVoiceLabel CONSTANT)
-    // Step 2: while recording, the Talk button becomes Stop + a timer. "Stop"
-    // is a take verb, never the filter noun "Voice".
     Q_PROPERTY(QString stopLabel READ stopLabel CONSTANT)
-    // Step 4: the library states, in one bind, that the pictures live only in
-    // this app. A sentence, not a QML literal.
     Q_PROPERTY(QString localOnlyLine READ localOnlyLine CONSTANT)
     Q_PROPERTY(QString libraryLabel READ libraryLabel CONSTANT)
     Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
     Q_PROPERTY(QString resetLabel READ resetLabel CONSTANT)
     Q_PROPERTY(QString noteLabel READ noteLabel CONSTANT)
-    // Step 5: next/previous and the honest "no place name, no port day" line
-    // are binds so a rename fails the word-budget gate instead of painting an
-    // unknown string.
     Q_PROPERTY(QString nextLabel READ nextLabel CONSTANT)
     Q_PROPERTY(QString previousLabel READ previousLabel CONSTANT)
     Q_PROPERTY(QString placeUnknownLine READ placeUnknownLine CONSTANT)
@@ -170,6 +164,9 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString enrollPromptLine READ enrollPromptLine CONSTANT)
     Q_PROPERTY(QString confirmMatchLabel READ confirmMatchLabel CONSTANT)
     Q_PROPERTY(QString noMatchLine READ noMatchLine NOTIFY matchesChanged)
+    Q_PROPERTY(QString enrollStatusLine READ enrollStatusLine NOTIFY enrollCandidatesChanged)
+    Q_PROPERTY(int selectedEnrollCount READ selectedEnrollCount NOTIFY enrollCandidatesChanged)
+    Q_PROPERTY(QStringList selectedEnrollIds READ selectedEnrollIds NOTIFY enrollCandidatesChanged)
     Q_PROPERTY(QString scopeName READ scopeName NOTIFY scopeChanged)
     Q_PROPERTY(int pendingCount READ pendingCount NOTIFY trayChanged)
     Q_PROPERTY(QString pendingBadge READ pendingBadge NOTIFY trayChanged)
@@ -189,8 +186,6 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(int groupExtraCount READ groupExtraCount NOTIFY selectionChanged)
     Q_PROPERTY(bool trayOpen READ trayOpen NOTIFY trayOpenChanged)
     Q_PROPERTY(bool searchOpen READ searchOpen NOTIFY searchOpenChanged)
-    // Brief 27 K2/K6/K7. The voyage retrospective reads the repository and
-    // answers in finished display strings; QML computes nothing.
     Q_PROPERTY(bool voyageStatsAvailable READ voyageStatsAvailable NOTIFY voyageStatsChanged)
     Q_PROPERTY(QString voyageDistanceLine READ voyageDistanceLine NOTIFY voyageStatsChanged)
     Q_PROPERTY(QString voyageCountriesLine READ voyageCountriesLine NOTIFY voyageStatsChanged)
@@ -202,15 +197,110 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString metricCountriesLabel READ metricCountriesLabel CONSTANT)
     Q_PROPERTY(QString metricDaysLabel READ metricDaysLabel CONSTANT)
     Q_PROPERTY(QString metricPortsLabel READ metricPortsLabel CONSTANT)
-    // Product-spec 14.6. The Drive backup offer: two controls and the two
-    // honest lines under them. Every one is a bind, so a rename fails the
-    // word-budget gate instead of painting an unknown string, and not one of
-    // them is a QML literal. Google Photos is not a choice and names no bind.
     Q_PROPERTY(QString connectDriveLabel READ connectDriveLabel CONSTANT)
     Q_PROPERTY(QString notNowLabel READ notNowLabel CONSTANT)
     Q_PROPERTY(QString noOffPhoneCopyLine READ noOffPhoneCopyLine CONSTANT)
     Q_PROPERTY(QString driveSpaceLine READ driveSpaceLine NOTIFY driveChanged)
     Q_PROPERTY(bool driveConnected READ driveConnected NOTIFY driveChanged)
+
+    // Sub-tab & People Search chrome labels
+    Q_PROPERTY(QString journalTabLabel READ journalTabLabel CONSTANT)
+    Q_PROPERTY(QString albumsTabLabel READ albumsTabLabel CONSTANT)
+    Q_PROPERTY(QString purgeTabLabel READ purgeTabLabel CONSTANT)
+    Q_PROPERTY(QString retroTabLabel READ retroTabLabel CONSTANT)
+    Q_PROPERTY(QString peopleTabLabel READ peopleTabLabel CONSTANT)
+    Q_PROPERTY(QString personalScopeLabel READ personalScopeLabel CONSTANT)
+    Q_PROPERTY(QString coupleScopeLabel READ coupleScopeLabel CONSTANT)
+    Q_PROPERTY(QString tripScopeLabel READ tripScopeLabel CONSTANT)
+    Q_PROPERTY(QString personNamePlaceholder READ personNamePlaceholder CONSTANT)
+    Q_PROPERTY(QString findPersonLabel READ findPersonLabel CONSTANT)
+
+    // Journal binds
+    Q_PROPERTY(QString draftJournalLabel READ draftJournalLabel CONSTANT)
+    Q_PROPERTY(QString saveJournalLabel READ saveJournalLabel CONSTANT)
+    Q_PROPERTY(QString journalEmptyLine READ journalEmptyLine CONSTANT)
+    Q_PROPERTY(QString clockMinusHourLabel READ clockMinusHourLabel CONSTANT)
+    Q_PROPERTY(QString clockMinusQuarterLabel READ clockMinusQuarterLabel CONSTANT)
+    Q_PROPERTY(QString clockPlusQuarterLabel READ clockPlusQuarterLabel CONSTANT)
+    Q_PROPERTY(QString clockPlusHourLabel READ clockPlusHourLabel CONSTANT)
+    Q_PROPERTY(QString occasionTagHeading READ occasionTagHeading CONSTANT)
+    Q_PROPERTY(QStringList journalDays READ journalDays NOTIFY journalChanged)
+    Q_PROPERTY(QString journalDay READ journalDay NOTIFY journalChanged)
+    Q_PROPERTY(QString journalDayHeading READ journalDayHeading NOTIFY journalChanged)
+    Q_PROPERTY(QString journalText READ journalText NOTIFY journalChanged)
+    Q_PROPERTY(QString journalClockLine READ journalClockLine NOTIFY journalChanged)
+    Q_PROPERTY(QString journalStatusLine READ journalStatusLine NOTIFY journalChanged)
+    Q_PROPERTY(QVariantList journalOccasions READ journalOccasions NOTIFY journalChanged)
+    Q_PROPERTY(QAbstractItemModel *journalCaptures READ journalCaptures NOTIFY journalChanged)
+
+    // Purge & rule 7 backup guard binds
+    Q_PROPERTY(QString purgeDayPassLabel READ purgeDayPassLabel CONSTANT)
+    Q_PROPERTY(QString purgeTripPassLabel READ purgeTripPassLabel CONSTANT)
+    Q_PROPERTY(QString purgeExecuteLabel READ purgeExecuteLabel CONSTANT)
+    Q_PROPERTY(QString purgeOverrideLabel READ purgeOverrideLabel CONSTANT)
+    Q_PROPERTY(QString purgeEmptyLine READ purgeEmptyLine CONSTANT)
+    Q_PROPERTY(QString unbackedScopeWarningLine READ unbackedScopeWarningLine NOTIFY purgeChanged)
+    Q_PROPERTY(QString trashWarningLine READ trashWarningLine NOTIFY purgeChanged)
+    Q_PROPERTY(QString purgeSummaryLine READ purgeSummaryLine NOTIFY purgeChanged)
+    Q_PROPERTY(bool purgeWithheld READ purgeWithheld NOTIFY purgeChanged)
+    Q_PROPERTY(QString purgeDayFilter READ purgeDayFilter NOTIFY purgeChanged)
+    Q_PROPERTY(QAbstractItemModel *purgeCandidates READ purgeCandidates NOTIFY purgeChanged)
+
+    // Albums & export binds
+    Q_PROPERTY(QString newAlbumLabel READ newAlbumLabel CONSTANT)
+    Q_PROPERTY(QString groupAudienceLabel READ groupAudienceLabel CONSTANT)
+    Q_PROPERTY(QString publicAudienceLabel READ publicAudienceLabel CONSTANT)
+    Q_PROPERTY(QString curateAlbumLabel READ curateAlbumLabel CONSTANT)
+    Q_PROPERTY(QString targetMinusLabel READ targetMinusLabel CONSTANT)
+    Q_PROPERTY(QString targetPlusLabel READ targetPlusLabel CONSTANT)
+    Q_PROPERTY(QString moveUpLabel READ moveUpLabel CONSTANT)
+    Q_PROPERTY(QString moveDownLabel READ moveDownLabel CONSTANT)
+    Q_PROPERTY(QString setHeroLabel READ setHeroLabel CONSTANT)
+    Q_PROPERTY(QString exportPdfLabel READ exportPdfLabel CONSTANT)
+    Q_PROPERTY(QString exportPackLabel READ exportPackLabel CONSTANT)
+    Q_PROPERTY(QString exportWebLabel READ exportWebLabel CONSTANT)
+    Q_PROPERTY(QString revokeWebLabel READ revokeWebLabel CONSTANT)
+    Q_PROPERTY(QString albumsEmptyLine READ albumsEmptyLine CONSTANT)
+    Q_PROPERTY(QString blurbVendorLabel READ blurbVendorLabel CONSTANT)
+    Q_PROPERTY(QString luluVendorLabel READ luluVendorLabel CONSTANT)
+    Q_PROPERTY(QString printiqueVendorLabel READ printiqueVendorLabel CONSTANT)
+    Q_PROPERTY(QString shutterflyVendorLabel READ shutterflyVendorLabel CONSTANT)
+    Q_PROPERTY(QString mixbookVendorLabel READ mixbookVendorLabel CONSTANT)
+    Q_PROPERTY(QString artifactVendorLabel READ artifactVendorLabel CONSTANT)
+    Q_PROPERTY(QVariantList albumsList READ albumsList NOTIFY albumsChanged)
+    Q_PROPERTY(QString activeAlbumId READ activeAlbumId NOTIFY albumsChanged)
+    Q_PROPERTY(QString activeAlbumTitleLine READ activeAlbumTitleLine NOTIFY albumsChanged)
+    Q_PROPERTY(QString albumTargetLine READ albumTargetLine NOTIFY albumsChanged)
+    Q_PROPERTY(int activeAlbumTargetLength READ activeAlbumTargetLength NOTIFY albumsChanged)
+    Q_PROPERTY(QString albumDpiWarningLine READ albumDpiWarningLine NOTIFY albumsChanged)
+    Q_PROPERTY(QString albumExportStatusLine READ albumExportStatusLine NOTIFY albumsChanged)
+    Q_PROPERTY(QVariantList activeAlbumChapters READ activeAlbumChapters NOTIFY albumsChanged)
+    Q_PROPERTY(QAbstractItemModel *activeAlbumItems READ activeAlbumItems NOTIFY albumsChanged)
+    Q_PROPERTY(QString selectedPrintVendor READ selectedPrintVendor NOTIFY albumsChanged)
+    Q_PROPERTY(QString selectedPackVendor READ selectedPackVendor NOTIFY albumsChanged)
+
+    // 1-Year Resurfacing & Retrospective binds
+    Q_PROPERTY(QString previewAnniversaryLabel READ previewAnniversaryLabel CONSTANT)
+    Q_PROPERTY(QString spendReflectionLabel READ spendReflectionLabel CONSTANT)
+    Q_PROPERTY(QString unwornItemsLabel READ unwornItemsLabel CONSTANT)
+    Q_PROPERTY(QString topExcursionsLabel READ topExcursionsLabel CONSTANT)
+    Q_PROPERTY(QString cabinVerdictLabel READ cabinVerdictLabel CONSTANT)
+    Q_PROPERTY(QString cashNoteLabel READ cashNoteLabel CONSTANT)
+    Q_PROPERTY(QString lessonsLearnedLabel READ lessonsLearnedLabel CONSTANT)
+    Q_PROPERTY(QString saveRetroLabel READ saveRetroLabel CONSTANT)
+    Q_PROPERTY(QString useNextTimeLabel READ useNextTimeLabel CONSTANT)
+    Q_PROPERTY(bool resurfacedAvailable READ resurfacedAvailable NOTIFY retroChanged)
+    Q_PROPERTY(bool resurfacedPreview READ resurfacedPreview NOTIFY retroChanged)
+    Q_PROPERTY(QString resurfacedHeadline READ resurfacedHeadline NOTIFY retroChanged)
+    Q_PROPERTY(QString resurfacedSnippet READ resurfacedSnippet NOTIFY retroChanged)
+    Q_PROPERTY(QString resurfacedHeroUrl READ resurfacedHeroUrl NOTIFY retroChanged)
+    Q_PROPERTY(QString retroSpendText READ retroSpendText NOTIFY retroChanged)
+    Q_PROPERTY(QString retroUnwornText READ retroUnwornText NOTIFY retroChanged)
+    Q_PROPERTY(QString retroExcursionsText READ retroExcursionsText NOTIFY retroChanged)
+    Q_PROPERTY(QString retroCabinText READ retroCabinText NOTIFY retroChanged)
+    Q_PROPERTY(QString retroCashText READ retroCashText NOTIFY retroChanged)
+    Q_PROPERTY(QString retroLessonsText READ retroLessonsText NOTIFY retroChanged)
+    Q_PROPERTY(QString retroStatusLine READ retroStatusLine NOTIFY retroChanged)
 
 public:
     explicit MemoriesViewModel(QObject *parent,
@@ -226,15 +316,13 @@ public:
     void setOffers(const QVector<ScanOffer> &offers);
     void setLibraryAccess(LibraryAccess access);
     void setToday(const QDate &today);
-
-    /// Brief 27 K4. The repository the stats read, installed by the Brief 14
-    /// K26 cross-attach seam (`pointMemoriesAt`). A refresh on the repository
-    /// recalculates; no repo, or days it cannot answer with, means no stats.
+    void setStorageDir(const QString &dir);
     void setTripRepository(ITripRepository *repo);
 
     QAbstractItemModel *items() const;
     QAbstractItemModel *trashItems() const;
     QAbstractItemModel *matches() const;
+    QAbstractItemModel *enrollCandidates() const;
     QAbstractItemModel *tray() const;
     bool hasItems() const;
     int count() const;
@@ -284,6 +372,9 @@ public:
     QString enrollPromptLine() const;
     QString confirmMatchLabel() const;
     QString noMatchLine() const;
+    QString enrollStatusLine() const;
+    int selectedEnrollCount() const;
+    QStringList selectedEnrollIds() const;
     QString scopeName() const { return m_scopeName; }
     int pendingCount() const;
     QString pendingBadge() const;
@@ -321,10 +412,106 @@ public:
     QString driveSpaceLine() const;
     bool driveConnected() const;
 
-    /// Product-spec 14.6. The plan the offer decides with, and the sign-in
-    /// seam that starts it. Neither is owned. Without a sign-in seam the
-    /// offer starts nothing; without the plan a completed sign-in stores
-    /// nothing - fail-closed in both directions.
+    // Chrome label getters for new views
+    QString journalTabLabel() const { return m_copy.journalTabLabel(); }
+    QString albumsTabLabel() const { return m_copy.albumsTabLabel(); }
+    QString purgeTabLabel() const { return m_copy.purgeTabLabel(); }
+    QString retroTabLabel() const { return m_copy.retroTabLabel(); }
+    QString peopleTabLabel() const { return m_copy.peopleTabLabel(); }
+    QString personalScopeLabel() const { return m_copy.personalScopeLabel(); }
+    QString coupleScopeLabel() const { return m_copy.coupleScopeLabel(); }
+    QString tripScopeLabel() const { return m_copy.tripScopeLabel(); }
+    QString personNamePlaceholder() const { return m_copy.personNamePlaceholder(); }
+    QString findPersonLabel() const { return m_copy.findPersonLabel(); }
+
+    QString draftJournalLabel() const { return m_copy.draftJournalLabel(); }
+    QString saveJournalLabel() const { return m_copy.saveJournalLabel(); }
+    QString journalEmptyLine() const { return m_copy.journalEmptyLine(); }
+    QString clockMinusHourLabel() const { return m_copy.clockMinusHourLabel(); }
+    QString clockMinusQuarterLabel() const { return m_copy.clockMinusQuarterLabel(); }
+    QString clockPlusQuarterLabel() const { return m_copy.clockPlusQuarterLabel(); }
+    QString clockPlusHourLabel() const { return m_copy.clockPlusHourLabel(); }
+    QString occasionTagHeading() const { return m_copy.occasionTagHeading(); }
+
+    QString purgeDayPassLabel() const { return m_copy.purgeDayPassLabel(); }
+    QString purgeTripPassLabel() const { return m_copy.purgeTripPassLabel(); }
+    QString purgeExecuteLabel() const { return m_copy.purgeExecuteLabel(); }
+    QString purgeOverrideLabel() const { return m_copy.purgeOverrideLabel(); }
+    QString purgeEmptyLine() const { return m_copy.purgeEmptyLine(); }
+
+    QString newAlbumLabel() const { return m_copy.newAlbumLabel(); }
+    QString groupAudienceLabel() const { return m_copy.groupAudienceLabel(); }
+    QString publicAudienceLabel() const { return m_copy.publicAudienceLabel(); }
+    QString curateAlbumLabel() const { return m_copy.curateAlbumLabel(); }
+    QString targetMinusLabel() const { return m_copy.targetMinusLabel(); }
+    QString targetPlusLabel() const { return m_copy.targetPlusLabel(); }
+    QString moveUpLabel() const { return m_copy.moveUpLabel(); }
+    QString moveDownLabel() const { return m_copy.moveDownLabel(); }
+    QString setHeroLabel() const { return m_copy.setHeroLabel(); }
+    QString exportPdfLabel() const { return m_copy.exportPdfLabel(); }
+    QString exportPackLabel() const { return m_copy.exportPackLabel(); }
+    QString exportWebLabel() const { return m_copy.exportWebLabel(); }
+    QString revokeWebLabel() const { return m_copy.revokeWebLabel(); }
+    QString albumsEmptyLine() const { return m_copy.albumsEmptyLine(); }
+    QString blurbVendorLabel() const { return m_copy.blurbVendorLabel(); }
+    QString luluVendorLabel() const { return m_copy.luluVendorLabel(); }
+    QString printiqueVendorLabel() const { return m_copy.printiqueVendorLabel(); }
+    QString shutterflyVendorLabel() const { return m_copy.shutterflyVendorLabel(); }
+    QString mixbookVendorLabel() const { return m_copy.mixbookVendorLabel(); }
+    QString artifactVendorLabel() const { return m_copy.artifactVendorLabel(); }
+
+    QString previewAnniversaryLabel() const { return m_copy.previewAnniversaryLabel(); }
+    QString spendReflectionLabel() const { return m_copy.spendReflectionLabel(); }
+    QString unwornItemsLabel() const { return m_copy.unwornItemsLabel(); }
+    QString topExcursionsLabel() const { return m_copy.topExcursionsLabel(); }
+    QString cabinVerdictLabel() const { return m_copy.cabinVerdictLabel(); }
+    QString cashNoteLabel() const { return m_copy.cashNoteLabel(); }
+    QString lessonsLearnedLabel() const { return m_copy.lessonsLearnedLabel(); }
+    QString saveRetroLabel() const { return m_copy.saveRetroLabel(); }
+    QString useNextTimeLabel() const { return m_copy.useNextTimeLabel(); }
+
+    // Studio state getters
+    QStringList journalDays() const { return m_studio.journalDays(); }
+    QString journalDay() const { return m_studio.journalDay(); }
+    QString journalDayHeading() const { return m_studio.journalDayHeading(); }
+    QString journalText() const { return m_studio.journalText(); }
+    QString journalClockLine() const { return m_studio.journalClockLine(); }
+    QString journalStatusLine() const { return m_studio.journalStatusLine(); }
+    QVariantList journalOccasions() const { return m_studio.journalOccasions(); }
+    QAbstractItemModel *journalCaptures() const { return m_studio.journalCaptures(); }
+
+    QString unbackedScopeWarningLine() const { return m_studio.unbackedScopeWarningLine(); }
+    QString trashWarningLine() const;
+    QString purgeSummaryLine() const { return m_studio.purgeSummaryLine(); }
+    bool purgeWithheld() const { return m_studio.purgeWithheld(); }
+    QString purgeDayFilter() const { return m_studio.purgeDayFilter(); }
+    QAbstractItemModel *purgeCandidates() const { return m_studio.purgeCandidates(); }
+
+    QVariantList albumsList() const { return m_studio.albumsList(); }
+    QString activeAlbumId() const { return m_studio.activeAlbumId(); }
+    QString activeAlbumTitleLine() const { return m_studio.activeAlbumTitleLine(); }
+    QString albumTargetLine() const { return m_studio.albumTargetLine(); }
+    int activeAlbumTargetLength() const { return m_studio.activeAlbumTargetLength(); }
+    QString albumDpiWarningLine() const { return m_studio.albumDpiWarningLine(); }
+    QString albumExportStatusLine() const { return m_studio.albumExportStatusLine(); }
+    QVariantList activeAlbumChapters() const { return m_studio.activeAlbumChapters(); }
+    QAbstractItemModel *activeAlbumItems() const { return m_studio.activeAlbumItems(); }
+    QString selectedPrintVendor() const { return m_studio.selectedPrintVendor(); }
+    QString selectedPackVendor() const { return m_studio.selectedPackVendor(); }
+
+    bool resurfacedAvailable() const { return m_studio.resurfacedAvailable(); }
+    bool resurfacedPreview() const { return m_studio.resurfacedPreview(); }
+    QString resurfacedHeadline() const { return m_studio.resurfacedHeadline(); }
+    QString resurfacedSnippet() const { return m_studio.resurfacedSnippet(); }
+    QString resurfacedHeroUrl() const { return m_studio.resurfacedHeroUrl(); }
+    QString retroSpendText() const { return m_studio.retroSpendText(); }
+    QString retroUnwornText() const { return m_studio.retroUnwornText(); }
+    QString retroExcursionsText() const { return m_studio.retroExcursionsText(); }
+    QString retroCabinText() const { return m_studio.retroCabinText(); }
+    QString retroCashText() const { return m_studio.retroCashText(); }
+    QString retroLessonsText() const { return m_studio.retroLessonsText(); }
+    QString retroStatusLine() const { return m_studio.retroStatusLine(); }
+
     void setDriveBackup(DriveBackupController *backup);
     void setDriveSignIn(DriveSignIn *signIn);
 
@@ -333,8 +520,6 @@ public:
     Q_INVOKABLE bool selectNeighbor(int delta);
     Q_INVOKABLE QString neighborSource(int delta) const;
     Q_INVOKABLE QString dayHeading(const QString &isoDay) const;
-    /// Real tap target for the day header title: open the first picture of that
-    /// day. The header title is a control, not decoration.
     Q_INVOKABLE void openDay(const QString &dayDate);
     void setLocation(LocationSource *location);
     Q_INVOKABLE void clearSelection();
@@ -347,9 +532,16 @@ public:
     Q_INVOKABLE void openConfirm();
     Q_INVOKABLE void closeConfirm();
     Q_INVOKABLE void setScope(const QString &scopeId);
+    Q_INVOKABLE void toggleEnrollCandidate(const QString &captureId);
+    Q_INVOKABLE bool enrollPersonFromCaptures(const QString &personId,
+                                              const QStringList &captureIds);
+    Q_INVOKABLE bool enrollSelectedCaptures(const QString &personId);
     Q_INVOKABLE void enrollPerson(const QString &userId, const QVariantList &photos);
     void enrollPerson(const QString &userId, const QVector<EnrollmentPhoto> &photos);
     Q_INVOKABLE void confirmMatch(const QString &faceId, const QString &userId);
+    Q_INVOKABLE void confirmPersonMatch(const QString &captureId,
+                                        const QString &faceId,
+                                        const QString &userId);
     Q_INVOKABLE void findPerson(const QString &userId);
     Q_INVOKABLE void clearFind();
     Q_INVOKABLE void openTray();
@@ -360,45 +552,91 @@ public:
     Q_INVOKABLE void togglePreselect(const QString &id);
     Q_INVOKABLE void expandGroup(const QString &groupId);
     Q_INVOKABLE void approveDay(const QString &dayDate);
-    /// Brief 19 K4 / PR 6. Ask the shell for the proposed-share gallery on one
-    /// day. It refuses whenever the gate is shut, so a caller that never read
-    /// `shareDayEnabled` cannot get past it either, and it refuses a day nobody
-    /// named - an unnamed day would screen no row and paint an empty gallery,
-    /// which reads as "nothing to worry about".
     Q_INVOKABLE void shareDay(const QString &dayDate);
     Q_INVOKABLE void chooseDay(const QString &id, const QString &dayDate);
     Q_INVOKABLE void useForNext(const QString &id, const QString &dayDate);
 
-    /// Product-spec 14.6. The offer's Connect control: starts this scope's
-    /// own Drive sign-in. The completion stores a `google_drive` target for
-    /// this scope only - never a second traveler's.
     Q_INVOKABLE void connectDrive();
-    /// The offer's Not now control: stores the decline (D26). The same two
-    /// controls stay available, and connecting one's own account afterwards
-    /// is a fresh decision that lifts the decline.
     Q_INVOKABLE void notNow();
 
-    /// Brief 19 K4 / PR 6. The screening service, installed by the composition
-    /// root. `Share this day with the trip` reads its readiness and nothing
-    /// else: a bool set from outside would be a second author of the one
-    /// statement this brief allows only the classifier to make.
-    void setScreening(const ScreeningService *screening);
+    // Journal invokables
+    Q_INVOKABLE void selectJournalDay(const QString &dayDate);
+    Q_INVOKABLE QString draftJournalForDay(const QString &dayDate);
+    Q_INVOKABLE bool saveJournalForDay(const QString &dayDate, const QString &text);
+    Q_INVOKABLE bool attachMemoryToOccasion(const QString &captureId, const QString &occasionId);
+    Q_INVOKABLE QString occasionForMemory(const QString &captureId) const;
+    Q_INVOKABLE QString adjustDayClockOffset(const QString &dayDate, int deltaMinutes);
 
-    /// The screening service the production composition root owns, installed
-    /// once in `app/main.cpp` and applied by `create`. It mirrors
-    /// ScreeningViewModel::setProductionParts, which is the same seam for the
-    /// gallery: the two singletons must read one classifier, or the control and
-    /// the page it opens could disagree about whether the app can judge at all.
+    // Purge invokables
+    Q_INVOKABLE void runPurgePass(const QString &dayDate = {}, bool overrideUnbacked = false);
+    Q_INVOKABLE void togglePurgeCandidate(const QString &captureId);
+    Q_INVOKABLE QString executePurge(bool overrideUnbacked = false);
+
+    // Album & export invokables
+    Q_INVOKABLE QString createAlbum(const QString &title,
+                                    const QString &audience,
+                                    const QString &subtitle = {});
+    Q_INVOKABLE bool selectAlbum(const QString &albumId);
+    Q_INVOKABLE bool deleteAlbum(const QString &albumId);
+    Q_INVOKABLE bool setAlbumTargetLength(const QString &albumId, int targetLength);
+    Q_INVOKABLE int autoPopulateAlbum(const QString &albumId);
+    Q_INVOKABLE bool addAlbumItem(const QString &albumId, const QString &captureId);
+    Q_INVOKABLE bool removeAlbumItem(const QString &albumId, const QString &captureId);
+    Q_INVOKABLE bool moveAlbumItem(const QString &albumId, int fromIndex, int toIndex);
+    Q_INVOKABLE bool setAlbumHero(const QString &albumId, const QString &captureId);
+    Q_INVOKABLE bool updateAlbumChapter(const QString &albumId,
+                                        const QString &dayDate,
+                                        const QString &title,
+                                        const QString &narrative);
+    Q_INVOKABLE bool setClipTrim(const QString &albumId,
+                                 const QString &captureId,
+                                 int startMs,
+                                 int endMs);
+    Q_INVOKABLE void setPrintVendor(const QString &vendorId);
+    Q_INVOKABLE void setPackVendor(const QString &vendorId);
+    Q_INVOKABLE QStringList lowDpiWarnings(const QString &albumId,
+                                           const QString &vendorId) const;
+    Q_INVOKABLE bool exportPrintPdf(const QString &albumId,
+                                    const QString &vendorId,
+                                    const QString &outputPdfPath);
+    Q_INVOKABLE bool exportEditorPack(const QString &albumId,
+                                      const QString &vendorId,
+                                      const QString &outputDirPath);
+    Q_INVOKABLE bool exportWebAlbum(const QString &albumId,
+                                    const QString &outputDirPath,
+                                    int expiresDays = 30);
+    Q_INVOKABLE bool revokeWebAlbum(const QString &albumId);
+    Q_INVOKABLE bool exportActivePrintPdf();
+    Q_INVOKABLE bool exportActiveEditorPack();
+    Q_INVOKABLE bool exportActiveWebAlbum();
+    Q_INVOKABLE bool revokeActiveWebAlbum();
+
+    // Retrospective & 1-Year Resurfacing invokables
+    Q_INVOKABLE void setAnniversaryPreview(bool enabled);
+    Q_INVOKABLE bool saveRetrospective(const QString &spendReflection,
+                                       const QString &unwornItemsNote,
+                                       const QString &topExcursions,
+                                       const QString &cabinVerdict,
+                                       const QString &cashNote,
+                                       const QString &lessonsLearned);
+    Q_INVOKABLE bool useRetrospectiveNextTime(const QString &spendReflection,
+                                              const QString &unwornItemsNote,
+                                              const QString &topExcursions,
+                                              const QString &cabinVerdict,
+                                              const QString &cashNote,
+                                              const QString &lessonsLearned);
+
+    void setScreening(const ScreeningService *screening);
     static void setProductionScreening(const ScreeningService *screening);
 
 signals:
     void itemsChanged();
     void kindFilterChanged();
     void screeningChanged();
-    /// The shell opens the gallery. This ViewModel knows no pages.
     void shareDayRequested(const QString &dayDate);
     void trashChanged();
     void matchesChanged();
+    void enrollCandidatesChanged();
     void trayChanged();
     void selectionChanged();
     void trashOpenChanged();
@@ -407,12 +645,12 @@ signals:
     void bannerChanged();
     void trayOpenChanged();
     void searchOpenChanged();
-    /// Brief 27 K1. One signal behind every voyage line: the card is visible
-    /// when voyageStatsAvailable turns true and nothing else changes shape.
     void voyageStatsChanged();
-    /// One signal behind the Drive offer's state: connected, and the space
-    /// line the report answers with.
     void driveChanged();
+    void journalChanged();
+    void purgeChanged();
+    void albumsChanged();
+    void retroChanged();
 
 private:
     friend class MemoriesListVM;
@@ -424,6 +662,7 @@ private:
     friend class MemoriesBackupVM;
     friend class ShareGate;
     friend class MemoriesCopy;
+    friend class MemoriesStudioVM;
 
     MemoriesListVM m_list;
     MemoryDetailVM m_detail;
@@ -434,6 +673,7 @@ private:
     MemoriesBackupVM m_backup;
     ShareGate m_share;
     MemoriesCopy m_copy;
+    MemoriesStudioVM m_studio;
 
     CaptureIndex *m_index{nullptr};
     FaceIndex *m_faces{nullptr};
@@ -443,7 +683,11 @@ private:
     MemoryListModel m_items;
     MemoryListModel m_trash;
     MemoryListModel m_matches;
+    MemoryListModel m_enrollCandidates;
     MemoryListModel m_tray;
+    MemoryListModel m_journalCaptures;
+    MemoryListModel m_purgeCandidates;
+    MemoryListModel m_activeAlbumItems;
     QVector<ScanOffer> m_offers;
     QSet<QString> m_preselected;
     QSet<QString> m_expandedGroups;
@@ -479,9 +723,6 @@ private:
     QString m_findUserId;
     QString m_kindFilter;
     int m_capturedCount{0};
-    // Brief 27 PR 1. The repository behind the voyage retrospective and the
-    // display strings it last answered with. Empty lines + available false is
-    // the honest answer whenever the repository cannot name the voyage.
     ITripRepository *m_repo{nullptr};
     VoyageStatsService m_statsService;
     bool m_voyageStatsAvailable{false};
@@ -490,9 +731,6 @@ private:
     QString m_voyageDurationLine;
     QString m_voyagePortSeaLine;
     QString m_voyageSpanLine;
-    // Product-spec 14.6. The backup plan and the sign-in seam behind the
-    // Drive offer. Neither is owned; both default to null, and every offer
-    // verb fails closed without them.
     DriveBackupController *m_drive{nullptr};
     DriveSignIn *m_driveSignIn{nullptr};
 };

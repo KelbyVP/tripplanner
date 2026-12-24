@@ -19,6 +19,8 @@ struct PortRowView {
     QDate date;
     int gangwayOpenMin{-1};
     int allAboardMin{-1};
+    QString currencyCode;
+    QString currencyTransitionLine;
 };
 
 /// Typed land-day list owned by Ports. QML reads roles; it does not format.
@@ -35,7 +37,9 @@ public:
         DateRole,
         CountryRole,
         GangwayOpenMinRole,
-        AllAboardMinRole
+        AllAboardMinRole,
+        CurrencyCodeRole,
+        CurrencyTransitionLineRole
     };
 
     explicit PortRowModel(QObject *parent = nullptr);

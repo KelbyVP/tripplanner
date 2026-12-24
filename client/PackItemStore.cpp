@@ -17,6 +17,11 @@ PackItemStore::PackItemStore(QObject *parent)
     load();
 }
 
+QString PackItemStore::lockRecordId(const QString &itemId)
+{
+    return QStringLiteral("__lock__") + itemId.trimmed();
+}
+
 void PackItemStore::setStoragePath(const QString &path)
 {
     if (m_storagePath == path)
@@ -74,6 +79,8 @@ void PackItemStore::saveItem(const CustomPackItem &item)
     normalized.name = normalized.name.trimmed();
     if (normalized.category.trimmed().isEmpty())
         normalized.category = QStringLiteral("essential");
+    if (normalized.coverCount <= 0)
+        normalized.coverCount = 1;
 
     bool found = false;
     for (int i = 0; i < m_items.size(); ++i) {
@@ -107,23 +114,99 @@ bool PackItemStore::setPacked(const QString &id, bool packed)
     return false;
 }
 
+bool PackItemStore::setLocked(const QString &id, bool locked)
+{
+    const QString trimmed = id.trimmed();
+    if (trimmed.isEmpty())
+        return false;
+
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items.at(i).id == trimmed) {
+            if (m_items.at(i).locked == locked)
+                return true;
+            m_items[i].locked = locked;
+            m_backend.configure(storagePath(), m_scopeId);
+            m_backend.upsert(m_items.at(i).id, m_items.at(i).toJson());
+            emit itemsChanged();
+            return true;
+        }
+    }
+
+    const QString recId = lockRecordId(trimmed);
+    m_backend.configure(storagePath(), m_scopeId);
+    if (locked) {
+        if (m_externalLocks.contains(trimmed))
+            return true;
+        m_externalLocks.insert(trimmed);
+        QJsonObject lockObj;
+        lockObj.insert(QStringLiteral("id"), recId);
+        lockObj.insert(QStringLiteral("recordKind"), QStringLiteral("lock"));
+        lockObj.insert(QStringLiteral("targetId"), trimmed);
+        lockObj.insert(QStringLiteral("locked"), true);
+        m_backend.upsert(recId, lockObj);
+    } else {
+        if (!m_externalLocks.contains(trimmed))
+            return true;
+        m_externalLocks.remove(trimmed);
+        m_backend.remove(recId);
+    }
+    emit itemsChanged();
+    return true;
+}
+
+bool PackItemStore::isLocked(const QString &id) const
+{
+    const QString trimmed = id.trimmed();
+    for (const CustomPackItem &item : m_items) {
+        if (item.id == trimmed)
+            return item.locked;
+    }
+    return m_externalLocks.contains(trimmed);
+}
+
+void PackItemStore::removeUnlockedGeneratedForTrip(const QString &tripId)
+{
+    QStringList removedIds;
+    for (const CustomPackItem &item : m_items) {
+        if (item.tripId == tripId && item.generated && !item.locked)
+            removedIds.append(item.id);
+    }
+    if (removedIds.isEmpty())
+        return;
+
+    m_items.erase(std::remove_if(m_items.begin(), m_items.end(),
+                                 [&tripId](const CustomPackItem &i) {
+                                     return i.tripId == tripId && i.generated && !i.locked;
+                                 }),
+                  m_items.end());
+
+    m_backend.configure(storagePath(), m_scopeId);
+    for (const QString &id : removedIds)
+        m_backend.remove(id);
+    emit itemsChanged();
+}
+
 void PackItemStore::removeItem(const QString &id)
 {
     const auto before = m_items.size();
     m_items.erase(std::remove_if(m_items.begin(), m_items.end(),
                                  [&](const CustomPackItem &i) { return i.id == id; }),
                   m_items.end());
-    if (m_items.size() == before)
+    const bool hadExternalLock = m_externalLocks.remove(id);
+    if (m_items.size() == before && !hadExternalLock)
         return;
 
     m_backend.configure(storagePath(), m_scopeId);
     m_backend.remove(id);
+    if (hadExternalLock)
+        m_backend.remove(lockRecordId(id));
     emit itemsChanged();
 }
 
 void PackItemStore::clear()
 {
     m_items.clear();
+    m_externalLocks.clear();
     m_backend.configure(storagePath(), m_scopeId);
     m_backend.clearScope();
     emit itemsChanged();
@@ -132,9 +215,16 @@ void PackItemStore::clear()
 void PackItemStore::load()
 {
     m_items.clear();
+    m_externalLocks.clear();
     m_backend.configure(storagePath(), m_scopeId);
     const QVector<QJsonObject> rows = m_backend.loadAll();
     for (const QJsonObject &obj : rows) {
+        if (obj.value(QStringLiteral("recordKind")).toString() == QLatin1String("lock")) {
+            const QString target = obj.value(QStringLiteral("targetId")).toString().trimmed();
+            if (!target.isEmpty() && obj.value(QStringLiteral("locked")).toBool(false))
+                m_externalLocks.insert(target);
+            continue;
+        }
         const CustomPackItem item = CustomPackItem::fromJson(obj);
         if (!item.id.isEmpty() && !item.name.isEmpty())
             m_items.append(item);

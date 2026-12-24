@@ -9,6 +9,7 @@ var invite = require("./invite_route_lib.js")
 var push = require("./sync_push_route_lib.js")
 var pull = require("./sync_pull_route_lib.js")
 var reference = require("./reference_route_lib.js")
+var ask = require("./ask_route_lib.js")
 
 module.exports = {
   randomInt: common.randomInt,
@@ -41,4 +42,6 @@ module.exports = {
   pullRow: pull.pullRow,
   getReference: reference.getReference,
   loadSource: reference.loadSource,
+  postAsk: ask.postAsk,
+  postJournalDraft: ask.postJournalDraft,
 }

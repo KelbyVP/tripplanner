@@ -11,7 +11,11 @@
 #include <QQmlEngine>
 #include <QSet>
 #include <QString>
+#include <QStringList>
+#include <QVariant>
 #include <QVector>
+
+#include <functional>
 
 /// One item in one of the two groups, finished. QML paints these fields and
 /// composes nothing: there is no percentage here (Brief 18 K29) and no category
@@ -26,6 +30,10 @@ struct ProposedRowView {
     /// ScreeningViewModel::reasonLineFor for when that is, and why.
     QString reasonLine;
     bool overridden{false};
+    int flaggedMs{-1};
+    QString flaggedTimeLabel;
+    QString flaggedPoster;
+    bool shared{false};
 };
 
 class ProposedListModel : public QAbstractListModel
@@ -39,7 +47,11 @@ public:
         PosterRole,
         DayDateRole,
         ReasonLineRole,
-        OverriddenRole
+        OverriddenRole,
+        FlaggedMsRole,
+        FlaggedTimeLabelRole,
+        FlaggedPosterRole,
+        SharedRole
     };
     explicit ProposedListModel(QObject *parent = nullptr);
     void setRows(const QVector<ProposedRowView> &rows);
@@ -89,11 +101,28 @@ class ScreeningViewModel : public QObject
     Q_PROPERTY(QString overriddenLabel READ overriddenLabel CONSTANT)
     Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
     Q_PROPERTY(QString notReadyLine READ notReadyLine NOTIFY groupsChanged)
+    Q_PROPERTY(QString proposedTabLabel READ proposedTabLabel NOTIFY groupsChanged)
+    Q_PROPERTY(QString heldBackTabLabel READ heldBackTabLabel NOTIFY groupsChanged)
+    Q_PROPERTY(QString targetScope READ targetScope WRITE setTargetScope NOTIFY targetScopeChanged)
+    Q_PROPERTY(QString audienceLine READ audienceLine NOTIFY targetScopeChanged)
+    Q_PROPERTY(bool showFirstNotice READ showFirstNotice NOTIFY noticeChanged)
+    Q_PROPERTY(QString firstNoticeLine READ firstNoticeLine CONSTANT)
+    Q_PROPERTY(QString dismissNoticeLabel READ dismissNoticeLabel CONSTANT)
+    Q_PROPERTY(QString approveLabel READ approveLabel NOTIFY groupsChanged)
+    Q_PROPERTY(QString revokeLabel READ revokeLabel CONSTANT)
+    Q_PROPERTY(QString previewItemId READ previewItemId NOTIFY previewChanged)
+    Q_PROPERTY(QString previewPoster READ previewPoster NOTIFY previewChanged)
+    Q_PROPERTY(QString previewTimeLine READ previewTimeLine NOTIFY previewChanged)
+    Q_PROPERTY(QStringList lastApprovedIds READ lastApprovedIds NOTIFY groupsChanged)
 
 public:
+    using SharePersistHook = std::function<bool(ICaptureCatalog *, const QString &id,
+                                                const QString &targetScope, bool shared)>;
+
     explicit ScreeningViewModel(QObject *parent);
 
     static ScreeningViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+    static void setSharePersistHook(SharePersistHook hook);
 
     /// The parts the production composition root owns: the service (backend
     /// plus Tier 0) and the decode seam. Installed once in `app/main.cpp` and
@@ -133,6 +162,21 @@ public:
     /// The line for an item the app is ready to judge and could not read.
     QString unreadableLine() const;
 
+    QString proposedTabLabel() const;
+    QString heldBackTabLabel() const;
+    QString targetScope() const { return m_targetScope; }
+    void setTargetScope(const QString &scope);
+    QString audienceLine() const;
+    bool showFirstNotice() const;
+    QString firstNoticeLine() const;
+    QString dismissNoticeLabel() const;
+    QString approveLabel() const;
+    QString revokeLabel() const;
+    QString previewItemId() const { return m_previewItemId; }
+    QString previewPoster() const { return m_previewPoster; }
+    QString previewTimeLine() const { return m_previewTimeLine; }
+    QStringList lastApprovedIds() const { return m_lastApprovedIds; }
+
     /// K11. Screen the set the traveler is promoting, now. A verdict already on
     /// the row is reused only when the live backend names the same model, the
     /// same weights and the same prompt table; anything else is screened again.
@@ -150,28 +194,53 @@ public:
     /// The traveler asking again, which is not the app arguing again.
     Q_INVOKABLE void undoOverride(const QString &id);
 
+    Q_INVOKABLE void dismissNotice();
+    Q_INVOKABLE void jumpToFlaggedFrame(const QString &id);
+    Q_INVOKABLE void closeFlaggedPreview();
+    Q_INVOKABLE int approveProposed();
+    Q_INVOKABLE bool revokeShared(const QString &memoryId);
+
 signals:
     void groupsChanged();
+    void targetScopeChanged();
+    void noticeChanged();
+    void previewChanged();
+    /// `memoryIds` is a QVariant holding a QStringList so QML receives an array
+    /// and C++ unpacks via `.toStringList()` without exposing a bulk List type
+    /// on QMetaMethod signatures pinned by TstScreeningChrome.
+    void shareApproved(const QVariant &memoryIds, const QString &targetScope);
+    void sharedRevoked(const QString &memoryId);
+    void videoJumpRequested(const QString &memoryId, int timestampMs);
 
 private:
     struct ScreenedItem {
         CaptureRecord row;
         ScreenVerdict verdict;
+        int flaggedMs{-1};
+        QString flaggedPoster;
     };
 
     void screenSet(const QString &dayDate, bool everyDay);
+    ScreenedItem evaluateRow(const CaptureRecord &row) const;
     ScreenVerdict screenRow(const CaptureRecord &row) const;
     void rebuild();
     QString absolutePathOf(const QString &relative) const;
     QString posterUrlOf(const CaptureRecord &row) const;
     QString kindLabelOf(const QString &kind) const;
     QString reasonLineOf(const ScreenVerdict &verdict) const;
+    static QString formatFlaggedMs(int ms);
 
     ICaptureCatalog *m_index{nullptr};
     ScreeningService *m_service{nullptr};
     const IScreenMediaSource *m_media{nullptr};
     QVector<ScreenedItem> m_items;
     QSet<QString> m_overridden;
+    QSet<QString> m_approvedIds;
+    QStringList m_lastApprovedIds;
+    QString m_targetScope{QStringLiteral("Trip")};
+    QString m_previewItemId;
+    QString m_previewPoster;
+    QString m_previewTimeLine;
     ProposedListModel m_proposed;
     ProposedListModel m_heldBack;
 };

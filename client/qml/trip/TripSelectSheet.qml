@@ -3,11 +3,13 @@ import QtQuick
 import QtQuick.Layouts
 import TripPlanner.Skin
 
-// TP-13. Select another trip or create. Always reachable from the trip line.
+// TP-13. Select, edit, delete, or create a trip. Always reachable from the trip line.
 Rectangle {
     id: root
     objectName: "tripSelectSheet"
     color: Skin.frameGround
+    focus: true
+    Keys.onEscapePressed: TripGate.closeSheets()
 
     MouseArea {
         anchors.fill: parent
@@ -19,7 +21,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: Math.min(parent.height * 0.72, listColumn.implicitHeight + Theme.sp(48))
+        height: Math.min(parent.height * 0.76, listColumn.implicitHeight + Theme.sp(48))
         color: Skin.kraft
         radius: 12
 
@@ -48,36 +50,107 @@ Rectangle {
                 model: TripGate.trips
                 spacing: Theme.sp(8)
                 delegate: Rectangle {
+                    id: tripRow
                     required property string tripId
                     required property string name
                     required property string kindLabel
                     required property string dateSpan
                     width: ListView.view.width
-                    height: Theme.sp(56)
+                    height: Math.max(Theme.sp(56), tripTextCol.implicitHeight + Theme.sp(16))
                     color: tripId === TripGate.activeTripId ? Skin.captureButton : Skin.shellEdgePhone
                     radius: 4
 
                     ColumnLayout {
-                        anchors.fill: parent
+                        id: tripTextCol
+                        anchors.left: parent.left
+                        anchors.right: rowActions.left
+                        anchors.verticalCenter: parent.verticalCenter
                         anchors.margins: Theme.sp(8)
                         spacing: 2
                         Text {
-                            text: name
+                            Layout.fillWidth: true
+                            text: tripRow.name
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(15)
                             color: Skin.ink
+                            elide: Text.ElideRight
                         }
                         Text {
-                            text: kindLabel + (dateSpan.length ? " · " + dateSpan : "")
+                            Layout.fillWidth: true
+                            text: tripRow.kindLabel
+                                  + (tripRow.dateSpan.length ? " · " + tripRow.dateSpan : "")
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(12)
                             color: Skin.muted
+                            elide: Text.ElideRight
                         }
                     }
 
                     MouseArea {
-                        anchors.fill: parent
-                        onClicked: TripGate.selectTrip(tripId)
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: rowActions.left
+                        onClicked: TripGate.selectTrip(tripRow.tripId)
+                    }
+
+                    Row {
+                        id: rowActions
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.sp(8)
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Theme.sp(8)
+                        z: 2
+
+                        Rectangle {
+                            objectName: "tripSelectEdit"
+                            width: editText.implicitWidth + 16
+                            height: Math.max(32, Math.ceil(Theme.sp(28)))
+                            radius: 4
+                            color: Skin.card
+                            border.color: Skin.rule
+                            border.width: 1
+
+                            Text {
+                                id: editText
+                                anchors.centerIn: parent
+                                text: TripGate.editLabel
+                                color: Skin.navy
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(12)
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: TripGate.openEdit(tripRow.tripId)
+                            }
+                        }
+
+                        Rectangle {
+                            objectName: "tripSelectDelete"
+                            width: deleteText.implicitWidth + 16
+                            height: Math.max(32, Math.ceil(Theme.sp(28)))
+                            radius: 4
+                            color: Skin.card
+                            border.color: Skin.penRed
+                            border.width: 1
+
+                            Text {
+                                id: deleteText
+                                anchors.centerIn: parent
+                                text: TripGate.deleteLabel
+                                color: Skin.penRed
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(12)
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: TripGate.deleteTrip(tripRow.tripId)
+                            }
+                        }
                     }
                 }
             }

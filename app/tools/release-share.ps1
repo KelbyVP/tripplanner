@@ -23,6 +23,7 @@ function Copy-ReleaseShare {
     param(
         [Parameter(Mandatory = $true)][string]$Share,
         [Parameter(Mandatory = $true)][string[]]$Sources,
+        [string]$Subdir = "",
         [int]$StallSec = 300,
         [int]$PollMs = 1000,
         [scriptblock]$Action
@@ -30,18 +31,25 @@ function Copy-ReleaseShare {
     $joined = [string]::Join("|", @($Sources))
     if (-not $Action) {
         $Action = {
-            param($Share, $Joined, $ProgressFile)
+            param($Share, $Joined, $ProgressFile, $Subdir)
             $ErrorActionPreference = "Stop"
             $total = 0
             $tick = { param($n) [System.IO.File]::WriteAllText($ProgressFile, [string]$n) }
             try {
                 & $tick "start"
                 if (-not (Test-Path -LiteralPath $Share)) { return "absent" }
+                $destRoot = $Share
+                if ($Subdir) {
+                    $destRoot = Join-Path $Share $Subdir
+                    if (-not (Test-Path -LiteralPath $destRoot)) {
+                        New-Item -ItemType Directory -Path $destRoot -Force | Out-Null
+                    }
+                }
                 & $tick "share"
                 foreach ($src in ($Joined -split "\|", -1)) {
                     if (-not $src) { continue }
                     $name = [System.IO.Path]::GetFileName($src)
-                    $final = Join-Path $Share $name
+                    $final = Join-Path $destRoot $name
                     $part = $final + ".partial"
                     $in = [System.IO.File]::OpenRead($src)
                     try {
@@ -60,9 +68,6 @@ function Copy-ReleaseShare {
                 }
                 return "copied"
             } catch {
-                # A mid-write failure must not leave a half file behind, even
-                # under the destination's real name. The caller also cleans
-                # every .partial it started when the result is not "copied".
                 if ($part -and (Test-Path -LiteralPath $part)) {
                     Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
                 }
@@ -71,7 +76,7 @@ function Copy-ReleaseShare {
         }
     }
     $progress = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "tp-sharecopy-" + [guid]::NewGuid().ToString("N") + ".txt")
-    $job = Start-Job -ScriptBlock $Action -ArgumentList @($Share, $joined, $progress)
+    $job = Start-Job -ScriptBlock $Action -ArgumentList @($Share, $joined, $progress, $Subdir)
     $result = "error"
     try {
         $last = $null

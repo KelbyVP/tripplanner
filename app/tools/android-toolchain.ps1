@@ -106,8 +106,10 @@ foreach ($file in @($toolchain, $androiddeployqt, $CMake, $Ninja)) {
 $env:ANDROID_SDK_ROOT = $SdkRoot
 $env:ANDROID_NDK_ROOT = $NdkRoot
 $env:JAVA_HOME = $JavaHome
-# androiddeployqt may spawn gradle. The pin must be visible even then.
+# androiddeployqt may spawn gradle. The pin must be visible even then, and
+# disabling the 3-hour Gradle daemon keeps redirected publish runs from hanging.
 $env:ORG_GRADLE_PROJECT_tpOnnxRuntimeVersion = $ortVersion
+$env:GRADLE_OPTS = "-Dorg.gradle.daemon=false"
 
 if (-not (Test-Path -LiteralPath $BuildDir)) {
     New-Item -ItemType Directory -Path $BuildDir | Out-Null

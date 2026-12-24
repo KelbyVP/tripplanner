@@ -62,6 +62,7 @@ jobs:
           version: '6.11.1'
           arch: 'win64_msvc2022_64'
           modules: 'qtmultimedia qtshadertools qtimageformats'
+          aqtversion: '==3.3.0'
           cache: true
 
       - name: Cache ONNX Runtime & CLIP screening weights

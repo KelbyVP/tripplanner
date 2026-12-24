@@ -120,7 +120,7 @@ void CaptionChannel::startCaption(const AssetJob &job)
     if (m_owner->m_cachedText.isEmpty())
         loadCachedText();
 
-    if (m_owner->m_baseUrl.isEmpty() || m_owner->m_password.isEmpty()) {
+    if (m_owner->m_baseUrl.isEmpty() || !m_owner->hasCredentials()) {
         m_owner->m_state = kIdle;
         m_owner->m_core.notifyChanged();
         m_owner->m_core.finishChain();

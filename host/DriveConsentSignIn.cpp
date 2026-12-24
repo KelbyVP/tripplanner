@@ -6,10 +6,11 @@
 #include "DriveUploadTransport.h"
 
 #include <QCoreApplication>
+#include <QHostAddress>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QUrl>
 
-// Activity results on Android keep 16 bits. 0x445256 came back as 0x5256,
-// the receiver returned without storing the grant, and Connect stayed up.
 constexpr int kDriveAuthRequest = 41;
 
 int driveAuthRequestCode()
@@ -45,11 +46,25 @@ int driveGrantPollDelayMs(int attempt)
 
 namespace {
 
-// The one sign-in a process holds while a consent is on the table. The
-// Android intent pump forwards to it; an absent one means no consent is
-// pending and every VIEW intent is somebody else's.
 DriveConsentSignIn *g_pendingSignIn = nullptr;
 
+QByteArray loopbackHtmlResponse(bool ok)
+{
+    const QByteArray message = ok
+        ? QByteArrayLiteral("Google Drive connected. You may close this tab.")
+        : QByteArrayLiteral("Google Drive sign-in did not complete. You may close this tab.");
+    const QByteArray body =
+        QByteArrayLiteral("<!doctype html><html><head><meta charset=\"utf-8\">"
+                          "<title>Google Drive</title></head><body><p>")
+        + message + QByteArrayLiteral("</p></body></html>");
+    return QByteArrayLiteral("HTTP/1.1 200 OK\r\n"
+                             "Content-Type: text/html; charset=utf-8\r\n"
+                             "Cache-Control: no-store\r\n"
+                             "Content-Length: ")
+        + QByteArray::number(body.size())
+        + QByteArrayLiteral("\r\nConnection: close\r\n\r\n")
+        + body;
+}
 
 } // namespace
 
@@ -75,8 +90,80 @@ DriveConsentSignIn::DriveConsentSignIn(DriveUploadTransport *transport,
 
 DriveConsentSignIn::~DriveConsentSignIn()
 {
+    stopWindowsLoopbackListener();
     if (g_pendingSignIn == this)
         g_pendingSignIn = nullptr;
+}
+
+QString DriveConsentSignIn::startWindowsLoopbackListener()
+{
+    stopWindowsLoopbackListener();
+#ifdef Q_OS_WIN
+    auto server = std::make_unique<QTcpServer>();
+    if (!server->listen(QHostAddress::LocalHost, 0))
+        return {};
+    m_loopbackPort = server->serverPort();
+    QTcpServer *rawServer = server.get();
+    QObject::connect(rawServer, &QTcpServer::newConnection, rawServer, [this, rawServer]() {
+        while (QTcpSocket *sock = rawServer->nextPendingConnection()) {
+            QObject::connect(sock, &QTcpSocket::readyRead, sock, [this, sock]() {
+                if (sock->property("tpHandled").toBool())
+                    return;
+                const QByteArray buf = sock->property("tpBuf").toByteArray() + sock->readAll();
+                sock->setProperty("tpBuf", buf);
+                const int lineEnd = buf.indexOf("\r\n");
+                if (lineEnd < 0)
+                    return;
+                const QByteArray firstLine = buf.left(lineEnd);
+                const int sp1 = firstLine.indexOf(' ');
+                const int sp2 = firstLine.indexOf(' ', sp1 + 1);
+                if (sp1 < 0 || sp2 <= sp1)
+                    return;
+                const QByteArray rawTarget = firstLine.mid(sp1 + 1, sp2 - sp1 - 1);
+                if (rawTarget.startsWith("/favicon.ico")) {
+                    sock->setProperty("tpHandled", true);
+                    sock->write("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+                    sock->disconnectFromHost();
+                    return;
+                }
+                sock->setProperty("tpHandled", true);
+                const quint16 port = m_loopbackPort;
+                QUrl fullUrl(driveLoopbackRedirectUri(port));
+                const int qIdx = rawTarget.indexOf('?');
+                if (qIdx >= 0) {
+                    fullUrl.setPath(QString::fromUtf8(rawTarget.left(qIdx)));
+                    fullUrl.setQuery(QString::fromUtf8(rawTarget.mid(qIdx + 1)), QUrl::StrictMode);
+                } else {
+                    fullUrl.setPath(QString::fromUtf8(rawTarget));
+                }
+                const DriveRedirectDecision preview =
+                    driveParseRedirect(fullUrl.toString(), m_transport->pendingState());
+                sock->write(loopbackHtmlResponse(preview.ok));
+                sock->flush();
+                sock->disconnectFromHost();
+                acceptRedirect(fullUrl.toString());
+            });
+            QObject::connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+        }
+    });
+    m_loopbackServer = std::move(server);
+    return driveLoopbackRedirectUri(m_loopbackPort);
+#else
+    return {};
+#endif
+}
+
+void DriveConsentSignIn::stopWindowsLoopbackListener()
+{
+    if (m_loopbackServer) {
+        QTcpServer *old = m_loopbackServer.release();
+        old->close();
+        if (QCoreApplication::instance())
+            old->deleteLater();
+        else
+            delete old;
+    }
+    m_loopbackPort = 0;
 }
 
 void DriveConsentSignIn::startSignIn(
@@ -85,16 +172,19 @@ void DriveConsentSignIn::startSignIn(
                              const QString &folderId,
                              bool ok)> &completion)
 {
-    // The scope is handed to the transport so the pending consent is recorded
-    // for it before the URL returns; a redirect that answers later is matched
-    // back to that scope, and the exchange stores the token under its ref.
     m_completion = completion;
     m_exchanging = false;
-    // A supplied opener replaces both the desktop browser and Play Services.
-    // The redirect tests feed the answer themselves.
+    stopWindowsLoopbackListener();
+
     if (m_config.openPage) {
-        m_pending = m_config.openPage(m_transport->consentUrl(scopeId));
+        QString loopbackOverride;
+#ifdef Q_OS_WIN
+        if (m_config.useLoopbackServer)
+            loopbackOverride = startWindowsLoopbackListener();
+#endif
+        m_pending = m_config.openPage(m_transport->consentUrl(scopeId, loopbackOverride));
         if (!m_pending) {
+            stopWindowsLoopbackListener();
             const auto refused = m_completion;
             m_completion = {};
             if (refused)
@@ -105,9 +195,6 @@ void DriveConsentSignIn::startSignIn(
         return;
     }
 #ifdef Q_OS_ANDROID
-    // The browser custom-scheme redirect is what Google answers with
-    // "Custom URI scheme is not enabled". Play Services uses the Android
-    // client (package + signing cert) and shows the account picker instead.
     m_transport->consentUrl(scopeId);
     m_pending = true;
     g_pendingSignIn = this;
@@ -123,8 +210,6 @@ void DriveConsentSignIn::startSignIn(
             return;
         }
         m_transport->storeGrantedAccess(token, 3600);
-        // The account is saved now. Folder and label lookup must not keep
-        // Connect on screen for another pair of 30-second transfers.
         if (done)
             done(QString(), QString(), true);
         m_transport->ensureOwnFolder(token,
@@ -138,10 +223,14 @@ void DriveConsentSignIn::startSignIn(
     });
     return;
 #endif
-    m_pending = openConsentPage(m_transport->consentUrl(scopeId));
+
+    QString redirectOverride;
+#ifdef Q_OS_WIN
+    redirectOverride = startWindowsLoopbackListener();
+#endif
+    m_pending = openConsentPage(m_transport->consentUrl(scopeId, redirectOverride));
     if (!m_pending) {
-        // The consent page never opened: no consent can come back, so the
-        // completion says so with ok=false, and nothing is stored.
+        stopWindowsLoopbackListener();
         const auto refused = m_completion;
         m_completion = {};
         if (refused)
@@ -162,25 +251,34 @@ bool DriveConsentSignIn::openConsentPage(const QString &url)
 
 bool DriveConsentSignIn::acceptRedirect(const QString &url)
 {
-    // A second delivery while the first exchange is still in flight is the
-    // same consent arriving twice: ignored, so it never completes twice. This
-    // check precedes the pending check so a duplicate keeps being "consumed"
-    // without ever completing the answer again.
     if (m_exchanging)
         return true;
     if (!m_pending)
         return false;
-    // A stranger URL on another scheme is somebody else's intent: this
-    // sign-in neither consumes it nor cancels itself for it.
-    const QUrl ourRedirect(
+
+    const QUrl ourCustomRedirect(
         driveRedirectUri(DriveUploadTransport::oauthClientId()));
     const QUrl parsed(url);
-    if (!parsed.isValid()
-        || parsed.scheme().compare(ourRedirect.scheme(), Qt::CaseInsensitive) != 0)
+    if (!parsed.isValid())
         return false;
+
+    const bool matchesCustomScheme =
+        parsed.scheme().compare(ourCustomRedirect.scheme(), Qt::CaseInsensitive) == 0;
+    const bool matchesLoopback = m_loopbackPort > 0
+        && parsed.scheme().compare(QStringLiteral("http"), Qt::CaseInsensitive) == 0
+        && parsed.host() == QStringLiteral("127.0.0.1")
+        && parsed.port() == static_cast<int>(m_loopbackPort);
+
+    if (!matchesCustomScheme && !matchesLoopback)
+        return false;
+
+    const QString exchangeRedirectUri = matchesLoopback
+        ? driveLoopbackRedirectUri(m_loopbackPort)
+        : driveRedirectUri(DriveUploadTransport::oauthClientId());
 
     m_exchanging = true;
     m_pending = false;
+    stopWindowsLoopbackListener();
     if (g_pendingSignIn == this)
         g_pendingSignIn = nullptr;
     const auto completion = m_completion;
@@ -189,23 +287,14 @@ bool DriveConsentSignIn::acceptRedirect(const QString &url)
     const DriveRedirectDecision decision =
         driveParseRedirect(url, m_transport->pendingState());
     if (!decision.ok) {
-        // An error answer or a state mismatch: no consent, nothing stored.
         if (completion)
             completion(QString(), QString(), false);
         return true;
     }
 
-    // The exchange, the folder, and the account ride DriveHttp and come back
-    // asynchronously: acceptRedirect has already returned by the time the
-    // queued finished fires, and the completion still receives the account, the
-    // folder, and whether it was a consent. The token never blocks the caller
-    // and is never handed to the plan - the transport stores it under the
-    // scope's token_ref and the plan only keeps that ref.
     m_transport->exchangeCode(decision.code,
         [this, completion](const QString &token) {
             if (token.isEmpty()) {
-                // The exchange the verifier stood behind did not answer with a
-                // token: no consent, nothing stored.
                 if (completion)
                     completion(QString(), QString(), false);
                 return;
@@ -213,12 +302,13 @@ bool DriveConsentSignIn::acceptRedirect(const QString &url)
             m_transport->ensureOwnFolder(token,
                 [this, completion, token](const QString &folderId) {
                     m_transport->accountLabel(token,
-                        [this, completion, token, folderId](const QString &accountId) {
+                        [completion, folderId](const QString &accountId) {
                             if (completion)
                                 completion(accountId, folderId, true);
                         });
                 });
-        });
+        },
+        exchangeRedirectUri);
     return true;
 }
 

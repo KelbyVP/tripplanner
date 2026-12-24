@@ -173,7 +173,8 @@ function Invoke-DuplicationGate {
   )
   $jscpdMinLines = 20
   $jscpdThreshold = 0
-  $jscpdExe = Join-Path $Root "node_modules\.bin\jscpd.cmd"
+  $jscpdLeaf = if ($env:OS -eq "Windows_NT") { "jscpd.cmd" } else { "jscpd" }
+  $jscpdExe = [IO.Path]::Combine($Root, "node_modules", ".bin", $jscpdLeaf)
   if (-not (Test-Path $jscpdExe)) {
     Write-Fail "jscpd missing at $jscpdExe - run npm install (it is a devDependency)"
   }
@@ -231,18 +232,18 @@ function Invoke-ServerTests {
   foreach ($e in $coverageExcludes) {
     if ($e -notmatch '\*') { $excludeExact[$e] = $true }
   }
-  $HostTools = Join-Path $Root "host\tools"
+  $HostTools = [IO.Path]::Combine($Root, "host", "tools")
   $coverageIncludes = @(
     Get-ChildItem $HookDir -Filter "*.js" -File -Recurse | ForEach-Object {
-      $rel = $_.FullName.Substring($HookDir.Length).TrimStart('\')
+      $rel = $_.FullName.Substring($HookDir.Length).TrimStart('\', '/')
       "host/pb_hooks/" + ($rel -replace '\\', '/')
     }
     Get-ChildItem $HostTools -Filter "*.mjs" -File -Recurse | ForEach-Object {
-      $rel = $_.FullName.Substring($HostTools.Length).TrimStart('\')
+      $rel = $_.FullName.Substring($HostTools.Length).TrimStart('\', '/')
       "host/tools/" + ($rel -replace '\\', '/')
     }
     Get-ChildItem $HostTools -Filter "*.cjs" -File -Recurse | ForEach-Object {
-      $rel = $_.FullName.Substring($HostTools.Length).TrimStart('\')
+      $rel = $_.FullName.Substring($HostTools.Length).TrimStart('\', '/')
       "host/tools/" + ($rel -replace '\\', '/')
     }
   ) | Where-Object { -not $excludeExact.ContainsKey($_) } | Sort-Object -Unique

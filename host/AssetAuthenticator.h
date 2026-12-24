@@ -1,15 +1,17 @@
 #pragma once
 
+#include "AssetReplyRouter.h"
+
+#include <kvp/auth/session.h>
+
 #include <QDateTime>
 #include <QString>
 #include <functional>
 #include <memory>
 
-class AssetLogin;
-class AssetReplyRouter;
+struct AssetLogin;
 
-/// One sign-in. The channel paints its own chrome from the result; this
-/// posts the password grant and adopts the session.
+/// One sign-in or bearer JWT refresh.
 struct AssetAuthRequest {
     AssetReplyRouter *router = nullptr;
     AssetLogin *login = nullptr;
@@ -17,6 +19,7 @@ struct AssetAuthRequest {
     QString baseUrl;
     QString email;
     QString password;
+    bool bearerSession = false;
     int generation = 0;
     std::function<int()> generationNow;
     std::weak_ptr<int> alive;
@@ -30,4 +33,22 @@ class AssetAuthenticator
 {
 public:
     static void signIn(AssetAuthRequest request);
+
+    /// True when `token` carries a readable JWT `exp` within `marginSecs` of `now`
+    /// (or already past `exp`). Opaque tokens without `exp` return false.
+    static bool bearerNeedsRefresh(
+        const QString &token,
+        const QDateTime &now = QDateTime::currentDateTimeUtc(),
+        int marginSecs = kvp::auth::AuthSession::kDefaultRefreshMarginSeconds);
+
+    /// Calls `POST /api/collections/users/auth-refresh` with `Authorization: Bearer <currentToken>`
+    /// (and `X-TP-Device` when configured on `router`), updates `OnboardingService::updateStoredAuthToken`,
+    /// and delivers `(newToken, userId, httpStatus, error)`.
+    static void refreshBearer(
+        AssetReplyRouter &router,
+        const QString &baseUrl,
+        const QString &currentToken,
+        std::function<void(const QString &newToken, const QString &userId,
+                           int status, const QString &error)> done,
+        AssetReplyRouter::Lifetime lifetime = AssetReplyRouter::Lifetime::Kept);
 };

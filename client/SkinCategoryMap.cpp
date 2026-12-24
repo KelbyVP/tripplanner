@@ -193,6 +193,39 @@ QString SkinCategoryMap::resolve(Light light, Time time, Place place,
     return QString();
 }
 
+SkinCategoryMap::AutoProposal SkinCategoryMap::evaluateAutoProposal(
+    Light light, Time time, Place place, bool leaveByOpen, bool autoProposalsEnabled) const
+{
+    AutoProposal out;
+    if (leaveByOpen && light == Light::Sun) {
+        for (const Row &row : table()) {
+            if (row.leaveByScreen) {
+                out.skinId = skinFor(row.id);
+                out.categoryId = row.id;
+                out.applyImmediately = !out.skinId.isEmpty();
+                return out;
+            }
+        }
+    }
+    if (!autoProposalsEnabled)
+        return out;
+
+    for (const Row &row : table()) {
+        if (row.leaveByScreen)
+            continue;
+        if (row.light != light)
+            continue;
+        if (!row.times.isEmpty() && !row.times.contains(time))
+            continue;
+        if (row.place && *row.place != place)
+            continue;
+        out.skinId = skinFor(row.id);
+        out.categoryId = row.id;
+        return out;
+    }
+    return out;
+}
+
 void SkinCategoryMap::load()
 {
     m_overrides.clear();

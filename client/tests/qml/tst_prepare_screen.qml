@@ -134,6 +134,37 @@ TestCase {
         verify(pack.visible)
     }
 
+    function test_tasks_health_and_wardrobe_sub_tabs() {
+        var w = openHosted()
+        var item = w.contentItem.children[0]
+        verify(item)
+
+        var tasksBtn = findNamed(item, "tasksTabBtn")
+        verify(tasksBtn)
+        mouseClick(tasksBtn, tasksBtn.width / 2, tasksBtn.height / 2)
+        compare(item.activeSubTab, "tasks")
+        verify(findNamed(item, "tasksVaultPanel").visible)
+
+        var healthBtn = findNamed(item, "healthTabBtn")
+        verify(healthBtn)
+        mouseClick(healthBtn, healthBtn.width / 2, healthBtn.height / 2)
+        compare(item.activeSubTab, "health")
+        verify(findNamed(item, "healthMedPanel").visible)
+        compare(findNamed(item, "medPrescriberBanner").text,
+                "Confirm any change with your prescriber.")
+
+        var wardrobeBtn = findNamed(item, "wardrobeTabBtn")
+        verify(wardrobeBtn)
+        mouseClick(wardrobeBtn, wardrobeBtn.width / 2, wardrobeBtn.height / 2)
+        compare(item.activeSubTab, "wardrobe")
+        verify(findNamed(item, "wardrobePanel").visible)
+        compare(findNamed(item, "privateCoupleSection").visible, false)
+
+        var back = findNamed(item, "packTabBtn")
+        mouseClick(back, back.width / 2, back.height / 2)
+        compare(item.activeSubTab, "pack")
+    }
+
     function test_entry_rows_render_chips_and_glyphs() {
         var w = openHosted()
         var item = w.contentItem.children[0]

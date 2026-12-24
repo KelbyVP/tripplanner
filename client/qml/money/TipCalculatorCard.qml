@@ -17,14 +17,21 @@ Rectangle {
     readonly property string category: Money.tipCategory
     property bool showWhy: false
 
-    readonly property string etiquetteText: CurrencyConverter.etiquetteRule(currency, category)
+    readonly property string etiquetteText: Money.tipEtiquetteLine
 
     function setBillAmount(val) {
         Money.setTipBill(val)
+        billInput.text = String(val)
     }
 
     function setCategory(cat) {
         Money.setTipCategory(cat)
+    }
+
+    function commitCustomBill() {
+        const parsed = parseFloat(billInput.text)
+        if (!isNaN(parsed) && parsed > 0)
+            Money.setTipBill(parsed)
     }
 
     Column {
@@ -37,10 +44,9 @@ Rectangle {
         }
         spacing: 12
 
-        // Header Row
         Item {
             width: parent.width
-            height: 24
+            height: Math.max(24, Math.ceil(Theme.sp(22)))
 
             Text {
                 text: "TIPPING ETIQUETTE"
@@ -54,8 +60,8 @@ Rectangle {
 
             Rectangle {
                 id: whyButton
-                width: 24
-                height: 24
+                width: Math.max(24, Math.ceil(Theme.sp(22)))
+                height: Math.max(24, Math.ceil(Theme.sp(22)))
                 radius: 12
                 color: Skin.kraft
                 border.color: Skin.rule
@@ -75,39 +81,106 @@ Rectangle {
                 MouseArea {
                     id: whyMouseArea
                     anchors.fill: parent
-                    onClicked: {
-                        root.showWhy = !root.showWhy
+                    onClicked: root.showWhy = !root.showWhy
+                }
+            }
+        }
+
+        // Currency Selector Chips
+        Flow {
+            objectName: "tipCurrencyFlow"
+            width: parent.width
+            spacing: 6
+
+            Repeater {
+                model: Money.supportedCurrencies
+                delegate: Rectangle {
+                    id: currChip
+                    required property string modelData
+                    width: currChipLabel.implicitWidth + 16
+                    height: Math.max(28, Math.ceil(Theme.sp(24)))
+                    radius: 4
+                    color: root.currency === currChip.modelData ? Skin.tabChoiceOn : Skin.tabChoiceOff
+                    border.color: Skin.rule
+                    border.width: 1
+
+                    Text {
+                        id: currChipLabel
+                        anchors.centerIn: parent
+                        text: currChip.modelData
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                        font.bold: root.currency === currChip.modelData
+                        color: root.currency === currChip.modelData ? Skin.tabChoiceOnText : Skin.tabChoiceOffText
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: Money.setTipCurrency(currChip.modelData)
                     }
                 }
             }
         }
 
-        // Bill Amount Steppers Row
+        // Custom Bill Free-Form Entry
         Row {
             width: parent.width
             spacing: 8
 
             Text {
-                text: "Bill (" + root.currency + "):"
+                id: billTag
+                text: Money.billLabel
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(12)
                 color: Skin.ink
                 anchors.verticalCenter: parent.verticalCenter
             }
 
+            Rectangle {
+                width: contentCol.width - billTag.implicitWidth - 8
+                height: Math.max(32, Math.ceil(Theme.sp(28)))
+                radius: 4
+                color: Skin.kraft
+                border.color: Skin.rule
+                border.width: 1
+
+                TextInput {
+                    id: billInput
+                    objectName: "tipBillInput"
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    verticalAlignment: TextInput.AlignVCenter
+                    text: String(Money.tipBill)
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(13)
+                    color: Skin.ink
+                    onTextEdited: root.commitCustomBill()
+                    onEditingFinished: root.commitCustomBill()
+                }
+            }
+        }
+
+        // Preset Bill Amount Steppers
+        Flow {
+            width: parent.width
+            spacing: 8
+
             Repeater {
                 model: [15, 25, 35, 50, 75]
                 delegate: Rectangle {
                     id: billBtn
                     required property int modelData
-                    width: 44
-                    height: 28
+                    width: Math.max(46, billBtnText.implicitWidth + 18)
+                    height: Math.max(28, Math.ceil(Theme.sp(24)))
                     radius: 4
                     color: root.billAmount === billBtn.modelData ? Skin.tabChoiceOn : Skin.tabChoiceOff
                     border.color: Skin.rule
                     border.width: 1
 
                     Text {
+                        id: billBtnText
                         anchors.centerIn: parent
                         text: String(billBtn.modelData)
                         font.family: Skin.fontSans
@@ -118,9 +191,7 @@ Rectangle {
 
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: {
-                            root.setBillAmount(billBtn.modelData)
-                        }
+                        onClicked: root.setBillAmount(billBtn.modelData)
                     }
                 }
             }
@@ -134,7 +205,7 @@ Rectangle {
             Rectangle {
                 id: taxiBtn
                 width: (contentCol.width - 8) / 2
-                height: 32
+                height: Math.max(32, Math.ceil(Theme.sp(28)))
                 radius: 4
                 color: root.category === "taxi" ? Skin.tabChoiceOn : Skin.tabChoiceOff
                 border.color: Skin.rule
@@ -161,16 +232,14 @@ Rectangle {
                 MouseArea {
                     id: taxiMouseArea
                     anchors.fill: parent
-                    onClicked: {
-                        root.setCategory("taxi")
-                    }
+                    onClicked: root.setCategory("taxi")
                 }
             }
 
             Rectangle {
                 id: diningBtn
                 width: (contentCol.width - 8) / 2
-                height: 32
+                height: Math.max(32, Math.ceil(Theme.sp(28)))
                 radius: 4
                 color: root.category === "dining" ? Skin.tabChoiceOn : Skin.tabChoiceOff
                 border.color: Skin.rule
@@ -197,9 +266,7 @@ Rectangle {
                 MouseArea {
                     id: diningMouseArea
                     anchors.fill: parent
-                    onClicked: {
-                        root.setCategory("dining")
-                    }
+                    onClicked: root.setCategory("dining")
                 }
             }
         }
@@ -223,9 +290,9 @@ Rectangle {
                 }
                 spacing: 6
 
-                Item {
+                Flow {
                     width: parent.width
-                    height: 20
+                    spacing: 12
 
                     Text {
                         text: Money.tipLine
@@ -233,7 +300,6 @@ Rectangle {
                         font.pixelSize: Theme.sp(15)
                         font.bold: true
                         color: Skin.ink
-                        anchors.left: parent.left
                     }
 
                     Text {
@@ -242,7 +308,6 @@ Rectangle {
                         font.pixelSize: Theme.sp(15)
                         font.bold: true
                         color: Skin.ink
-                        anchors.right: parent.right
                     }
                 }
 
@@ -258,7 +323,6 @@ Rectangle {
             }
         }
 
-        // Why Callout
         Rectangle {
             id: whyCallout
             width: parent.width
@@ -277,7 +341,7 @@ Rectangle {
                     verticalCenter: parent.verticalCenter
                     margins: 10
                 }
-                text: "Tipping rules reflect local customs in port destinations. Round up for taxis; table service is discretionary."
+                text: Money.tipWhyLine
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(11)
                 color: Skin.muted

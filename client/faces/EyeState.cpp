@@ -2,9 +2,11 @@
 
 #include "faces/FaceDetector.h"
 #include "faces/FaceModelSpec.h"
+#include "faces/UprightImage.h"
 
 #include <QBuffer>
 #include <QImage>
+#include <QImageIOHandler>
 #include <QImageReader>
 #include <QRect>
 #include <QSize>
@@ -34,15 +36,20 @@ QByteArray eyeStageImage(const QByteArray &full)
     source.setData(full);
     source.open(QIODevice::ReadOnly);
     QImageReader reader(&source);
+    reader.setAutoTransform(true);
     const QSize size = reader.size();
-    // Already at or under the detector's edge, or bytes no reader can size at all: this is a
-    // resizer, not a validator. Passing them straight through spends no JPEG generation and
-    // leaves the detector answering exactly as it would have.
-    if (qMax(size.width(), size.height()) <= edge)
+    const bool hasExifTransform =
+        reader.transformation() != QImageIOHandler::TransformationNone;
+    // Already at or under the detector's edge with no EXIF rotation, or bytes no reader can size
+    // at all: passing them straight through spends no JPEG generation and leaves the detector
+    // answering on the original upright bytes.
+    if (!hasExifTransform && qMax(size.width(), size.height()) <= edge)
         return full;
-    QSize want = size;
-    want.scale(edge, edge, Qt::KeepAspectRatio);
-    reader.setScaledSize(QSize(qMax(1, want.width()), qMax(1, want.height())));
+    if (size.isValid() && qMax(size.width(), size.height()) > edge) {
+        QSize want = size;
+        want.scale(edge, edge, Qt::KeepAspectRatio);
+        reader.setScaledSize(QSize(qMax(1, want.width()), qMax(1, want.height())));
+    }
     const QImage img = reader.read();
     // Whatever the reader recovers goes over at the edge. A read that recovers nothing at all
     // saves nothing, and hasClosedEye() reads empty bytes as no face -- fail-closed, and the
@@ -80,7 +87,7 @@ bool EyeState::hasClosedEye(const QByteArray &image) const
     const QVector<DetectedFace> faces = m_detector->detect(image);
     if (faces.isEmpty())
         return false;
-    const QImage img = QImage::fromData(image);
+    const QImage img = decodeUprightImage(image);
     if (img.isNull())
         return m_classifier->isClosed(image);
     auto classifyCrop = [&](const QRect &raw, bool *attempted) -> bool {

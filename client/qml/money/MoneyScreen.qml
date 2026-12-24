@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 import TripPlanner.Skin
 import TripPlanner.Money
 
@@ -33,7 +32,7 @@ Item {
             Rectangle {
                 id: emptyPlate
                 width: parent.width
-                height: 88
+                height: Math.max(88, Math.ceil(Theme.sp(72)))
                 radius: 8
                 color: Skin.card
                 border.color: Skin.rule
@@ -58,6 +57,10 @@ Item {
             }
 
             ExpenseLedgerCard {
+                width: parent.width
+            }
+
+            BudgetBreakEvenCard {
                 width: parent.width
             }
         }

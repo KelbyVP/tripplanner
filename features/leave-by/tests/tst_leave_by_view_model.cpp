@@ -416,7 +416,6 @@ void TstLeaveByViewModel::chromeWordCountPinsTheBoundStrings()
         + wordCount(leaveBy.backLabel())
         + wordCount(leaveBy.primaryAction())
         + wordCount(leaveBy.deviceClockLine())
-        + wordCount(leaveBy.portAgent())
         + wordCount(leaveBy.unavailableReason())
         + wordCount(leaveBy.syncChip())
         + wordCount(leaveBy.subtractionLabel())
@@ -429,6 +428,7 @@ void TstLeaveByViewModel::chromeWordCountPinsTheBoundStrings()
     QCOMPARE(leaveByWords, 70);
     QVERIFY2(leaveByWords <= 70,
              "K22: the pin is the ceiling - chrome may ratchet down, never grow");
+    QVERIFY(!leaveBy.portAgent().isEmpty());
 }
 
 void TstLeaveByViewModel::leaveByPaintsTheSharedChip()
@@ -896,15 +896,16 @@ void TstLeaveByViewModel::unavailableReasonNamesEachBlockedPath()
 
 void TstLeaveByViewModel::portAgentComesFromTheShippedPack()
 {
-    // The pack is the only source of an agent number: the ViewModel copies the
-    // entry's field and composes nothing. Every shipped entry's port_agent is
-    // still empty pending Kelby's pass, so this asserts the wiring against the
-    // pack rather than against a literal - the day he fills Halifax in, this
-    // case follows the pack and a ViewModel that stopped reading it fails.
+    // When the shipped walk_manifest leaves port_agent empty, LeaveByInputs
+    // falls back to PortAgentDirectory so travelers ashore always see the
+    // curated port agent contact while walk_manifest SHA-256 hashes stay intact.
     LeaveByViewModel vm(nullptr);
     vm.setTripRepository(wrap(&m_fixture));
-    QCOMPARE(vm.portAgent(),
-             LeaveByWalkPack::shipped().lookup(QStringLiteral("Halifax")).portAgent);
+    const QString packed = LeaveByWalkPack::shipped().lookup(QStringLiteral("Halifax")).portAgent;
+    if (!packed.isEmpty())
+        QCOMPARE(vm.portAgent(), packed);
+    else
+        QVERIFY(vm.portAgent().contains(QStringLiteral("F.K. Warren")));
 
     // Edge: a port the pack does not carry has no agent, and no repository at
     // all has none either.

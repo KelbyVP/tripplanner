@@ -52,3 +52,38 @@ onRecordUpdateRequest((e) => {
   require(`${__hooks}/dispatch/kernel.js`).onUpdateRequest(e)
   e.next()
 })
+
+onRecordDeleteRequest((e) => {
+  require(`${__hooks}/dispatch/kernel.js`).onDeleteRequest(e)
+  e.next()
+})
+
+onRecordsListRequest((e) => {
+  require(`${__hooks}/dispatch/kernel.js`).onReadRequest(e)
+  e.next()
+})
+
+onRecordViewRequest((e) => {
+  require(`${__hooks}/dispatch/kernel.js`).onReadRequest(e)
+  e.next()
+})
+
+onFileDownloadRequest((e) => {
+  require(`${__hooks}/dispatch/kernel.js`).onReadRequest(e)
+  e.next()
+})
+
+onFileTokenRequest((e) => {
+  require(`${__hooks}/dispatch/kernel.js`).onReadRequest(e)
+  e.next()
+})
+
+onRecordAuthRefreshRequest((e) => {
+  require(`${__hooks}/dispatch/kernel.js`).onReadRequest(e)
+  e.next()
+}, "users")
+
+onRealtimeSubscribeRequest((e) => {
+  require(`${__hooks}/dispatch/kernel.js`).onReadRequest(e)
+  e.next()
+})

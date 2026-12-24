@@ -21,6 +21,23 @@ import net from "node:net"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import zlib from "node:zlib"
+import { branchTotals, readCoverageDir } from "./coverage-branches.mjs"
+import {
+  COVERAGE_EXCLUDES,
+  DEFAULT_MIN_BRANCH_COV,
+  DEFAULT_MIN_LINE_COV,
+  discoverCoverageIncludes,
+  evaluateCoverageReport,
+  orderStrings,
+} from "./lib/verify-coverage-lib.mjs"
+
+export {
+  COVERAGE_EXCLUDES,
+  DEFAULT_MIN_BRANCH_COV,
+  DEFAULT_MIN_LINE_COV,
+  discoverCoverageIncludes,
+  evaluateCoverageReport,
+}
 
 export const PB_VERSION = "0.39.5"
 export const USER_AGENT =
@@ -62,20 +79,6 @@ export const PB_RELEASES = {
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, "..", "..")
 const require = createRequire(import.meta.url)
-
-function orderStrings(items) {
-  const arr = Array.from(items, (x) => String(x))
-  for (let i = 1; i < arr.length; i++) {
-    const cur = arr[i]
-    let j = i - 1
-    while (j >= 0 && arr[j] > cur) {
-      arr[j + 1] = arr[j]
-      j--
-    }
-    arr[j + 1] = cur
-  }
-  return arr
-}
 
 export function resolvePlatformKey(platform = process.platform, arch = process.arch) {
   const osPart =
@@ -411,15 +414,24 @@ export async function runVerifyServer() {
     console.log("PASS  jscpd duplication gate (0 clones)")
 
     const testFiles = discoverTestFiles(root)
+    const covIncludes = discoverCoverageIncludes(root)
+    const covRaw = path.join(dataDir, "v8-coverage")
+    fs.mkdirSync(covRaw, { recursive: true })
     const testEnv = {
       ...process.env,
       TP_URL: baseUrl,
       TP_ADMIN_EMAIL: adminEmail,
       TP_ADMIN_PASSWORD: adminPassword,
+      NODE_V8_COVERAGE: covRaw,
     }
+    const covArgs = [
+      "--experimental-test-coverage",
+      ...covIncludes.map((inc) => `--test-coverage-include=${inc}`),
+      ...COVERAGE_EXCLUDES.map((exc) => `--test-coverage-exclude=${exc}`),
+    ]
     const tr = await runCommand(
       process.execPath,
-      ["--test", "--test-reporter=tap", "--test-concurrency=1", ...testFiles],
+      ["--test", "--test-reporter=tap", "--test-concurrency=1", ...covArgs, ...testFiles],
       { env: testEnv }
     )
     const combined = `${tr.stdout}\n${tr.stderr}`
@@ -443,12 +455,14 @@ export async function runVerifyServer() {
       )
     }
 
+    const branchReport = branchTotals(() => readCoverageDir(covRaw), covIncludes, root)
+    const covSummary = evaluateCoverageReport(combined, branchReport)
     const ruledCols = await auditCollectionRules(baseUrl, adminEmail, adminPassword)
     const migCount = fs
       .readdirSync(path.join(root, "host", "pb_migrations"))
       .filter((f) => f.endsWith(".js")).length
     console.log(
-      `PASS  verify-server  migrations ${migCount}/${migCount}  collections ${ruledCols}/${ruledCols} ruled  files ${testFiles.length}  tests ${passCount} passed (${skipCount} skipped, 0 failed)  clones 0`
+      `PASS  verify-server  migrations ${migCount}/${migCount}  collections ${ruledCols}/${ruledCols} ruled  files ${testFiles.length}  tests ${passCount} passed (${skipCount} skipped, 0 failed)  coverage line ${covSummary.lineCov} branch ${covSummary.branchDisplay}  clones 0`
     )
   } finally {
     await stopPocketBase(pbProc)

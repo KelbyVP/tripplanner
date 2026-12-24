@@ -116,9 +116,10 @@ Popup {
 
             Item {
                 width: parent.width
-                height: 24
+                height: Math.max(24, portTitle.implicitHeight, close.implicitHeight)
 
                 Text {
+                    id: portTitle
                     anchors.left: parent.left
                     anchors.right: close.left
                     anchors.rightMargin: 8

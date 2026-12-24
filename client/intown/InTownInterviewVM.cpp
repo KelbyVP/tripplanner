@@ -50,14 +50,38 @@ QVariantList InTownInterviewVM::chips() const
         chips.append(chip);
     }
     if (q.type == QLatin1String("rank")) {
-        // Q2 ranks the already-chosen interests; the badge is the tap order.
-        const QJsonArray ranked = m_owner.m_session.answersJson().value(QString::number(q.id)).toArray();
+        // Q2 ranks the already-chosen interests from Q1; the badge is the tap order.
+        const QJsonObject allAnswers = m_owner.m_session.answersJson();
+        const QJsonArray ranked = allAnswers.value(QString::number(q.id)).toArray();
         chips.clear();
+        QStringList seen;
         for (int i = 0; i < ranked.size(); ++i) {
+            const QString label = ranked.at(i).toString();
+            seen.append(label);
             QVariantMap chip;
-            chip[QStringLiteral("label")] = ranked.at(i).toString();
+            chip[QStringLiteral("label")] = label;
             chip[QStringLiteral("selected")] = true;
             chip[QStringLiteral("badge")] = QString::number(i + 1);
+            chips.append(chip);
+        }
+        QStringList candidates = q.chips;
+        if (candidates.isEmpty()) {
+            const QJsonArray prevMulti = allAnswers.value(QStringLiteral("1")).toArray();
+            for (const QJsonValue &val : prevMulti) {
+                const QString tag = val.toString();
+                if (!tag.isEmpty() && !candidates.contains(tag))
+                    candidates.append(tag);
+            }
+            if (candidates.isEmpty() && ranked.isEmpty())
+                candidates = m_owner.m_pack.interview.interestTags;
+        }
+        for (const QString &label : candidates) {
+            if (seen.contains(label))
+                continue;
+            QVariantMap chip;
+            chip[QStringLiteral("label")] = label;
+            chip[QStringLiteral("selected")] = false;
+            chip[QStringLiteral("badge")] = QString();
             chips.append(chip);
         }
     }

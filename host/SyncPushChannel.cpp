@@ -1,5 +1,7 @@
 #include "SyncPushChannel.h"
 
+#include "AssetAuthenticator.h"
+#include "OnboardingService.h"
 #include "sync/WriteQueue.h"
 
 #include <kvp/sync/queue.h>
@@ -11,8 +13,6 @@
 
 namespace {
 
-/// The one route that merges (TDD 6.9): a model hook has no request body, and
-/// a three-way merge needs the value the writer started from.
 const QLatin1StringView kPushPath("/api/tp/sync/push");
 
 } // namespace
@@ -23,8 +23,23 @@ SyncPushChannel::SyncPushChannel(IAssetTransport &transport,
     , m_bearer(std::move(bearer))
 {
     m_router.setDeviceIdProvider([this]() {
-        return m_queue ? m_queue->deviceId() : QString();
+        if (m_queue && !m_queue->deviceId().trimmed().isEmpty())
+            return m_queue->deviceId();
+        return OnboardingService::storedDeviceId();
     });
+    m_router.setUnauthorizedRefreshHandler(
+        [this](const QString &failedBearer,
+               std::function<void(const QString &freshBearer)> done) {
+            AssetAuthenticator::refreshBearer(
+                m_router, m_baseUrl, failedBearer,
+                [this, done = std::move(done)](const QString &newToken, const QString &,
+                                               int status, const QString &) {
+                    if (status == 200 && !newToken.isEmpty())
+                        m_refreshedBearer = newToken;
+                    if (done)
+                        done(status == 200 ? newToken : QString());
+                });
+        });
 }
 
 void SyncPushChannel::setBaseUrl(const QString &url)
@@ -42,15 +57,21 @@ void SyncPushChannel::setQueue(WriteQueue *queue)
     m_queue = queue;
 }
 
-void SyncPushChannel::setSettledHook(std::function<void(QString)> hook)
+void SyncPushChannel::setSettledHook(SettledHook hook)
 {
-    m_settled = std::move(hook);
+    m_settledHooks.clear();
+    if (hook)
+        m_settledHooks.append(std::move(hook));
+}
+
+void SyncPushChannel::addSettledHook(SettledHook hook)
+{
+    if (hook)
+        m_settledHooks.append(std::move(hook));
 }
 
 QString SyncPushChannel::lastError() const
 {
-    // The attempt first: with no address or no token nothing was sent at all,
-    // and that is the whole of what went wrong.
     if (!m_flushError.isEmpty())
         return m_flushError;
     for (auto it = m_trouble.cbegin(); it != m_trouble.cend(); ++it) {
@@ -68,17 +89,42 @@ void SyncPushChannel::flush()
         m_flushError = QStringLiteral("no server address; the writes are still here");
         return;
     }
-    const QString bearer = m_bearer ? m_bearer() : QString();
+    QString bearer = !m_refreshedBearer.isEmpty()
+        ? m_refreshedBearer
+        : (m_bearer ? m_bearer() : QString());
     if (bearer.isEmpty()) {
-        // Not an error the writer made: the device has not signed in yet. The
-        // envelopes stay, and the next flush after an auth sends them.
         m_flushError = QStringLiteral("not signed in yet; the writes are still here");
         return;
     }
-    // This attempt has an address and a token, so whatever stopped the last one
-    // is answered. What a collection's own answer said is not, and stays.
     m_flushError.clear();
 
+    if (AssetAuthenticator::bearerNeedsRefresh(bearer)) {
+        if (m_refreshingBearer)
+            return;
+        m_refreshingBearer = true;
+        AssetAuthenticator::refreshBearer(
+            m_router, m_baseUrl, bearer,
+            [this](const QString &newToken, const QString &, int status, const QString &error) {
+                m_refreshingBearer = false;
+                if (status != 200 || newToken.isEmpty()) {
+                    m_flushError = error.isEmpty()
+                        ? QStringLiteral("token refresh failed; the writes are still here")
+                        : error;
+                    return;
+                }
+                m_refreshedBearer = newToken;
+                sendCollections(newToken);
+            });
+        return;
+    }
+
+    sendCollections(bearer);
+}
+
+void SyncPushChannel::sendCollections(const QString &bearer)
+{
+    if (!m_queue)
+        return;
     for (const QString &collection : m_queue->collections()) {
         if (m_inFlight.contains(collection))
             continue;
@@ -110,8 +156,6 @@ void SyncPushChannel::finish(const QString &collection, const ArtworkReply &repl
         return;
 
     if (reply.status != 200) {
-        // Every non-200 is the same fact for the WRITE: it did not land. The
-        // envelope stays queued and the next flush offers it again.
         m_trouble.insert(collection,
                          reply.error.isEmpty()
                              ? QStringLiteral("the server answered %1; the writes are still here")
@@ -124,8 +168,6 @@ void SyncPushChannel::finish(const QString &collection, const ArtworkReply &repl
     const QVector<kvp::sync::PushResult> results =
         kvp::sync::ParsePushResponse(answer);
     if (results.isEmpty()) {
-        // A 200 whose body says nothing is not "everything landed". Dropping
-        // the envelope here would lose the write on a proxy's error page.
         m_trouble.insert(
             collection,
             QStringLiteral("the server's answer named no row; the writes are still here"));
@@ -137,23 +179,18 @@ void SyncPushChannel::finish(const QString &collection, const ArtworkReply &repl
         const SettleResult settled = m_queue->settle(collection, result);
         if (settled.outcome == SettleOutcome::Settled)
             continue;
-        // A collection the registry does not declare cannot have been sent from
-        // here, so this is the store refusing - which is this device's disk, and
-        // the caller's to see.
         trouble = settled.detail.isEmpty()
             ? QStringLiteral("this device could not record the server's answer")
             : settled.detail;
     }
-    // This collection's own answer is the only thing that clears this
-    // collection's reason. A sibling's clean answer says nothing about it.
     if (trouble.isEmpty())
         m_trouble.remove(collection);
     else
         m_trouble.insert(collection, trouble);
 
-    // The server answered for this collection, so every row it named has moved
-    // on - a new value, a new rev, or both. Whoever holds those rows re-reads
-    // them; this class holds none.
-    if (m_settled)
-        m_settled(collection);
+    const QVector<SettledHook> hooks = m_settledHooks;
+    for (const SettledHook &hook : hooks) {
+        if (hook)
+            hook(collection);
+    }
 }

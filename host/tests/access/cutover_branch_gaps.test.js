@@ -71,7 +71,7 @@ function makeApp(seed) {
       const found = this.list(collection).find(
         (r) => String(r.get(field)) === String(wanted)
       )
-      if (!found) throw new Error("none")
+      if (!found) throw new Error("sql: no rows in result set")
       return found
     },
     findRecordsByFilter(collection, filter) {
@@ -242,27 +242,48 @@ describe("invite route fallbacks", () => {
     assert.ok((scopeA.get("editors") || []).includes(out.payload.user))
   })
 
-  it("keeps an empty auth token when the user record mints none (edge)", () => {
-    const user = makeRecord("users", { id: "ada", email: "ada@example.com" })
-    user.newAuthToken = () => ""
-    const invite = makeRecord("invites", {
+  it("rolls back when newAuthToken returns empty, and keeps empty token when mock omits newAuthToken (edge)", () => {
+    const failUser = makeRecord("users", { id: "ada", email: "ada@example.com" })
+    failUser.newAuthToken = () => ""
+    const failInvite = makeRecord("invites", {
       id: "inv1",
       code: "acorn-amber-brick-cedar",
       user: "ada",
       home_scope: "scopeA",
       redeemed: false,
     })
-    const app = makeApp({})
-    app.rows.set("users", [user])
-    app.rows.set("invites", [invite])
-    app.rows.set("devices", [])
-    const out = inviteRoute.postRegister(eventFor(app, {
-      body: { code: "acorn-amber-brick-cedar" },
-    }))
+    const failApp = makeApp({})
+    failApp.rows.set("users", [failUser])
+    failApp.rows.set("invites", [failInvite])
+    failApp.rows.set("devices", [])
+    assert.throws(
+      () =>
+        inviteRoute.postRegister(
+          eventFor(failApp, { body: { code: "acorn-amber-brick-cedar" } })
+        ),
+      /auth token/
+    )
+    assert.equal(failInvite.get("redeemed"), false)
+
+    const mockUser = makeRecord("users", { id: "ada", email: "ada@example.com" })
+    const okInvite = makeRecord("invites", {
+      id: "inv2",
+      code: "acorn-amber-brick-cedar",
+      user: "ada",
+      home_scope: "scopeA",
+      redeemed: false,
+    })
+    const okApp = makeApp({})
+    okApp.rows.set("users", [mockUser])
+    okApp.rows.set("invites", [okInvite])
+    okApp.rows.set("devices", [])
+    const out = inviteRoute.postRegister(
+      eventFor(okApp, { body: { code: "acorn-amber-brick-cedar" } })
+    )
     assert.equal(out.status, 200)
     assert.equal(out.payload.token, "")
     assert.equal(out.payload.user, "ada")
-    assert.equal(invite.get("redeemed"), true)
+    assert.equal(okInvite.get("redeemed"), true)
   })
 })
 

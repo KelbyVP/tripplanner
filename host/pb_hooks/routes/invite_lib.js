@@ -154,6 +154,20 @@ function deviceBodyFor(body, invite) {
   }
 }
 
+function requestedTravelerName(body) {
+  var v = body && typeof body === "object" && !Array.isArray(body) ? body : {}
+  var raw = v.name != null && String(v.name).trim() !== "" ? v.name : v.username
+  return String(raw == null ? "" : raw).trim()
+}
+
+function nameMismatch(body, expectedDisplayName) {
+  var claimed = requestedTravelerName(body)
+  var expected = String(expectedDisplayName == null ? "" : expectedDisplayName).trim()
+  if (!claimed || !expected) return ""
+  if (claimed.toLowerCase() === expected.toLowerCase()) return ""
+  return "register: this code is for a different traveler"
+}
+
 module.exports = {
   CODE_WORDS: CODE_WORDS,
   CODE_SEPARATOR: CODE_SEPARATOR,
@@ -168,4 +182,6 @@ module.exports = {
   decideInvite: decideInvite,
   decideRegister: decideRegister,
   deviceBodyFor: deviceBodyFor,
+  requestedTravelerName: requestedTravelerName,
+  nameMismatch: nameMismatch,
 }

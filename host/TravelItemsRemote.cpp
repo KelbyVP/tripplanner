@@ -1,16 +1,16 @@
 #include "TravelItemsRemote.h"
 
-#include "AssetDescriptor.h"
-
 #include "ArtworkEnsure.h"
+#include "AssetAuthenticator.h"
+#include "AssetDescriptor.h"
 #include "AssetLoginPool.h"
 #include "AssetReplyRouter.h"
+#include "OnboardingService.h"
 #include "PasswordGrant.h"
 
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QUrlQuery>
-
 #include <utility>
 
 namespace {
@@ -34,8 +34,32 @@ TravelItemsRemote::~TravelItemsRemote() = default;
 void TravelItemsRemote::setTransport(IAssetTransport *transport)
 {
     m_router.reset();
-    if (transport)
+    if (transport) {
         m_router = std::make_unique<AssetReplyRouter>(*transport);
+        if (!m_deviceId.isEmpty())
+            m_router->setDeviceId(m_deviceId);
+        m_router->setDeviceIdProvider([this]() {
+            return !m_deviceId.isEmpty() ? m_deviceId : OnboardingService::storedDeviceId();
+        });
+        m_router->setUnauthorizedRefreshHandler(
+            [this](const QString &failedBearer,
+                   std::function<void(const QString &freshBearer)> done) {
+                if ((!m_password.isEmpty() && m_pool) || m_baseUrl.isEmpty()) {
+                    if (done)
+                        done(QString());
+                    return;
+                }
+                AssetAuthenticator::refreshBearer(
+                    *m_router, m_baseUrl, failedBearer,
+                    [this, done = std::move(done)](const QString &newToken, const QString &,
+                                                   int status, const QString &) {
+                        if (status == 200 && !newToken.isEmpty())
+                            m_refreshedBearer = newToken;
+                        if (done)
+                            done(status == 200 ? newToken : QString());
+                    });
+            });
+    }
 }
 
 void TravelItemsRemote::setLoginPool(AssetLoginPool *pool)
@@ -48,6 +72,18 @@ void TravelItemsRemote::setBaseUrl(const QString &baseUrl)
     m_baseUrl = baseUrl.trimmed();
 }
 
+void TravelItemsRemote::setDeviceId(const QString &deviceId)
+{
+    m_deviceId = deviceId.trimmed();
+    if (m_router)
+        m_router->setDeviceId(m_deviceId);
+}
+
+QString TravelItemsRemote::deviceId() const
+{
+    return !m_deviceId.isEmpty() ? m_deviceId : OnboardingService::storedDeviceId();
+}
+
 void TravelItemsRemote::setIdentity(const QString &email, const QString &password)
 {
     m_email = email.trimmed();
@@ -57,6 +93,7 @@ void TravelItemsRemote::setIdentity(const QString &email, const QString &passwor
 void TravelItemsRemote::setBearerFallback(std::function<QString()> fn)
 {
     m_bearerFallback = std::move(fn);
+    m_refreshedBearer.clear();
 }
 
 void TravelItemsRemote::setScopeId(const QString &scopeId)
@@ -106,13 +143,30 @@ QJsonObject TravelItemsRemote::written(const QJsonObject &body) const
 void TravelItemsRemote::withAuth(
     std::function<void(const QString &bearer, bool ok, const QString &error)> next)
 {
-    // No password: use the onboarded JWT fallback when present (and when not
-    // pointed at an unauthenticated local test recordsUrl override); otherwise
-    // an empty bearer goes out for local test servers.
     if (!m_pool || m_password.isEmpty() || m_baseUrl.isEmpty()) {
-        const QString jwt = (m_recordsOverride.isEmpty() && m_bearerFallback)
-            ? m_bearerFallback().trimmed()
+        const QString jwt = (m_recordsOverride.isEmpty())
+            ? (!m_refreshedBearer.isEmpty()
+                   ? m_refreshedBearer
+                   : (m_bearerFallback ? m_bearerFallback().trimmed() : QString()))
             : QString();
+        if (!jwt.isEmpty() && !m_baseUrl.isEmpty()
+            && AssetAuthenticator::bearerNeedsRefresh(jwt)) {
+            Q_ASSERT(m_router);
+            AssetAuthenticator::refreshBearer(
+                *m_router, m_baseUrl, jwt,
+                [this, next](const QString &newToken, const QString &,
+                             int status, const QString &err) {
+                    if (status != 200 || newToken.isEmpty()) {
+                        if (next)
+                            next({}, false, err.isEmpty() ? QStringLiteral("token refresh failed") : err);
+                        return;
+                    }
+                    m_refreshedBearer = newToken;
+                    if (next)
+                        next(newToken, true, {});
+                });
+            return;
+        }
         if (next)
             next(jwt, true, {});
         return;
@@ -125,7 +179,6 @@ void TravelItemsRemote::withAuth(
             next(login.session.token(now), true, {});
         return;
     }
-    // refresh, push and remove each refuse a missing router before they get here.
     Q_ASSERT(m_router);
 
     if (!login.gate.join([&login, next](bool ok) {
