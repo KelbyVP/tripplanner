@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/core-kernel/include/kvp/core/deviceid.h
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          c9fd9091709d01d6197810eab190021e52573f30dd5974e2058ce1bdc82b425f
+ * sha256:          6851f76e399afaeb85e8448435e19010da34b366eeae071dbd60091ec4d46c95
  */
 #pragma once
 
@@ -29,9 +29,10 @@ QString ReadOrCreateDeviceId(const QString &absolutePath);
 
 /// `<GenericConfigLocation>/<appFolder>/device_id`.
 ///
-/// Returns an empty string when `appFolder` is blank or carries a path
-/// separator, because both would put the file somewhere the caller did not
-/// name. An empty return is the refusal; there is no fallback folder.
+/// Returns an empty string when `appFolder` is blank, carries a path
+/// separator or a drive letter, or is `.` or `..`. Any of those would put
+/// the file somewhere the caller did not name. An empty return is the
+/// refusal; there is no fallback folder.
 QString DefaultDeviceIdPath(const QString &appFolder);
 
 /// The process-wide cached id for `appFolder`, minted on first use.

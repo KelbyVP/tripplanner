@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/sync/src/queue.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs sync --write
- * sha256:          8c48b9017eae0b9bf62ae92faa052732832539420d9958eea36cb385a1333dc0
+ * sha256:          ced5a231b3cf6bb13abba4891c5a873fa85bbbdbe26bf5382256ce4601b97890
  */
 #include "kvp/sync/queue.h"
 
@@ -43,6 +43,15 @@ const QLatin1String kHeld("held");
 /// edit of this key gets a later generation, and a replay of this ack does
 /// not match that edit.
 const QLatin1String kApplied("applied");
+
+/// A row from before gen existed stores no field. That edit is generation 1,
+/// the same number pending() reports, so an ack of the listing matches it.
+/// Generation 0 stays reserved for "the row stored now" on the call itself.
+qint64 storedGeneration(const QJsonObject &row)
+{
+    const qint64 generation = row.value(kGen).toInteger(0);
+    return generation <= 0 ? qint64(1) : generation;
+}
 
 /// The outcomes that mean the server took the write. Anything else is held.
 bool isMerged(const QString &outcome)
@@ -247,13 +256,19 @@ Result<void> OfflineQueue::enqueue(const QString &collection, const PushEnvelope
     // uses that value plus one, so an ack for the edit that was sent can be
     // told apart from the edit waiting now.
     const QString key = rowKey(collection, envelope.uuid);
+    // A row written before gen existed has no field. That edit is generation
+    // 1, the same number a new row gets, so replacing it must become 2.
+    // Generation 0 is reserved: applyResult treats 0 as "the row stored now".
     qint64 nextGeneration = 1;
     const Result<QJsonObject> existing = m_store.get(QString(kQueue), key);
     if (!existing.ok()) {
         if (existing.error().code != ErrorCode::NotFound)
             return Result<void>::failure(existing.error());
-    } else if (existing.value().contains(kGen)) {
-        nextGeneration = existing.value().value(kGen).toInteger(0) + 1;
+    } else {
+        qint64 current = existing.value().value(kGen).toInteger(0);
+        if (current <= 0)
+            current = 1;
+        nextGeneration = current + 1;
     }
 
     QJsonObject row;
@@ -293,7 +308,10 @@ Result<QVector<PushEnvelope>> OfflineQueue::pending(const QString &collection) c
                     .arg(row.value(kUuid).toString()));
         }
         PushEnvelope envelope = *parsed;
-        envelope.generation = row.value(kGen).toInteger(0);
+        qint64 generation = row.value(kGen).toInteger(0);
+        if (generation <= 0)
+            generation = 1;
+        envelope.generation = generation;
         listed.insert(rowKey(collection, envelope.uuid), envelope.generation);
         out.append(envelope);
     }
@@ -344,7 +362,7 @@ Result<void> OfflineQueue::applyResult(const QString &collection, const PushResu
         if (m_listedGeneration.contains(key)) {
             const Result<QJsonObject> queued = m_store.get(QString(kQueue), key);
             if (queued.ok() &&
-                queued.value().value(kGen).toInteger(0) != m_listedGeneration.value(key)) {
+                storedGeneration(queued.value()) != m_listedGeneration.value(key)) {
                 return Result<void>::success();
             }
         }
@@ -373,7 +391,7 @@ Result<void> OfflineQueue::applyResult(const QString &collection, const PushResu
             }
             return Result<void>::failure(queuedNow.error());
         }
-        if (queuedNow.value().value(kGen).toInteger(0) != generation) {
+        if (storedGeneration(queuedNow.value()) != generation) {
             // The ack names an edit this queue has already replaced. Success,
             // and the newer row is not removed, held, or marked.
             return Result<void>::success();
@@ -406,9 +424,25 @@ Result<void> OfflineQueue::applyResult(const QString &collection, const PushResu
         mark.insert(kCollection, collection);
         mark.insert(kUuid, result.uuid);
         mark.insert(kFields, fields);
-        const Result<void> marked = m_store.upsert(QString(kContested), mark);
-        if (!marked.ok())
-            return marked;
+        // The mark and the applied row are one outcome. Two separate upserts
+        // leave the mark behind when the queue file cannot be replaced, and
+        // the edit is still pending.
+        if (!queuedNow.ok()) {
+            const Result<void> marked = m_store.upsert(QString(kContested), mark);
+            if (!marked.ok())
+                return marked;
+            if (queuedNow.error().code == ErrorCode::NotFound)
+                return Result<void>::success();
+            return Result<void>::failure(queuedNow.error());
+        }
+        QJsonObject done = queuedNow.value();
+        done.insert(kState, QString(kApplied));
+        done.insert(kReason, QString());
+        const QVector<store::RecordWrite> both = {
+            store::RecordWrite{QString(kContested), mark},
+            store::RecordWrite{QString(kQueue), done},
+        };
+        return m_store.upsertAll(both);
     }
 
     if (!queuedNow.ok()) {

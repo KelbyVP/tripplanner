@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/store/src/recordstore.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs store --write
- * sha256:          c693df785f1cfb9f09d827e3293debeddcb6b19b079d92821d3717502615495c
+ * sha256:          8e805f5bcf51bdddc192db900d09dce3c86252c724c5702d8dc6f9bfbd7e56f0
  */
 #include "kvp/store/recordstore.h"
 
@@ -228,24 +228,71 @@ Result<void> FileRecordStore::upsertAll(const QVector<RecordWrite> &writes)
                                      QStringLiteral("%1 could not be written").arg(path));
     }
 
-    // 4. Only moves left, each onto a name whose bytes are already complete on
-    //    the same volume. One that cannot land says so, and says what it left,
-    //    because upsert is keyed: running the same batch again heals it, and a
-    //    caller told nothing would not know to.
+    // 4. Remember every destination before any move. A later move can fail, and
+    //    the collections already replaced have to be put back or the batch is
+    //    half written. The public contract is every write, or none.
+    struct PreviousFile {
+        bool existed = false;
+        QByteArray bytes;
+    };
+    QHash<QString, PreviousFile> previous;
+    for (const QString &name : staged) {
+        const QString path = pathFor(name);
+        PreviousFile item;
+        QFile prior(path);
+        if (!prior.exists()) {
+            item.existed = false;
+        } else if (!prior.open(QIODevice::ReadOnly)) {
+            for (const QString &done : staged)
+                DiscardStagedFile(pathFor(done));
+            return Result<void>::failure(
+                ErrorCode::Database,
+                QStringLiteral("%1 could not be read before the batch moved").arg(path));
+        } else {
+            item.existed = true;
+            item.bytes = prior.readAll();
+            const bool badRead = prior.error() != QFile::NoError;
+            prior.close();
+            if (badRead) {
+                for (const QString &done : staged)
+                    DiscardStagedFile(pathFor(done));
+                return Result<void>::failure(
+                    ErrorCode::Database,
+                    QStringLiteral("%1 could not be read before the batch moved").arg(path));
+            }
+        }
+        previous.insert(name, item);
+    }
+
+    const auto restoreLanded = [&](int landed) {
+        for (int j = 0; j < landed; ++j) {
+            const QString name = staged.at(j);
+            const PreviousFile item = previous.value(name);
+            const QString path = pathFor(name);
+            if (!item.existed) {
+                QFile::remove(path);
+                continue;
+            }
+            if (item.bytes.isEmpty()) {
+                QFile empty(path);
+                if (empty.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                    empty.close();
+                continue;
+            }
+            WriteFileAtomic(path, item.bytes);
+        }
+    };
+
     for (int i = 0; i < staged.size(); ++i) {
         if (CommitStagedFile(pathFor(staged.at(i))))
             continue;
-        QStringList unwritten;
-        for (int j = i; j < staged.size(); ++j) {
+        for (int j = i; j < staged.size(); ++j)
             DiscardStagedFile(pathFor(staged.at(j)));
-            unwritten.append(staged.at(j));
-        }
+        restoreLanded(i);
         return Result<void>::failure(
             ErrorCode::Database,
-            QStringLiteral("%1 could not be moved into place; %2 stayed unwritten and every "
-                           "collection before it landed - upsert is keyed, so running the "
-                           "same batch again heals it")
-                .arg(pathFor(staged.at(i)), unwritten.join(QStringLiteral(", "))));
+            QStringLiteral("%1 could not be moved into place, so the batch was put back")
+                .arg(pathFor(staged.at(i))));
     }
     return Result<void>::success();
 }

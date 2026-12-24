@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/core-kernel/src/deviceid.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          c765cf61520bbe2b3dbbf703e54637d839b85f09cc9d18901ad194a4c81fc3dc
+ * sha256:          f77d66df0ca5d69c3702056bc77115cd8562899625d5ebac4d4de8fd53d9d76e
  */
 #include "kvp/core/deviceid.h"
 
@@ -72,14 +72,27 @@ QString DefaultDeviceIdPath(const QString &appFolder)
     const QString folder = appFolder.trimmed();
     if (folder.isEmpty())
         return QString();
-    if (folder.contains(QLatin1Char('/')) || folder.contains(QLatin1Char('\\')))
+    if (folder.contains(QLatin1Char('/')) || folder.contains(QLatin1Char('\\'))
+        || folder.contains(QLatin1Char(':')))
+        return QString();
+    if (folder == QLatin1String(".") || folder == QLatin1String(".."))
         return QString();
 
     const QString base =
         QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     if (base.isEmpty())
         return QString();
-    return QDir(base).filePath(folder + QStringLiteral("/device_id"));
+    const QString path = QDir(base).filePath(folder + QStringLiteral("/device_id"));
+    const QString cleanBase = QDir::cleanPath(base);
+    const QString clean = QDir::cleanPath(path);
+#ifdef Q_OS_WIN
+    const Qt::CaseSensitivity sense = Qt::CaseInsensitive;
+#else
+    const Qt::CaseSensitivity sense = Qt::CaseSensitive;
+#endif
+    if (!clean.startsWith(cleanBase + QLatin1Char('/'), sense))
+        return QString();
+    return path;
 }
 
 QString DeviceId(const QString &appFolder)
