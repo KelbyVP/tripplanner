@@ -132,8 +132,7 @@ QSet<QString> snapshotCleanAckedIds(const QVector<Entry> &entries, CatalogSyncMa
         if (entry.id.isEmpty())
             continue;
         if (marks.acked(entry.id) && !marks.dirty(entry.id)
-            && !marks.tombstoned(entry.id) && !marks.legacy(entry.id)
-            && !marks.awaitingEcho(entry.id)) {
+            && !marks.tombstoned(entry.id) && !marks.legacy(entry.id)) {
             out.insert(entry.id);
         }
     }
@@ -312,6 +311,11 @@ bool CatalogRemote::hasEndpoint() const
     return !m_baseUrl.isEmpty() && m_router != nullptr;
 }
 
+QString CatalogRemote::tripScopeFor(const QString &tripId) const
+{
+    return m_tripScopeByTripId.value(tripId).trimmed();
+}
+
 bool CatalogRemote::isContestedHold(const QString &key, int currentGen) const
 {
     auto it = m_contestedGeneration.constFind(key);
@@ -348,6 +352,18 @@ void CatalogRemote::notePullConflict(const QString &collection, const QString &k
     m_contestedGeneration.insert(key, currentGen);
     reportCatalogConflictToSheet(collection, id, remoteUpdated, localComparable,
                                  remoteComparable, rawRemote);
+}
+
+void CatalogRemote::noteDeletionConflict(const QString &collection, const QString &key,
+                                         const QString &id, int currentGen)
+{
+    if (isContestedHold(key, currentGen))
+        return;
+    m_contestedGeneration.insert(key, currentGen);
+    reportCatalogConflictToSheet(collection, id, QString(),
+                                 QJsonObject{{QStringLiteral("__deleted"), false}},
+                                 QJsonObject{{QStringLiteral("__deleted"), true}},
+                                 QJsonObject{});
 }
 
 void CatalogRemote::syncStoreSnapshots()
@@ -1461,8 +1477,7 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                     continue;
                 const CatalogSyncMarks marks = self->m_trips->syncMarks();
                 if (marks.acked(t.id) && !marks.dirty(t.id)
-                    && !marks.tombstoned(t.id) && !marks.legacy(t.id)
-                    && !marks.awaitingEcho(t.id)) {
+                    && !marks.tombstoned(t.id) && !marks.legacy(t.id)) {
                     prePullTrips.insert(t.id);
                 }
             }
@@ -1567,12 +1582,20 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                         QStringList toDeleteLocally;
                                         for (const TripCatalogEntry &have : self->m_trips->trips()) {
                                             localIds.append(have.id);
-                                            if (have.fixtureKey.isEmpty() && prePullTrips.contains(have.id)
-                                                && !seen.contains(have.id)) {
+                                            if (have.fixtureKey.isEmpty() && !seen.contains(have.id)) {
                                                 const CatalogSyncMarks marks = self->m_trips->syncMarks();
-                                                if (marks.acked(have.id) && !marks.dirty(have.id)
-                                                    && !marks.tombstoned(have.id)) {
-                                                    toDeleteLocally.append(have.id);
+                                                if (!marks.tombstoned(have.id)) {
+                                                    if (marks.acked(have.id) && marks.dirty(have.id)
+                                                        && isPbRecordId(have.id)) {
+                                                        self->noteDeletionConflict(
+                                                            QStringLiteral("trips"),
+                                                            inflightKey(QLatin1Char('t'), have.id),
+                                                            have.id, marks.generation(have.id));
+                                                    } else if (prePullTrips.contains(have.id)
+                                                               && marks.acked(have.id)
+                                                               && !marks.dirty(have.id)) {
+                                                        toDeleteLocally.append(have.id);
+                                                    }
                                                 }
                                             }
                                         }
@@ -1640,11 +1663,20 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                         QStringList toDeleteLocally;
                                         for (const SegmentCatalogEntry &have : self->m_segments->segments()) {
                                             localIds.append(have.id);
-                                            if (prePullSegs.contains(have.id) && !seen.contains(have.id)) {
+                                            if (!seen.contains(have.id)) {
                                                 const CatalogSyncMarks marks = self->m_segments->syncMarks();
-                                                if (marks.acked(have.id) && !marks.dirty(have.id)
-                                                    && !marks.tombstoned(have.id)) {
-                                                    toDeleteLocally.append(have.id);
+                                                if (!marks.tombstoned(have.id)) {
+                                                    if (isPbRecordId(have.id) && isPbRecordId(have.tripId)
+                                                        && marks.acked(have.id) && marks.dirty(have.id)) {
+                                                        self->noteDeletionConflict(
+                                                            QStringLiteral("segments"),
+                                                            inflightKey(QLatin1Char('s'), have.id),
+                                                            have.id, marks.generation(have.id));
+                                                    } else if (prePullSegs.contains(have.id)
+                                                               && marks.acked(have.id)
+                                                               && !marks.dirty(have.id)) {
+                                                        toDeleteLocally.append(have.id);
+                                                    }
                                                 }
                                             }
                                         }
@@ -1721,11 +1753,21 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                         QStringList toDeleteLocally;
                                         for (const DayEventEntry &have : self->m_events->events()) {
                                             localIds.append(have.id);
-                                            if (prePullOccs.contains(have.id) && !seen.contains(have.id)) {
+                                            if (!seen.contains(have.id)) {
                                                 const CatalogSyncMarks marks = self->m_events->syncMarks();
-                                                if (marks.acked(have.id) && !marks.dirty(have.id)
-                                                    && !marks.tombstoned(have.id)) {
-                                                    toDeleteLocally.append(have.id);
+                                                if (!marks.tombstoned(have.id)) {
+                                                    if (isPbRecordId(have.id) && isPbRecordId(have.tripId)
+                                                        && have.date.isValid()
+                                                        && marks.acked(have.id) && marks.dirty(have.id)) {
+                                                        self->noteDeletionConflict(
+                                                            QStringLiteral("occasions"),
+                                                            inflightKey(QLatin1Char('e'), have.id),
+                                                            have.id, marks.generation(have.id));
+                                                    } else if (prePullOccs.contains(have.id)
+                                                               && marks.acked(have.id)
+                                                               && !marks.dirty(have.id)) {
+                                                        toDeleteLocally.append(have.id);
+                                                    }
                                                 }
                                             }
                                         }
@@ -1801,11 +1843,21 @@ void CatalogRemote::refresh(std::function<void(bool ok, const QString &error)> d
                                         QStringList toDeleteLocally;
                                         for (const ExpenseEntry &have : self->m_expenses->expenses()) {
                                             localIds.append(have.id);
-                                            if (prePullExps.contains(have.id) && !seen.contains(have.id)) {
+                                            if (!seen.contains(have.id)) {
                                                 const CatalogSyncMarks marks = self->m_expenses->syncMarks();
-                                                if (marks.acked(have.id) && !marks.dirty(have.id)
-                                                    && !marks.tombstoned(have.id)) {
-                                                    toDeleteLocally.append(have.id);
+                                                if (!marks.tombstoned(have.id)) {
+                                                    if (isPbRecordId(have.id) && have.amount > 0.0
+                                                        && !have.currency.trimmed().isEmpty()
+                                                        && marks.acked(have.id) && marks.dirty(have.id)) {
+                                                        self->noteDeletionConflict(
+                                                            QStringLiteral("expenses"),
+                                                            inflightKey(QLatin1Char('x'), have.id),
+                                                            have.id, marks.generation(have.id));
+                                                    } else if (prePullExps.contains(have.id)
+                                                               && marks.acked(have.id)
+                                                               && !marks.dirty(have.id)) {
+                                                        toDeleteLocally.append(have.id);
+                                                    }
                                                 }
                                             }
                                         }

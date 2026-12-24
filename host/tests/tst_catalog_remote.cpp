@@ -178,6 +178,9 @@ private slots:
     void defaultWriteScopePrefersSharedMultiMemberScopeAndSupportsOverride();
     void concurrentEditConflictReportsToContestedSheetWithoutSilentClobber();
     void echoedExpenseConflictsWhenANewerRemoteBodyDiffers();
+    void remoteDeleteWhileAwaitingPushEchoRemovesLocalTripAndExpense();
+    void dirtyAckedRowAbsentFromRemoteIsKeptAndReportedAsDeletionConflict();
+    void pulledTripScopeIsExposedForBookingScopeFallback();
 };
 
 void TstCatalogRemote::localCreatesPushTripsSegmentsAndOccasionsWithJwt()
@@ -1957,6 +1960,38 @@ void TstCatalogRemote::legacyRowsKeepLocalEditsUntilRefresh()
     QVERIFY(!again.syncMarks().dirty(fixId));
     QVERIFY(!again.syncMarks().dirty(scratchId));
 
+    // The server now echoes the rows this device just created.
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/trips/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    serverTrip(editedId, QStringLiteral("Coast Server")),
+                    serverTrip(sameId, QStringLiteral("Coast Same")),
+                    serverTrip(goneId, QStringLiteral("Coast Deleted")),
+                    serverTrip(missId, QStringLiteral("Coast Offline")),
+                }}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/segments/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    serverSeg(segEditedId, QStringLiteral("Campervan"), QStringLiteral("drive")),
+                    serverSeg(segSameId, QStringLiteral("Ryokan"), QStringLiteral("stay")),
+                    serverSeg(segMissId, QStringLiteral("Ferry"), QStringLiteral("sail")),
+                }}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/occasions/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    serverOcc(occEditedId, QStringLiteral("Hike"), QStringLiteral("Trailhead"),
+                              QStringLiteral("09:30"), QStringLiteral("2026-07-11 00:00:00.000Z")),
+                    serverOcc(occSameId, QStringLiteral("Kaiseki Dinner"), QStringLiteral("Gion"),
+                              QStringLiteral("18:00"), QStringLiteral("2026-07-12 00:00:00.000Z")),
+                    serverOcc(occMissId, QStringLiteral("Picnic"), QStringLiteral("Park"),
+                              QStringLiteral("12:00"), QStringLiteral("2026-07-13 00:00:00.000Z")),
+                }}}));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/expenses/records"),
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{
+                    serverExp(expEditedId, 18.0, QStringLiteral("Churros"),
+                              QStringLiteral("2026-07-11 00:00:00.000Z")),
+                    serverExp(expSameId, 4.0, QStringLiteral("Tea"),
+                              QStringLiteral("2026-07-12 00:00:00.000Z")),
+                    serverExp(expMissId, 20.0, QStringLiteral("Taxi"),
+                              QStringLiteral("2026-07-13 00:00:00.000Z")),
+                }}}));
     remote.bindStores(&again, &segments, &events, &expenses);
     bool againRefreshed = false;
     remote.refresh([&](bool ok, const QString &err) {
@@ -2481,6 +2516,214 @@ void TstCatalogRemote::echoedExpenseConflictsWhenANewerRemoteBodyDiffers()
     QVERIFY(sheet.contestedFields().contains(QStringLiteral("note")));
     QCOMPARE(catalogs.expenses.forTrip(tripId).first().note, QStringLiteral("Baseline Tapas"));
     QCOMPARE(pullFake.count(QStringLiteral("PATCH"), kExpensesPath + QLatin1Char('/') + expId), 0);
+}
+
+void TstCatalogRemote::remoteDeleteWhileAwaitingPushEchoRemovesLocalTripAndExpense()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+
+    const QString tripId = QStringLiteral("trpawt0000000a1");
+    const QString expId = QStringLiteral("expawt0000000e1");
+    QVERIFY(isPbRecordId(tripId));
+    QVERIFY(isPbRecordId(expId));
+
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptCreatesAndDays(fake);
+    scriptFacts(fake);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+
+    TripCatalogEntry trip;
+    trip.id = tripId;
+    trip.name = QStringLiteral("Awaiting Echo Trip");
+    trip.kind = QStringLiteral("road");
+    trip.start = QDate(2026, 7, 10);
+    trip.end = QDate(2026, 7, 14);
+    catalogs.trips.saveTrip(trip);
+
+    ExpenseEntry exp;
+    exp.id = expId;
+    exp.tripId = tripId;
+    exp.date = QDate(2026, 7, 11);
+    exp.amount = 18.0;
+    exp.currency = QStringLiteral("EUR");
+    exp.note = QStringLiteral("Awaiting Echo Lunch");
+    catalogs.expenses.saveExpense(exp);
+    drain(fake);
+
+    QCOMPARE(fake.count(QStringLiteral("POST"), kTripsPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kExpensesPath), 1);
+    QVERIFY(catalogs.trips.syncMarks().acked(tripId));
+    QVERIFY(catalogs.expenses.syncMarks().acked(expId));
+    QVERIFY(catalogs.trips.syncMarks().awaitingEcho(tripId));
+    QVERIFY(catalogs.expenses.syncMarks().awaitingEcho(expId));
+
+    // Server deleted both rows before this device's first pull echoed them back.
+    fake.script(QStringLiteral("GET"), kTripsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), kSegmentsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), kOccasionsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), kExpensesPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    scriptFacts(fake);
+
+    bool refreshed = false;
+    remote.refresh([&](bool ok, const QString &err) {
+        QVERIFY2(ok, qPrintable(err));
+        refreshed = true;
+    });
+    drain(fake);
+    QVERIFY(refreshed);
+
+    QCOMPARE(catalogs.trips.find(tripId).id, QString());
+    QCOMPARE(catalogs.expenses.forTrip(tripId).size(), 0);
+    QVERIFY(!catalogs.trips.syncMarks().awaitingEcho(tripId));
+    QVERIFY(!catalogs.trips.syncMarks().acked(tripId));
+    QVERIFY(!catalogs.expenses.syncMarks().awaitingEcho(expId));
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kTripsPath + QLatin1Char('/') + tripId), 0);
+    QCOMPARE(fake.count(QStringLiteral("DELETE"), kExpensesPath + QLatin1Char('/') + expId), 0);
+}
+
+void TstCatalogRemote::dirtyAckedRowAbsentFromRemoteIsKeptAndReportedAsDeletionConflict()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+
+    const QString tripId = QStringLiteral("trpdrt0000000a1");
+    const QString expId = QStringLiteral("expdrt0000000e1");
+    QVERIFY(isPbRecordId(tripId));
+    QVERIFY(isPbRecordId(expId));
+
+    {
+        FakeArtworkTransport fake;
+        fake.setAutoDeliver(false);
+        scriptCreatesAndDays(fake);
+        scriptFacts(fake);
+        CatalogRemote remote;
+        bindCatalogRemote(remote, fake, catalogs);
+
+        TripCatalogEntry trip;
+        trip.id = tripId;
+        trip.name = QStringLiteral("Initial Trip");
+        trip.kind = QStringLiteral("road");
+        trip.start = QDate(2026, 7, 10);
+        trip.end = QDate(2026, 7, 14);
+        catalogs.trips.saveTrip(trip);
+
+        ExpenseEntry exp;
+        exp.id = expId;
+        exp.tripId = tripId;
+        exp.date = QDate(2026, 7, 11);
+        exp.amount = 18.0;
+        exp.currency = QStringLiteral("EUR");
+        exp.note = QStringLiteral("Initial Expense");
+        catalogs.expenses.saveExpense(exp);
+        drain(fake);
+
+        QVERIFY(catalogs.trips.syncMarks().acked(tripId));
+        QVERIFY(catalogs.expenses.syncMarks().acked(expId));
+    }
+
+    // Offline edits while the server is gone: acked + dirty.
+    TripCatalogEntry editedTrip = catalogs.trips.find(tripId);
+    editedTrip.name = QStringLiteral("Edited Trip");
+    catalogs.trips.saveTrip(editedTrip);
+    ExpenseEntry editedExp = catalogs.expenses.forTrip(tripId).first();
+    editedExp.note = QStringLiteral("Edited Expense");
+    catalogs.expenses.saveExpense(editedExp);
+    QVERIFY(catalogs.trips.syncMarks().acked(tripId));
+    QVERIFY(catalogs.trips.syncMarks().dirty(tripId));
+    QVERIFY(catalogs.expenses.syncMarks().acked(expId));
+    QVERIFY(catalogs.expenses.syncMarks().dirty(expId));
+
+    ContestedSheetModel sheet;
+    ContestedSheetModel::install(&sheet);
+    struct SheetGuard {
+        ~SheetGuard() { ContestedSheetModel::install(nullptr); }
+    } guard;
+
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    fake.script(QStringLiteral("GET"), kTripsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), kSegmentsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), kOccasionsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), kExpensesPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    scriptFacts(fake);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+    bool refreshed = false;
+    remote.refresh([&](bool ok, const QString &err) {
+        QVERIFY2(ok, qPrintable(err));
+        refreshed = true;
+    });
+    drain(fake);
+    QVERIFY(refreshed);
+
+    QCOMPARE(catalogs.trips.find(tripId).name, QStringLiteral("Edited Trip"));
+    QCOMPARE(catalogs.expenses.forTrip(tripId).first().note, QStringLiteral("Edited Expense"));
+    QVERIFY(catalogs.trips.syncMarks().dirty(tripId));
+    QVERIFY(catalogs.expenses.syncMarks().dirty(expId));
+    QVERIFY(sheet.hasContest());
+    QVERIFY(sheet.contestedFields().contains(QStringLiteral("__deleted")));
+    const QVariantList versions = sheet.versions(QStringLiteral("__deleted"));
+    QCOMPARE(versions.size(), 2);
+    bool sawLocalFalse = false;
+    bool sawRemoteTrue = false;
+    for (const QVariant &v : versions) {
+        const bool value = v.toMap().value(QStringLiteral("value")).toBool();
+        if (!value)
+            sawLocalFalse = true;
+        else
+            sawRemoteTrue = true;
+    }
+    QVERIFY(sawLocalFalse);
+    QVERIFY(sawRemoteTrue);
+    QCOMPARE(fake.count(QStringLiteral("PATCH"), kTripsPath + QLatin1Char('/') + tripId), 0);
+    QCOMPARE(fake.count(QStringLiteral("PATCH"), kExpensesPath + QLatin1Char('/') + expId), 0);
+}
+
+void TstCatalogRemote::pulledTripScopeIsExposedForBookingScopeFallback()
+{
+    OpenedCatalogs catalogs;
+    QVERIFY(catalogs.open());
+
+    const QString tripId = QStringLiteral("trpscp0000000a1");
+    QVERIFY(isPbRecordId(tripId));
+    QJsonObject sharedTrip = tripRow(tripId, QStringLiteral("Shared Trip"));
+    sharedTrip.insert(QStringLiteral("scope"), QStringLiteral(" scp_shared_01 "));
+
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("GET"), kTripsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{sharedTrip}}}));
+    fake.script(QStringLiteral("GET"), kSegmentsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), kOccasionsPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    fake.script(QStringLiteral("GET"), kExpensesPath,
+                jsonReply(200, QJsonObject{{QStringLiteral("items"), QJsonArray{}}}));
+    scriptFacts(fake);
+
+    CatalogRemote remote;
+    bindCatalogRemote(remote, fake, catalogs);
+    bool refreshed = false;
+    remote.refresh([&](bool ok, const QString &err) {
+        QVERIFY2(ok, qPrintable(err));
+        refreshed = true;
+    });
+    QTRY_VERIFY(refreshed);
+
+    QCOMPARE(remote.tripScopeFor(tripId), QStringLiteral("scp_shared_01"));
+    QCOMPARE(remote.tripScopeFor(QStringLiteral("trpunknown0000a1")), QString());
 }
 
 QTEST_MAIN(TstCatalogRemote)

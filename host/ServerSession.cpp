@@ -35,6 +35,7 @@
 #include "sync/WriteQueue.h"
 
 #include <QLatin1StringView>
+#include <QPointer>
 #include "AppPaths.h"
 #include <QString>
 
@@ -219,6 +220,10 @@ void ArtworkSession::configureFromEnvironment()
     // Trip item creates copy scope off this channel, the calendar the session
     // already loaded. The store does not open a second one.
     TravelItemStore::followIdentity(&m_impl->identity);
+    QPointer<CatalogRemote> scopeSource(&m_impl->catalogRemote);
+    TravelItemStore::instance()->setTripScopeResolver([scopeSource](const QString &tripId) {
+        return scopeSource ? scopeSource->tripScopeFor(tripId) : QString();
+    });
     if (!gateTripId.isEmpty())
         TravelItemStore::instance()->setActiveTripId(gateTripId);
 

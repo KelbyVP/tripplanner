@@ -88,6 +88,11 @@ void DriveTransport::putFileLater(const DriveBackupTarget &target,
                                   const QString &absolutePath,
                                   const std::function<void(bool)> &done)
 {
+    if (target.folderId.trimmed().isEmpty()) {
+        if (done)
+            done(false);
+        return;
+    }
     QFile file(absolutePath);
     if (!file.open(QIODevice::ReadOnly)) {
         if (done)

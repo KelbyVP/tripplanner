@@ -252,6 +252,8 @@ private slots:
     void folderCreatePostsToTheFilesCollection();
     void accessRefresherRefusesAnEmptyToken();
     void putFileLaterReturnsBeforeTheFileIsRead();
+    void putLaterRefusesEmptyFolderWithoutHttp();
+    void putManifestLaterUploadsIndexJsonWithParents();
     void theSyncStubsRefuseWithoutASocket();
     void aGrantWithoutATokenOrAScopeIsNotStored();
     void accountLabelFallsBackToTheEmail();
@@ -1069,6 +1071,7 @@ void TstDriveTransport::accessRefresherRefusesAnEmptyToken()
 
     DriveBackupTarget target;
     target.scopeId = QStringLiteral("scope_d");
+    target.folderId = QStringLiteral("folder-1");
     CaptureRecord row;
     row.mime = QStringLiteral("image/jpeg");
     bool finished = false;
@@ -1180,6 +1183,124 @@ void TstDriveTransport::putFileLaterReturnsBeforeTheFileIsRead()
     QVERIFY(ok);
     QVERIFY(http.lastBody.contains(payload));
 #endif
+}
+
+void TstDriveTransport::putLaterRefusesEmptyFolderWithoutHttp()
+{
+    QTemporaryDir tmp;
+    const QString path = writeBytes(tmp.path(), QStringLiteral("shot.jpg"),
+                                    QByteArrayLiteral("CAPTUREJPEG"));
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("POST"), QStringLiteral("/files"), 200,
+                QByteArrayLiteral("{\"id\":\"up1\"}"));
+    kvp::auth::NullSecretStore store;
+    DriveUploadTransport transport(store);
+    transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                 http.baseUrl().toString() + QStringLiteral("/files"),
+                                 http.baseUrl().toString() + QStringLiteral("/about"));
+    int refreshes = 0;
+    transport.setAccessRefresher([&](const std::function<void(const QString &)> &done) {
+        ++refreshes;
+        done(QStringLiteral("ya29.playservices"));
+    });
+    CaptureRecord row;
+    row.mime = QStringLiteral("image/jpeg");
+
+    const auto run = [&](const QString &folderId, bool expectOk) {
+        DriveBackupTarget target;
+        target.scopeId = QStringLiteral("scope_d");
+        target.folderId = folderId;
+        bool finished = false;
+        bool uploaded = !expectOk;
+        transport.putFileLater(target, row, path, [&](bool ok) {
+            uploaded = ok;
+            finished = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(finished, 5000);
+        QCOMPARE(uploaded, expectOk);
+    };
+
+    run(QString(), false);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(refreshes, 0);
+    QVERIFY(http.targets.isEmpty());
+
+    run(QStringLiteral("   "), false);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(refreshes, 0);
+    QVERIFY(http.targets.isEmpty());
+
+    run(QStringLiteral("folder-1"), true);
+    QCOMPARE(refreshes, 1);
+    QCOMPARE(transport.lastState(), QStringLiteral("uploaded"));
+    QVERIFY(http.lastTarget.startsWith(QStringLiteral("/files")));
+    QVERIFY(http.lastBody.contains("\"parents\":[\"folder-1\"]"));
+    QVERIFY(http.lastBody.contains("CAPTUREJPEG"));
+}
+
+void TstDriveTransport::putManifestLaterUploadsIndexJsonWithParents()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("POST"), QStringLiteral("/files"), 200,
+                QByteArrayLiteral("{\"id\":\"manifest1\"}"));
+    kvp::auth::NullSecretStore store;
+    DriveUploadTransport transport(store);
+    transport.setScriptEndpoints(http.baseUrl().toString() + QStringLiteral("/token"),
+                                 http.baseUrl().toString() + QStringLiteral("/files"),
+                                 http.baseUrl().toString() + QStringLiteral("/about"));
+    int refreshes = 0;
+    transport.setAccessRefresher([&](const std::function<void(const QString &)> &done) {
+        ++refreshes;
+        done(QStringLiteral("ya29.playservices"));
+    });
+    const QByteArray manifest =
+        QByteArrayLiteral("{\"version\":1,\"scope_id\":\"scope_d\",\"entries\":[]}");
+    DriveBackupTarget target;
+    target.scopeId = QStringLiteral("scope_d");
+
+    const auto run = [&](const QString &folderId, const QByteArray &bytes,
+                         bool expectOk) {
+        target.folderId = folderId;
+        bool finished = false;
+        bool uploaded = !expectOk;
+        transport.putManifestLater(target, bytes, [&](bool ok) {
+            uploaded = ok;
+            finished = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(finished, 5000);
+        QCOMPARE(uploaded, expectOk);
+    };
+
+    run(QString(), manifest, false);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(refreshes, 0);
+    QVERIFY(http.targets.isEmpty());
+
+    run(QStringLiteral("   "), manifest, false);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(refreshes, 0);
+    QVERIFY(http.targets.isEmpty());
+
+    run(QStringLiteral("folder-1"), QByteArray(), false);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(refreshes, 0);
+    QVERIFY(http.targets.isEmpty());
+
+    run(QStringLiteral("folder-1"), manifest, true);
+    QCOMPARE(refreshes, 1);
+    QCOMPARE(transport.lastState(), QStringLiteral("uploaded"));
+    QVERIFY(http.lastTarget.startsWith(QStringLiteral("/files")));
+    QVERIFY(http.lastBody.contains("\"name\":\"index.json\""));
+    QVERIFY(http.lastBody.contains("\"parents\":[\"folder-1\"]"));
+    QVERIFY(http.lastBody.contains("Content-Type: application/json"));
+    QVERIFY(http.lastBody.contains(manifest));
 }
 
 void TstDriveTransport::theSyncStubsRefuseWithoutASocket()
@@ -1530,6 +1651,7 @@ void TstDriveTransport::anUnreadableFileNamesOpenFailed()
     DriveUploadTransport transport(store);
     DriveBackupTarget target;
     target.scopeId = QStringLiteral("scope_d");
+    target.folderId = QStringLiteral("folder-1");
     target.tokenRef = QStringLiteral("tripplanner.drive.token.scope_d");
     CaptureRecord row;
     row.mime = QStringLiteral("image/jpeg");
@@ -1638,6 +1760,8 @@ void TstDriveTransport::destroyingTheTransportDropsTheQueuedRead()
         kvp::auth::NullSecretStore store;
         DriveUploadTransport transport(store);
         DriveBackupTarget target;
+        target.scopeId = QStringLiteral("scope_d");
+        target.folderId = QStringLiteral("folder-1");
         CaptureRecord row;
         row.mime = QStringLiteral("image/jpeg");
         transport.putFileLater(target, row, path, [&](bool) { finished = true; });

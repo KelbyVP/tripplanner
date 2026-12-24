@@ -38,6 +38,7 @@ public:
 
     void setActiveWriteScope(const QString &scopeId);
     QString activeWriteScope() const { return m_activeWriteScopeId; }
+    QString tripScopeFor(const QString &tripId) const;
     QVariantList availableScopes() const { return m_availableScopes; }
 
     void bindStores(TripCatalogStore *trips, SegmentCatalogStore *segments,
@@ -90,6 +91,8 @@ private:
                           const QJsonObject &localComparable,
                           const QJsonObject &remoteComparable,
                           const QJsonObject &rawRemote);
+    void noteDeletionConflict(const QString &collection, const QString &key,
+                              const QString &id, int currentGen);
     void sendTrip(const TripCatalogEntry &trip, bool update, int generation,
                   std::function<void(bool ok, const QString &error)> done = {});
     void sendSegment(const SegmentCatalogEntry &segment, bool update, int generation,

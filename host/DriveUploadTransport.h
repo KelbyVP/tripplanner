@@ -64,6 +64,13 @@ public:
                       const QString &absolutePath,
                       const std::function<void(bool)> &done) override;
 
+    /// Uploads the sanitized `index.json` manifest into the target's folder.
+    /// Refuses an empty folder id or empty manifest before any HTTP, so the
+    /// manifest can never land in the Drive root without `parents`.
+    void putManifestLater(const DriveBackupTarget &target,
+                          const QByteArray &manifestBytes,
+                          const std::function<void(bool)> &done) override;
+
     /// The OAuth client id this build consents with: the environment name
     /// TP_GOOGLE_DRIVE_CLIENT_ID when it is set, otherwise the Android client
     /// Kelby registered for com.kelbyvp.tripplanner, baked into the build. It
@@ -153,6 +160,9 @@ private:
     void deliverRead(const DriveBackupTarget &target, bool opened,
                      const QByteArray &multipart,
                      const std::function<void(bool)> &done);
+    void uploadMultipart(const DriveBackupTarget &target,
+                         const QByteArray &multipart,
+                         const std::function<void(bool)> &done);
 
     kvp::auth::ISecretStore &m_secrets;
     TokenCodec m_codec;

@@ -215,6 +215,8 @@ private slots:
     void testOfflineCreateEditedBeforeAckRetriesPostNeverPatch();
     void testOfflineDeleteTombstoneFlushesOnRefreshAndRemoteDeletePrunesAcked();
     void testPerUserScopeIdIsolatesLocalStorageFiles();
+    void remoteDeleteHoldsDirtyAckedBookingInContestedSheet();
+    void newBookingOnColdDayCacheUsesOpenTripScope();
 };
 
 void TstTravelItemStore::saveItemStampsTheInjectedClock()
@@ -2001,6 +2003,167 @@ void TstTravelItemStore::testOfflineDeleteTombstoneFlushesOnRefreshAndRemoteDele
         QStringLiteral("DELETE /api/collections/trip_items/records/tombstone000001")));
     // Remotely deleted acked item was pruned locally.
     QVERIFY(store.findItem(remoteDel.id).id.isEmpty());
+
+    qunsetenv("TP_SCOPE_ID");
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::newBookingOnColdDayCacheUsesOpenTripScope()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    const QString recordsPath = QStringLiteral("/api/collections/trip_items/records");
+    http.script(QStringLiteral("GET"), recordsPath, 200, QByteArrayLiteral("{\"items\":[]}"));
+    http.script(QStringLiteral("POST"), recordsPath, 200, QByteArrayLiteral("{}"));
+
+    qunsetenv("TP_SCOPE_ID");
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString cacheRoot = dir.filePath(QStringLiteral("cold-days"));
+    QVERIFY(QDir().mkpath(cacheRoot));
+
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("trip_scope_items.json")));
+    store.clear();
+    store.setIdentityCacheRoot(cacheRoot);
+    const QString openTripId = QStringLiteral("trp_shared_trip_1");
+    store.setActiveTripId(openTripId);
+    store.setTripScopeResolver([openTripId](const QString &tripId) {
+        return tripId == openTripId ? QStringLiteral("scope-shared-trip") : QString();
+    });
+
+    auto postedWithScope = [&](const QString &title, const QString &scope) {
+        const QString titleNeedle = QStringLiteral("\"title\":\"") + title + QStringLiteral("\"");
+        const QString scopeNeedle = QStringLiteral("\"scope\":\"") + scope + QStringLiteral("\"");
+        for (const QByteArray &raw : http.rawRequests) {
+            const QString text = QString::fromUtf8(raw);
+            if (!text.startsWith(QStringLiteral("POST ")))
+                continue;
+            if (!text.contains(recordsPath))
+                continue;
+            if (text.contains(titleNeedle) && text.contains(scopeNeedle))
+                return true;
+        }
+        return false;
+    };
+
+    TravelItem sharedBooking;
+    sharedBooking.itemType = QStringLiteral("hotel");
+    sharedBooking.date = QStringLiteral("2026-09-23");
+    sharedBooking.title = QStringLiteral("Shared trip booking");
+    QVERIFY(sharedBooking.scope.isEmpty());
+    store.saveItem(sharedBooking);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        postedWithScope(QStringLiteral("Shared trip booking"), QStringLiteral("scope-shared-trip")),
+        5000);
+
+    TravelItem personalBooking;
+    personalBooking.itemType = QStringLiteral("hotel");
+    personalBooking.date = QStringLiteral("2026-09-23");
+    personalBooking.title = QStringLiteral("Personal booking");
+    personalBooking.scope = QStringLiteral("scope-personal-explicit");
+    store.saveItem(personalBooking);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        postedWithScope(QStringLiteral("Personal booking"), QStringLiteral("scope-personal-explicit")),
+        5000);
+    for (const QByteArray &raw : http.rawRequests) {
+        const QString text = QString::fromUtf8(raw);
+        if (!text.startsWith(QStringLiteral("POST ")))
+            continue;
+        if (!text.contains(QStringLiteral("\"title\":\"Personal booking\"")))
+            continue;
+        QVERIFY(!text.contains(QStringLiteral("\"scope\":\"scope-shared-trip\"")));
+    }
+
+    qunsetenv("TP_TRAVEL_SYNC_URL");
+}
+
+void TstTravelItemStore::remoteDeleteHoldsDirtyAckedBookingInContestedSheet()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    const QString recordsPath = QStringLiteral("/api/collections/trip_items/records");
+    http.script(QStringLiteral("POST"), recordsPath, 200, QByteArrayLiteral("{}"));
+    http.script(QStringLiteral("PATCH"),
+                recordsPath + QStringLiteral("/bookdrt00000001"),
+                503, QByteArrayLiteral("{\"message\":\"offline\"}"));
+    http.script(QStringLiteral("GET"), recordsPath, 200,
+                QByteArrayLiteral("{\"items\":[]}"));
+
+    qputenv("TP_TRAVEL_SYNC_URL", http.baseUrl().toString().toUtf8());
+    qputenv("TP_SCOPE_ID", "scope-del-conflict");
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TravelItemStore store;
+    store.setStoragePath(dir.filePath(QStringLiteral("items.json")));
+    store.clear();
+
+    TravelItem item;
+    item.id = QStringLiteral("bookdrt00000001");
+    item.scope = QStringLiteral("scope-del-conflict");
+    item.itemType = QStringLiteral("hotel");
+    item.date = QStringLiteral("2026-09-23");
+    item.title = QStringLiteral("Initial Booking");
+    store.saveItem(item);
+    QTRY_VERIFY(store.isItemAcked(item.id));
+    QVERIFY(!store.isItemDirty(item.id));
+
+    // Offline edit while the server is unreachable: acked + dirty.
+    QSignalSpy failSpy(&store, &TravelItemStore::syncFailed);
+    item.title = QStringLiteral("Edited Offline Booking");
+    store.saveItem(item);
+    QTRY_VERIFY(failSpy.count() >= 1);
+    QVERIFY(store.isItemAcked(item.id));
+    QVERIFY(store.isItemDirty(item.id));
+
+    ContestedSheetModel sheet;
+    ContestedSheetModel::install(&sheet);
+    struct SheetGuard {
+        ~SheetGuard() { ContestedSheetModel::install(nullptr); }
+    } guard;
+
+    // Remote no longer lists the booking: server deleted it.
+    http.methodsSeen.clear();
+    http.rawRequests.clear();
+    store.refreshRemote();
+    QTRY_VERIFY(!store.isSyncing());
+
+    QCOMPARE(store.findItem(item.id).title, QStringLiteral("Edited Offline Booking"));
+    QVERIFY(store.isItemAcked(item.id));
+    QVERIFY(store.isItemDirty(item.id));
+    QVERIFY(sheet.hasContest());
+    QVERIFY(sheet.contestedFields().contains(QStringLiteral("__deleted")));
+    const QVariantList versions = sheet.versions(QStringLiteral("__deleted"));
+    QCOMPARE(versions.size(), 2);
+    bool sawLocalFalse = false;
+    bool sawRemoteTrue = false;
+    for (const QVariant &v : versions) {
+        const bool value = v.toMap().value(QStringLiteral("value")).toBool();
+        if (!value)
+            sawLocalFalse = true;
+        else
+            sawRemoteTrue = true;
+    }
+    QVERIFY(sawLocalFalse);
+    QVERIFY(sawRemoteTrue);
+    for (const QString &seen : http.methodsSeen) {
+        QVERIFY2(!seen.startsWith(QStringLiteral("POST ")), qPrintable(seen));
+        QVERIFY2(!seen.startsWith(QStringLiteral("PATCH ")), qPrintable(seen));
+    }
+
+    // A second pull of the same deleted row does not re-report or unhold the push.
+    QSignalSpy contestedSpy(&sheet, &ContestedSheetModel::contestedFieldsChanged);
+    http.methodsSeen.clear();
+    store.refreshRemote();
+    QTRY_VERIFY(!store.isSyncing());
+    QCOMPARE(contestedSpy.count(), 0);
+    for (const QString &seen : http.methodsSeen) {
+        QVERIFY2(!seen.startsWith(QStringLiteral("POST ")), qPrintable(seen));
+        QVERIFY2(!seen.startsWith(QStringLiteral("PATCH ")), qPrintable(seen));
+    }
 
     qunsetenv("TP_SCOPE_ID");
     qunsetenv("TP_TRAVEL_SYNC_URL");

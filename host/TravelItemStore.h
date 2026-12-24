@@ -10,6 +10,7 @@
 #include <QString>
 #include <QVector>
 
+#include <functional>
 #include <memory>
 
 class AssetChannel;
@@ -56,6 +57,7 @@ public:
 
     void setActiveTripId(const QString &tripId);
     QString activeTripId() const { return m_activeTripId; }
+    void setTripScopeResolver(std::function<QString(const QString &tripId)> fn);
 
     QVector<TravelItem> items() const { return m_items; }
     QVector<TravelItem> itemsForDate(const QString &date, const QString &travelerId = QString(),
@@ -106,5 +108,6 @@ private:
     QString m_storagePath;
     QString m_identityCacheRoot;
     QString m_activeTripId;
+    std::function<QString(const QString &)> m_tripScopeResolver;
     QString m_lastError;
 };

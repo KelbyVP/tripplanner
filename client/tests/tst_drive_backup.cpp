@@ -119,6 +119,7 @@ private slots:
     void noteGrantRevokedClearsTokenAndTargetButNotDeclined();
     void emptyScopeMatchesOnlyTheSoleNonDeclinedTarget();
     void theBaseReaderReportsAMissingFile();
+    void basePutFileLaterRefusesEmptyFolderId();
     void emptyScopeOrTokenIsNotATarget();
     void anEmptyRevokeChangesNothing();
     void aDeclinedScopeReportsNoSpace();
@@ -570,6 +571,50 @@ void TstDriveBackup::theBaseReaderReportsAMissingFile()
         });
     QVERIFY(called);
     QVERIFY(!opened);
+}
+
+void TstDriveBackup::basePutFileLaterRefusesEmptyFolderId()
+{
+    Harness h;
+    const QString path = QDir(h.tmp.path()).filePath(QStringLiteral("capture.bin"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write("CAPTUREBYTES", 12), qint64(12));
+    file.close();
+
+    CaptureRecord row;
+    row.id = QStringLiteral("row_1");
+    row.mime = QStringLiteral("image/jpeg");
+
+    const auto run = [&](const QString &folderId, bool expectUploaded) {
+        DriveBackupTarget target;
+        target.scopeId = QStringLiteral("scope_d");
+        target.accountId = QStringLiteral("acct_d");
+        target.folderId = folderId;
+        bool called = false;
+        bool uploaded = !expectUploaded;
+        h.transport.putFileLater(target, row, path, [&](bool ok) {
+            called = true;
+            uploaded = ok;
+        });
+        QVERIFY(called);
+        QCOMPARE(uploaded, expectUploaded);
+    };
+
+    run(QString(), false);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(h.transport.puts.isEmpty());
+
+    run(QStringLiteral("   "), false);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(h.transport.puts.isEmpty());
+
+    run(QStringLiteral("folder_d"), true);
+    QCOMPARE(h.transport.puts.size(), 1);
+    QCOMPARE(h.transport.puts.at(0).rowId, QStringLiteral("row_1"));
+    QCOMPARE(h.transport.puts.at(0).folderId, QStringLiteral("folder_d"));
 }
 
 void TstDriveBackup::emptyScopeOrTokenIsNotATarget()

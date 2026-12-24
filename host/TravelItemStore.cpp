@@ -237,6 +237,11 @@ void TravelItemStore::setActiveTripId(const QString &tripId)
     emit itemsChanged();
 }
 
+void TravelItemStore::setTripScopeResolver(std::function<QString(const QString &tripId)> fn)
+{
+    m_tripScopeResolver = std::move(fn);
+}
+
 TravelItemStore::TravelItemStore(QObject *parent)
     : QObject(parent)
 {
@@ -258,6 +263,12 @@ TravelItemStore::TravelItemStore(QObject *parent)
         const QString dayScope = heldIdentityScope(m_identityCacheRoot, date);
         if (!dayScope.isEmpty())
             return dayScope;
+        const QString openTripId = m_remote.tripId();
+        if (!openTripId.isEmpty() && m_tripScopeResolver) {
+            const QString tripScope = m_tripScopeResolver(openTripId).trimmed();
+            if (!tripScope.isEmpty())
+                return tripScope;
+        }
         if (OnboardingService *svc = OnboardingService::instance())
             return svc->homeScopeId();
         return QString();
@@ -408,6 +419,40 @@ void reportTravelConflict(const TravelItem &local, const TravelItem &remote,
     sheetRow.insert(QStringLiteral("id"), local.id);
     sheetRow.insert(QStringLiteral("contested_fields"), QJsonArray::fromStringList(contested));
     sheet->load(QStringLiteral("trip_items"), sheetRow, conflicts);
+}
+
+void reportTravelDeletionConflict(const TravelItem &local)
+{
+    ContestedSheetModel *sheet = ContestedSheetModel::installed();
+    if (!sheet)
+        return;
+
+    const QString localAt = local.updated.isValid()
+        ? local.updated.toUTC().toString(Qt::ISODateWithMs)
+        : QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    const QString remoteAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    QJsonObject vLocal;
+    vLocal.insert(QStringLiteral("field"), QStringLiteral("__deleted"));
+    vLocal.insert(QStringLiteral("by"), QStringLiteral("this device"));
+    vLocal.insert(QStringLiteral("at"), localAt);
+    vLocal.insert(QStringLiteral("value"), false);
+    QJsonObject vRemote;
+    vRemote.insert(QStringLiteral("field"), QStringLiteral("__deleted"));
+    vRemote.insert(QStringLiteral("by"), QStringLiteral("server"));
+    vRemote.insert(QStringLiteral("at"), remoteAt);
+    vRemote.insert(QStringLiteral("value"), true);
+    QJsonObject conflictRow;
+    conflictRow.insert(QStringLiteral("entity_ref"), QStringLiteral("trip_items/") + local.id);
+    conflictRow.insert(QStringLiteral("field"), QStringLiteral("__deleted"));
+    conflictRow.insert(QStringLiteral("resolution"), QString());
+    conflictRow.insert(QStringLiteral("versions"), QJsonArray{vLocal, vRemote});
+
+    QJsonObject sheetRow = travelComparable(local);
+    sheetRow.insert(QStringLiteral("id"), local.id);
+    sheetRow.insert(QStringLiteral("__deleted"), true);
+    sheetRow.insert(QStringLiteral("contested_fields"),
+                    QJsonArray{QStringLiteral("__deleted")});
+    sheet->load(QStringLiteral("trip_items"), sheetRow, QJsonArray{conflictRow});
 }
 
 } // namespace
@@ -765,15 +810,25 @@ void TravelItemStore::refreshRemote()
         }
 
         for (int i = self->m_items.size() - 1; i >= 0; --i) {
-            const QString id = self->m_items.at(i).id;
-            if (!preRefreshCleanAcked.contains(id) || seenRemoteIds.contains(id))
+            const TravelItem &local = self->m_items.at(i);
+            const QString id = local.id;
+            if (id.isEmpty() || seenRemoteIds.contains(id))
                 continue;
-            if (self->m_dirtyIds.contains(id) || self->m_tombstones.contains(id))
-                continue;
-            if (!refreshedTrip.isEmpty() && !self->m_items.at(i).tripId.isEmpty()
-                && self->m_items.at(i).tripId != refreshedTrip) {
+            if (!refreshedTrip.isEmpty() && !local.tripId.isEmpty()
+                && local.tripId != refreshedTrip) {
                 continue;
             }
+            if (self->m_tombstones.contains(id) || !self->m_ackedIds.contains(id))
+                continue;
+            if (self->m_dirtyIds.contains(id)) {
+                if (!self->m_contestedIds.contains(id)) {
+                    self->m_contestedIds.insert(id);
+                    reportTravelDeletionConflict(local);
+                }
+                continue;
+            }
+            if (!preRefreshCleanAcked.contains(id))
+                continue;
             self->m_items.removeAt(i);
             self->m_ackedIds.remove(id);
             changed = true;

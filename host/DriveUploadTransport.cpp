@@ -423,7 +423,13 @@ void DriveUploadTransport::deliverRead(const DriveBackupTarget &target, bool ope
             done(false);
         return;
     }
+    uploadMultipart(target, multipart, done);
+}
 
+void DriveUploadTransport::uploadMultipart(const DriveBackupTarget &target,
+                                           const QByteArray &multipart,
+                                           const std::function<void(bool)> &done)
+{
     // The file was opened on the worker. Post from this object's own thread:
     // the QNetworkAccessManager is not thread-safe to call from the worker.
     // Android asks Play Services for a current access token. The account
@@ -522,5 +528,27 @@ void DriveUploadTransport::putFileLater(
     const DriveBackupTarget &target, const CaptureRecord &row,
     const QString &absolutePath, const std::function<void(bool)> &done)
 {
+    if (target.folderId.trimmed().isEmpty()) {
+        m_lastState.clear();
+        if (done)
+            done(false);
+        return;
+    }
     m_reads->enqueue(target, row, absolutePath, done);
+}
+
+void DriveUploadTransport::putManifestLater(
+    const DriveBackupTarget &target, const QByteArray &manifestBytes,
+    const std::function<void(bool)> &done)
+{
+    if (target.folderId.trimmed().isEmpty() || manifestBytes.isEmpty()) {
+        m_lastState.clear();
+        if (done)
+            done(false);
+        return;
+    }
+    const QByteArray multipart = driveUploadBody(
+        QStringLiteral("index.json"), target.folderId, QStringLiteral("application/json"),
+        manifestBytes);
+    uploadMultipart(target, multipart, done);
 }
