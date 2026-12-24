@@ -49,18 +49,28 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 function Invoke-Gate([string]$Script, [string[]]$GateArgs = @()) {
-  $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $Script) + @($GateArgs)
+  $quotedArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $Script + '"'))
+  foreach ($ga in @($GateArgs)) {
+    if ($ga -match '\s') { $quotedArgs += ('"' + $ga + '"') }
+    else { $quotedArgs += $ga }
+  }
   $gateId = [guid]::NewGuid().ToString("N").Substring(0, 8)
   $gateOut = Join-Path $env:TEMP ("tp-local-gate-out-" + $gateId + ".log")
   $gateErr = Join-Path $env:TEMP ("tp-local-gate-err-" + $gateId + ".log")
   try {
-    $proc = Start-Process -FilePath $Ps -ArgumentList $argList -WorkingDirectory $Root `
-      -RedirectStandardOutput $gateOut -RedirectStandardError $gateErr `
-      -WindowStyle Hidden -PassThru
+    $cmdBody = ('""' + $Ps + '" ' + ($quotedArgs -join ' ') + ' > "' + $gateOut + '" 2> "' + $gateErr + '""')
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = (Join-Path $env:SystemRoot "System32\cmd.exe")
+    $psi.Arguments = ("/d /s /c " + $cmdBody)
+    $psi.WorkingDirectory = $Root
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $proc = [System.Diagnostics.Process]::Start($psi)
     while (-not $proc.HasExited) {
       Start-Sleep -Milliseconds 250
     }
     $proc.WaitForExit()
+    $exitCode = [int]$proc.ExitCode
     if (Test-Path -LiteralPath $gateOut) {
       $outTail = Get-Content -LiteralPath $gateOut -Tail 30 -ErrorAction SilentlyContinue
       if ($outTail) { Write-Host ($outTail -join [Environment]::NewLine) }
@@ -69,10 +79,8 @@ function Invoke-Gate([string]$Script, [string[]]$GateArgs = @()) {
       $errTail = Get-Content -LiteralPath $gateErr -Tail 30 -ErrorAction SilentlyContinue
       if ($errTail) { Write-Host ($errTail -join [Environment]::NewLine) }
     }
-    if ($null -eq $proc.ExitCode -or $proc.ExitCode -ne 0) {
-      $code = $proc.ExitCode
-      if ($null -eq $code) { $code = 1 }
-      exit $code
+    if ($exitCode -ne 0) {
+      exit $exitCode
     }
   } finally {
     Remove-Item -LiteralPath $gateOut, $gateErr -Force -ErrorAction SilentlyContinue
