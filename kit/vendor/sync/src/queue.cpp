@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/sync/src/queue.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs sync --write
- * sha256:          ced5a231b3cf6bb13abba4891c5a873fa85bbbdbe26bf5382256ce4601b97890
+ * sha256:          39cf98bb79787d95718dd92693c8dd7c0b179f94a52a5b31e05f7e32d10acc9c
  */
 #include "kvp/sync/queue.h"
 
@@ -78,6 +78,28 @@ FieldSpec text(QLatin1String name, bool required)
 Result<void> refuse(const QString &message)
 {
     return Result<void>::failure(ErrorCode::NotFound, message);
+}
+
+/// Reads a list of names. Missing or null is an empty list; anything that
+/// is present must be an array of non-empty strings, because silently
+/// dropping a malformed entry would turn a conflict into an applied row.
+bool readStringArray(const QJsonValue &value, QStringList *out)
+{
+    out->clear();
+    if (value.isUndefined() || value.isNull())
+        return true;
+    if (!value.isArray())
+        return false;
+    const QJsonArray array = value.toArray();
+    for (const QJsonValue &item : array) {
+        if (!item.isString())
+            return false;
+        const QString text = item.toString();
+        if (text.isEmpty())
+            return false;
+        out->append(text);
+    }
+    return true;
 }
 
 QStringList stringsOf(const QJsonValue &value)
@@ -182,8 +204,10 @@ QVector<PushResult> ParsePushResponse(const QJsonObject &body)
         PushResult result;
         result.uuid = line.value(QStringLiteral("uuid")).toString();
         result.outcome = line.value(QStringLiteral("outcome")).toString();
-        result.applied = stringsOf(line.value(QStringLiteral("applied")));
-        result.contested = stringsOf(line.value(QStringLiteral("contested")));
+        if (!readStringArray(line.value(QStringLiteral("applied")), &result.applied)
+            || !readStringArray(line.value(QStringLiteral("contested")), &result.contested)) {
+            return {}; // a malformed list makes the whole body untrustworthy
+        }
         results.append(result);
     }
     return results;
@@ -265,10 +289,7 @@ Result<void> OfflineQueue::enqueue(const QString &collection, const PushEnvelope
         if (existing.error().code != ErrorCode::NotFound)
             return Result<void>::failure(existing.error());
     } else {
-        qint64 current = existing.value().value(kGen).toInteger(0);
-        if (current <= 0)
-            current = 1;
-        nextGeneration = current + 1;
+        nextGeneration = storedGeneration(existing.value()) + 1;
     }
 
     QJsonObject row;
@@ -308,10 +329,7 @@ Result<QVector<PushEnvelope>> OfflineQueue::pending(const QString &collection) c
                     .arg(row.value(kUuid).toString()));
         }
         PushEnvelope envelope = *parsed;
-        qint64 generation = row.value(kGen).toInteger(0);
-        if (generation <= 0)
-            generation = 1;
-        envelope.generation = generation;
+        envelope.generation = storedGeneration(row);
         listed.insert(rowKey(collection, envelope.uuid), envelope.generation);
         out.append(envelope);
     }
@@ -344,7 +362,7 @@ Result<QVector<HeldEnvelope>> OfflineQueue::held(const QString &collection) cons
                     .arg(row.value(kUuid).toString()));
         }
         PushEnvelope envelope = *parsed;
-        envelope.generation = row.value(kGen).toInteger(0);
+        envelope.generation = storedGeneration(row);
         out.append(HeldEnvelope{envelope, row.value(kReason).toString()});
     }
     return Result<QVector<HeldEnvelope>>::success(out);
@@ -382,7 +400,7 @@ Result<void> OfflineQueue::applyResult(const QString &collection, const PushResu
     const QString key = rowKey(collection, result.uuid);
 
     const Result<QJsonObject> queuedNow = m_store.get(QString(kQueue), key);
-    if (generation > 0) {
+    if (generation != 0) {
         if (!queuedNow.ok()) {
             if (queuedNow.error().code == ErrorCode::NotFound) {
                 // The ack names an edit that is not on the queue. Success,

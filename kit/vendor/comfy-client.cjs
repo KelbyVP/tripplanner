@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/ai/js/comfy-client/comfy-client.js
  * Regenerate:      node host/tools/sync-comfy-client.mjs --write
- * sha256:          2d3083d0fe199980f4501c59982e617f1b2de426fb183e86c75a8bd528a0172c
+ * sha256:          8e6e65683d44d75d76dcf3c8654c7487cd79af97dbe683e92473e376b532559e
  */
 /**
  * comfy-client - the shared ComfyUI protocol library.
@@ -355,10 +355,16 @@ function readImageSize(bytes) {
         height: 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16)),
       }
     }
-    if (tag === "VP8 " && buf[20] === 0x9d && buf[21] === 0x01 && buf[22] === 0x2a) {
+    if (
+      tag === "VP8 " &&
+      buf.length >= 30 &&
+      buf[23] === 0x9d &&
+      buf[24] === 0x01 &&
+      buf[25] === 0x2a
+    ) {
       return {
-        width: buf[23] | ((buf[24] & 0x3f) << 8),
-        height: buf[25] | ((buf[26] & 0x3f) << 8),
+        width: buf[26] | ((buf[27] & 0x3f) << 8),
+        height: buf[28] | ((buf[29] & 0x3f) << 8),
       }
     }
     if (tag === "VP8L" && buf.length >= 25) {

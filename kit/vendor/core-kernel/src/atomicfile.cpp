@@ -3,13 +3,14 @@
  *
  * Source of truth: kvp-shared/core-kernel/src/atomicfile.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          fbde092f11ede8825f72dbb56fdec312396775c609b64b8a9a0d1d8fa0aa757c
+ * sha256:          41154c0a3915217d8cbbcfddcdfafceee06bbbdbffcebe9192180e0a3d0032ca
  */
 #include "kvp/core/atomicfile.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QUuid>
 
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
@@ -72,9 +73,10 @@ QString AtomicScratchPath(const QString &path)
     return path + QStringLiteral(".tmp");
 }
 
-bool StageFileAtomic(const QString &path, const QByteArray &bytes)
+static bool stageFileAtomic(const QString &path, const QByteArray &bytes,
+                            bool allowEmpty)
 {
-    if (path.isEmpty() || bytes.isEmpty())
+    if (path.isEmpty() || (!allowEmpty && bytes.isEmpty()))
         return false;
 
     const QString parent = QFileInfo(path).absolutePath();
@@ -82,21 +84,38 @@ bool StageFileAtomic(const QString &path, const QByteArray &bytes)
         return false;
 
     const QString scratch = AtomicScratchPath(path);
-    // A scratch file left by a killed run is stale by definition and must not
-    // make this write fail. A directory standing on that name cannot be removed
-    // here, and the open below then fails, which is the intended answer.
-    QFile::remove(scratch);
+    // Write to a unique per-call staging file first and move it onto `scratch`
+    // only after all bytes are flushed and closed. That prevents readers from
+    // observing a truncated/in-progress `.tmp` file and keeps any prior
+    // recovery scratch intact if staging itself fails (e.g., disk full or a
+    // directory blocking `scratch`).
+    const QString staging =
+        scratch + QStringLiteral(".stage.") + QUuid::createUuid().toString(QUuid::Id128);
 
-    QFile out(scratch);
+    QFile out(staging);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
-    const bool written = out.write(bytes) == bytes.size();
+    bool ok = out.write(bytes) == bytes.size();
+    if (ok)
+        ok = out.flush();
     out.close();
-    if (!written) {
-        QFile::remove(scratch);
+    if (out.error() != QFileDevice::NoError)
+        ok = false;
+    if (!ok) {
+        QFile::remove(staging);
         return false;
     }
-    return true;
+    return commit(staging, scratch);
+}
+
+bool StageFileAtomic(const QString &path, const QByteArray &bytes)
+{
+    return stageFileAtomic(path, bytes, false);
+}
+
+bool WriteFileAllowEmptyAtomic(const QString &path, const QByteArray &bytes)
+{
+    return stageFileAtomic(path, bytes, true) && CommitStagedFile(path);
 }
 
 bool CommitStagedFile(const QString &path)

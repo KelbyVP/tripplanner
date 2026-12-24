@@ -3,13 +3,14 @@
  *
  * Source of truth: kvp-shared/store/src/recordstore.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs store --write
- * sha256:          8e805f5bcf51bdddc192db900d09dce3c86252c724c5702d8dc6f9bfbd7e56f0
+ * sha256:          c8e36af896e4ceff0dcbee2650a8484e1ac6138f684fd35ecedf5e10d94c21ce
  */
 #include "kvp/store/recordstore.h"
 
 #include <kvp/core/atomicfile.h>
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
@@ -29,6 +30,22 @@ const QLatin1String kVersionKey("version");
 Error parse(const QString &message)
 {
     return Error{ErrorCode::Parse, message};
+}
+
+bool restoreScratchFile(const QString &path, const QByteArray &bytes)
+{
+    QFile out(path);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    bool ok = out.write(bytes) == bytes.size();
+    if (ok)
+        ok = out.flush();
+    out.close();
+    if (out.error() != QFileDevice::NoError)
+        ok = false;
+    if (!ok)
+        QFile::remove(path);
+    return ok;
 }
 
 } // namespace
@@ -74,9 +91,10 @@ Result<QVector<QJsonObject>> FileRecordStore::load(const CollectionSchema &schem
     if (!ReadFileWithScratchFallback(path, &bytes)) {
         // Nothing written yet is the one absence that is not a failure: a
         // collection with no file has no records, which is a fact, not a
-        // guess. Anything else that could not be read went through the
-        // fallback and is a genuine miss.
-        if (QFileInfo::exists(path))
+        // guess. A destination OR recovery scratch that exists but could
+        // not be read is a genuine miss; treating it as empty would let
+        // the next write destroy rows that were never read.
+        if (QFileInfo::exists(path) || QFileInfo::exists(AtomicScratchPath(path)))
             return Result<QVector<QJsonObject>>::failure(
                 parse(QStringLiteral("%1 could not be read").arg(path)));
         return Result<QVector<QJsonObject>>::success({});
@@ -211,7 +229,36 @@ Result<void> FileRecordStore::upsertAll(const QVector<RecordWrite> &writes)
             into.append(write.record);
     }
 
-    // 3. Stage every file before committing any. The failure a caller actually
+    // 3. Snapshot every collection's prior state before staging touches any
+    //    scratch file. ReadFileWithScratchFallback is the one read path that
+    //    sees a collection whose last good bytes live only in the recovery
+    //    scratch file; that is a real prior state, not an empty collection. A
+    //    destination or scratch that exists but cannot be read refuses the
+    //    batch: overwriting rows it never managed to read is worse than not
+    //    writing.
+    struct PreviousFile {
+        bool existed = false;
+        bool recovered = false;
+        QByteArray bytes;
+    };
+    QHash<QString, PreviousFile> previous;
+    for (const QString &name : order) {
+        const QString path = pathFor(name);
+        PreviousFile item;
+        QByteArray bytes;
+        if (ReadFileWithScratchFallback(path, &bytes)) {
+            item.existed = true;
+            item.bytes = bytes;
+            item.recovered = !QFileInfo::exists(path);
+        } else if (QFileInfo::exists(path) || QFileInfo::exists(AtomicScratchPath(path))) {
+            return Result<void>::failure(
+                ErrorCode::Database,
+                QStringLiteral("%1 could not be read before the batch moved").arg(path));
+        }
+        previous.insert(name, item);
+    }
+
+    // 4. Stage every file before committing any. The failure a caller actually
     //    meets - no room, no permission, a directory standing on a scratch name
     //    - happens here, where no destination has been touched, so the batch
     //    refuses whole rather than landing part of itself.
@@ -222,65 +269,53 @@ Result<void> FileRecordStore::upsertAll(const QVector<RecordWrite> &writes)
             staged.append(name);
             continue;
         }
-        for (const QString &done : staged)
+        bool allRestored = true;
+        for (const QString &done : staged) {
             DiscardStagedFile(pathFor(done));
-        return Result<void>::failure(ErrorCode::Database,
-                                     QStringLiteral("%1 could not be written").arg(path));
+            const PreviousFile item = previous.value(done);
+            if (!item.existed || !item.recovered)
+                continue;
+            // Staging already replaced any old recovery scratch; put it back.
+            if (!restoreScratchFile(AtomicScratchPath(pathFor(done)), item.bytes))
+                allRestored = false;
+        }
+        return Result<void>::failure(
+            ErrorCode::Database,
+            allRestored
+                ? QStringLiteral("%1 could not be written").arg(path)
+                : QStringLiteral("%1 could not be written, and an earlier recovery scratch "
+                                 "could not be restored")
+                      .arg(path));
     }
 
-    // 4. Remember every destination before any move. A later move can fail, and
-    //    the collections already replaced have to be put back or the batch is
-    //    half written. The public contract is every write, or none.
-    struct PreviousFile {
-        bool existed = false;
-        QByteArray bytes;
-    };
-    QHash<QString, PreviousFile> previous;
-    for (const QString &name : staged) {
+    // 5. Commit every staged file. A later move can fail, and every collection
+    //    whose prior state was replaced or whose recovery scratch staging
+    //    consumed has to be put back, or the batch is half written. The public
+    //    contract is every write, or none.
+    const auto restoreItem = [&](const QString &name, bool landed) {
+        const PreviousFile item = previous.value(name);
         const QString path = pathFor(name);
-        PreviousFile item;
-        QFile prior(path);
-        if (!prior.exists()) {
-            item.existed = false;
-        } else if (!prior.open(QIODevice::ReadOnly)) {
-            for (const QString &done : staged)
-                DiscardStagedFile(pathFor(done));
-            return Result<void>::failure(
-                ErrorCode::Database,
-                QStringLiteral("%1 could not be read before the batch moved").arg(path));
-        } else {
-            item.existed = true;
-            item.bytes = prior.readAll();
-            const bool badRead = prior.error() != QFile::NoError;
-            prior.close();
-            if (badRead) {
-                for (const QString &done : staged)
-                    DiscardStagedFile(pathFor(done));
-                return Result<void>::failure(
-                    ErrorCode::Database,
-                    QStringLiteral("%1 could not be read before the batch moved").arg(path));
-            }
+        if (!item.existed) {
+            if (landed && QFileInfo::exists(path) && !QFile::remove(path))
+                return false;
+            return true;
         }
-        previous.insert(name, item);
-    }
-
-    const auto restoreLanded = [&](int landed) {
-        for (int j = 0; j < landed; ++j) {
-            const QString name = staged.at(j);
-            const PreviousFile item = previous.value(name);
-            const QString path = pathFor(name);
-            if (!item.existed) {
-                QFile::remove(path);
-                continue;
-            }
-            if (item.bytes.isEmpty()) {
-                QFile empty(path);
-                if (empty.open(QIODevice::WriteOnly | QIODevice::Truncate))
-                    empty.close();
-                continue;
-            }
-            WriteFileAtomic(path, item.bytes);
+        if (item.recovered) {
+            // The prior bytes lived only in the recovery scratch file: keep
+            // the destination absent and put the scratch bytes back.
+            if (!restoreScratchFile(AtomicScratchPath(path), item.bytes))
+                return false;
+            if (landed && QFileInfo::exists(path) && !QFile::remove(path))
+                return false;
+            return true;
         }
+        if (!landed)
+            return true; // destination untouched, prior bytes still there
+        // Empty previous bytes are a legitimate restore target; the
+        // allow-empty path stages through a scratch file and checks
+        // open/write/flush/close/rename so a failed rollback cleans up
+        // rather than leaving a truncated file or a stray temp.
+        return WriteFileAllowEmptyAtomic(path, item.bytes);
     };
 
     for (int i = 0; i < staged.size(); ++i) {
@@ -288,11 +323,19 @@ Result<void> FileRecordStore::upsertAll(const QVector<RecordWrite> &writes)
             continue;
         for (int j = i; j < staged.size(); ++j)
             DiscardStagedFile(pathFor(staged.at(j)));
-        restoreLanded(i);
+        bool restored = true;
+        for (int j = 0; j < staged.size(); ++j) {
+            if (!restoreItem(staged.at(j), j < i))
+                restored = false;
+        }
         return Result<void>::failure(
             ErrorCode::Database,
-            QStringLiteral("%1 could not be moved into place, so the batch was put back")
-                .arg(pathFor(staged.at(i))));
+            restored
+                ? QStringLiteral("%1 could not be moved into place, so the batch was put back")
+                      .arg(pathFor(staged.at(i)))
+                : QStringLiteral("%1 could not be moved into place, so the batch was put back "
+                                 "attempted but an earlier file could not be restored")
+                      .arg(pathFor(staged.at(i))));
     }
     return Result<void>::success();
 }

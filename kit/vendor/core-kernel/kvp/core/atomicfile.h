@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/core-kernel/include/kvp/core/atomicfile.h
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          d3c9511103f3c1e3a2640842ddd4a9c7e7fd5a0cbdb5eb6f97adfd65995392b6
+ * sha256:          8451388475e39537d3abd6ce105e38b409e43508f69511cf43e98c7283511bf3
  */
 #pragma once
 
@@ -42,6 +42,16 @@ QString AtomicScratchPath(const QString &path);
 /// last-good answer under these names and none of them means to replace one
 /// with nothing.
 bool WriteFileAtomic(const QString &path, const QByteArray &bytes);
+
+/// Same atomic write, but `bytes` may be empty.
+///
+/// Used when restoring a previous file that was genuinely zero bytes: the
+/// no-blank guard on WriteFileAtomic is about not overwriting a last-good
+/// answer with nothing, and an explicit restore of an empty file is not
+/// that. Still stages through the scratch file, checks open/write/flush/close
+/// errors, and moves it onto `path` in one step, cleaning the scratch file on
+/// any failure and leaving `path` untouched.
+bool WriteFileAllowEmptyAtomic(const QString &path, const QByteArray &bytes);
 
 /// The first half of `WriteFileAtomic`: fills the scratch file, and does not
 /// touch `path`.

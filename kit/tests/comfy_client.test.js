@@ -446,9 +446,9 @@ describe("comfy-client: byte helpers", () => {
     vp8.set([0x52, 0x49, 0x46, 0x46], 0)
     vp8.set([0x57, 0x45, 0x42, 0x50], 8)
     vp8.set([0x56, 0x50, 0x38, 0x20], 12)
-    vp8.set([0x9d, 0x01, 0x2a], 20)
-    vp8[23] = 3
-    vp8[25] = 2
+    vp8.set([0x9d, 0x01, 0x2a], 23)
+    vp8[26] = 3
+    vp8[28] = 2
     assert.deepEqual(comfy.readImageSize(vp8), { width: 3, height: 2 })
 
     const vp8l = new Uint8Array(30)
