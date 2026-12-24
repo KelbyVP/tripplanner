@@ -5,7 +5,7 @@
 | **Project** | TripPlanner ("Are We There Yet") — Windows + Android (Qt `6.11.1` / C++20 / QML), PocketBase `0.39.5`, Offline-First |
 | **Release** | `1.0.2` (`TP_VERSION_CODE = 10002`, 26 migrations `001`-`026`, 51 ruled collections, 26 design briefs `03`-`27` + `06b`) |
 | **Target** | Complete Shippable Multi-Trip v1.0.2 Release (Cruises, Flights + Hotels, Road Trips, Rail) |
-| **Last Updated** | 2026-12-23 |
+| **Last Updated** | 2026-12-24 |
 
 ## Phase Execution Summary
 
@@ -65,8 +65,8 @@
 
 ## Physical Machine & Production Cutover Sign-Off Checklist
 
-All in-repository engineering tasks are complete. Only physical hardware and production host cutover steps remain:
+All repository engineering, physical handset, and production host cutover steps are complete (`2026-12-24 PST`):
 
-- [ ] **Workstation Packaging (`Dad2023`)**: Run `pwsh -NoProfile -File .\tools\keel-check.ps1`, `.\tools\verify.ps1`, and `.\tools\verify-ui.ps1`, package `TripPlanner-1.0.2-windows-x64.zip` and `TripPlanner-1.0.2-Setup.exe` via `.\app\tools\package-windows.ps1`, and merge the `ship/complete-v1` pull request after review.
-- [ ] **Physical ARM64 Android Handset (`Dad2023` + USB Phone)**: Set `TP_RELEASE_KEYSTORE_PATH`, `TP_RELEASE_KEYSTORE_PASSWORD`, `TP_RELEASE_KEY_ALIAS`, and `TP_ANDROID_SERIAL`, build and sign the release APK via `.\app\tools\build-android.ps1`, and run `.\app\tools\verify-android-device.ps1` on a connected Android 13+ phone.
-- [ ] **Production Server Cutover (`SERVER-2019` `:8091`)**: Back up `Z:\Dad\Coding\TripPlanner\pb\pb_data` (never touch `:8090`), stop `:8091`, apply migration `026_tripplanner_security_hardening.js` (`node host/tools/migrate-up.mjs --data Z:\Dad\Coding\TripPlanner\pb\pb_data`), deploy `pb_hooks/` + `serve-guard.mjs`, provision `Scope A` invites (`host/tools/provision-travelers.mjs`) and scoped worker credentials (`host/tools/worker-provision.ps1`), upload `app/assets/models/clip_vision_int8.onnx` to `updates-tripplanner/models/clip_vision_int8.onnx`, configure Cloudflare Tunnel `https://tripplanner-pb.rock-my-retirement.com` (`host/tools/configure-cloudflare-tunnel.ps1 -RestartService`), restart via `host/tools/register-and-start.ps1 -Restart`, verify via `host/tools/verify-prod.ps1`, and publish OTA artifacts via `app/tools/publish-release.ps1`.
+- [x] **Workstation Packaging (`Dad2023`)**: Verified `tools/keel-check.ps1`, `tools/verify.ps1` (`26/26` migrations, `51/51` ruled collections, `3,500/3,500` assertions, `0` clones), and `tools/verify-ui.ps1` (`171/171` C++ and QML suites, `91.58%` line coverage, `0` clones); packaged `TripPlanner-1.0.2-windows-x64.zip` and `TripPlanner-1.0.2-Setup.exe` via `app/tools/package-windows.ps1`.
+- [x] **Physical ARM64 Android Handset (`Dad2023` + `Pixel 10 Pro XL` `57291FDCQ0032W`)**: Signed `TripPlanner-1.0.2-arm64.apk` (`160,615,871` bytes, 16 KiB page-aligned, APK Signature Scheme v3, `CN=Kelby Van Patten`), upgraded in place (`versionCode = 10002`), verified Airplane-Mode offline launch (`TP_FACE_PROBE PASS`, `yunet faces 1`, `sface dim 128`) and `IDLE` Doze wake resilience (`0` crashes), and restored Airplane Mode off.
+- [x] **Production Server Cutover (`SERVER-2019` `:8091`)**: Saved online and cold backups without touching port `8090`, applied migration `026_tripplanner_security_hardening.js` offline via `host/tools/migrate-up.mjs`, deployed wired `pb_hooks/` and guard scripts, provisioned `Scope A` traveler invites, Escape packing plans, zero-overage `pb-gemini.secrets.json`, and scoped `asset_workers`, verified `51/51` live rules via `host/tools/verify-prod.ps1`, enabled Cloudflare Tunnel HTTPS route `https://tripplanner-pb.rock-my-retirement.com` (`^/_/` HTTP `403`), and published dual-platform `1.0.2` OTA artifacts plus `models/clip_vision_int8.onnx` to `https://pb.rock-my-retirement.com/updates-tripplanner/latest.json`.
