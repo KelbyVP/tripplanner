@@ -10,6 +10,8 @@
 #include <QVariantList>
 #include <QVector>
 
+#include <functional>
+
 /// TDD 01 6.4.13, step 3.10, gap S22. The QML singleton `Chrome`, owner of the
 /// app-spec 4.2 chrome: the trip line, the scope chip, the bell, and the status
 /// strip. Navigation is the fourth part and the shell already draws it.
@@ -51,6 +53,11 @@ public:
     static FrameViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
     static QColor defaultScopeAccent(int index);
 
+    /// AppServices/SessionAttach installs the transport flush behind Ctrl+S.
+    /// A null hook leaves the signal only, which is the test seam.
+    using SyncFlushHook = std::function<void()>;
+    static void setSyncFlushHook(SyncFlushHook hook);
+
     /// Non-owning. The only data seam. Null leaves an empty frame.
     void setTripRepository(ITripRepository *repo);
     ITripRepository *tripRepository() const { return m_trips; }
@@ -79,12 +86,15 @@ public:
     Q_INVOKABLE bool selectWriteScope(const QString &scopeId);
     Q_INVOKABLE QString cycleWriteScope();
     Q_INVOKABLE void refresh();
+    /// Ctrl+S when no dirty form is open: ask the sync channel to flush now.
+    Q_INVOKABLE void requestSyncFlush();
 
 signals:
     void frameChanged();
     void scopeLabelChanged();
     void writeScopeChanged();
     void writeScopeSelected(const QString &scopeId);
+    void syncFlushRequested();
 
 private:
     void applySnapshot();

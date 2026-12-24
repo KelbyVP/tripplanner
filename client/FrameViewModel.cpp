@@ -9,6 +9,12 @@
 
 namespace {
 
+FrameViewModel::SyncFlushHook &syncFlushHook()
+{
+    static FrameViewModel::SyncFlushHook hook;
+    return hook;
+}
+
 const char *const kScopeAccents[] = {
     "#1F5C8B",
     "#8A5A17",
@@ -41,6 +47,18 @@ FrameViewModel *FrameViewModel::create(QQmlEngine *engine, QJSEngine *)
         SessionInstall::fire(instance);
         return instance;
     });
+}
+
+void FrameViewModel::setSyncFlushHook(SyncFlushHook hook)
+{
+    syncFlushHook() = std::move(hook);
+}
+
+void FrameViewModel::requestSyncFlush()
+{
+    if (syncFlushHook())
+        syncFlushHook()();
+    emit syncFlushRequested();
 }
 
 QColor FrameViewModel::defaultScopeAccent(int index)

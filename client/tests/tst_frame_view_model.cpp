@@ -29,6 +29,7 @@ private slots:
     void theBellFollowsTheUnreadCount();
     void anIdenticalSnapshotEmitsNothing();
     void theSyncFaultFollowsTheChannel();
+    void theSyncFlushHookIsInvokedOnCommit();
 };
 
 namespace {
@@ -242,6 +243,22 @@ void TstFrameViewModel::theSyncFaultFollowsTheChannel()
     repo.setState(SyncState::Ready);
     repo.setOccasionState(QStringLiteral("ready"));
     QCOMPARE(frame.syncFault(), FrameViewModel::NoSyncFault);
+}
+
+void TstFrameViewModel::theSyncFlushHookIsInvokedOnCommit()
+{
+    FrameViewModel frame(nullptr);
+    int flushed = 0;
+    FrameViewModel::setSyncFlushHook([&flushed]() { ++flushed; });
+    QSignalSpy spy(&frame, &FrameViewModel::syncFlushRequested);
+    frame.requestSyncFlush();
+    QCOMPARE(flushed, 1);
+    QCOMPARE(spy.count(), 1);
+
+    FrameViewModel::setSyncFlushHook({});
+    frame.requestSyncFlush();
+    QCOMPARE(flushed, 1);
+    QCOMPARE(spy.count(), 2);
 }
 
 QTEST_MAIN(TstFrameViewModel)

@@ -134,6 +134,12 @@ ServerSession::~ServerSession()
     delete m_impl;
 }
 
+void ArtworkSession::flushSyncNow()
+{
+    if (m_impl && m_impl->push)
+        m_impl->push->flush();
+}
+
 void ArtworkSession::configureFromEnvironment()
 {
     const AppConfig config = AppConfig::fromEnvironment();

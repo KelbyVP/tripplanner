@@ -20,7 +20,7 @@ private slots:
     void navigationRowsComeFromTheDestinationTable();
     void navigationSequencesAreCtrlOneToCtrlFive();
     void skinCycleIsTheOneWindowActionThatShips();
-    void appSpecShortcutsAreDeclaredEvenWhereUnbuilt();
+    void appSpecShortcutsAreDeclaredAndImplementedOnesAreEnabled();
     void nothingIsEnabledWithoutAKeyboard();
     void aDestinationWithNoScreenHasADisabledShortcut();
     void anUnbuiltActionIsNeverEnabled();
@@ -99,22 +99,30 @@ void TstActionCatalogue::skinCycleIsTheOneWindowActionThatShips()
     QVERIFY(ActionCatalogue::isEnabled(row, true));
 }
 
-void TstActionCatalogue::appSpecShortcutsAreDeclaredEvenWhereUnbuilt()
+void TstActionCatalogue::appSpecShortcutsAreDeclaredAndImplementedOnesAreEnabled()
 {
-    // app-spec 3.4 names five more chords. Declaring them here, disabled with a
-    // stated reason, is what stops a later screen inventing its own Ctrl+K.
+    // app-spec 3.4 names five more chords. Ctrl+K/N/S are answered by the
+    // desktop shell now; Ctrl+Shift+S is still declared with a stated reason so
+    // a later screen does not invent its own binding for the same chord.
     for (const QString &id : {QStringLiteral("search.command"),
                               QStringLiteral("create.item"),
-                              QStringLiteral("commit.editor"),
-                              QStringLiteral("scope.switch")}) {
+                              QStringLiteral("commit.editor")}) {
         const ActionRow row = ActionCatalogue::byId(id);
         QCOMPARE(row.id, id);
-        QCOMPARE(row.enabledWhen, QStringLiteral("unbuilt"));
+        QCOMPARE(row.enabledWhen, QStringLiteral("keyboard"));
+        QVERIFY2(ActionCatalogue::isEnabled(row, true), qPrintable(id));
+        QVERIFY(!ActionCatalogue::isEnabled(row, false));
     }
+    const ActionRow scope = ActionCatalogue::byId(QStringLiteral("scope.switch"));
+    QCOMPARE(scope.id, QStringLiteral("scope.switch"));
+    QCOMPARE(scope.enabledWhen, QStringLiteral("unbuilt"));
     QCOMPARE(ActionCatalogue::byId(QStringLiteral("search.command")).defaultSequence,
              QStringLiteral("Ctrl+K"));
-    QCOMPARE(ActionCatalogue::byId(QStringLiteral("scope.switch")).defaultSequence,
-             QStringLiteral("Ctrl+Shift+S"));
+    QCOMPARE(ActionCatalogue::byId(QStringLiteral("create.item")).defaultSequence,
+             QStringLiteral("Ctrl+N"));
+    QCOMPARE(ActionCatalogue::byId(QStringLiteral("commit.editor")).defaultSequence,
+             QStringLiteral("Ctrl+S"));
+    QCOMPARE(scope.defaultSequence, QStringLiteral("Ctrl+Shift+S"));
 }
 
 void TstActionCatalogue::nothingIsEnabledWithoutAKeyboard()
@@ -138,9 +146,19 @@ void TstActionCatalogue::aDestinationWithNoScreenHasADisabledShortcut()
 
 void TstActionCatalogue::anUnbuiltActionIsNeverEnabled()
 {
-    const ActionRow row = ActionCatalogue::byId(QStringLiteral("search.command"));
+    const ActionRow row = ActionCatalogue::byId(QStringLiteral("scope.switch"));
     QVERIFY(!ActionCatalogue::isEnabled(row, true));
     QVERIFY(!ActionCatalogue::isEnabled(row, false));
+
+    // And the three desktop shortcuts the shell answers are live on keyboard.
+    for (const QString &id : {QStringLiteral("search.command"),
+                              QStringLiteral("create.item"),
+                              QStringLiteral("commit.editor")}) {
+        QVERIFY2(ActionCatalogue::isEnabled(ActionCatalogue::byId(id), true),
+                 qPrintable(id));
+        QVERIFY2(!ActionCatalogue::isEnabled(ActionCatalogue::byId(id), false),
+                 qPrintable(id));
+    }
 }
 
 void TstActionCatalogue::unknownIdReadsAsAnEmptyRow()

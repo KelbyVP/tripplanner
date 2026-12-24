@@ -5,8 +5,11 @@
 #include "screening/ScreenPrompts.h"
 
 #include <QByteArray>
+#include <QMutex>
 #include <QString>
 
+#include <atomic>
+#include <memory>
 #include <optional>
 
 /// Brief 19 PR 2. The production screening backend: CLIP ViT-B/32's image
@@ -41,6 +44,7 @@ public:
     /// `modelDir` is a source-tree directory for a desktop run. Left empty, the
     /// files are found in the qrc by name, which is what a device has.
     explicit OnnxScreenBackend(const QString &modelDir = {});
+    ~OnnxScreenBackend() override;
 
     bool ready() const override;
     ScreenReading classify(const QByteArray &image) override;
@@ -66,9 +70,15 @@ public:
     static QString promptsFileNameStatic();
 
 private:
+    struct SharedState {
+        std::shared_ptr<std::atomic<bool>> cancelled{std::make_shared<std::atomic<bool>>(false)};
+        mutable QMutex whyMutex;
+        QString why;
+    };
+
     QString m_modelPath;
     QString m_promptsPath;
-    QString m_why;
+    std::shared_ptr<SharedState> m_state{std::make_shared<SharedState>()};
     std::optional<ScreenPrompts> m_prompts;
     const IScreenFaceOracle *m_oracle{nullptr};
 };

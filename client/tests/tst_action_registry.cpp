@@ -75,8 +75,11 @@ void TstActionRegistry::enabledActionsAppearWhenAKeyboardDoes()
     QVERIFY(ids.contains(QStringLiteral("nav.plan")));
     // Brief 21: Money tab is registered, so nav.money is enabled.
     QVERIFY(ids.contains(QStringLiteral("nav.money")));
-    // Ctrl+K has no implementation.
-    QVERIFY(!ids.contains(QStringLiteral("search.command")));
+    // app-spec 3.4 desktop shortcuts are live on a keyboard build.
+    QVERIFY(ids.contains(QStringLiteral("search.command")));
+    QVERIFY(ids.contains(QStringLiteral("create.item")));
+    QVERIFY(ids.contains(QStringLiteral("commit.editor")));
+    QVERIFY(!ids.contains(QStringLiteral("scope.switch")));
 }
 
 void TstActionRegistry::aCapabilityChangeRepaintsTheList()
@@ -108,12 +111,16 @@ void TstActionRegistry::triggerRefusesADisabledAction()
     QObject owner;
     ActionRegistry registry(withKeyboard(true, &owner), nullptr);
     QSignalSpy spy(&registry, &ActionRegistry::activated);
-    // Brief 21: nav.money is enabled, search.command and create.item are disabled.
+    // Brief 21: nav.money is enabled. Ctrl+K/N/S are enabled; scope.switch is
+    // still unbuilt and refused.
     QVERIFY(registry.trigger(QStringLiteral("nav.money")));
     QCOMPARE(spy.count(), 1);
-    QVERIFY(!registry.trigger(QStringLiteral("search.command")));
-    QVERIFY(!registry.trigger(QStringLiteral("create.item")));
-    QCOMPARE(spy.count(), 1);
+    QVERIFY(registry.trigger(QStringLiteral("search.command")));
+    QVERIFY(registry.trigger(QStringLiteral("create.item")));
+    QVERIFY(registry.trigger(QStringLiteral("commit.editor")));
+    QCOMPARE(spy.count(), 4);
+    QVERIFY(!registry.trigger(QStringLiteral("scope.switch")));
+    QCOMPARE(spy.count(), 4);
 
     ActionRegistry noKeyboard(withKeyboard(false, &owner), nullptr);
     QSignalSpy quiet(&noKeyboard, &ActionRegistry::activated);

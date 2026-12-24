@@ -93,6 +93,15 @@ void pointFrameAt(ArtworkSession *session)
     // reason; Ports does not, because its empty plate is the K8 answer.
     graph().frame->setTripRepository(session ? session->tripRepository()
                                        : FixtureRepository::instance());
+    if (session) {
+        QPointer<ArtworkSession> guard(session);
+        FrameViewModel::setSyncFlushHook([guard]() {
+            if (guard)
+                guard->flushSyncNow();
+        });
+    } else {
+        FrameViewModel::setSyncFlushHook({});
+    }
     if (!session) {
         graph().frame->setAvailableScopes(QVariantList());
         return;

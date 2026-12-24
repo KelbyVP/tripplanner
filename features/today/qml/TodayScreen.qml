@@ -14,6 +14,19 @@ Item {
     property string leaveByMeta: ""
     readonly property alias bannerSlot: bannerSlotItem
     readonly property alias travelSlot: travelSlotItem
+    readonly property bool dayEventOpen: dayEventSheet.visible
+    readonly property alias eventSheet: dayEventSheet
+
+    function createNewItem() {
+        dayEventSheet.openNew()
+        return true
+    }
+
+    function commitActiveEditor() {
+        if (!dayEventSheet.visible)
+            return false
+        return dayEventSheet.commit()
+    }
 
     Item {
         width: 0

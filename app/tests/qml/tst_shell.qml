@@ -284,6 +284,81 @@ TestCase {
         compare(f.destination, "memories")
     }
 
+    function test_search_action_opens_and_jumps_command_search() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        compare(f.commandSearchOpen, false)
+        compare(Actions.trigger("search.command"), true)
+        compare(f.commandSearchOpen, true)
+        verify(findNamed(f, "commandSearchField"))
+        f.commandSearchQuery = "ports"
+        compare(f.commandSearchRows.length, 1)
+        compare(f.commandSearchRows[0].id, "ports")
+        f.acceptCommandSearch()
+        compare(f.destination, "ports")
+        compare(f.commandSearchOpen, false)
+    }
+
+    function test_escape_closes_command_search_before_other_overlays() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        f.openCommandSearch()
+        compare(f.commandSearchOpen, true)
+        f.handleEscape()
+        compare(f.commandSearchOpen, false)
+        compare(f.destination, "today")
+    }
+
+    function test_create_action_opens_the_active_create_sheet() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "ports" })
+        verify(f)
+        TripGate.closeSheets()
+        compare(Actions.trigger("create.item"), true)
+        compare(TripGate.createOpen, true)
+        f.handleEscape()
+        compare(TripGate.createOpen, false)
+    }
+
+    function test_create_action_opens_todays_new_event_sheet() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        waitForRendering(f)
+        var page = f.currentModulePage()
+        verify(page)
+        compare(page.dayEventOpen, false)
+        compare(Actions.trigger("create.item"), true)
+        compare(page.dayEventOpen, true)
+    }
+
+    function test_commit_action_saves_a_dirty_day_event_form() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        waitForRendering(f)
+        var page = f.currentModulePage()
+        verify(page)
+        page.createNewItem()
+        verify(page.dayEventOpen)
+        waitForRendering(page)
+        var nameField = findNamed(page.eventSheet.contentItem, "dayEventName")
+        verify(nameField)
+        nameField.text = "Dinner"
+        syncFlushSpy.clear()
+        compare(page.commitActiveEditor(), true)
+        compare(page.dayEventOpen, false)
+        compare(syncFlushSpy.count, 0)
+        if (page.eventSheet.lastSavedId.length > 0)
+            Today.removeEvent(page.eventSheet.lastSavedId)
+    }
+
+    function test_commit_action_flushes_sync_when_no_form_is_dirty() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        waitForRendering(f)
+        syncFlushSpy.clear()
+        compare(Actions.trigger("commit.editor"), true)
+        compare(syncFlushSpy.count, 1)
+    }
+
     function test_skin_cycle_action_reaches_the_skin() {
         var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
         verify(f)
@@ -381,6 +456,12 @@ TestCase {
         id: screeningSpy
         target: Screening
         signalName: "groupsChanged"
+    }
+
+    SignalSpy {
+        id: syncFlushSpy
+        target: Chrome
+        signalName: "syncFlushRequested"
     }
 
     function test_tab_click_closes_and_clears_the_gallery() {

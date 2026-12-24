@@ -3,6 +3,7 @@
 #include "vision-onnx/SfaceEmbedder.h"
 #include "faces/UprightImage.h"
 #include "faces/YunetDecode.h"
+#include "vision-onnx/OnnxTaskRunner.h"
 #include "vision-onnx/OrtRuntime.h"
 #include "vision-onnx/OrtSession.h"
 
@@ -275,6 +276,12 @@ OnnxFaceBackend::OnnxFaceBackend(const QString &modelDir)
 {
 }
 
+OnnxFaceBackend::~OnnxFaceBackend()
+{
+    if (m_state)
+        m_state->cancelled->store(true, std::memory_order_release);
+}
+
 YunetDetector::YunetDetector(const QString &modelPath)
     : m_model(modelPath)
 {
@@ -424,10 +431,30 @@ QVector<float> SfaceEmbedder::embed(const QByteArray &image, const DetectedFace 
 
 QVector<DetectedFace> OnnxFaceBackend::detect(const QByteArray &image)
 {
-    return YunetDetector(m_yunet).detect(image);
+    // YuNet's Run() leaves the calling/UI thread with the rest of the model
+    // work. No `this` access happens on the worker: the model path is copied
+    // and the cancellation token keeps the state alive past a destroyed
+    // backend. The semaphore wait keeps C7's no-nested-event-loop rule.
+    const std::shared_ptr<SharedState> state = m_state;
+    const QString modelPath = m_yunet;
+    QVector<DetectedFace> result;
+    OnnxTaskRunner::runAndWait(state->cancelled, [&]() {
+        if (OnnxTaskRunner::isCancelled(state->cancelled))
+            return;
+        result = YunetDetector(modelPath).detect(image);
+    });
+    return result;
 }
 
 QVector<float> OnnxFaceBackend::embed(const QByteArray &image, const DetectedFace &face)
 {
-    return SfaceEmbedder(m_sface).embed(image, face);
+    const std::shared_ptr<SharedState> state = m_state;
+    const QString modelPath = m_sface;
+    QVector<float> result;
+    OnnxTaskRunner::runAndWait(state->cancelled, [&]() {
+        if (OnnxTaskRunner::isCancelled(state->cancelled))
+            return;
+        result = SfaceEmbedder(modelPath).embed(image, face);
+    });
+    return result;
 }

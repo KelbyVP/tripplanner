@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQml
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import TripPlanner.Today
 import TripPlanner.LeaveBy
@@ -29,6 +30,123 @@ Item {
             Capture.stopVoice()
     }
     property string pendingStillOpen: ""
+    property bool commandSearchOpen: false
+    property string commandSearchQuery: ""
+    property int commandSearchIndex: 0
+    property var commandSearchRows: []
+    property var activePageItem: null
+    onCommandSearchQueryChanged: {
+        commandSearchIndex = 0
+        frame.updateCommandSearch()
+    }
+    function updateCommandSearch() {
+        var q = frame.commandSearchQuery.trim().toLowerCase()
+        var rows = []
+        var tabs = Destinations.tabs
+        for (var i = 0; i < tabs.length; ++i) {
+            var tab = tabs[i]
+            var label = ("" + tab.label).toLowerCase()
+            var id = ("" + tab.id).toLowerCase()
+            if (q.length === 0 || label.indexOf(q) >= 0 || id.indexOf(q) >= 0)
+                rows.push({ "id": tab.id, "label": tab.label, "kind": "tab" })
+        }
+        frame.commandSearchRows = rows
+    }
+    function openCommandSearch() {
+        frame.commandSearchOpen = true
+        frame.commandSearchQuery = ""
+        frame.commandSearchIndex = 0
+        if (commandSearchField.text.length > 0)
+            commandSearchField.text = ""
+        frame.updateCommandSearch()
+        commandSearchField.forceActiveFocus()
+    }
+    function closeCommandSearch() {
+        if (!frame.commandSearchOpen)
+            return
+        frame.commandSearchOpen = false
+        frame.commandSearchQuery = ""
+        frame.commandSearchRows = []
+        frame.commandSearchIndex = 0
+        if (commandSearchField.text.length > 0)
+            commandSearchField.text = ""
+    }
+    function activateCommandSearchRow(index) {
+        if (index < 0 || index >= frame.commandSearchRows.length)
+            return
+        var row = frame.commandSearchRows[index]
+        frame.closeCommandSearch()
+        if (row.kind === "tab")
+            frame.presentTab(row.id)
+    }
+    function acceptCommandSearch() {
+        frame.activateCommandSearchRow(frame.commandSearchIndex)
+    }
+    function moveCommandSearch(delta) {
+        var count = frame.commandSearchRows.length
+        if (count === 0)
+            return
+        frame.commandSearchIndex = (frame.commandSearchIndex + delta + count) % count
+    }
+    function currentModulePage() {
+        if (frame.activePageItem)
+            return frame.activePageItem
+        var idx = Destinations.indexOf(frame.destination)
+        if (idx >= 0 && idx < pages.children.length) {
+            var child = pages.children[idx]
+            if (child && child.item !== undefined)
+                return child.item
+        }
+        return null
+    }
+    function createInCurrentModule() {
+        frame.closeCommandSearch()
+        if (frame.destination === "memories") {
+            if (Platform.hasCamera) {
+                Capture.mode = "photo"
+                Capture.openCamera()
+            } else {
+                Capture.importPhotos()
+            }
+            return
+        }
+        var page = frame.currentModulePage()
+        if (page && typeof page.createNewItem === "function") {
+            page.createNewItem()
+            return
+        }
+        TripGate.openCreate()
+    }
+    function commitActiveEditor() {
+        var page = frame.currentModulePage()
+        if (page && typeof page.commitActiveEditor === "function"
+                && page.commitActiveEditor())
+            return
+        Chrome.requestSyncFlush()
+    }
+    function handleEscape() {
+        if (frame.commandSearchOpen) {
+            frame.closeCommandSearch()
+            return
+        }
+        if (Contested.sheetVisible) {
+            Contested.dismiss()
+        } else if (TripGate.aboutOpen) {
+            TripGate.closeAbout()
+        } else if (TripGate.createOpen || TripGate.selectOpen) {
+            TripGate.closeSheets()
+        } else if (frame.settingsOpen) {
+            frame.dismiss("settings")
+        } else if (frame.inTownOpen) {
+            frame.closeInTown()
+        } else if (frame.screeningOpen) {
+            frame.dismiss("screening")
+        } else if (frame.captureOpen) {
+            frame.dismiss("capture")
+        } else if (frame.leaveByOpen) {
+            frame.dismiss("leaveby")
+        }
+    }
     function openStillFromCamera() {
         frame.pendingStillOpen = Capture.lastStillUrl
         Capture.closeCamera()
@@ -145,27 +263,7 @@ Item {
     Shortcut {
         sequence: "Escape"
         enabled: Platform.hasKeyboard
-        onActivated: {
-            if (Contested.sheetVisible) {
-                Contested.dismiss()
-            } else if (TripGate.aboutOpen) {
-                TripGate.closeAbout()
-            } else if (TripGate.createOpen) {
-                TripGate.closeCreate()
-            } else if (TripGate.selectOpen) {
-                TripGate.closeSelect()
-            } else if (frame.settingsOpen) {
-                frame.dismiss("settings")
-            } else if (frame.inTownOpen) {
-                frame.closeInTown()
-            } else if (frame.screeningOpen) {
-                frame.dismiss("screening")
-            } else if (frame.captureOpen) {
-                frame.dismiss("capture")
-            } else if (frame.leaveByOpen) {
-                frame.dismiss("leaveby")
-            }
-        }
+        onActivated: frame.handleEscape()
     }
 
     Connections {
@@ -173,6 +271,18 @@ Item {
         function onActivated(id) {
             if (id === "skin.cycle") {
                 Skin.cycle()
+                return
+            }
+            if (id === "search.command") {
+                frame.openCommandSearch()
+                return
+            }
+            if (id === "create.item") {
+                frame.createInCurrentModule()
+                return
+            }
+            if (id === "commit.editor") {
+                frame.commitActiveEditor()
                 return
             }
             var tab = Destinations.tabForDestination(Actions.destinationFor(id))
@@ -322,10 +432,20 @@ Item {
                                     if (pageLoader.current)
                                         pageLoader.everVisited = true
                                     pageLoader.openPage()
+                                    if (pageLoader.current && pageLoader.item)
+                                        frame.activePageItem = pageLoader.item
                                 }
                                 active: pageLoader.current || pageLoader.everVisited
-                                onActiveChanged: pageLoader.openPage()
+                                onActiveChanged: {
+                                    pageLoader.openPage()
+                                    if (pageLoader.current && pageLoader.item)
+                                        frame.activePageItem = pageLoader.item
+                                }
                                 Component.onCompleted: pageLoader.openPage()
+                                onLoaded: {
+                                    if (pageLoader.current && pageLoader.item)
+                                        frame.activePageItem = pageLoader.item
+                                }
 
                                 function openPage() {
                                     if (!pageLoader.active || pageLoader.item)
@@ -350,8 +470,11 @@ Item {
                                         if (pageLoader.item)
                                             pageLoader.item.shell = frame
                                     }
-                                    if (pageLoader.current && pageLoader.item && pageLoader.item.refresh)
-                                        pageLoader.item.refresh()
+                                    if (pageLoader.current && pageLoader.item) {
+                                        frame.activePageItem = pageLoader.item
+                                        if (pageLoader.item.refresh)
+                                            pageLoader.item.refresh()
+                                    }
                                 }
                             }
                         }
@@ -421,6 +544,106 @@ Item {
                     dark: frame.onDarkPage
                     onTabClicked: function(tab) {
                         frame.presentTab(tab)
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: commandSearchOverlay
+        objectName: "commandSearchOverlay"
+        anchors.fill: parent
+        z: 40
+        visible: frame.commandSearchOpen
+        color: Skin.scrim
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: frame.closeCommandSearch()
+        }
+
+        Column {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.max(40, Math.round(parent.height * 0.12))
+            width: Math.min(parent.width - 32, 420)
+            spacing: 8
+
+            Rectangle {
+                width: parent.width
+                height: Math.max(44, Math.ceil(Theme.sp(36)))
+                radius: 8
+                color: Skin.card
+                border.color: Skin.rule
+                border.width: 1
+
+                TextField {
+                    id: commandSearchField
+                    objectName: "commandSearchField"
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    placeholderText: qsTr("Search")
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(15)
+                    background: Rectangle {
+                        color: "transparent"
+                    }
+                    onTextChanged: {
+                        if (frame.commandSearchQuery !== text)
+                            frame.commandSearchQuery = text
+                    }
+                    onAccepted: frame.acceptCommandSearch()
+                    Keys.onDownPressed: function(event) {
+                        frame.moveCommandSearch(1)
+                        event.accepted = true
+                    }
+                    Keys.onUpPressed: function(event) {
+                        frame.moveCommandSearch(-1)
+                        event.accepted = true
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: Math.min(commandSearchResults.contentHeight, Math.ceil(Theme.sp(320)))
+                radius: 8
+                color: Skin.card
+                border.color: Skin.rule
+                border.width: 1
+                visible: frame.commandSearchRows.length > 0
+
+                ListView {
+                    id: commandSearchResults
+                    objectName: "commandSearchResults"
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    clip: true
+                    model: frame.commandSearchRows
+                    delegate: Rectangle {
+                        required property var modelData
+                        required property int index
+                        width: commandSearchResults.width
+                        height: Math.max(40, Math.ceil(Theme.sp(32)))
+                        radius: 4
+                        color: index === frame.commandSearchIndex ? Skin.tabChoiceOn : "transparent"
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.label
+                            color: index === frame.commandSearchIndex
+                                   ? Skin.tabChoiceOnText : Skin.ink
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(14)
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: frame.activateCommandSearchRow(index)
+                        }
                     }
                 }
             }

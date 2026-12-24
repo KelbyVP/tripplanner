@@ -5,14 +5,14 @@
 namespace {
 
 ActionRow declared(const QString &id, const QString &label,
-                   const QString &sequence, const QString &scopeClass)
+                   const QString &sequence, const QString &scopeClass,
+                   const QString &enabledWhen)
 {
     ActionRow row;
     row.id = id;
     row.label = label;
     row.defaultSequence = sequence;
-    // app-spec 3.4 names the chord; nothing in the client answers it yet.
-    row.enabledWhen = QStringLiteral("unbuilt");
+    row.enabledWhen = enabledWhen;
     row.scopeClass = scopeClass;
     return row;
 }
@@ -48,22 +48,30 @@ const QVector<ActionRow> &ActionCatalogue::all()
         cycle.scopeClass = QStringLiteral("window");
         rows.push_back(cycle);
 
+        // app-spec 3.4. These three are answered by the desktop shell:
+        // Ctrl+K opens the command search, Ctrl+N opens the active module's
+        // create sheet, Ctrl+S commits the open editor or flushes sync.
         rows.push_back(declared(QStringLiteral("search.command"),
                                 QStringLiteral("Command search"),
                                 QStringLiteral("Ctrl+K"),
-                                QStringLiteral("window")));
+                                QStringLiteral("window"),
+                                QStringLiteral("keyboard")));
         rows.push_back(declared(QStringLiteral("create.item"),
                                 QStringLiteral("Create"),
                                 QStringLiteral("Ctrl+N"),
-                                QStringLiteral("destination")));
+                                QStringLiteral("destination"),
+                                QStringLiteral("keyboard")));
         rows.push_back(declared(QStringLiteral("commit.editor"),
                                 QStringLiteral("Commit"),
                                 QStringLiteral("Ctrl+S"),
-                                QStringLiteral("editor")));
+                                QStringLiteral("editor"),
+                                QStringLiteral("keyboard")));
+        // Declared but no scope switcher screen ships yet.
         rows.push_back(declared(QStringLiteral("scope.switch"),
                                 QStringLiteral("Switch scope"),
                                 QStringLiteral("Ctrl+Shift+S"),
-                                QStringLiteral("window")));
+                                QStringLiteral("window"),
+                                QStringLiteral("unbuilt")));
 
         return rows;
     }();

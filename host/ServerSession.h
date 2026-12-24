@@ -44,6 +44,8 @@ public:
     ITripRepository *tripRepository();
     QVariantList availableWriteScopes() const;
     void setActiveWriteScope(const QString &scopeId);
+    /// Ctrl+S on a clean screen: flush whatever the write queue holds now.
+    void flushSyncNow();
 
 signals:
     void availableScopesChanged();

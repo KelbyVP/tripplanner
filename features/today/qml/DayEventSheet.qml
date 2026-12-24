@@ -18,6 +18,7 @@ Popup {
     padding: 16
 
     property string editingId: ""
+    property string lastSavedId: ""
     property string chosenExposure: ""
     property string chosenActivity: ""
     property bool cashRequired: false
@@ -35,6 +36,24 @@ Popup {
         sheet.chosenActivity = ""
         sheet.cashRequired = false
         sheet.open()
+    }
+
+    function commit() {
+        if (!sheet.visible || nameInput.text.trim().length === 0)
+            return false
+        sheet.lastSavedId = Today.saveRichEvent(sheet.editingId,
+                                               timeInput.text,
+                                               endInput.text,
+                                               nameInput.text,
+                                               noteInput.text,
+                                               dressInput.text,
+                                               sheet.chosenExposure,
+                                               sheet.chosenActivity,
+                                               costInput.text,
+                                               bookingRefInput.text,
+                                               sheet.cashRequired)
+        sheet.close()
+        return true
     }
 
     function openEdit() {
@@ -273,20 +292,7 @@ Popup {
                 MouseArea {
                     anchors.fill: parent
                     enabled: nameInput.text.trim().length > 0
-                    onClicked: {
-                        Today.saveRichEvent(sheet.editingId,
-                                            timeInput.text,
-                                            endInput.text,
-                                            nameInput.text,
-                                            noteInput.text,
-                                            dressInput.text,
-                                            sheet.chosenExposure,
-                                            sheet.chosenActivity,
-                                            costInput.text,
-                                            bookingRefInput.text,
-                                            sheet.cashRequired)
-                        sheet.close()
-                    }
+                    onClicked: sheet.commit()
                 }
             }
         }
