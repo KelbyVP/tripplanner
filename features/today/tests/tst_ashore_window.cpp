@@ -166,6 +166,11 @@ QVector<ClockShape> clockShapes()
            "the SSE field separator (`id:` / `event:` / `data:`), not a clock; "
            "vendored from kvp-shared, where its own suite measures it, and "
            "host/tools/sync-vendored.mjs forbids editing the copy here"},
+          {"kit/vendor/core-kernel/src/deviceid.cpp",
+           "rejects Windows drive-letter colons in DefaultDeviceIdPath "
+           "appFolder, not a clock; vendored from kvp-shared, where its own "
+           "suite measures it, and host/tools/sync-vendored.mjs forbids "
+           "editing the copy here"},
           kCanonical}},
         {"QRegularExpression",
          "a regex a time string could be matched with",
